@@ -288,7 +288,7 @@ namespace Autonomia
         void MachineLoops()
         {
             if (Machines.Instance == null) { StopAllLoops(); return; }
-            if (loopClips == null) loopClips = new AudioClip[4];
+            if (loopClips == null) loopClips = new AudioClip[8];
             Vector3 ear = Ear;
             near.Clear();
             foreach (var e in Machines.Instance.AllEntities)

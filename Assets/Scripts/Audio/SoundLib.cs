@@ -491,7 +491,7 @@ namespace Autonomia
 
         // ------------------------------------------------------------------ machine loops
 
-        public enum LoopKind { Furnace, Generator, Electric, Pump }
+        public enum LoopKind { Furnace, Generator, Electric, Pump, Drill }
 
         /// <summary>A loop that joins up with itself (no click when it repeats).</summary>
         public static AudioClip MakeLoop(LoopKind kind)
@@ -531,6 +531,17 @@ namespace Autonomia
                                 + Mathf.Sin(2f * Mathf.PI * 300f * p) * 0.18f + Mathf.Sin(2f * Mathf.PI * 3000f * p) * 0.02f;
                     }
                     break;
+                case LoopKind.Drill:
+                    wn.NoiseBurst(0, seconds + fade, 0.25f, 2600, 200, 0f);                  // air and metal
+                    for (int i = 0; i < n; i++)
+                    {
+                        float p = (float)i / Rate;
+                        float chatter = 0.75f + 0.25f * Mathf.Sin(2f * Mathf.PI * 30f * p);   // the gearbox
+                        float buzz = 0f;
+                        for (int h = 1; h <= 8; h++) buzz += Mathf.Sin(2f * Mathf.PI * 110f * h * p) / h;
+                        tone[i] = buzz * chatter * 0.8f + Mathf.Sin(2f * Mathf.PI * 880f * p) * 0.25f + Mathf.Sin(2f * Mathf.PI * 1320f * p) * 0.1f;
+                    }
+                    break;
                 default: // Pump
                     wn.NoiseBurst(0, seconds + fade, 0.15f, 1400, 300, 0f);
                     for (int i = 0; i < n; i++)
@@ -543,7 +554,7 @@ namespace Autonomia
             }
 
             var d = new float[n];
-            float toneGain = kind == LoopKind.Furnace ? 0f : kind == LoopKind.Generator ? 0.35f : 0.3f;
+            float toneGain = kind == LoopKind.Furnace ? 0f : kind == LoopKind.Generator ? 0.35f : kind == LoopKind.Drill ? 0.6f : 0.3f;
             for (int i = 0; i < n; i++)
             {
                 float a = wn.D[i];

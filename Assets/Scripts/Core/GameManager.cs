@@ -82,6 +82,7 @@ namespace Autonomia
             RenderSettings.fogEndDistance = view * 0.97f;
 
             playerObj.AddComponent<BlockInteraction>();
+            playerObj.AddComponent<DrillView>();
             playerObj.AddComponent<BreakEffects>();   // first-person hand, cracks and chips while breaking
 
             hud = gameObject.AddComponent<GameHud>();

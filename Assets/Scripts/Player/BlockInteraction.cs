@@ -40,6 +40,12 @@ namespace Autonomia
         bool breakingInDev;
         List<Vector3Int> fellLogs;
 
+        // Drill modes (Models/DrillModes.cs): the face you aim at, the mode being dug, and outlines for the extra blocks.
+        Vector3Int breakNormal;
+        DrillMode breakingMode;
+        readonly List<Vector3Int> modeCells = new List<Vector3Int>(12);
+        readonly List<GameObject> extraHighlights = new List<GameObject>();
+        Mesh highlightMesh;
 
         void Awake()
         {
@@ -57,7 +63,8 @@ namespace Autonomia
                     box.Add(min, max, new Color(0.05f, 0.05f, 0.05f), false);
                 }
             highlight = new GameObject("BlockHighlight");
-            highlight.AddComponent<MeshFilter>().sharedMesh = box.ToMesh("Highlight");
+            highlightMesh = box.ToMesh("Highlight");
+            highlight.AddComponent<MeshFilter>().sharedMesh = highlightMesh;
             highlight.AddComponent<MeshRenderer>().sharedMaterial = BoxMesh.WhiteMaterial();
             highlight.SetActive(false);
         }
@@ -113,7 +120,14 @@ namespace Autonomia
 
             bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen;
             var world = VoxelWorld.Instance;
-            if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); ResetBreak(); return; }
+            if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); HideModeHighlights(); ResetBreak(); return; }
+
+            if (Input.GetKeyDown(KeyCode.R) && DrillModes.IsDrill(gm.Inventory.SelectedId))
+            {
+                DrillModes.Cycle();
+                Sfx.Click();
+                gm.ShowToast("Drill mode " + DrillModes.Name(DrillModes.Current) + ": " + DrillModes.Describe(DrillModes.Current));
+            }
 
             Vector3 origin = player.CameraPivot.position, dir = player.CameraPivot.forward;
             bool hitBlock = Raycast(world, origin, dir, Reach, out var cell, out var before);
@@ -125,12 +139,15 @@ namespace Autonomia
             if (!hitBlock)
             {
                 highlight.SetActive(false);
+                HideModeHighlights();
                 ResetBreak();
                 if (Input.GetMouseButtonDown(1)) UseItemInAir();
                 return;
             }
             highlight.SetActive(true);
             highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
+            breakNormal = before - cell;
+            UpdateModeHighlights(world, cell);
 
             if (Input.GetMouseButton(0)) HoldBreak(world, cell);
             else ResetBreak();
@@ -155,17 +172,20 @@ namespace Autonomia
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             ushort held = gm.Inventory.SelectedId;
 
-            if (!player.DevMode && gm.Inventory.SelectedStack.ChargeWh < ItemInfo.MiningCostWh(held))
+            bool drill = DrillModes.IsDrill(held);
+            float need = ItemInfo.MiningCostWh(held) * (drill ? DrillModes.PowerFactor(DrillModes.Current) : 1f);
+            if (!player.DevMode && gm.Inventory.SelectedStack.ChargeWh < need)
             {
                 ResetBreak();
                 return;
             }
-            if (cell != breakingCell || held != breakingTool || player.DevMode != breakingInDev)
+            if (cell != breakingCell || held != breakingTool || player.DevMode != breakingInDev || (drill && DrillModes.Current != breakingMode))
             {
                 ResetBreak();
                 breakingCell = cell;
                 breakingTool = held;
                 breakingInDev = player.DevMode;
+                breakingMode = DrillModes.Current;
                 if (player.DevMode) breakNeeded = 0.05f;
                 else if (!Mining.BreakTime(type, held, out breakNeeded, out string why))
                 {
@@ -180,6 +200,8 @@ namespace Autonomia
                     if (fellLogs != null && !player.DevMode && tool == ToolKind.Axe)
                         breakNeeded = Mathf.Min(breakNeeded + 0.3f * (fellLogs.Count - 1), 15f);
                 }
+                // The wide modes take longer: there is more rock to chew through.
+                if (drill && fellLogs == null && !player.DevMode) breakNeeded *= DrillModes.TimeFactor(DrillModes.Current);
             }
             if (float.IsInfinity(breakNeeded)) { BreakProgress = 0f; return; }
 
@@ -223,9 +245,77 @@ namespace Autonomia
                 if (grade != Mining.Normal) Message(Mining.GradeName(grade) + " " + ItemInfo.Name((ushort)type).ToLower());
             }
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!player.DevMode && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= ItemInfo.MiningCostWh(held);
+            if (!player.DevMode && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= ItemInfo.MiningCostWh(held) * DrillModes.PowerFactor(DrillModes.Current);
             else if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) ToolBroke(held);
+            if (DrillModes.IsDrill(held) && DrillModes.Current != DrillMode.Single) BreakExtra(world, cell, held);
             SwingTimer = 0.25f;
+        }
+
+        // ---- drill modes ----------------------------------------------------------------------
+
+        /// <summary>Can the drill take this block along with the one aimed at? (Machines and lights are left alone.)</summary>
+        bool DrillCanTake(BlockType t, ushort held) =>
+            t != BlockType.Air && BlockInfo.IsTargetable(t) && !BlockInfo.IsLight(t) && !Machines.IsEntityBlock(t)
+            && Mining.BreakTime(t, held, out _, out _);
+
+        /// <summary>The rest of the 3 x 3 square or the 3 x 4 tunnel, as far as the battery lasts.</summary>
+        void BreakExtra(VoxelWorld world, Vector3Int target, ushort held)
+        {
+            DrillModes.Cells(target, breakNormal, player.CameraPivot.forward, DrillModes.Current, modeCells);
+            var drops = new List<ItemStack>();
+            float perBlock = ItemInfo.MiningCostWh(held) * DrillModes.PowerFactor(DrillModes.Current);
+            int sel = gm.Inventory.Selected, mined = 0;
+            world.BeginBatch();
+            try
+            {
+                for (int i = 1; i < modeCells.Count; i++)
+                {
+                    var c = modeCells[i];
+                    if (c.y <= 0 || c.y >= Chunk.H) continue;
+                    var t = world.GetBlock(c.x, c.y, c.z);
+                    if (!DrillCanTake(t, held)) continue;
+                    if (!player.DevMode && perBlock > 0f && gm.Inventory.Slots[sel].ChargeWh < perBlock) break;   // out of power
+                    if (!world.SetBlock(c.x, c.y, c.z, BlockType.Air)) continue;
+                    Mining.Drops(t, c.x, c.y, c.z, drops);
+                    if (!player.DevMode && perBlock > 0f) gm.Inventory.Slots[sel].ChargeWh -= perBlock;
+                    if (mined < 2) Sfx.Break(t, c + new Vector3(0.5f, 0.5f, 0.5f));
+                    mined++;
+                }
+            }
+            finally { world.EndBatch(); }
+            DropAt(drops, target + new Vector3(0.5f, 0.5f, 0.5f));
+        }
+
+        /// <summary>Outlines every extra block the drill will take, so you can see what the mode does before you dig.</summary>
+        void UpdateModeHighlights(VoxelWorld world, Vector3Int cell)
+        {
+            ushort held = gm.Inventory.SelectedId;
+            if (!DrillModes.IsDrill(held) || DrillModes.Current == DrillMode.Single) { HideModeHighlights(); return; }
+            DrillModes.Cells(cell, breakNormal, player.CameraPivot.forward, DrillModes.Current, modeCells);
+            int shown = 0;
+            for (int i = 1; i < modeCells.Count; i++)
+            {
+                var c = modeCells[i];
+                if (c.y <= 0 || c.y >= Chunk.H || !DrillCanTake(world.GetBlock(c.x, c.y, c.z), held)) continue;
+                GameObject go;
+                if (shown < extraHighlights.Count) go = extraHighlights[shown];
+                else
+                {
+                    go = new GameObject("ModeHighlight");
+                    go.AddComponent<MeshFilter>().sharedMesh = highlightMesh;
+                    go.AddComponent<MeshRenderer>().sharedMaterial = highlight.GetComponent<MeshRenderer>().sharedMaterial;
+                    extraHighlights.Add(go);
+                }
+                go.SetActive(true);
+                go.transform.position = new Vector3(c.x, c.y, c.z);
+                shown++;
+            }
+            for (int i = shown; i < extraHighlights.Count; i++) extraHighlights[i].SetActive(false);
+        }
+
+        void HideModeHighlights()
+        {
+            foreach (var go in extraHighlights) if (go != null && go.activeSelf) go.SetActive(false);
         }
 
         static readonly List<Vector3Int> Around = BuildAround();
@@ -388,7 +478,7 @@ namespace Autonomia
             if ((type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire) && Machines.Instance != null)
             {
                 var n = Machines.Instance.NetworkAt(cell);
-                gm.ShowToast(n == null ? "Wire: not connected to any machine"
+                Message(n == null ? "Wire: not connected to any machine"
                     : $"Network: {n.SupplyW:0} W made, {n.DemandW:0} W wanted, {n.StoredWh:0}/{n.StorageWh:0} Wh stored, carries up to {n.CapacityW:0} W");
                 return true;
             }
@@ -483,6 +573,10 @@ namespace Autonomia
                    b.y < p.y + height && b.y + 1 > p.y;
         }
 
-        void OnDestroy() { if (highlight != null) Destroy(highlight); }
+        void OnDestroy()
+        {
+            if (highlight != null) Destroy(highlight);
+            foreach (var go in extraHighlights) if (go != null) Destroy(go);
+        }
     }
 }
