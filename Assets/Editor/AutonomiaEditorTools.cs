@@ -34,6 +34,57 @@ namespace Autonomia.EditorTools
             return g;
         }
 
+        static void MetalworkingChecks(System.Action<bool, string> Check)
+        {
+            const ItemId iron = ItemId.IronIngot, stick = ItemId.Stick, plate = ItemId.IronPlate;
+            var hammerGrid = Grid(3, iron, iron, iron, iron, stick, iron, null, stick, null);
+            ItemStack hammer = default;
+            Check(Recipes.TryCraft(hammerGrid, 3, ref hammer) && hammer.id == (ushort)ItemId.Hammer &&
+                  ItemInfo.MaxStackOf(hammer.id) == 1 && System.Array.TrueForAll(hammerGrid, s => s.IsEmpty),
+                  "five iron and two sticks craft a non-stackable hammer");
+
+            var grid = Grid(2, iron, null, null, null);
+            grid[3] = hammer;
+            grid[0].count = 64;
+            var output = ItemStack.Of(plate, 64);
+            Check(!Recipes.TryCraft(grid, 2, ref output) && grid[0].count == 64 && grid[3].wear == 0,
+                  "full output leaves the hammer and metal untouched");
+            output = default;
+            bool correct = true;
+            for (int use = 1; use <= 90; use++)
+            {
+                if (use == 65) { grid[0] = ItemStack.Of(iron, 27); output = default; }
+                correct &= Recipes.TryCraft(grid, 2, ref output) && output.id == (ushort)plate &&
+                           output.count == (use <= 64 ? use : use - 64) &&
+                           (use == 90 ? grid[3].IsEmpty : grid[3].wear == use && grid[3].count == 1);
+            }
+            Check(correct && !Recipes.TryCraft(grid, 2, ref output) && grid[0].count == 1,
+                  "hammer lasts 90 plates and leaves the 91st ingot");
+            foreach (var pair in new[] { (ItemId.CopperIngot, ItemId.CopperPlate), (ItemId.TinIngot, ItemId.TinPlate) })
+            {
+                var table = Grid(3, ItemId.Hammer, null, null, null, null, null, null, null, pair.Item1);
+                output = default;
+                Check(Recipes.TryCraft(table, 3, ref output) && output.id == (ushort)pair.Item2 &&
+                      output.count == 1 && table[0].wear == 1 && table[8].IsEmpty, "hammer and ingot make " + pair.Item2);
+            }
+
+            var ring = Grid(3, plate, plate, plate, plate, iron, plate, plate, plate, plate);
+            output = default;
+            Check(!Recipes.TryCraft(ring, 3, ref output), "casing needs an empty centre");
+            ring[4] = default;
+            Check(Recipes.TryCraft(ring, 3, ref output) && output.id == (ushort)ItemId.MachineCasing &&
+                  output.count == 1 && System.Array.TrueForAll(ring, s => s.IsEmpty), "eight iron plates make one casing");
+
+            const ItemId casing = ItemId.MachineCasing, cell = ItemId.BatteryCell;
+            const BlockType plank = BlockType.Planks;
+            Check(Recipes.Match(Grid(3, null, casing, null, ItemId.IronGear, BlockType.ClayKiln, null, null, ItemId.CopperCoil), 3)?.Output == (ushort)BlockType.Generator,
+                  "generator needs a gear, casing, kiln and copper coil");
+            Check(Recipes.Match(Grid(3, null, BlockType.CopperWire, null, casing, BlockType.ClayKiln, ItemId.CopperIngot), 3)?.Output == (ushort)BlockType.ElectricFurnace,
+                  "electric furnace uses a casing");
+            Check(Recipes.Match(Grid(3, plank, BlockType.InsulatedCopperWire, plank, cell, cell, cell, plank, casing, plank), 3)?.Output == (ushort)BlockType.BatteryBox,
+                  "battery box uses a casing");
+        }
+
         /// <summary>Tier 0 / tier 1: recipes, mining rules, ores, pebbles, rubber trees, smelting and power.</summary>
         static void GameplayChecks(VoxelWorld world, System.Action<bool, string> Check)
         {
@@ -51,8 +102,9 @@ namespace Autonomia.EditorTools
             Check(wafer != null && wafer.Output == (ushort)ItemId.SiliconWafer && wafer.ElectricOnly, "glass smelts into a silicon wafer, in the electric furnace only");
             Check(Recipes.Match(Grid(3, BlockType.Glass, BlockType.Glass, BlockType.Glass, ItemId.ElectronicCircuit, BlockType.Generator, ItemId.ElectronicCircuit, ItemId.SiliconWafer, ItemId.SiliconWafer, ItemId.SiliconWafer), 3)?.Output == (ushort)BlockType.SolarPanel,
                   "solar panel: glass, 2 circuits, a generator and 3 silicon wafers");
-            Check(Recipes.Match(Grid(3, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, BlockType.ClayKiln, ItemId.IronIngot, ItemId.IronIngot, ItemId.CopperCoil, ItemId.IronIngot), 3)?.Output == (ushort)BlockType.Generator,
-                  "generator needs a copper coil");
+            MetalworkingChecks(Check);
+            Check(Recipes.Match(Grid(3, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, BlockType.ClayKiln, ItemId.IronIngot, ItemId.IronIngot, ItemId.CopperCoil, ItemId.IronIngot), 3) == null,
+                  "loose iron ingots cannot bypass the generator casing");
             Check(Recipes.Match(Grid(3, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.CopperIngot, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire), 3)?.Output == (ushort)ItemId.TinWireCoil,
                   "8 tin wire around a copper ingot make a tin wire coil");
             Check(Recipes.Match(Grid(3, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, ItemId.TinWire, ItemId.IronIngot, ItemId.TinWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire), 3)?.Output == (ushort)ItemId.ElectronicCircuit,
@@ -222,6 +274,20 @@ namespace Autonomia.EditorTools
             Check(battery.Energy > 1f && battery.Net != null && battery.Net == furnace.Net,
                   "spare generator power charges the battery box (" + battery.Energy.ToString("0.0") + " Wh)");
             Check(furnace.Net != null && Mathf.Approximately(furnace.Net.CapacityW, Machines.WireW), "plain copper wire limits the network to 4000 W");
+            var basic = (ushort)ItemId.BasicDrill;
+            var industrial = (ushort)ItemId.IndustrialDrill;
+            Check(Mining.BreakTime(BlockType.SoftStone, basic, out float basicTime, out _) &&
+                  !Mining.BreakTime(BlockType.Stone, basic, out _, out _) &&
+                  Mining.BreakTime(BlockType.Stone, industrial, out _, out _) &&
+                  Mining.BreakTime(BlockType.SoftStone, industrial, out float fastTime, out _) && fastTime < basicTime &&
+                  !Mining.BreakTime(BlockType.HardStone, industrial, out _, out _), "powered drills respect stone tiers");
+            battery.Slots[0] = ItemStack.Of(industrial);
+            float oldEnergy = battery.Energy;
+            genE.Fuel = 0f;
+            machines.Step(1f);
+            Check(Mathf.Approximately(battery.Slots[0].ChargeWh, 0.5f) && Mathf.Approximately(battery.Energy, oldEnergy - 0.5f),
+                  "Battery Box transfers stored Wh to drill");
+            battery.Slots[0] = default;
             // Tree tap on a rubber log: 3 raw rubber once per game day (600 s), one tap per tree, a tree is drained after 18 collections.
             world.SetBlock(bx, by + 6, bz, BlockType.RubberLog);
             world.SetBlock(bx, by + 7, bz, BlockType.RubberLog);

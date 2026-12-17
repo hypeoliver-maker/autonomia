@@ -32,6 +32,7 @@ Shader "Autonomia/VoxelUnlit"
                 float2 uv : TEXCOORD0;
                 fixed4 color : COLOR;
                 float3 wpos : TEXCOORD2;
+                half haze : TEXCOORD3;
                 UNITY_FOG_COORDS(1)
             };
 
@@ -42,6 +43,8 @@ Shader "Autonomia/VoxelUnlit"
                 o.uv = v.uv;
                 o.color = v.color;
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                // Compute depth haze once per vertex. Exclude bright emissive faces such as lava.
+                o.haze = saturate((o.pos.w - 8.0) / 42.0) * (1.0 - v.color.a) * saturate(2.0 - 2.0 * v.color.r);
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
@@ -56,9 +59,10 @@ Shader "Autonomia/VoxelUnlit"
                     // Torch light adds warm colour on top of the dark: strong at night and in caves, faint in daylight.
                     float dark = saturate(max(1.0 - i.color.a, _NightDim * i.color.a));
                     float3 lit = VoxelPointLight(i.wpos, VoxelFaceNormal(i.wpos));
-                    c.rgb += tex.rgb * lit * lerp(0.25, 1.25, dark);
+                    c.rgb += tex.rgb * lit * lerp(0.24, 1.42, dark);
                 }
                 UNITY_APPLY_FOG(i.fogCoord, c);
+                c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze);
                 c.a = 1;
                 return c;
             }

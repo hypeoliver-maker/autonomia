@@ -3,17 +3,17 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// Keeps a few goblins around the player. README: goblins live mostly in caves. Underground (well
-    /// below the surface) they show up in cave air 14-34 blocks away, up to 6 at a time; on the surface
-    /// only at night, up to 3. Never closer than 12 blocks, never in water or lava, never in dev mode.
+    /// Caves can hold six goblins 14-34 blocks away. On the surface, allow one distant
+    /// encounter after a quiet stretch of night. Never spawn in water, lava or dev mode.
     /// Goblins far away (over 64 blocks) are removed. Mix: half warriors, 30% crossbowmen, 20% bombers.
     /// </summary>
     public sealed class GoblinSpawner : MonoBehaviour
     {
-        const int MaxUnderground = 6, MaxSurface = 3;
+        const int MaxUnderground = 6, MaxSurface = 1;
+        const float CheckInterval = 2f, SurfaceDelay = 60f;
         const float DespawnDistance = 64f;
 
-        float timer;
+        float timer, quietNight;
         int lastSeed;
         DayNightCycle sky;
         readonly System.Random rng = new System.Random();
@@ -28,7 +28,7 @@ namespace Autonomia
 
             timer -= Time.deltaTime;
             if (timer > 0f) return;
-            timer = 2f;
+            timer = CheckInterval;
 
             Vector3 p = gm.Player.transform.position;
             for (int i = Goblin.All.Count - 1; i >= 0; i--)
@@ -38,18 +38,29 @@ namespace Autonomia
                 if ((g.transform.position - p).sqrMagnitude > DespawnDistance * DespawnDistance) Destroy(g.gameObject);
             }
             if (gm.Player.DevMode || gm.Dead) return;
+            if (world.Sites?.Encounter(world, p) == true) { quietNight = 0f; return; }
 
             int px = Mathf.FloorToInt(p.x), pz = Mathf.FloorToInt(p.z);
             bool underground = p.y < world.Generator.Height(px, pz) - 6;
             if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
             bool night = sky != null && sky.Night > 0.6f;
-            int max = underground ? MaxUnderground : night ? MaxSurface : 0;
-            if (Goblin.All.Count >= max) return;
+            if (underground)
+            {
+                quietNight = 0f;
+                if (Goblin.All.Count >= MaxUnderground) return;
+            }
+            else
+            {
+                if (!night || Goblin.All.Count >= MaxSurface) { quietNight = 0f; return; }
+                quietNight += CheckInterval;
+                if (quietNight < SurfaceDelay) return;
+                quietNight = 0f;
+            }
 
             for (int attempt = 0; attempt < 12; attempt++)
             {
                 double a = rng.NextDouble() * System.Math.PI * 2.0;
-                float d = 14f + (float)rng.NextDouble() * 20f;
+                float d = (underground ? 14f : 32f) + (float)rng.NextDouble() * 20f;
                 int x = px + Mathf.RoundToInt((float)System.Math.Cos(a) * d), z = pz + Mathf.RoundToInt((float)System.Math.Sin(a) * d);
                 if (x < 2 || z < 2 || x >= WorldSettings.SizeBlocks - 2 || z >= WorldSettings.SizeBlocks - 2) continue;
                 int ground = world.Generator.Height(x, z);
@@ -85,6 +96,7 @@ namespace Autonomia
 
         void ClearAll()
         {
+            quietNight = 0f;
             for (int i = Goblin.All.Count - 1; i >= 0; i--)
                 if (Goblin.All[i] != null) Destroy(Goblin.All[i].gameObject);
         }

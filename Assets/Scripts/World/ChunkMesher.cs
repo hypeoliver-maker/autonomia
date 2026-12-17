@@ -61,9 +61,9 @@ namespace Autonomia
         // darkest in hard stone. Faces get this tint by how far under the ground the open side is.
         // The vertex alpha says how much sky reaches the face (1 = open sky, 0 = deep cave or glowing):
         // the voxel shaders only apply the night darkening that much, so caves are equally dark day and night.
-        static readonly Color SoftCave = new Color(0.34f, 0.27f, 0.20f);
-        static readonly Color RegularCave = new Color(0.18f, 0.21f, 0.29f);
-        static readonly Color HardCave = new Color(0.14f, 0.11f, 0.22f);
+        static readonly Color SoftCave = new Color(0.25f, 0.225f, 0.20f);
+        static readonly Color RegularCave = new Color(0.145f, 0.18f, 0.23f);
+        static readonly Color HardCave = new Color(0.13f, 0.11f, 0.18f);
 
         /// <summary>How far under the ground (as generated) the open space at (nx, ny, nz) is.</summary>
         static int DepthAt(Chunk c, int nx, int ny, int nz) => c.GroundAt(Mathf.Clamp(nx, -1, S), Mathf.Clamp(nz, -1, S)) - ny;
@@ -85,7 +85,12 @@ namespace Autonomia
             }
             int col = Mathf.Clamp(x, 0, S - 1) + Mathf.Clamp(z, 0, S - 1) * S;
             Color tint = ny >= c.SoftBottom[col] ? SoftCave : ny >= c.HardTop[col] ? RegularCave : HardCave;
-            float under = Mathf.Clamp01(depth / 6f);
+            float under = Mathf.SmoothStep(0f, 1f, depth / 6f);
+            if (type == BlockType.RuinBrick)
+            {
+                tint = new Color(0.135f, 0.165f, 0.18f);
+                under = Mathf.Max(under, 0.92f);
+            }
             Color lit = Color.Lerp(Color.white, tint, under) * shade;
             byte sky = (byte)Mathf.RoundToInt((1f - under) * 255f);
             return new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(lit.r * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(lit.g * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(lit.b * 255f), 0, 255), sky);
@@ -104,7 +109,7 @@ namespace Autonomia
         }
 
         /// <summary>A small box inside the block cell (from x0,y0,z0 to x1,y1,z1, all 0..1).</summary>
-        static void AddBox(BlockType type, int x, int y, int z, float x0, float y0, float z0, float x1, float y1, float z1, float tileW, float pad, float inset = 0f)
+        static void AddBox(BlockType type, int x, int y, int z, float x0, float y0, float z0, float x1, float y1, float z1, float tileW, float pad, float inset = 0f, int skipFaces = 0)
         {
             int tile = BlockInfo.Tile(type, 0);
             // 'inset' samples only the middle of the tile, so a thin cable shows the strand, not a squashed picture.
@@ -112,6 +117,7 @@ namespace Autonomia
             float u0 = tile * tileW + p * tileW, u1 = (tile + 1) * tileW - p * tileW;
             for (int f = 0; f < 6; f++)
             {
+                if ((skipFaces & (1 << f)) != 0) continue;
                 if (f == 1 && y0 <= 0f) continue; // bottom: lies on the ground
                 byte sh = (byte)Mathf.RoundToInt(Shade[f] * 255f);
                 // Light sources shine at full brightness (alpha 0 = no night darkening), like lava.
@@ -126,8 +132,9 @@ namespace Autonomia
                     Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(p, 1f - p, QuadUv[k].y)));
                     Colors.Add(col);
                 }
-                Tris.Add(start); Tris.Add(start + 1); Tris.Add(start + 2);
-                Tris.Add(start); Tris.Add(start + 2); Tris.Add(start + 3);
+                var tris = type == BlockType.TransportPipe ? WaterTris : Tris;
+                tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
+                tris.Add(start); tris.Add(start + 2); tris.Add(start + 3);
             }
         }
 
@@ -135,8 +142,7 @@ namespace Autonomia
         static bool CableJoins(BlockType self, BlockType other)
         {
             if (self == BlockType.TransportPipe)
-                return other == BlockType.TransportPipe || other == BlockType.Crate || other == BlockType.ClayKiln ||
-                       other == BlockType.ElectricFurnace || other == BlockType.Grinder || other == BlockType.BlastFurnace;
+                return other == BlockType.TransportPipe || other == BlockType.ItemPump || PipeRouting.Compatible(other);
             return BlockInfo.IsCable(other) && other != BlockType.TransportPipe || Machines.IsPowerBlock(other);
         }
 
@@ -144,11 +150,13 @@ namespace Autonomia
         static void AddCable(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
             float lo = type == BlockType.TransportPipe ? 0.3f : 0.38f, hi = 1f - lo;
-            const float inset = 0.3f;
-            AddBox(type, x, y, z, lo, lo, lo, hi, hi, hi, tileW, pad, inset);
+            bool pipe = type == BlockType.TransportPipe;
+            float inset = pipe ? 0f : 0.3f;
+            int joins = 0;
             for (int f = 0; f < 6; f++)
             {
                 if (!CableJoins(type, Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]))) continue;
+                joins |= 1 << f;
                 float ax0 = lo, ay0 = lo, az0 = lo, ax1 = hi, ay1 = hi, az1 = hi;
                 switch (f)
                 {
@@ -159,8 +167,9 @@ namespace Autonomia
                     case 4: az0 = hi; az1 = 1f; break;
                     default: az0 = 0f; az1 = lo; break;
                 }
-                AddBox(type, x, y, z, ax0, ay0, az0, ax1, ay1, az1, tileW, pad, inset);
+                AddBox(type, x, y, z, ax0, ay0, az0, ax1, ay1, az1, tileW, pad, inset, pipe ? 3 << (f & ~1) : 0);
             }
+            AddBox(type, x, y, z, lo, lo, lo, hi, hi, hi, tileW, pad, inset, pipe ? joins : 0);
         }
 
         /// <summary>

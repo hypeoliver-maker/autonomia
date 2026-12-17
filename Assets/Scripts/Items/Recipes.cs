@@ -75,16 +75,37 @@ namespace Autonomia
             Shaped(0, I(ItemId.IronSword), 1, new[] { "I", "I", "S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.IronAxe), 1, new[] { "II", "IS", ".S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
 
+            // ---- tier 1: metalworking ----
+            Shaped(1, I(ItemId.Hammer), 1, new[] { "III", "ISI", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
+            Shapeless(1, I(ItemId.IronPlate), 1, I(ItemId.Hammer), I(ItemId.IronIngot));
+            Shapeless(1, I(ItemId.CopperPlate), 1, I(ItemId.Hammer), I(ItemId.CopperIngot));
+            Shapeless(1, I(ItemId.TinPlate), 1, I(ItemId.Hammer), I(ItemId.TinIngot));
+            Shaped(1, I(ItemId.MachineCasing), 1, new[] { "PPP", "P.P", "PPP" }, 'P', I(ItemId.IronPlate));
+
+            Shaped(1, I(ItemId.IronGear), 2, new[] { ".I.", "I.I", ".I." }, 'I', I(ItemId.IronIngot));
+            Shaped(1, I(ItemId.AdvancedCircuit), 1, new[] { "TWT", ".E.", "TDT" },
+                'T', I(ItemId.TinIngot), 'W', B(BlockType.CopperWire), 'E', I(ItemId.ElectronicCircuit), 'D', I(ItemId.DenseCopperCoil));
+            Shaped(1, I(ItemId.BasicDrill), 1, new[] { ".P.", "GEG", ".B." },
+                'P', I(ItemId.IronPickaxe), 'G', I(ItemId.IronGear), 'E', I(ItemId.ElectronicCircuit), 'B', I(ItemId.BatteryCell));
+            Shaped(1, I(ItemId.IndustrialDrill), 1, new[] { "CCC", ".D.", ".A." },
+                'C', I(ItemId.Cobaltine), 'D', I(ItemId.BasicDrill), 'A', I(ItemId.AdvancedCircuit));
+
+            Shaped(1, B(BlockType.TransportPipe), 1, new[] { "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
+
+            Shaped(1, B(BlockType.ItemPump), 1, new[] { ".E.", "GMP", ".W." },
+                'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
+                'P', B(BlockType.TransportPipe), 'W', B(BlockType.CopperWire));
+
             // ---- tier 1: power ----
             Shaped(1, B(BlockType.CopperWire), 6, new[] { "CCC" }, 'C', I(ItemId.CopperIngot));
             Shapeless(1, B(BlockType.InsulatedCopperWire), 1, B(BlockType.CopperWire), I(ItemId.Rubber));
             Shaped(1, I(ItemId.CopperCoil), 1, new[] { "WWW", "WIW", "WWW" }, 'W', B(BlockType.CopperWire), 'I', I(ItemId.IronIngot));
             Shaped(1, I(ItemId.DenseCopperCoil), 1, new[] { "WCW", "CIC", "WCW" },
                 'W', B(BlockType.CopperWire), 'C', I(ItemId.CopperCoil), 'I', I(ItemId.IronIngot));
-            Shaped(1, B(BlockType.Generator), 1, new[] { "III", "IKI", "ICI" },
-                'I', I(ItemId.IronIngot), 'K', B(BlockType.ClayKiln), 'C', I(ItemId.CopperCoil));
-            Shaped(1, B(BlockType.ElectricFurnace), 1, new[] { "IWI", "IKI", "ICI" },
-                'I', I(ItemId.IronIngot), 'C', I(ItemId.CopperIngot), 'K', B(BlockType.ClayKiln), 'W', B(BlockType.CopperWire));
+            Shaped(1, B(BlockType.Generator), 1, new[] { ".M", "GK", ".C" },
+                'M', I(ItemId.MachineCasing), 'K', B(BlockType.ClayKiln), 'C', I(ItemId.CopperCoil), 'G', I(ItemId.IronGear));
+            Shaped(1, B(BlockType.ElectricFurnace), 1, new[] { ".W.", "MKC" },
+                'M', I(ItemId.MachineCasing), 'C', I(ItemId.CopperIngot), 'K', B(BlockType.ClayKiln), 'W', B(BlockType.CopperWire));
             // Solar panels are meant to be a big project: glass, two circuits, a whole generator, and
             // silicon wafers that only a working electric furnace can make.
             Shaped(1, B(BlockType.SolarPanel), 1, new[] { "GGG", "EKE", "SSS" },
@@ -95,8 +116,8 @@ namespace Autonomia
             Shaped(1, I(ItemId.TinWireCoil), 1, new[] { "WWW", "WCW", "WWW" }, 'W', I(ItemId.TinWire), 'C', I(ItemId.CopperIngot));
             Shaped(1, I(ItemId.BatteryCell), 1, new[] { ".I.", "TKT", "TKT" },
                 'I', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinIngot), 'K', I(ItemId.TinWireCoil));
-            Shaped(1, B(BlockType.BatteryBox), 1, new[] { "PIP", "BBB", "PPP" },
-                'P', B(BlockType.Planks), 'I', B(BlockType.InsulatedCopperWire), 'B', I(ItemId.BatteryCell));
+            Shaped(1, B(BlockType.BatteryBox), 1, new[] { "PIP", "BBB", "PMP" },
+                'P', B(BlockType.Planks), 'I', B(BlockType.InsulatedCopperWire), 'B', I(ItemId.BatteryCell), 'M', I(ItemId.MachineCasing));
 
             // ---- smelting (clay kiln and electric furnace) ----
             // 'heat' is what each smelt costs in heat units: a tough metal costs more, so one coal (10 units)
@@ -132,6 +153,32 @@ namespace Autonomia
             return null;
         }
 
+        /// <summary>Commit one craft only if all ingredients match and the whole output fits.</summary>
+        public static bool TryCraft(ItemStack[] grid, int size, ref ItemStack held)
+        {
+            if ((size != 2 && size != 3) || grid.Length != size * size) return false;
+            var recipe = Match(grid, size);
+            if (recipe == null) return false;
+            int max = ItemInfo.MaxStackOf(recipe.Output);
+            if (!held.IsEmpty && (held.id != recipe.Output || held.count > max - recipe.Count)) return false;
+
+            float charge = 0f;
+            for (int i = 0; i < grid.Length; i++)
+            {
+                if (grid[i].id == I(ItemId.BasicDrill)) charge = grid[i].ChargeWh;
+                if (grid[i].IsEmpty) continue;
+                if (grid[i].id == I(ItemId.Hammer))
+                {
+                    if (++grid[i].wear >= ItemInfo.Durability(grid[i].id)) grid[i] = default;
+                }
+                else if (--grid[i].count == 0) grid[i] = default;
+            }
+            if (held.IsEmpty) held = ItemStack.Of(recipe.Output, recipe.Count);
+            else held.count += recipe.Count;
+            if (held.id == I(ItemId.IndustrialDrill)) held.ChargeWh = charge;
+            return true;
+        }
+
         static bool MatchShaped(Recipe r, ItemStack[] grid, int size)
         {
             for (int oy = 0; oy + r.Height <= size; oy++)
@@ -164,6 +211,7 @@ namespace Autonomia
                 if (st.IsEmpty) continue;
                 int i = need.IndexOf(st.id);
                 if (i < 0) return false;
+                if (st.id == I(ItemId.Hammer) && (st.count != 1 || st.wear < 0 || st.wear >= ItemInfo.Durability(st.id))) return false;
                 need.RemoveAt(i);
             }
             return need.Count == 0;

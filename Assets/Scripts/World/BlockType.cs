@@ -57,11 +57,13 @@ namespace Autonomia
         SaplingOak = 44,
         SaplingPine = 45,
         SaplingRubber = 46,
+        ItemPump = 47,
+        RuinBrick = 48,
     }
 
     public static class BlockInfo
     {
-        public const int TileCount = 46;
+        public const int TileCount = 48;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -105,6 +107,8 @@ namespace Autonomia
                 case BlockType.CopperWire: return 30;
                 case BlockType.InsulatedCopperWire: return 31;
                 case BlockType.TransportPipe: return 32;
+                case BlockType.ItemPump: return 46;
+                case BlockType.RuinBrick: return 47;
                 case BlockType.Planks: return 33;
                 case BlockType.CraftingTable: return face == 0 ? 34 : face == 1 ? 33 : 35;
                 case BlockType.Crate: return 36;

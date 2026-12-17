@@ -30,7 +30,7 @@ namespace Autonomia
         public static string GradeName(int grade) => grade == Poor ? "Poor" : grade == Rich ? "Rich" : "Normal";
 
         static bool NeedsPickaxe(BlockType b) =>
-            b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b);
+            b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b);
 
         static bool IsWood(BlockType b) =>
             BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || b == BlockType.Crate;
@@ -38,7 +38,7 @@ namespace Autonomia
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
             b == BlockType.CopperWire || b == BlockType.InsulatedCopperWire || b == BlockType.BlastFurnace || b == BlockType.TransportPipe ||
-            b == BlockType.Grinder;
+            b == BlockType.Grinder || b == BlockType.ItemPump;
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)
@@ -61,6 +61,7 @@ namespace Autonomia
                 case BlockType.CraftingTable:
                 case BlockType.Crate: return 2f;
                 case BlockType.ClayKiln: return 1.5f;
+                case BlockType.RuinBrick:
                 case BlockType.SoftStone: return 1.5f;
                 case BlockType.Stone: return 8f;
                 case BlockType.HardStone: return 20f;
@@ -81,6 +82,18 @@ namespace Autonomia
             var tool = ItemInfo.Tool(held);
             int tier = ItemInfo.ToolTier(held);
             if (tool == ToolKind.Drill) { seconds = 0.06f; return true; }
+
+            if (ItemInfo.IsPoweredTool(held))
+            {
+                if (b == BlockType.HardStone || b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
+                if (tier < 2 && (b == BlockType.Stone || b == BlockType.GoldOre))
+                {
+                    why = "Requires an industrial drill";
+                    return false;
+                }
+                if (NeedsPickaxe(b) || IsMachine(b)) seconds = b == BlockType.Stone ? 1.4f : seconds / (tier == 2 ? 3f : 1.9f);
+                return true;
+            }
 
             if (NeedsPickaxe(b))
             {

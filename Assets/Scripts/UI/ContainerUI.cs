@@ -36,11 +36,20 @@ namespace Autonomia
             tiny.fontSize = Mathf.RoundToInt(9 * s);
         }
 
-        /// <summary>Puts anything left in the crafting grids back into the inventory (when a panel closes).</summary>
-        public static void ReturnGrids(Inventory inv)
+        /// <summary>Move both grids into this world's pending returns before closing or saving.</summary>
+        public static void CollectGrids(System.Collections.Generic.List<ItemStack> pending)
         {
-            for (int i = 0; i < grid2.Length; i++) { if (!grid2[i].IsEmpty) inv.Add(grid2[i]); grid2[i] = default; }
-            for (int i = 0; i < grid3.Length; i++) { if (!grid3[i].IsEmpty) inv.Add(grid3[i]); grid3[i] = default; }
+            Collect(grid2);
+            Collect(grid3);
+
+            void Collect(ItemStack[] grid)
+            {
+                for (int i = 0; i < grid.Length; i++)
+                {
+                    if (!grid[i].IsEmpty) pending.Add(grid[i]);
+                    grid[i] = default;
+                }
+            }
         }
 
         // ---- slots -------------------------------------------------------------------------------
@@ -82,9 +91,10 @@ namespace Autonomia
                     GUI.Label(cr, st.count.ToString(), small);
                 }
                 int dur = ItemInfo.Durability(st.id);
-                if (dur > 0 && st.wear > 0)
+                int capacity = ItemInfo.CapacityWh(st.id);
+                if (capacity > 0 || dur > 0 && st.wear > 0)
                 {
-                    float left = 1f - st.wear / (float)dur;
+                    float left = capacity > 0 ? st.ChargeWh / capacity : 1f - st.wear / (float)dur;
                     GUI.color = Color.black;
                     GUI.DrawTexture(new Rect(icon.x, icon.yMax - 4f * s, icon.width, 3f * s), Texture2D.whiteTexture);
                     GUI.color = Color.Lerp(Color.red, Color.green, left);
@@ -93,6 +103,7 @@ namespace Autonomia
                 if (r.Contains(Event.current.mousePosition))
                 {
                     tooltip = ItemInfo.Name(st.id);
+                    if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
                     if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
                 }
             }
@@ -213,22 +224,8 @@ namespace Autonomia
             var output = recipe == null ? default : ItemStack.Of(recipe.Output, recipe.Count);
             var orect = new Rect(ox + 8f * s, oy, slot - 2f * s, slot - 2f * s);
             DrawSlot(orect, output, false, s);
-            if (recipe != null && Clicked(orect)) Craft(gm, grid, recipe, ref held);
-        }
-
-        static void Craft(GameManager gm, ItemStack[] grid, Recipe recipe, ref ItemStack held)
-        {
-            int max = ItemInfo.MaxStackOf(recipe.Output);
-            if (!held.IsEmpty && (held.id != recipe.Output || held.count + recipe.Count > max)) return;
-            for (int i = 0; i < grid.Length; i++)
-            {
-                if (grid[i].IsEmpty) continue;
-                grid[i].count--;
-                if (grid[i].count <= 0) grid[i] = default;
-            }
-            if (held.IsEmpty) held = ItemStack.Of(recipe.Output, recipe.Count);
-            else held.count += recipe.Count;
-            if (!gm.Player.DevMode) gm.Player.Hunger.Exhaust(0.5f);   // crafting is work: it costs a little food
+            if (recipe != null && Clicked(orect) && Recipes.TryCraft(grid, size, ref held) && !gm.Player.DevMode)
+                gm.Player.Hunger.Exhaust(0.5f);
         }
 
         // ---- machines ------------------------------------------------------------------------
@@ -280,10 +277,16 @@ namespace Autonomia
                     Slot(new Rect(cx - 0.1f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 1, ref held, s, Nothing);
                     break;
 
+                case BlockType.ItemPump:
+                    Slot(new Rect(cx - 4f * slot, y + 12f * s, slot, slot), m.Slots, 0, ref held, s, Nothing);
+                    GUI.Label(new Rect(cx - 2.7f * slot, y, 7f * slot, 2.5f * slot),
+                        $"<b>In transit   ·   {Machines.PumpW:0} W</b>\nSupply from an adjacent crate or machine output. Run iron pipes to a separate destination. Click the slot to recover cargo.", text);
+                    break;
                 case BlockType.BatteryBox:
+                    Slot(new Rect(cx - 4.4f * slot, y + 12f * s, slot, slot), m.Slots, 0, ref held, s, ItemInfo.IsPoweredTool);
                     Bar(new Rect(cx - 3f * slot, y + 16f * s, slot * 6f, 20f * s), m.Energy / Machines.BatteryWh, new Color(0.3f, 0.9f, 0.35f));
                     GUI.Label(new Rect(cx - 3f * slot, y + 44f * s, slot * 7f, slot * 1.6f),
-                        $"<b>{m.Energy:0} / {Machines.BatteryWh:0} Wh</b>", text);
+                        $"<b>{m.Energy:0} / {Machines.BatteryWh:0} Wh</b>   ·   Insert a drill to charge", text);
                     break;
 
                 case BlockType.SolarPanel:

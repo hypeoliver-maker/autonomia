@@ -47,7 +47,15 @@ namespace Autonomia
 
         void Update()
         {
-            if (gm == null || !gm.InGame) { Fade(Kind.Clear, 3f); Overcast = 0f; if (rainFx != null) SetRain(0f); return; }
+            if (gm == null || !gm.InGame)
+            {
+                Fade(Kind.Clear, 3f);
+                Overcast = flash = 0f;
+                thunderAt = -1f;
+                if (thunderAudio != null && thunderAudio.isPlaying) thunderAudio.Stop();
+                if (rainFx != null) SetRain(0f);
+                return;
+            }
 
             if (Time.time >= nextChange) PickNext();
             if (gm.Player.DevMode && Input.GetKeyDown(KeyCode.F6)) { Current = (Kind)(((int)Current + 1) % 4); nextChange = Time.time + 240f; gm.ShowToast("Weather: " + Current); }
@@ -89,7 +97,7 @@ namespace Autonomia
             if (w == null) return true;
             var p = (cam != null ? cam : (cam = Camera.main)).transform.position;
             int x = Mathf.FloorToInt(p.x), z = Mathf.FloorToInt(p.z), y0 = Mathf.FloorToInt(p.y) + 1;
-            for (int y = y0; y < y0 + 96; y += 2)
+            for (int y = y0; y < y0 + 96; y++)
             {
                 var b = w.GetBlock(x, y, z);
                 if (b != BlockType.Air && b != BlockType.Water) return false;
@@ -206,9 +214,14 @@ namespace Autonomia
 
         // ---- lightning and thunder ---------------------------------------------------------
 
+        // The listener applies master volume. Follow shelter and SFX changes during the rumble.
+        float ThunderVolume => Mathf.Lerp(0.12f, 0.65f, exposure) * storm * GameSettings.SfxVolume;
+
         void UpdateLightning()
         {
             flash = Mathf.MoveTowards(flash, 0f, Time.deltaTime * 4f);
+            if (thunderAudio != null && thunderAudio.isPlaying) thunderAudio.volume = ThunderVolume;
+            if (Current != Kind.Storm) { thunderAt = -1f; return; }
             if (storm * exposure > 0.6f)
             {
                 if (Time.time >= nextBolt)
@@ -233,7 +246,7 @@ namespace Autonomia
                     thunderAudio = gameObject.AddComponent<AudioSource>();
                     thunderAudio.clip = thunderClip; thunderAudio.spatialBlend = 0f; thunderAudio.playOnAwake = false;
                 }
-                thunderAudio.volume = Mathf.Clamp01(0.9f * GameSettings.SfxVolume * GameSettings.MasterVolume);
+                thunderAudio.volume = ThunderVolume;
                 thunderAudio.Play();
             }
         }
@@ -293,7 +306,8 @@ namespace Autonomia
                     lp += (white - lp) * 0.02f;
                     lp2 += (lp - lp2) * 0.1f;
                     float env = (1f - t) * (1f - t) * (0.6f + 0.4f * Mathf.Sin(t * 40f));
-                    data[i] = lp2 * 14f * env * gain;
+                    // Keep the seeded rumble below full scale and soften its onset.
+                    data[i] = lp2 * 5f * env * gain * Mathf.Min(1f, i / (rate * 0.03f));
                 }
                 else
                 {

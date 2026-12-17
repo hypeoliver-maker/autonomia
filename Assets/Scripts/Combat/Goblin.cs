@@ -20,13 +20,17 @@ namespace Autonomia
 
         public GoblinKind Kind { get; private set; }
         public int Health { get; private set; }
+        public int GuardId = -1;
+        public Vector3 Post;
+        public System.Action OnDefeat;
         public int MaxHealth { get; private set; }
 
         public const float HalfWidth = 0.3f, Height = 1.75f;
         const float Eps = 0.001f;
 
         Vector3 velocity, push;
-        bool grounded;
+        const float NoticeRange = 8f, PursuitRange = 15f;
+        bool grounded, hunting;
         float attackCooldown, hurtFlash, fuse = -1f, reload, walkPhase, wanderTimer, lastSeenHurt = -10f;
         Vector3 wanderDir;
         Transform model, armL, armR, legL, legR;
@@ -153,6 +157,7 @@ namespace Autonomia
             velocity.y = Mathf.Max(velocity.y, knock.y);
             if (Kind == GoblinKind.Bomber && fuse >= 0f) fuse = -1f;   // knocked out of its fuse
             if (Health > 0) return false;
+            OnDefeat?.Invoke();
             DropLoot();
             Destroy(gameObject);
             return true;
@@ -195,7 +200,10 @@ namespace Autonomia
             Vector3 target = player.transform.position;
             Vector3 to = target - me; to.y = 0f;
             float dist = to.magnitude;
-            bool hunting = !player.DevMode && !gm.Dead && dist < 28f;
+            // A longer pursuit range lets crossbowmen back away without losing their target.
+            float range = hunting ? PursuitRange : NoticeRange;
+            hunting = !player.DevMode && !gm.Dead && (target - me).sqrMagnitude <= range * range
+                && CanSee(world, me + Vector3.up * 1.45f, player.CameraPivot.position);
 
             Vector3 wish = Vector3.zero;
             float speed = Kind == GoblinKind.Bomber ? 3.4f : Kind == GoblinKind.Warrior ? 3.1f : 2.7f;
@@ -210,6 +218,12 @@ namespace Autonomia
                     wanderDir = Random.value < 0.4f ? Vector3.zero : Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
                 }
                 wish = wanderDir;
+                if (GuardId >= 0)
+                {
+                    Vector3 home = Post - me;
+                    home.y = 0f;
+                    if (home.sqrMagnitude > 4f) wish = home.normalized;
+                }
                 speed *= 0.4f;
             }
             else
@@ -230,7 +244,7 @@ namespace Autonomia
                         if (dist < 7f) wish = -dir;
                         else if (dist > 12f) wish = dir;
                         else wish = Vector3.Cross(Vector3.up, dir) * (Mathf.Sin(Time.time * 0.7f + GetInstanceHash()) > 0f ? 0.6f : -0.6f);
-                        if (reload <= 0f && dist < 22f && CanSee(world, me + Vector3.up * 1.45f, player.CameraPivot.position))
+                        if (reload <= 0f && dist < 22f)
                         {
                             reload = 2.4f;
                             Vector3 from = me + Vector3.up * 1.3f + dir * 0.4f;
@@ -302,6 +316,7 @@ namespace Autonomia
             Vector3 centre = transform.position + Vector3.up * 0.8f;
             float d = Vector3.Distance(centre, player.transform.position + Vector3.up * 0.9f);
             if (d < 5f) player.Health.Hit(Mathf.Max(1, Mathf.RoundToInt(16f * (1f - d / 5f))), centre, 11f);
+            OnDefeat?.Invoke();
             Blast.Show(centre);
             Destroy(gameObject);
         }

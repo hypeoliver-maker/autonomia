@@ -55,15 +55,26 @@ namespace Autonomia
                 return;
             }
 
+            Vector3 eye = gm.Player.CameraPivot.position;
+            int n = 0;
+            // Faint fixed sconces only in loaded sites. A removed or replaced torch loses the site glow.
+            var sites = gm.World.Sites;
+            if (sites != null)
+            foreach (var group in sites.Lamps.Values)
+            foreach (var p in group)
+            {
+                var point = (Vector3)p + new Vector3(0.5f, 0.65f, 0.5f);
+                float d = (point - eye).sqrMagnitude;
+                if (d < 36f * 36f && gm.World.GetBlock(p.x, p.y, p.z) == BlockType.Torch && !gm.World.HasEdit(p))
+                    Add(ref n, point, 5.5f, TorchColour * (1.25f + 0.07f * Mathf.Sin(Time.time * 8 + p.x)), d);
+            }
+
             bool hasHelmet = gm.Inventory != null && gm.Inventory.CountOf((ushort)ItemId.LanternHelmet) > 0;
             if (hasHelmet && !gm.Paused && !gm.InventoryOpen && Input.GetKeyDown(KeyCode.H))
             {
                 HelmetOn = !HelmetOn;
                 gm.ShowToast(HelmetOn ? "Helmet lamp on" : "Helmet lamp off");
             }
-
-            Vector3 eye = gm.Player.CameraPivot.position;
-            int n = 0;
 
             if (hasHelmet && HelmetOn)
             {

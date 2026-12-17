@@ -18,7 +18,9 @@ float3 VoxelPointLight(float3 wpos, float3 n)
     {
         if (k >= count) break;
         float3 d = _PtPos[k].xyz - wpos;
-        float dist = length(d);
+        float dist2 = dot(d, d);
+        if (dist2 >= _PtPos[k].w * _PtPos[k].w) continue;
+        float dist = sqrt(dist2);
         float a = saturate(1.0 - dist / _PtPos[k].w);
         a *= a;
         float ndl = dot(n, d / max(dist, 0.0001));

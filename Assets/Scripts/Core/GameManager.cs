@@ -8,7 +8,7 @@ namespace Autonomia
     /// <summary>
     /// Sets the whole game up at runtime (world, player, camera, HUD), so an empty scene is enough.
     /// Starts at the title screen; a world is entered from the world list. Keys: WASD move, Space jump,
-    /// Shift sprint, 1-9/scroll hotbar, E inventory, F1 dev mode (fly), F5 camera view, F11 fullscreen,
+    /// Shift sprint, 1-9/scroll hotbar, E inventory, F1 dev mode (fly), F11 fullscreen,
     /// left mouse break, right mouse place, Esc menu.
     /// </summary>
     public sealed class GameManager : MonoBehaviour
@@ -33,7 +33,6 @@ namespace Autonomia
         Material material;
         Camera cam;
         GameHud hud;
-        PlayerModel model;
         static readonly Color Sky = new Color(0.55f, 0.74f, 0.95f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -82,9 +81,7 @@ namespace Autonomia
             RenderSettings.fogStartDistance = view * 0.55f;
             RenderSettings.fogEndDistance = view * 0.97f;
 
-            var blocks = playerObj.AddComponent<BlockInteraction>();
-            model = playerObj.AddComponent<PlayerModel>();
-            model.Init(cam, blocks);
+            playerObj.AddComponent<BlockInteraction>();
             playerObj.AddComponent<BreakEffects>();   // first-person hand, cracks and chips while breaking
 
             hud = gameObject.AddComponent<GameHud>();
@@ -120,7 +117,7 @@ namespace Autonomia
         public void OpenWorld(WorldInfo info)
         {
             var d = info.Data;
-            World.Init(d.seed, material);
+            World.Init(d.seed, material, d);
             World.ImportEdits(d.edits);
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
             Inventory.Clear();
@@ -150,6 +147,7 @@ namespace Autonomia
             SaveSystem.Touch(info);
             SetPaused(false);
             ShowToast(d.hasPlayer ? "Welcome back" : "Welcome to " + info.Name);
+            if (d.pendingReturns?.Count > 0) hud.ReturnItems();
         }
 
         /// <summary>If the terrain changed since the save (new generator), lift the player out of solid ground.</summary>
@@ -183,6 +181,7 @@ namespace Autonomia
             if (!InGame) return;
             try
             {
+                hud.ReturnItems();
                 SaveSystem.Save(CurrentWorld, this);
                 if (announce) ShowToast("Game saved");
             }
@@ -228,7 +227,12 @@ namespace Autonomia
 
         public void SetInventoryOpen(bool open)
         {
-            if (!open) { Screen = UiScreen.None; ScreenEntity = null; }
+            if (!open)
+            {
+                if (InGame) hud.ReturnItems();
+                Screen = UiScreen.None;
+                ScreenEntity = null;
+            }
             else if (Screen == UiScreen.None) Screen = UiScreen.Inventory;
             InventoryOpen = open;
             Player.Frozen = Paused || open || !InGame;
@@ -269,7 +273,6 @@ namespace Autonomia
             {
                 if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
                 if (Input.GetKeyDown(KeyCode.F2) && Player.DevMode) GiveDevKit();
-                if (Input.GetKeyDown(KeyCode.F5)) model.CycleView();
                 if (Input.GetKeyDown(KeyCode.E)) SetInventoryOpen(!InventoryOpen);
                 for (int i = 0; i < Inventory.HotbarSize; i++)
                     if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Inventory.Selected = i;

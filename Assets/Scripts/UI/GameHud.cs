@@ -18,6 +18,7 @@ namespace Autonomia
         readonly TitleScreen title = new TitleScreen();
         // inventory
         ItemStack held;
+        float nextReturnCheck;
 
         // 9 x 8 heart shape, top row first.
         static readonly string[] HeartRows =
@@ -80,11 +81,34 @@ namespace Autonomia
             float instant = 1f / Mathf.Max(Time.unscaledDeltaTime, 0.0001f);
             fps = Mathf.Lerp(fps, instant, 0.05f);
             if (!gm.Paused) showOptions = false;
-            if (!gm.InventoryOpen)
+            if (gm.InGame && !gm.InventoryOpen && !gm.Paused && Time.time >= nextReturnCheck &&
+                gm.CurrentWorld.Data.pendingReturns?.Count > 0)
             {
-                if (!held.IsEmpty) { gm.Inventory.Add(held); held = default; }
-                ContainerUI.ReturnGrids(gm.Inventory);   // nothing is lost when a crafting panel closes
+                nextReturnCheck = Time.time + 0.5f;
+                RestorePendingItems();
             }
+        }
+
+        public void ReturnItems()
+        {
+            var pending = gm.CurrentWorld.Data.pendingReturns ??= new System.Collections.Generic.List<ItemStack>();
+            if (!held.IsEmpty) { pending.Add(held); held = default; }
+            ContainerUI.CollectGrids(pending);
+            RestorePendingItems();
+            if (pending.Count > 0) gm.ShowToast("Inventory full. Items will return when space opens.");
+        }
+
+        void RestorePendingItems()
+        {
+            var pending = gm.CurrentWorld.Data.pendingReturns;
+            int remaining = 0;
+            for (int i = 0; i < pending.Count; i++)
+            {
+                var stack = pending[i];
+                stack.count = gm.Inventory.Add(stack);
+                if (stack.count > 0) pending[remaining++] = stack;
+            }
+            pending.RemoveRange(remaining, pending.Count - remaining);
         }
 
         /// <summary>Esc closes the options screen first. Returns true if it did.</summary>
@@ -205,7 +229,7 @@ namespace Autonomia
             string text =
                 $"{gm.CurrentWorld.Name}\n{mode}\nSeed {gm.World.Seed}   World {WorldSettings.SizeBlocks}x{WorldSettings.SizeBlocks}\n" +
                 $"XYZ {p.x:0.0} / {p.y:0.0} / {p.z:0.0}   {fps:0} fps   chunks {gm.World.LoadedMeshCount}\n" +
-                "1-9 hotbar   E inventory   F1 dev mode   F2 dev kit (in dev mode)   F5 view   LMB hold to break   RMB use / place   Esc menu";
+                "1-9 hotbar   E inventory   F1 dev mode   F2 dev kit (in dev mode)   LMB hold to break   RMB use / place   Esc menu";
             GUI.Label(new Rect(10f * s, 8f * s, 900f * s, 140f * s), text, label);
         }
 

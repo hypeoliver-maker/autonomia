@@ -53,7 +53,7 @@ namespace Autonomia
                     GameSettings.Sensitivity = UiKit.Slider(Next(ref line, row, gap), "Mouse sensitivity", GameSettings.Sensitivity, 0.5f, 6f, GameSettings.Sensitivity.ToString("0.0"));
                     GameSettings.InvertY = UiKit.Toggle(Next(ref line, row, gap), "Invert mouse Y", GameSettings.InvertY);
                     var keys = new Rect(line.x, line.y, cw, row * 3.2f);
-                    GUI.Label(keys, "WASD move   Space jump   Shift sprint\n1-9 / scroll wheel hotbar   E inventory\nLeft mouse break   Right mouse place\nF1 dev mode (fly)   F5 camera view   F11 fullscreen   Esc menu", UiKit.Dimmed);
+                    GUI.Label(keys, "WASD move   Space jump   Shift sprint\n1-9 / scroll wheel hotbar   E inventory\nLeft mouse break   Right mouse place\nF1 dev mode (fly)   F11 fullscreen   Esc menu", UiKit.Dimmed);
                     break;
             }
 

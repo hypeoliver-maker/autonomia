@@ -13,6 +13,8 @@ namespace Autonomia
         public float Fuel, FuelMax;   // seconds of burning left / of the current fuel item
         public float Progress;        // seconds of smelting done on the current item
         public float Energy;          // battery box: watt-hours stored
+        public Vector3Int[] Route;     // pump -> pipe cells -> destination, cargo is always in Slots[0]
+        public float Retry;
         public Network Net;           // power network it belongs to (power blocks only)
     }
 
@@ -31,6 +33,7 @@ namespace Autonomia
         public byte type;
         public ItemStack[] slots;
         public float fuel, fuelMax, progress, energy;
+        public Vector3Int[] route;
     }
 
     /// <summary>
@@ -40,7 +43,7 @@ namespace Autonomia
     /// copper wire carries 4000 W, insulated copper wire 16000 W. When the network is short of
     /// power, furnaces run slower instead of stopping.
     /// </summary>
-    public sealed class Machines : MonoBehaviour
+    public sealed partial class Machines : MonoBehaviour
     {
         public static Machines Instance { get; private set; }
 
@@ -53,11 +56,12 @@ namespace Autonomia
         readonly List<Network> networks = new List<Network>();
         bool networksDirty = true;
         DayNightCycle sky;
+        readonly List<BlockEntity> taps = new List<BlockEntity>();
 
         void Awake() => Instance = this;
 
         public static bool IsEntityBlock(BlockType t) =>
-            t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
+            t == BlockType.ItemPump || t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
             t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
             BlockInfo.IsSapling(t);   // a sapling is an entity so its growth time is counted and saved
 
@@ -65,7 +69,7 @@ namespace Autonomia
         public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
 
         public static bool IsPowerBlock(BlockType t) =>
-            t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
+            t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
             t == BlockType.ElectricFurnace || t == BlockType.BatteryBox || t == BlockType.SolarPanel;
 
         static int SlotCount(BlockType t)
@@ -74,6 +78,8 @@ namespace Autonomia
             {
                 case BlockType.Crate: return 9;
                 case BlockType.ClayKiln: return 3;        // input, fuel, output
+                case BlockType.ItemPump: return 1;        // cargo in transit
+                case BlockType.BatteryBox: return 1;      // rechargeable tool
                 case BlockType.Generator: return 1;       // fuel
                 case BlockType.ElectricFurnace: return 2; // input, output
                 case BlockType.TreeTapBlock: return 1;    // raw rubber collected so far
@@ -100,6 +106,7 @@ namespace Autonomia
 
         public void Clear()
         {
+            ClearTransport();
             RubberUse.Clear();
             entities.Clear();
             networks.Clear();
@@ -121,11 +128,22 @@ namespace Autonomia
             return e;
         }
 
+        // Called during chunk generation, before GetBlock is safe for this chunk.
+        internal void SeedCrate(Vector3Int p, ItemStack[] loot)
+        {
+            if (entities.ContainsKey(p)) return;
+            var slots = new ItemStack[SlotCount(BlockType.Crate)];
+            Array.Copy(loot, slots, Mathf.Min(loot.Length, slots.Length));
+            entities.Add(p, new BlockEntity { Pos = p, Type = BlockType.Crate, Slots = slots });
+        }
+
         /// <summary>Called by the world whenever a block changes.</summary>
         public void OnBlockChanged(int x, int y, int z, BlockType before, BlockType after)
         {
             var p = new Vector3Int(x, y, z);
-            if (IsEntityBlock(before) && before != after) entities.Remove(p);
+            if (before == BlockType.TransportPipe) pipes.Remove(p);
+            if (after == BlockType.TransportPipe) pipes.Add(p);
+            if (IsEntityBlock(before) && before != after && entities.Remove(p, out var removed)) RemoveCargoVisual(removed);
             if (IsEntityBlock(after)) Get(p);
             if (IsPowerBlock(before) || IsPowerBlock(after)) networksDirty = true;
         }
@@ -149,8 +167,10 @@ namespace Autonomia
                 list.Add(new EntitySave
                 {
                     x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type,
-                    slots = e.Slots, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
+                    slots = (ItemStack[])e.Slots.Clone(), route = e.Route, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
                 });
+            foreach (var p in pipes)
+                list.Add(new EntitySave { x = p.x, y = p.y, z = p.z, type = (byte)BlockType.TransportPipe });
             // How often each rubber tree was tapped is saved as extra entries of type RubberLog (progress = the count).
             foreach (var kv in RubberUse)
                 list.Add(new EntitySave { x = kv.Key.x, y = kv.Key.y, z = kv.Key.z, type = (byte)BlockType.RubberLog, progress = kv.Value });
@@ -164,13 +184,14 @@ namespace Autonomia
             foreach (var s in saved)
             {
                 var t = (BlockType)s.type;
+                if (t == BlockType.TransportPipe) { pipes.Add(new Vector3Int(s.x, s.y, s.z)); continue; }
                 if (t == BlockType.RubberLog) { RubberUse[new Vector3Int(s.x, s.y, s.z)] = Mathf.RoundToInt(s.progress); continue; }
                 if (!IsEntityBlock(t)) continue;
                 var e = new BlockEntity
                 {
                     Pos = new Vector3Int(s.x, s.y, s.z), Type = t,
-                    Slots = s.slots != null && s.slots.Length == SlotCount(t) ? s.slots : new ItemStack[SlotCount(t)],
-                    Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
+                    Slots = s.slots != null && s.slots.Length == SlotCount(t) ? (ItemStack[])s.slots.Clone() : new ItemStack[SlotCount(t)],
+                    Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                 };
                 entities[e.Pos] = e;
             }
@@ -194,13 +215,15 @@ namespace Autonomia
         /// <summary>Runs every machine for dt seconds (the game calls this 10 times a second; tests call it directly).</summary>
         public void Step(float dt)
         {
+            if (dt <= 0f) return;
             if (networksDirty) RebuildNetworks();
             List<Vector3Int> burntOut = null;
             List<BlockEntity> grown = null;
+            taps.Clear();
             foreach (var e in entities.Values)
             {
                 if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
-                else if (e.Type == BlockType.TreeTapBlock) TickTap(e, dt);
+                else if (e.Type == BlockType.TreeTapBlock) taps.Add(e);
                 else if (BlockInfo.IsSapling(e.Type))
                 {
                     e.Progress += dt;
@@ -212,6 +235,8 @@ namespace Autonomia
                     if (e.Fuel <= 0f) (burntOut ?? (burntOut = new List<Vector3Int>())).Add(e.Pos);
                 }
             }
+            // Tap queries may generate a neighbouring chunk and register its loot.
+            foreach (var tap in taps) TickTap(tap, dt);
             // Torches and lanterns that ran out disappear (done after the loop: removing them changes the dictionary).
             if (burntOut != null && VoxelWorld.Instance != null)
                 foreach (var p in burntOut) VoxelWorld.Instance.SetBlock(p.x, p.y, p.z, BlockType.Air);
@@ -331,6 +356,7 @@ namespace Autonomia
             var generators = new List<BlockEntity>();
             var furnaces = new List<BlockEntity>();
             var batteries = new List<BlockEntity>();
+            List<BlockEntity> pumps = null;
             foreach (var e in n.Members)
             {
                 switch (e.Type)
@@ -341,12 +367,16 @@ namespace Autonomia
                         if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += FurnaceW; furnaces.Add(e); }
                         else e.Progress = 0f;
                         break;
+                    case BlockType.ItemPump:
+                        if (PreparePump(e, dt)) (pumps ??= new List<BlockEntity>()).Add(e);
+                        break;
                     case BlockType.BatteryBox: batteries.Add(e); storage += BatteryWh; stored += e.Energy; break;
                 }
             }
 
             // Generators only burn when something wants the power (a furnace, or a battery with room).
-            bool wanted = demand > solar || stored < storage - 0.01f;
+            float requested = demand + (pumps?.Count ?? 0) * PumpW;
+            bool wanted = requested > solar || stored < storage - 0.01f;
             float gen = 0f;
             foreach (var g in generators)
             {
@@ -361,6 +391,15 @@ namespace Autonomia
 
             float supply = gen + solar;
             float cap = n.CapacityW;
+            // Give existing furnaces priority. Admit only complete pump loads within the wire budget.
+            int running = 0;
+            if (pumps != null)
+            {
+                float available = supply;
+                foreach (var b in batteries) available += Mathf.Min(BatteryRateW, b.Energy * 3600f / dt);
+                running = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(cap, available) - demand) / PumpW), 0, pumps.Count);
+                demand += running * PumpW;
+            }
             float delivered;
             if (supply >= demand)
             {
@@ -376,7 +415,7 @@ namespace Autonomia
             }
             else
             {
-                float deficit = demand - supply, fromBatteries = 0f;
+                float deficit = Mathf.Min(demand, cap) - supply, fromBatteries = 0f;
                 foreach (var b in batteries)
                 {
                     if (deficit <= 0f) break;
@@ -394,10 +433,23 @@ namespace Autonomia
                 if (f.Progress >= ElectricSmeltTime(f.Slots[0])) { f.Progress = 0f; FinishSmelt(ref f.Slots[0], ref f.Slots[1]); }
             }
 
-            n.SupplyW = supply; n.DemandW = demand; n.DeliveredW = delivered;
+            for (int i = 0; i < running; i++) MoveCargo(pumps[i], dt);
+            n.SupplyW = supply; n.DemandW = requested; n.DeliveredW = delivered;
             n.StorageWh = storage;
             n.StoredWh = 0f;
-            foreach (var b in batteries) n.StoredWh += b.Energy;
+            foreach (var b in batteries)
+            {
+                ref var tool = ref b.Slots[0];
+                if (ItemInfo.IsPoweredTool(tool.id))
+                {
+                    float before = tool.ChargeWh;
+                    // Transfer whole milliwatt-hours only, at up to 1.8 kW.
+                    float transfer = Mathf.Floor(Mathf.Min(b.Energy, dt * 0.5f) * 1000f) / 1000f;
+                    tool.ChargeWh = before + transfer;
+                    b.Energy = Mathf.Max(0f, b.Energy - (tool.ChargeWh - before));
+                }
+                n.StoredWh += b.Energy;
+            }
         }
 
         static readonly Vector3Int[] Sides =

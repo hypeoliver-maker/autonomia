@@ -11,11 +11,10 @@ namespace Autonomia
             public Entry(ItemId item, int min, int max, int weight) { Item = item; Min = min; Max = max; Weight = weight; }
         }
 
-        // TODO gears: there is no Gear item yet (Items.cs). Oliver wants gears in these crates:
-        // when ItemId.Gear exists, add it here, e.g. new Entry(ItemId.Gear, 1, 3, 6).
         static readonly Entry[] Table =
         {
             new Entry(ItemId.ElectronicCircuit, 1, 2, 7),   // the circuit boards
+            new Entry(ItemId.IronGear,           1, 2, 5),
             new Entry(ItemId.CopperCoil,        1, 1, 4),
             new Entry(ItemId.TinWire,           2, 5, 6),
             new Entry(ItemId.IronIngot,         2, 6, 6),

@@ -11,7 +11,7 @@ namespace Autonomia
     /// pickaxe. With an axe (or the quantum drill) on the bottom log of a tree, the whole tree comes
     /// down. Left click on a chicken hits it (two hits for raw chicken).
     ///
-    /// Right mouse: opens what you look at (crafting table, crate, clay kiln, machines; wires show their
+    /// Right mouse: picks up pebbles, opens what you look at (crafting table, crate, clay kiln, machines; wires show their
     /// network), places a tree tap on a rubber tree or collects its raw rubber, eats food, opens the
     /// recipe book (slot 0), or places the block in your hand.
     ///
@@ -32,9 +32,12 @@ namespace Autonomia
         PlayerController player;
         GameObject highlight;
         float cooldown, hitCooldown, messageCooldown;
+        bool pebbleClick;
 
         Vector3Int breakingCell = new Vector3Int(int.MinValue, 0, 0);
         float breakTime, breakNeeded;
+        ushort breakingTool;
+        bool breakingInDev;
         List<Vector3Int> fellLogs;
 
 
@@ -99,6 +102,7 @@ namespace Autonomia
         {
             if (SwingTimer > 0f) SwingTimer -= Time.deltaTime;
             cooldown -= Time.deltaTime;
+            if (!Input.GetMouseButton(1)) pebbleClick = false;
             hitCooldown -= Time.deltaTime;
             messageCooldown -= Time.deltaTime;
 
@@ -127,7 +131,7 @@ namespace Autonomia
             else ResetBreak();
 
             if (Input.GetMouseButtonDown(1)) { cooldown = 0f; if (Use(world, cell, before)) return; }
-            if (Input.GetMouseButton(1) && cooldown <= 0f) Place(world, cell, before);
+            if (!pebbleClick && Input.GetMouseButton(1) && cooldown <= 0f) Place(world, cell, before);
         }
 
         void ResetBreak()
@@ -146,10 +150,18 @@ namespace Autonomia
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             ushort held = gm.Inventory.SelectedId;
 
-            if (cell != breakingCell)
+            if (!player.DevMode && gm.Inventory.SelectedStack.ChargeWh < ItemInfo.MiningCostWh(held))
+            {
+                ResetBreak();
+                Message("Drill discharged. Charge it in a Battery Box.");
+                return;
+            }
+            if (cell != breakingCell || held != breakingTool || player.DevMode != breakingInDev)
             {
                 ResetBreak();
                 breakingCell = cell;
+                breakingTool = held;
+                breakingInDev = player.DevMode;
                 if (player.DevMode) breakNeeded = 0.05f;
                 else if (!Mining.BreakTime(type, held, out breakNeeded, out string why))
                 {
@@ -206,7 +218,8 @@ namespace Autonomia
                 if (grade != Mining.Normal) Message(Mining.GradeName(grade) + " " + ItemInfo.Name((ushort)type).ToLower());
             }
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) Message(ItemInfo.Name(held) + " broke");
+            if (!player.DevMode && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= ItemInfo.MiningCostWh(held);
+            else if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) Message(ItemInfo.Name(held) + " broke");
             SwingTimer = 0.25f;
         }
 
@@ -306,10 +319,9 @@ namespace Autonomia
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
-            bool killed = best.Hurt(Combat.WeaponDamage(held), knock);
+            best.Hurt(Combat.WeaponDamage(held), knock);
             if (!player.DevMode && (held == (ushort)ItemId.IronSword || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 Message(ItemInfo.Name(held) + " broke");
-            if (killed) Message("Goblin defeated");
             return true;
         }
 
@@ -342,6 +354,12 @@ namespace Autonomia
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             ushort held = gm.Inventory.SelectedId;
 
+            if (!player.DevMode && BlockInfo.IsPebble(type))
+            {
+                pebbleClick = true; // Don't place a held block on the next frame of this click.
+                CollectPebble(world, cell, type);
+                return true;
+            }
             if (BlockInfo.IsLight(type) || BlockInfo.IsSapling(type)) return false;   // nothing to open: right click keeps placing what you hold
             if (type == BlockType.CraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
             if (type == BlockType.TreeTapBlock && Machines.Instance != null)
@@ -434,18 +452,33 @@ namespace Autonomia
                 Message("Torches and lanterns stand on the ground");
                 return;
             }
-            if (BlockInfo.IsPebble(existing) && !player.DevMode) Give(DropsOf(existing, at));
+            // Drag-placing across a pebble must not overwrite it or bypass the pickup check.
+            if (BlockInfo.IsPebble(existing) && !player.DevMode) return;
             if (!world.SetBlock(at.x, at.y, at.z, type)) return;
             if (!player.DevMode) gm.Inventory.TakeSelected();
             cooldown = PlaceRepeat;
             SwingTimer = 0.25f;
         }
 
-        static List<ItemStack> DropsOf(BlockType t, Vector3Int p)
+        void CollectPebble(VoxelWorld world, Vector3Int p, BlockType type)
         {
-            var l = new List<ItemStack>();
-            Mining.Drops(t, p.x, p.y, p.z, l);
-            return l;
+            ResetBreak();
+            var drops = new List<ItemStack>(1);
+            Mining.Drops(type, p.x, p.y, p.z, drops);
+            var drop = drops[0]; // Both pebble types yield one item.
+            var inv = gm.Inventory;
+            int max = ItemInfo.MaxStackOf(drop.id);
+            for (int i = 0; i < inv.Slots.Length; i++)
+            {
+                if (i == Inventory.BookSlot) continue;
+                var slot = inv.Slots[i];
+                if (!slot.IsEmpty && (slot.id != drop.id || slot.count >= max)) continue;
+                if (!world.SetBlock(p.x, p.y, p.z, BlockType.Air)) return;
+                inv.Add(drop);
+                SwingTimer = 0.25f;
+                return;
+            }
+            Message("Inventory full");
         }
 
         bool OverlapsPlayer(Vector3Int b)

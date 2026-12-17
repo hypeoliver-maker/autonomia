@@ -42,6 +42,15 @@ namespace Autonomia
         RawRubber,         // sticky sap from a tree tap: smelt it into rubber
         LanternHelmet,     // keep it in your inventory: lights your way (H turns the lamp on and off)
         IronSword,         // the first real weapon (goblins!)
+        Hammer,
+        IronPlate,
+        CopperPlate,
+        TinPlate,
+        MachineCasing,
+        IronGear,
+        AdvancedCircuit,
+        BasicDrill,
+        IndustrialDrill,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -71,6 +80,14 @@ namespace Autonomia
                 case ItemId.IronIngot: return "Iron ingot";
                 case ItemId.CopperIngot: return "Copper ingot";
                 case ItemId.TinIngot: return "Tin ingot";
+                case ItemId.IronGear: return "Iron gear";
+                case ItemId.AdvancedCircuit: return "Advanced circuit";
+                case ItemId.BasicDrill: return "Basic drill";
+                case ItemId.IndustrialDrill: return "Industrial drill";
+                case ItemId.IronPlate: return "Iron plate";
+                case ItemId.CopperPlate: return "Copper plate";
+                case ItemId.TinPlate: return "Tin plate";
+                case ItemId.MachineCasing: return "Machine casing";
                 case ItemId.BatteryCell: return "Battery cell";
                 case ItemId.RawChicken: return "Raw chicken";
                 case ItemId.CookedChicken: return "Cooked chicken";
@@ -91,6 +108,9 @@ namespace Autonomia
         {
             switch (b)
             {
+                case BlockType.RuinBrick: return "Ruin brick";
+                case BlockType.ItemPump: return "Item pump";
+                case BlockType.TransportPipe: return "Iron pipe";
                 case BlockType.SoftStone: return "Soft stone";
                 case BlockType.HardStone: return "Hard stone";
                 case BlockType.Stone: return "Stone";
@@ -146,6 +166,15 @@ namespace Autonomia
                 case ItemId.IronIngot: return new Color(0.85f, 0.85f, 0.88f);
                 case ItemId.CopperIngot: return new Color(0.90f, 0.52f, 0.28f);
                 case ItemId.TinIngot: return new Color(0.80f, 0.82f, 0.86f);
+                case ItemId.IronGear: return new Color(0.52f, 0.56f, 0.62f);
+                case ItemId.AdvancedCircuit: return new Color(0.12f, 0.52f, 0.58f);
+                case ItemId.BasicDrill: return new Color(0.89f, 0.58f, 0.15f);
+                case ItemId.IndustrialDrill: return new Color(0.24f, 0.42f, 0.81f);
+                case ItemId.Hammer: return new Color(0.45f, 0.40f, 0.34f);
+                case ItemId.IronPlate: return new Color(0.64f, 0.65f, 0.69f);
+                case ItemId.CopperPlate: return new Color(0.84f, 0.43f, 0.23f);
+                case ItemId.TinPlate: return new Color(0.70f, 0.84f, 0.92f);
+                case ItemId.MachineCasing: return new Color(0.28f, 0.35f, 0.42f);
                 case ItemId.BatteryCell: return new Color(0.25f, 0.75f, 0.30f);
                 case ItemId.RawChicken: return new Color(0.95f, 0.70f, 0.65f);
                 case ItemId.CookedChicken: return new Color(0.70f, 0.42f, 0.18f);
@@ -182,6 +211,9 @@ namespace Autonomia
                 case BlockType.CraftingTable: return new Color(0.72f, 0.56f, 0.34f);
                 case BlockType.Crate: return new Color(0.58f, 0.42f, 0.24f);
                 case BlockType.ClayKiln: return new Color(0.72f, 0.38f, 0.22f);
+                case BlockType.RuinBrick: return new Color(0.4f, 0.42f, 0.43f);
+                case BlockType.ItemPump: return new Color(0.35f, 0.42f, 0.44f);
+                case BlockType.TransportPipe: return new Color(0.47f, 0.53f, 0.55f);
                 case BlockType.Generator: return new Color(0.40f, 0.40f, 0.44f);
                 case BlockType.ElectricFurnace: return new Color(0.55f, 0.55f, 0.60f);
                 case BlockType.SolarPanel: return new Color(0.10f, 0.18f, 0.45f);
@@ -218,6 +250,11 @@ namespace Autonomia
                 case ItemId.IronIngot: return "Fe";
                 case ItemId.CopperIngot: return "Cu";
                 case ItemId.TinIngot: return "Sn";
+                case ItemId.Hammer: return "Hm";
+                case ItemId.IronPlate: return "FeP";
+                case ItemId.CopperPlate: return "CuP";
+                case ItemId.TinPlate: return "SnP";
+                case ItemId.MachineCasing: return "MC";
                 case ItemId.Cobaltine: return "Co";
                 case ItemId.QuantumDrill: return "QD";
                 case ItemId.TinWire: return "tw";
@@ -260,7 +297,8 @@ namespace Autonomia
 
         // ---- tools ------------------------------------------------------------------------------
 
-        public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap || id == (ushort)ItemId.IronSword;
+        public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap ||
+            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.Hammer;
 
         public static ToolKind Tool(ushort id)
         {
@@ -268,6 +306,8 @@ namespace Autonomia
             {
                 case ItemId.FlintAxe:
                 case ItemId.IronAxe: return ToolKind.Axe;
+                case ItemId.BasicDrill:
+                case ItemId.IndustrialDrill:
                 case ItemId.IronPickaxe: return ToolKind.Pickaxe;
                 case ItemId.QuantumDrill: return ToolKind.Drill;
                 default: return ToolKind.None;
@@ -280,11 +320,17 @@ namespace Autonomia
             switch ((ItemId)id)
             {
                 case ItemId.IronAxe:
+                case ItemId.BasicDrill:
                 case ItemId.IronPickaxe: return 1;
+                case ItemId.IndustrialDrill: return 2;
                 case ItemId.QuantumDrill: return 9;
                 default: return 0;
             }
         }
+
+        public static int CapacityWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 : 0;
+        public static int MiningCostWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 : 0;
+        public static bool IsPoweredTool(ushort id) => CapacityWh(id) > 0;
 
         /// <summary>How many times a tool can be used before it breaks (0 = never breaks).</summary>
         public static int Durability(ushort id)
@@ -295,6 +341,7 @@ namespace Autonomia
                 case ItemId.IronAxe: return 300;
                 case ItemId.IronPickaxe: return 300;
                 case ItemId.IronSword: return 250;
+                case ItemId.Hammer: return 90;
                 case ItemId.TreeTap: return 40;
                 default: return 0;
             }

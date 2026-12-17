@@ -18,6 +18,7 @@ namespace Autonomia
         public static VoxelWorld Instance { get; private set; }
 
         public int Seed { get; private set; }
+        public WorldSites Sites { get; private set; }
 
         readonly Dictionary<int, Chunk> chunks = new Dictionary<int, Chunk>();
         WorldGenerator generator;
@@ -49,12 +50,13 @@ namespace Autonomia
             }
         }
 
-        public void Init(int seed, Material mat)
+        public void Init(int seed, Material mat, SaveData save = null)
         {
             Instance = this;
             foreach (var c in chunks.Values) ReleaseObject(c);
             chunks.Clear();
             edits.Clear();
+            Sites = save == null ? null : new WorldSites(save);
             Seed = seed;
             Mining.Seed = seed;
             if (Machines.Instance != null) Machines.Instance.Clear();
@@ -76,6 +78,7 @@ namespace Autonomia
             {
                 c = new Chunk(cx, cz);
                 generator.Fill(c);
+                Sites?.Stamp(c, key, edits.ContainsKey(key));
                 ApplyEdits(c, key);
                 chunks[key] = c;
             }
@@ -92,6 +95,9 @@ namespace Autonomia
             var c = GetChunk(cx, cz);
             return (BlockType)c.Blocks[Chunk.Index(x - cx * S, y, z - cz * S)];
         }
+
+        internal bool HasEdit(Vector3Int p) =>
+            edits.TryGetValue(Key(p.x / S, p.z / S), out var own) && own.ContainsKey(Chunk.Index(p.x % S, p.y, p.z % S));
 
         // ---- player edits ----
 
@@ -301,7 +307,7 @@ namespace Autonomia
                     (remove ?? (remove = new List<int>())).Add(kv.Key);
                 }
                 if (remove != null)
-                    foreach (var k in remove) chunks.Remove(k);
+                    foreach (var k in remove) { Sites?.Unload(k); chunks.Remove(k); }
             }
         }
 

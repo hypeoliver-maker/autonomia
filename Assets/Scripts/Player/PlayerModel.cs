@@ -2,39 +2,21 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    /// <summary>
-    /// The blocky "dude" and the camera views. F5 cycles first person, third person (behind) and
-    /// third person (front). The body is hidden in first person.
-    /// </summary>
+    /// <summary>Optional animated body. The local first-person player only builds the hand.</summary>
     public sealed class PlayerModel : MonoBehaviour
     {
-        public enum View { First, ThirdBack, ThirdFront }
-        public View Current { get; private set; } = View.First;
-
-        const float Distance = 4.2f;
-
-        Camera cam;
         PlayerController player;
         BlockInteraction interaction;
         Transform root, head, armL, armR, legL, legR;
         Vector3 lastPos;
         float phase, speedBlend;
 
-        public void Init(Camera camera, BlockInteraction blocks)
+        void Start()
         {
-            cam = camera;
-            interaction = blocks;
+            interaction = GetComponent<BlockInteraction>();
             player = GetComponent<PlayerController>();
             Build();
             lastPos = transform.position;
-        }
-
-        public void CycleView() => SetView((View)(((int)Current + 1) % 3));
-
-        public void SetView(View v)
-        {
-            Current = v;
-            root.gameObject.SetActive(v != View.First);
         }
 
         static readonly Color Skin = new Color(0.86f, 0.66f, 0.50f);
@@ -85,28 +67,9 @@ namespace Autonomia
             headM.Add(new Vector3(-0.15f, 0.22f, 0.25f), new Vector3(-0.06f, 0.29f, 0.265f), Eye);      // eyes on the front (+z)
             headM.Add(new Vector3(0.06f, 0.22f, 0.25f), new Vector3(0.15f, 0.29f, 0.265f), Eye);
             head = Part("Head", root, new Vector3(0f, 1.5f, 0f), headM, mat);
-
-            root.gameObject.SetActive(false);
         }
 
         void LateUpdate()
-        {
-            var gm = GameManager.Instance;
-            if (cam == null || gm == null) return;
-
-            if (!gm.InGame)
-            {
-                if (Current != View.First) SetView(View.First);
-                cam.transform.localPosition = Vector3.zero;
-                cam.transform.localRotation = Quaternion.identity;
-                return;
-            }
-
-            Animate();
-            PlaceCamera();
-        }
-
-        void Animate()
         {
             if (root == null || !root.gameObject.activeSelf) { lastPos = transform.position; return; }
 
@@ -132,34 +95,6 @@ namespace Autonomia
 
             // The model is parked at the feet, so stand it on the player position.
             root.localPosition = Vector3.zero;
-        }
-
-        void PlaceCamera()
-        {
-            var pivot = player.CameraPivot;
-            if (Current == View.First || pivot == null)
-            {
-                cam.transform.localPosition = Vector3.zero;
-                cam.transform.localRotation = Quaternion.identity;
-                return;
-            }
-
-            // Pull the camera back along the view direction, but stop in front of any wall or hill.
-            float sign = Current == View.ThirdBack ? -1f : 1f;
-            Vector3 back = pivot.forward * sign;
-            float dist = Distance;
-            var world = VoxelWorld.Instance;
-            if (world != null)
-            {
-                for (float t = 0.3f; t <= Distance; t += 0.1f)
-                {
-                    Vector3 p = pivot.position + back * (t + 0.25f);
-                    var b = world.GetBlock(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), Mathf.FloorToInt(p.z));
-                    if (b != BlockType.Air && b != BlockType.Water) { dist = Mathf.Max(0.3f, t - 0.1f); break; }
-                }
-            }
-            cam.transform.position = pivot.position + back * dist;
-            cam.transform.rotation = Quaternion.LookRotation(-back, Vector3.up);
         }
     }
 }

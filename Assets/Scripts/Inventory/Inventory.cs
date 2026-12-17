@@ -8,7 +8,13 @@ namespace Autonomia
     {
         public ushort id;   // item id (see ItemId): 1..255 are blocks, 256+ items; 0 = empty
         public int count;
-        public int wear;    // uses spent on a tool (it breaks when this reaches its durability)
+        public int wear;    // durability used, or stored mWh for powered tools (never both)
+        // The existing per-stack state travels through every slot, drop and save.
+        public float ChargeWh
+        {
+            get => ItemInfo.IsPoweredTool(id) ? wear / 1000f : 0f;
+            set => wear = Mathf.RoundToInt(Mathf.Clamp(value, 0f, ItemInfo.CapacityWh(id)) * 1000f);
+        }
         public byte block;  // old saves stored only a block here; Inventory.Migrate moves it into id
 
         public bool IsEmpty => id == 0 || count <= 0;

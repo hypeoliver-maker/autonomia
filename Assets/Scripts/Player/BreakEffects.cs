@@ -15,7 +15,6 @@ namespace Autonomia
         const int Stages = 8;
 
         BlockInteraction blocks;
-        PlayerModel model;
         GameManager gm;
 
         GameObject crack;
@@ -43,7 +42,6 @@ namespace Autonomia
         {
             gm = GameManager.Instance;
             blocks = GetComponent<BlockInteraction>();
-            model = GetComponent<PlayerModel>();
             chipMat = BoxMesh.WhiteMaterial();
 
             // Cracks: a cube a hair bigger than a block.
@@ -227,8 +225,7 @@ namespace Autonomia
         void UpdateHand(bool playing, float progress, float dt)
         {
             if (hand == null) return;
-            bool firstPerson = model == null || model.Current == PlayerModel.View.First;
-            hand.gameObject.SetActive(playing && firstPerson);
+            hand.gameObject.SetActive(playing);
             if (!hand.gameObject.activeSelf) return;
 
             // What's in the hand: a small cube in the item's colour (a tool is drawn longer).
