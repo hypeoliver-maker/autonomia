@@ -30,8 +30,8 @@ namespace Autonomia
         bool haveBase;
 
         ParticleSystem rainFx;
-        AudioSource rainAudio, thunderAudio;
-        AudioClip rainClip, thunderClip;
+        AudioSource rainAudio, rainAudio2, thunderAudio;
+        AudioClip thunderClip;
         float flash, nextBolt, thunderAt = -1f;
 
         static readonly Color Grey = new Color(0.45f, 0.48f, 0.52f);
@@ -164,9 +164,10 @@ namespace Autonomia
             em.rateOverTime = 700f * amount;
             if (rainAudio != null)
             {
-                rainAudio.volume = Mathf.Clamp01(amount) * 0.5f * GameSettings.SfxVolume * GameSettings.MasterVolume;
-                if (rainAudio.volume > 0.001f && !rainAudio.isPlaying) rainAudio.Play();
-                else if (rainAudio.volume <= 0.001f && rainAudio.isPlaying) rainAudio.Pause();
+                float v = Mathf.Clamp01(amount) * 0.35f * GameSettings.SfxVolume * GameSettings.MasterVolume;
+                rainAudio.volume = v; rainAudio2.volume = v;
+                if (v > 0.001f && !rainAudio.isPlaying) { rainAudio.Play(); rainAudio2.Play(); }
+                else if (v <= 0.001f && rainAudio.isPlaying) { rainAudio.Pause(); rainAudio2.Pause(); }
             }
         }
 
@@ -196,9 +197,11 @@ namespace Autonomia
             rend.receiveShadows = false;
             var em = rainFx.emission; em.rateOverTime = 0f;
 
-            rainClip = MakeNoise(2f, 0.55f, false);
-            rainAudio = gameObject.AddComponent<AudioSource>();
-            rainAudio.clip = rainClip; rainAudio.loop = true; rainAudio.spatialBlend = 0f; rainAudio.playOnAwake = false;
+            // Two seamless loops of different lengths play on top of each other, so their seams
+            // never line up and the rain sounds endless.
+            rainAudio = MakeRainSource(MakeRainLoop(7.3f, 11));
+            rainAudio2 = MakeRainSource(MakeRainLoop(11.9f, 29));
+            rainAudio2.time = 4.1f;
         }
 
         // ---- lightning and thunder ---------------------------------------------------------
@@ -233,6 +236,44 @@ namespace Autonomia
                 thunderAudio.volume = Mathf.Clamp01(0.9f * GameSettings.SfxVolume * GameSettings.MasterVolume);
                 thunderAudio.Play();
             }
+        }
+
+        AudioSource MakeRainSource(AudioClip clip)
+        {
+            var a = gameObject.AddComponent<AudioSource>();
+            a.clip = clip; a.loop = true; a.spatialBlend = 0f; a.playOnAwake = false;
+            return a;
+        }
+
+        // A hiss of filtered noise whose end is crossfaded into its start (equal power), so when the
+        // clip wraps round there is no jump, no dip and no click.
+        static AudioClip MakeRainLoop(float seconds, int seed)
+        {
+            const int rate = 22050;
+            int n = (int)(seconds * rate), f = rate * 2;
+            var raw = new float[n + f];
+            var rng = new System.Random(seed);
+            float lp = 0f, lp2 = 0f;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                float white = (float)rng.NextDouble() * 2f - 1f;
+                lp += (white - lp) * 0.35f;
+                lp2 += (lp - lp2) * 0.6f;
+                raw[i] = lp2 * 0.9f;
+            }
+            var data = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (i < f)
+                {
+                    float t = (float)i / f;
+                    data[i] = raw[i] * Mathf.Sin(t * Mathf.PI * 0.5f) + raw[n + i] * Mathf.Cos(t * Mathf.PI * 0.5f);
+                }
+                else data[i] = raw[i];
+            }
+            var clip = AudioClip.Create("Rain", n, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         // Generated noise: rain is a steady hiss, thunder is a low rumble that dies away.
