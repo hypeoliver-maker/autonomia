@@ -38,7 +38,7 @@ namespace Autonomia
                     { bool v = UiKit.Toggle(Next(ref line, row, gap), "Fullscreen", GameSettings.Fullscreen); if (v != GameSettings.Fullscreen) GameSettings.Fullscreen = v; }
                     { bool v = UiKit.Toggle(Next(ref line, row, gap), "VSync", GameSettings.VSync); if (v != GameSettings.VSync) GameSettings.VSync = v; }
                     GameSettings.ShowDebug = UiKit.Toggle(Next(ref line, row, gap), "Show debug info", GameSettings.ShowDebug);
-                    GUI.Label(Next(ref line, row, gap), "Default field of view is 70°. Fullscreen only applies in a built game.", UiKit.Dimmed);
+                    GUI.Label(Next(ref line, row, gap), "Fullscreen also on F11. It works in a built game; in the Unity editor use Maximize On Play.", UiKit.Dimmed);
                     break;
                 case 1: // Sound
                     GameSettings.MasterVolume = UiKit.Slider(Next(ref line, row, gap), "Master volume", GameSettings.MasterVolume, 0f, 1f, Pct(GameSettings.MasterVolume));
@@ -53,7 +53,7 @@ namespace Autonomia
                     GameSettings.Sensitivity = UiKit.Slider(Next(ref line, row, gap), "Mouse sensitivity", GameSettings.Sensitivity, 0.5f, 6f, GameSettings.Sensitivity.ToString("0.0"));
                     GameSettings.InvertY = UiKit.Toggle(Next(ref line, row, gap), "Invert mouse Y", GameSettings.InvertY);
                     var keys = new Rect(line.x, line.y, cw, row * 3.2f);
-                    GUI.Label(keys, "WASD move   Space jump   Shift sprint\n1-9 / scroll wheel hotbar   E inventory\nF1 dev mode (fly)   Esc menu", UiKit.Dimmed);
+                    GUI.Label(keys, "WASD move   Space jump   Shift sprint\n1-9 / scroll wheel hotbar   E inventory\nLeft mouse break   Right mouse place\nF1 dev mode (fly)   F5 camera view   F11 fullscreen   Esc menu", UiKit.Dimmed);
                     break;
             }
 

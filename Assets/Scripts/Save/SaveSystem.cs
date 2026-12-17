@@ -16,6 +16,7 @@ namespace Autonomia
         public int health, hunger, selected;
         public bool dev;
         public ItemStack[] items;
+        public long[] edits;               // mined / placed blocks (see VoxelWorld.ExportEdits)
     }
 
     /// <summary>One world on disk: a folder under worlds/ holding world.json.</summary>
@@ -85,6 +86,7 @@ namespace Autonomia
             d.health = p.Health.Current; d.hunger = p.Hunger.Current;
             d.selected = gm.Inventory.Selected; d.dev = p.DevMode;
             d.items = (ItemStack[])gm.Inventory.Slots.Clone();
+            d.edits = gm.World.ExportEdits();
             string path = FileOf(info.Folder), tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(d));   // write then swap, so a crash never leaves a half-written save
             if (File.Exists(path)) File.Delete(path);

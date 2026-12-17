@@ -23,6 +23,14 @@ namespace Autonomia
 
         public BlockType SelectedBlock => Slots[Selected].IsEmpty ? BlockType.Air : (BlockType)Slots[Selected].block;
 
+        /// <summary>Uses up one item of the selected slot (placing a block).</summary>
+        public void TakeSelected()
+        {
+            if (Slots[Selected].IsEmpty) return;
+            Slots[Selected].count--;
+            if (Slots[Selected].count <= 0) Slots[Selected] = default;
+        }
+
         public void Clear() { for (int i = 0; i < Size; i++) Slots[i] = default; Selected = 0; }
 
         public void GiveStarterItems()

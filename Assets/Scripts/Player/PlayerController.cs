@@ -190,7 +190,7 @@ namespace Autonomia
             for (int y = y0; y <= y1; y++)
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++)
-                        if (world.GetBlock(x, y, z) != BlockType.Air) return true;
+                        { var b = world.GetBlock(x, y, z); if (b != BlockType.Air && b != BlockType.Water) return true; }
             return false;
         }
     }

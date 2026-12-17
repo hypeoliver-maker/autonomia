@@ -14,13 +14,15 @@ namespace Autonomia
         float sinceDamage;
         float regenTimer;
 
-        void Awake() => controller = GetComponent<PlayerController>();
+        // Looked up when needed: PlayerController's [RequireComponent] adds this component before the
+        // PlayerController exists, so a lookup in Awake would always find nothing.
+        PlayerController Controller => controller != null ? controller : (controller = GetComponent<PlayerController>());
 
         /// <summary>Takes damage in half-hearts. Ignored while dev mode (creative) is on.</summary>
         public void Damage(int points)
         {
             if (IsDead || points <= 0) return;
-            if (controller != null && controller.DevMode) return;
+            if (Controller != null && Controller.DevMode) return;
             Current = Mathf.Max(0, Current - points);
             sinceDamage = 0f;
             regenTimer = 0f;

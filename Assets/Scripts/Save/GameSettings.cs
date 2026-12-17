@@ -18,7 +18,22 @@ namespace Autonomia
         // ---- video ----
         /// <summary>Field of view (POV) in degrees.</summary>
         public static float Fov { get => F("video.fov", 70f); set => SetF("video.fov", Mathf.Clamp(value, 50f, 110f)); }
-        public static bool Fullscreen { get => B("video.fullscreen", Screen.fullScreen); set { SetB("video.fullscreen", value); Screen.fullScreen = value; } }
+        public static bool Fullscreen
+        {
+#if UNITY_EDITOR
+            get => B("video.fullscreen", false);   // the editor Game view cannot go fullscreen; use Maximize On Play there
+#else
+            get => Screen.fullScreen;
+#endif
+            set
+            {
+                SetB("video.fullscreen", value);
+#if !UNITY_EDITOR
+                Screen.fullScreenMode = value ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+                if (!value && Screen.width >= Screen.currentResolution.width) Screen.SetResolution(1280, 720, false);
+#endif
+            }
+        }
         public static bool VSync { get => B("video.vsync", true); set { SetB("video.vsync", value); QualitySettings.vSyncCount = value ? 1 : 0; } }
         public static bool ShowDebug { get => B("video.debug", true); set => SetB("video.debug", value); }
 
@@ -30,7 +45,7 @@ namespace Autonomia
         {
             AudioListener.volume = MasterVolume;
             QualitySettings.vSyncCount = VSync ? 1 : 0;
-            if (PlayerPrefs.HasKey("video.fullscreen")) Screen.fullScreen = Fullscreen;
+            if (PlayerPrefs.HasKey("video.fullscreen") && PlayerPrefs.GetInt("video.fullscreen") == 1) Fullscreen = true;
         }
 
         public static void ResetAll()

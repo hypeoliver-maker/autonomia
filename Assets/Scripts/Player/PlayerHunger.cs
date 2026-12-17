@@ -11,13 +11,17 @@ namespace Autonomia
         PlayerController controller;
         float drain, tick;
 
-        void Awake() => controller = GetComponent<PlayerController>();
+        // Not in Awake: PlayerController's [RequireComponent] adds this component (and runs its Awake)
+        // before the PlayerController itself exists, so the lookup has to wait until it is there.
+        void Start() => controller = GetComponent<PlayerController>();
 
         public void Set(int v) { Current = Mathf.Clamp(v, 0, Max); drain = tick = 0f; }
         public void Restore(int v) => Set(Current + v);
 
         void Update()
         {
+            if (controller == null) controller = GetComponent<PlayerController>();
+            if (controller == null || controller.Health == null) return;
             if (controller.Frozen || controller.DevMode || controller.Health.IsDead) return;
             bool sprinting = Input.GetKey(KeyCode.LeftShift);
             drain += Time.deltaTime * (sprinting ? 2.5f : 1f);

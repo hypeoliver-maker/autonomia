@@ -5,7 +5,8 @@ namespace Autonomia
     /// <summary>
     /// Sets the whole game up at runtime (world, player, camera, HUD), so an empty scene is enough.
     /// Starts at the title screen; a world is entered from the world list. Keys: WASD move, Space jump,
-    /// Shift sprint, 1-9/scroll hotbar, E inventory, F1 dev mode (fly), Esc menu.
+    /// Shift sprint, 1-9/scroll hotbar, E inventory, F1 dev mode (fly), F5 camera view, F11 fullscreen,
+    /// left mouse break, right mouse place, Esc menu.
     /// </summary>
     public sealed class GameManager : MonoBehaviour
     {
@@ -26,6 +27,7 @@ namespace Autonomia
         Material material;
         Camera cam;
         GameHud hud;
+        PlayerModel model;
         static readonly Color Sky = new Color(0.55f, 0.74f, 0.95f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -74,7 +76,12 @@ namespace Autonomia
             RenderSettings.fogStartDistance = view * 0.55f;
             RenderSettings.fogEndDistance = view * 0.97f;
 
+            var blocks = playerObj.AddComponent<BlockInteraction>();
+            model = playerObj.AddComponent<PlayerModel>();
+            model.Init(cam, blocks);
+
             hud = gameObject.AddComponent<GameHud>();
+            gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
 
             StartPanorama();
         }
@@ -101,6 +108,7 @@ namespace Autonomia
         {
             var d = info.Data;
             World.Init(d.seed, material);
+            World.ImportEdits(d.edits);
             Inventory.Clear();
             if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
             {
@@ -203,6 +211,7 @@ namespace Autonomia
         void Update()
         {
             cam.fieldOfView = GameSettings.Fov;
+            if (Input.GetKeyDown(KeyCode.F11)) GameSettings.Fullscreen = !GameSettings.Fullscreen;
 
             if (!InGame)
             {
@@ -225,6 +234,7 @@ namespace Autonomia
             if (!Paused)
             {
                 if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
+                if (Input.GetKeyDown(KeyCode.F5)) model.CycleView();
                 if (Input.GetKeyDown(KeyCode.E)) SetInventoryOpen(!InventoryOpen);
                 for (int i = 0; i < Inventory.HotbarSize; i++)
                     if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Inventory.Selected = i;

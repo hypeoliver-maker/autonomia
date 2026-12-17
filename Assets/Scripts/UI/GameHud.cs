@@ -143,8 +143,8 @@ namespace Autonomia
 
         void DrawBars(float s)
         {
-            float size = 26f * s, gap = 2f * s;
-            float slot = 46f * s, hotW = Inventory.HotbarSize * slot;
+            float size = 20f * s, gap = 2f * s;
+            float slot = 50f * s, hotW = Inventory.HotbarSize * slot;
             float x0 = (Screen.width - hotW) / 2f;
             float y = Screen.height - slot - 14f * s - size - 6f * s;
 
@@ -202,7 +202,7 @@ namespace Autonomia
 
         void DrawHotbar(float s)
         {
-            float slot = 46f * s, w = Inventory.HotbarSize * slot;
+            float slot = 50f * s, w = Inventory.HotbarSize * slot;
             float x0 = (Screen.width - w) / 2f, y = Screen.height - slot - 14f * s;
             for (int i = 0; i < Inventory.HotbarSize; i++)
                 DrawSlot(new Rect(x0 + i * slot, y, slot - 2f * s, slot - 2f * s), gm.Inventory.Slots[i], i == gm.Inventory.Selected, s);
@@ -262,7 +262,7 @@ namespace Autonomia
             string text =
                 $"{gm.CurrentWorld.Name}\n{mode}\nSeed {gm.World.Seed}   World {WorldSettings.SizeBlocks}x{WorldSettings.SizeBlocks}\n" +
                 $"XYZ {p.x:0.0} / {p.y:0.0} / {p.z:0.0}   {fps:0} fps   chunks {gm.World.LoadedMeshCount}\n" +
-                "1-9 hotbar   E inventory   F1 dev mode   Esc menu";
+                "1-9 hotbar   E inventory   F1 dev mode   F5 view   LMB break   RMB place   Esc menu";
             GUI.Label(new Rect(10f * s, 8f * s, 900f * s, 140f * s), text, label);
         }
 
