@@ -41,12 +41,12 @@ namespace Autonomia
         readonly uint softC, softD, regA, regB, regCavern, chamberSeed, entranceSeed;
 
         // Stacked maze levels: where on the layer each level sits (0 = bottom, 1 = top), and its seeds.
-        static readonly float[] SoftLevelAt = { 0.12f, 0.30f, 0.48f, 0.66f, 0.84f };
+        static readonly float[] SoftLevelAt = { 0.18f, 0.42f, 0.66f, 0.88f };
         static readonly float[] HardLevelAt = { 0.15f, 0.36f, 0.57f, 0.78f };
         readonly uint[] softLine, softRise, softWide, hardLine, hardRise;
 
         // Per column: the y range of each maze level's corridor here (empty when lo > hi).
-        readonly int[] softLo = new int[5], softHi = new int[5], hardLo = new int[4], hardHi = new int[4];
+        readonly int[] softLo = new int[4], softHi = new int[4], hardLo = new int[4], hardHi = new int[4];
 
         // Lattice samples for one chunk (reused between chunks; world generation runs on one thread).
         readonly float[] f0 = new float[L * L * LY], f1 = new float[L * L * LY], f2 = new float[L * L * LY], f3 = new float[L * L * LY];
@@ -147,6 +147,7 @@ namespace Autonomia
                     BlendColumn(x, z);
 
                     MazeLevels(bx + x, bz + z, g, ht, sb);
+                    bool connectorHere = Noise.Fbm((bx + x) / 150f, (bz + z) / 150f, softWide[4], 2) > 0.22f;
 
                     int yTop = g - SurfaceCover;
                     for (int y = 6; y <= yTop; y++)
@@ -168,10 +169,15 @@ namespace Autonomia
                                 {
                                     // Pinch the climbing tunnels shut near the top and bottom of the layer.
                                     float edge = Clamp01(System.Math.Min(y - (sb + LayerMargin), yTop - y) / 5f);
-                                    float w = 0.042f * (0.4f + 0.6f * edge);
-                                    float cc = c2[ly] + (c2[ly1] - c2[ly]) * t;
-                                    float dd = c3[ly] + (c3[ly1] - c3[ly]) * t;
-                                    air = cc * cc + dd * dd < w * w;
+                                    // Only in some areas (about one fifth of the map), so they don't chop
+                                    // the long corridors into short pieces.
+                                    if (connectorHere)
+                                    {
+                                        float w = 0.042f * (0.4f + 0.6f * edge);
+                                        float cc = c2[ly] + (c2[ly1] - c2[ly]) * t;
+                                        float dd = c3[ly] + (c3[ly1] - c3[ly]) * t;
+                                        air = cc * cc + dd * dd < w * w;
+                                    }
                                 }
                                 break;
                             }
@@ -214,19 +220,30 @@ namespace Autonomia
         /// </summary>
         void MazeLevels(int x, int z, int ground, int hardTop, int softBottom)
         {
-            // Soft stone: fairly wide corridors (about 3 to 6 blocks), 3 to 5 tall.
+            // Soft stone: few but very long snaking tunnels (Oliver: you should almost get lost in them).
+            // Each level follows the zero line of a big, warped noise (like the rivers on the surface),
+            // so a tunnel winds on for hundreds of blocks instead of closing into a short loop. Its floor
+            // climbs and drops over long distances, so the levels cross and join into one system.
+            // Fairly wide: about 4 to 7 blocks, 3 to 5 tall.
             int softFloor = softBottom + LayerMargin, softCeil = ground - SurfaceCover;
             for (int k = 0; k < softLo.Length; k++)
             {
                 softLo[k] = 1; softHi[k] = 0;
-                float n = System.Math.Abs(Noise.Fbm(x / 75f, z / 75f, softLine[k], 2));
-                float w = 0.04f * (1f + 0.6f * Noise.Fbm(x / 45f, z / 45f, softWide[k], 2)); // swells and narrows
+                float wx = x + 55f * Noise.Fbm(x / 130f, z / 130f, softWide[k] ^ 0xA5A5A5A5u, 2);
+                float wz = z + 55f * Noise.Fbm(x / 130f, z / 130f, softWide[k] ^ 0x5A5A5A5Au, 2);
+                float n = System.Math.Abs(Noise.Fbm(wx / 260f, wz / 260f, softLine[k], 2));
+                float w = 0.016f * (1f + 0.45f * Noise.Fbm(x / 60f, z / 60f, softWide[k], 2)); // swells and narrows
                 if (n >= w) continue;
                 float mid = 1f - n / w;                                    // 1 in the middle of the corridor
-                float cy = softFloor + (softCeil - softFloor) * SoftLevelAt[k] + 14f * Noise.Fbm(x / 110f, z / 110f, softRise[k], 2);
-                int lo = (int)cy, hi = (int)(cy + 2f + 3f * mid);
-                if (lo < softFloor || hi > softCeil) continue;
-                softLo[k] = lo; softHi[k] = hi;
+                float cy = softFloor + (softCeil - softFloor) * SoftLevelAt[k]
+                         + 38f * Noise.Fbm(x / 320f, z / 320f, softRise[k], 2)
+                         + 5f * Noise.Fbm(x / 50f, z / 50f, softRise[k] ^ 0x3C3C3C3Cu, 1);
+                float tall = 2f + 3f * mid;
+                // Clamp instead of cutting off, so a tunnel never just ends at the top or bottom of the layer.
+                if (cy < softFloor) cy = softFloor;
+                if (cy + tall > softCeil) cy = softCeil - tall;
+                if (cy < softFloor) continue;                              // the layer is too thin here
+                softLo[k] = (int)cy; softHi[k] = (int)(cy + tall);
             }
 
             // Hard stone: cramped crawlways, 1 to 2 wide and 2 tall (just enough to squeeze through).
@@ -424,21 +441,45 @@ namespace Autonomia
             int sz = cz * EntranceCell + EntranceMargin + (int)((r2 >> 8) % (uint)span);
             if (sx < 100 || sz < 100 || sx > WorldSettings.SizeBlocks - 100 || sz > WorldSettings.SizeBlocks - 100) return e;
 
-            double angle = (r2 % 3600u) / 3600.0 * System.Math.PI * 2.0;
-            float dirX = (float)System.Math.Cos(angle), dirZ = (float)System.Math.Sin(angle);
-            int length = 50 + (int)(r3 % 31u);          // 50..80 blocks long
-            float depth = 30f + (r3 >> 8) % 16u;        // ends 30..45 blocks under the mouth
+            // Aim for the nearest point on one of the two top tunnel levels, so every entrance really
+            // leads into the long tunnels (and doesn't end in a dead end).
+            int mouthGround = gen.Height(sx, sz);
+            float bestD = float.MaxValue, tx = 0f, tz = 0f, ty = 0f;
+            for (int oz = -72; oz <= 72; oz += 3)
+            {
+                for (int ox = -72; ox <= 72; ox += 3)
+                {
+                    float d = ox * ox + oz * oz;
+                    if (d >= bestD || d < 24f * 24f) continue;               // at least 24 blocks of slope
+                    int qx = sx + ox, qz = sz + oz;
+                    int g = gen.Height(qx, qz);
+                    gen.StoneLayers(qx, qz, out int ht, out int sb);
+                    MazeLevels(qx, qz, g, ht, sb);
+                    for (int k = softLo.Length - 1; k >= softLo.Length - 2; k--)
+                    {
+                        if (softLo[k] > softHi[k]) continue;
+                        float drop = mouthGround - softLo[k];
+                        if (drop < 12f || drop > (float)System.Math.Sqrt(d) * 1.3f) continue; // not too steep
+                        bestD = d; tx = qx; tz = qz; ty = softLo[k] + 1.5f;
+                        break;
+                    }
+                }
+            }
+            if (bestD == float.MaxValue) return e;
+
             float radius = 2.4f + ((r3 >> 16) % 10u) / 10f;
+            int length = (int)System.Math.Sqrt(bestD) + 4;           // runs a little into the tunnel
+            float dirX = (tx - sx) / (float)System.Math.Sqrt(bestD), dirZ = (tz - sz) / (float)System.Math.Sqrt(bestD);
+            float depth = mouthGround + 1.5f - ty;
             int n = length + 1;
             e.Px = new float[n]; e.Py = new float[n]; e.Pz = new float[n]; e.R = new float[n];
 
-            int mouthGround = gen.Height(sx, sz);
             for (int i = 0; i < n; i++)
             {
-                float t = i / (float)length;
-                float wiggle = 7f * (float)System.Math.Sin(t * System.Math.PI * 2.0 + (r1 & 7));
-                float px = sx + dirX * length * t - dirZ * wiggle;
-                float pz = sz + dirZ * length * t + dirX * wiggle;
+                float t = System.Math.Min(1f, i / (float)(length - 4));
+                float wiggle = 5f * (float)System.Math.Sin(t * System.Math.PI * 2.0 + (r1 & 7)) * (1f - t);
+                float px = sx + dirX * (length - 4) * t - dirZ * wiggle + (i > length - 4 ? dirX * (i - (length - 4)) : 0f);
+                float pz = sz + dirZ * (length - 4) * t + dirX * wiggle + (i > length - 4 ? dirZ * (i - (length - 4)) : 0f);
                 float slope = t < 0.15f ? t / 0.15f * 0.15f : t; // a gentle mouth, then steeper
                 e.Px[i] = px; e.Pz[i] = pz;
                 e.Py[i] = mouthGround + 1.5f - depth * slope;

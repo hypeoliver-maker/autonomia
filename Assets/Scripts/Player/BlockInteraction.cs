@@ -12,8 +12,8 @@ namespace Autonomia
     /// down. Left click on a chicken hits it (two hits for raw chicken).
     ///
     /// Right mouse: opens what you look at (crafting table, crate, clay kiln, machines; wires show their
-    /// network), taps a rubber tree with a tree tap, eats food, opens the recipe book (slot 0), or
-    /// places the block in your hand.
+    /// network), places a tree tap on a rubber tree or collects its raw rubber, eats food, opens the
+    /// recipe book (slot 0), or places the block in your hand.
     ///
     /// Dev mode: everything breaks at once and nothing is used up or picked up.
     /// </summary>
@@ -35,9 +35,6 @@ namespace Autonomia
         float breakTime, breakNeeded;
         List<Vector3Int> fellLogs;
 
-        // A tapped rubber log has to recover before it gives rubber again.
-        readonly Dictionary<Vector3Int, float> tapped = new Dictionary<Vector3Int, float>();
-        const float TapRecover = 30f;
 
         void Awake()
         {
@@ -302,6 +299,18 @@ namespace Autonomia
             ushort held = gm.Inventory.SelectedId;
 
             if (type == BlockType.CraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
+            if (type == BlockType.TreeTapBlock && Machines.Instance != null)
+            {
+                // Collect what the tap has dripped.
+                var tap = Machines.Instance.Get(cell);
+                int n = tap == null || tap.Slots[0].IsEmpty ? 0 : tap.Slots[0].count;
+                if (n == 0) { Message("Nothing yet: a tree tap drips 1 raw rubber every 30 seconds"); return true; }
+                if (!player.DevMode) Give(new List<ItemStack> { tap.Slots[0] });
+                tap.Slots[0] = default;
+                Message("Collected " + n + " raw rubber");
+                SwingTimer = 0.25f;
+                return true;
+            }
             if (Machines.IsEntityBlock(type) && Machines.Instance != null)
             {
                 gm.OpenScreen(UiScreen.Machine, Machines.Instance.Get(cell));
@@ -316,13 +325,14 @@ namespace Autonomia
             }
             if (held == (ushort)ItemId.TreeTap)
             {
-                if (type != BlockType.RubberLog) { Message("Use the tree tap on a rubber tree"); return true; }
-                if (tapped.TryGetValue(cell, out float until) && Time.time < until) { Message("This rubber tree needs time to drip again"); return true; }
-                tapped[cell] = Time.time + TapRecover;
-                if (!player.DevMode)
+                // Place the tap on the side of a rubber log.
+                if (type != BlockType.RubberLog) { Message("Place the tree tap on a rubber tree (pale bark)"); return true; }
+                var at = world.GetBlock(before.x, before.y, before.z);
+                if (before == cell || (at != BlockType.Air && !BlockInfo.IsPebble(at))) return true;
+                if (world.SetBlock(before.x, before.y, before.z, BlockType.TreeTapBlock))
                 {
-                    Give(new List<ItemStack> { ItemStack.Of(ItemId.Rubber) });
-                    if (gm.Inventory.WearSelected(1)) Message("Tree tap broke");
+                    if (!player.DevMode) gm.Inventory.TakeSelected();
+                    Message("Tree tap placed: right click it for raw rubber");
                 }
                 SwingTimer = 0.25f;
                 return true;

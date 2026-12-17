@@ -38,11 +38,12 @@ namespace Autonomia
         // Soft stone runs from about y 330 (its bottom) up to the dirt (about y 540).
         static readonly Ore[] Ores =
         {
-            new Ore { Type = BlockType.CoalOre,      MinY = 470, MaxY = 535, Chance = 0.06f,  MinSize = 20, MaxSize = 40, Layer = 210 },
-            new Ore { Type = BlockType.IronOre,      MinY = 380, MaxY = 525, Chance = 0.09f,  MinSize = 6,  MaxSize = 12, Layer = 211 },
-            new Ore { Type = BlockType.CopperOre,    MinY = 370, MaxY = 515, Chance = 0.07f,  MinSize = 5,  MaxSize = 10, Layer = 212 },
-            new Ore { Type = BlockType.TinOre,       MinY = 336, MaxY = 380, Chance = 0.10f,  MinSize = 4,  MaxSize = 9,  Layer = 213 },
-            new Ore { Type = BlockType.CobaltineOre, MinY = 336, MaxY = 362, Chance = 0.025f, MinSize = 1,  MaxSize = 3,  Layer = 214 },
+            // Oliver: ores were too hard to find, iron most of all -> roughly 2-3x the chances.
+            new Ore { Type = BlockType.CoalOre,      MinY = 470, MaxY = 535, Chance = 0.14f,  MinSize = 20, MaxSize = 40, Layer = 210 },
+            new Ore { Type = BlockType.IronOre,      MinY = 380, MaxY = 525, Chance = 0.30f,  MinSize = 6,  MaxSize = 12, Layer = 211 },
+            new Ore { Type = BlockType.CopperOre,    MinY = 370, MaxY = 515, Chance = 0.18f,  MinSize = 5,  MaxSize = 10, Layer = 212 },
+            new Ore { Type = BlockType.TinOre,       MinY = 336, MaxY = 380, Chance = 0.24f,  MinSize = 4,  MaxSize = 9,  Layer = 213 },
+            new Ore { Type = BlockType.CobaltineOre, MinY = 336, MaxY = 362, Chance = 0.05f,  MinSize = 1,  MaxSize = 3,  Layer = 214 },
         };
 
         static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);

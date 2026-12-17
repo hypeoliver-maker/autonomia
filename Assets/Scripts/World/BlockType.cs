@@ -49,11 +49,13 @@ namespace Autonomia
         FlintPebble = 37,    // a flint lying on the ground (small, not solid)
         IronPebble = 38,     // a rare iron pebble lying on the ground (small, not solid)
         Glass = 39,          // smelted from sand (drawn as a plain block for now)
+        Grinder = 40,        // furnace-like machine: only the block exists so far, it does nothing yet
+        TreeTapBlock = 41,   // a tree tap placed on a rubber log: right click it for raw rubber
     }
 
     public static class BlockInfo
     {
-        public const int TileCount = 42;
+        public const int TileCount = 44;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -105,18 +107,23 @@ namespace Autonomia
                 case BlockType.FlintPebble: return 39;
                 case BlockType.IronPebble: return 40;
                 case BlockType.Glass: return 41;
+                case BlockType.Grinder: return 42;
+                case BlockType.TreeTapBlock: return 43;
                 default: return 3;
             }
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava && !IsPebble(type);
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava && !IsPebble(type) && !IsSmallBox(type);
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && !IsPebble(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && !IsPebble(type) && !IsSmallBox(type);
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone, walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble;
+
+        /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
+        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock;
 
         /// <summary>Blocks you can target with the mouse (break, open). Pebbles count; air and liquids do not.</summary>
         public static bool IsTargetable(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava;

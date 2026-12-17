@@ -40,7 +40,7 @@ namespace Autonomia
         // Noise layer ids. Changing these changes every world, so only ever add new ones.
         const uint LayerRolling = 1, LayerHilliness = 2, LayerMountains = 3, LayerRidges = 4,
             LayerWarpX = 5, LayerWarpZ = 6, LayerRivers = 7, LayerPonds = 8, LayerClay = 9, LayerSnow = 10,
-            LayerStrataSoft = 11, LayerStrataHard = 12, LayerRegion = 13, LayerPebbles = 14;
+            LayerStrataSoft = 11, LayerStrataHard = 12, LayerRegion = 13, LayerPebbles = 14, LayerWallOre = 15;
 
         public readonly int Seed;
         readonly uint rollingSeed, hillinessSeed, mountainSeed, ridgeSeed, warpXSeed, warpZSeed, riverSeed, claySeed, snowSeed,
@@ -377,6 +377,7 @@ namespace Autonomia
 
             // Nature (Assets/Scripts/Nature/): metal veins in the stone, then trees on the grass.
             OreGenerator.Stamp(c, Seed);
+            OreInCaveWalls(c);
             TreePlacer.Stamp(c, this);
 
             ScatterPebbles(c, cols, G);
@@ -387,6 +388,65 @@ namespace Autonomia
         /// from hardTop up to softBottom, soft stone above that up to the dirt. Each border wobbles by
         /// up to about 8 blocks.
         /// </summary>
+        /// <summary>
+        /// Ore you can see from inside a soft stone cave, like Minecraft: about 2 in every 100 bare cave
+        /// wall blocks start a small patch (3-7) of ore growing into the rock. Iron is the most common;
+        /// coal higher up, tin only near the bottom. Stays inside this chunk and inside the soft stone.
+        /// </summary>
+        void OreInCaveWalls(Chunk c)
+        {
+            const int S = Chunk.S;
+            uint seed = Noise.SubSeed(Seed, LayerWallOre);
+            for (int y = 1; y < Chunk.H - 1; y++)
+            {
+                if (!c.Open[y]) continue;                     // no cave in this slice of the chunk
+                for (int z = 1; z < S - 1; z++)
+                {
+                    for (int x = 1; x < S - 1; x++)
+                    {
+                        int i = Chunk.Index(x, y, z);
+                        if (c.Blocks[i] != (byte)BlockType.SoftStone) continue;
+                        int ci = x + z * S;
+                        if (y >= c.GroundAt(x, z) - 4) continue;   // not the dirt under the surface
+                        bool bare = c.Blocks[Chunk.Index(x + 1, y, z)] == 0 || c.Blocks[Chunk.Index(x - 1, y, z)] == 0 ||
+                                    c.Blocks[Chunk.Index(x, y + 1, z)] == 0 || c.Blocks[Chunk.Index(x, y - 1, z)] == 0 ||
+                                    c.Blocks[Chunk.Index(x, y, z + 1)] == 0 || c.Blocks[Chunk.Index(x, y, z - 1)] == 0;
+                        if (!bare) continue;
+                        int wx = c.X * S + x, wz = c.Z * S + z;
+                        uint r = Noise.Mix(seed ^ Noise.Mix((uint)wx * 0x8da6b343u ^ (uint)y * 0x165667b1u ^ (uint)wz * 0xd8163841u));
+                        if (r % 1000u >= 20u) continue;
+                        uint k = (r >> 10) % 100u;
+                        BlockType ore = k < 55 ? BlockType.IronOre
+                                      : k < 80 ? (y > 440 ? BlockType.CoalOre : BlockType.IronOre)
+                                      : k < 95 ? BlockType.CopperOre
+                                      : (y < 390 ? BlockType.TinOre : BlockType.CopperOre);
+                        GrowWallOre(c, x, y, z, ore, 3 + (int)((r >> 20) % 5u), r);
+                    }
+                }
+            }
+        }
+
+        static void GrowWallOre(Chunk c, int x, int y, int z, BlockType ore, int size, uint r)
+        {
+            const int S = Chunk.S;
+            int px = x, py = y, pz = z, placed = 0;
+            for (int tries = 0; placed < size && tries < size * 6; tries++)
+            {
+                int i = Chunk.Index(px, py, pz);
+                if (c.Blocks[i] == (byte)BlockType.SoftStone) { c.Blocks[i] = (byte)ore; placed++; }
+                r = Noise.Mix(r + 0x9E3779B9u);
+                switch (r % 6u)
+                {
+                    case 0: if (px < S - 1) px++; break;
+                    case 1: if (px > 0) px--; break;
+                    case 2: if (py < Chunk.H - 2) py++; break;
+                    case 3: if (py > 1) py--; break;
+                    case 4: if (pz < S - 1) pz++; break;
+                    default: if (pz > 0) pz--; break;
+                }
+            }
+        }
+
         /// <summary>
         /// Flint and iron pebbles lying on the ground (tier 0, like Vintage Story). Flint is fairly common,
         /// more so on beaches; iron pebbles are very rare. Only on dry ground with nothing on it.

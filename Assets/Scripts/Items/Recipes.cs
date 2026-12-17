@@ -98,6 +98,7 @@ namespace Autonomia
             Smelt(I(ItemId.TinOreChunk), I(ItemId.TinIngot));
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken));
             Smelt(B(BlockType.Sand), B(BlockType.Glass));
+            Smelt(I(ItemId.RawRubber), I(ItemId.Rubber));
             Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true);
         }
 

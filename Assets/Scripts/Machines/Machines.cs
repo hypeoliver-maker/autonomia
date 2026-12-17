@@ -58,7 +58,7 @@ namespace Autonomia
 
         public static bool IsEntityBlock(BlockType t) =>
             t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
-            t == BlockType.BatteryBox || t == BlockType.SolarPanel;
+            t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock;
 
         public static bool IsPowerBlock(BlockType t) =>
             t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
@@ -72,6 +72,7 @@ namespace Autonomia
                 case BlockType.ClayKiln: return 3;        // input, fuel, output
                 case BlockType.Generator: return 1;       // fuel
                 case BlockType.ElectricFurnace: return 2; // input, output
+                case BlockType.TreeTapBlock: return 1;    // raw rubber collected so far
                 default: return 0;
             }
         }
@@ -167,7 +168,11 @@ namespace Autonomia
         public void Step(float dt)
         {
             if (networksDirty) RebuildNetworks();
-            foreach (var e in entities.Values) if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
+            foreach (var e in entities.Values)
+            {
+                if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
+                else if (e.Type == BlockType.TreeTapBlock) TickTap(e, dt);
+            }
             foreach (var n in networks) TickNetwork(n, dt);
         }
 
@@ -215,6 +220,27 @@ namespace Autonomia
         }
 
         /// <summary>1 at noon, 0 at night (from the sky). Full sun if there is no day/night cycle.</summary>
+        public const float TapSeconds = 30f;
+        public const int TapHolds = 4;
+
+        /// <summary>A tree tap touching a rubber log fills with raw rubber: one every 30 s, up to 4.</summary>
+        static void TickTap(BlockEntity e, float dt)
+        {
+            var world = VoxelWorld.Instance;
+            bool onTree = false;
+            foreach (var d in Sides)
+            {
+                var q = e.Pos + d;
+                if (world.GetBlock(q.x, q.y, q.z) == BlockType.RubberLog) { onTree = true; break; }
+            }
+            if (!onTree || e.Slots[0].count >= TapHolds) { e.Progress = 0f; return; }
+            e.Progress += dt;
+            if (e.Progress < TapSeconds) return;
+            e.Progress = 0f;
+            if (e.Slots[0].IsEmpty) e.Slots[0] = ItemStack.Of(ItemId.RawRubber, 1);
+            else e.Slots[0].count++;
+        }
+
         float Daylight()
         {
             if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();

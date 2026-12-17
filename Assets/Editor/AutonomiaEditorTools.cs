@@ -121,6 +121,28 @@ namespace Autonomia.EditorTools
             Check(flint > 20 && ironPebbles < flint / 10, "flint on the ground (" + flint + "), iron pebbles very rare (" + ironPebbles + ")");
             Check(rubber > 0, "rubber trees grow (" + rubber + " rubber log blocks)");
 
+            // Ore you can see from inside the caves (Minecraft style).
+            int wallOre = 0;
+            for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
+                for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
+                {
+                    var ch = world.GetChunk(ccx, ccz);
+                    for (int y = 2; y < WorldSettings.Height - 2; y++)
+                    {
+                        if (!ch.Open[y]) continue;
+                        for (int z = 1; z < Sz - 1; z++)
+                            for (int x = 1; x < Sz - 1; x++)
+                            {
+                                if (!BlockInfo.IsOre((BlockType)ch.Blocks[Chunk.Index(x, y, z)])) continue;
+                                if (ch.Blocks[Chunk.Index(x + 1, y, z)] == 0 || ch.Blocks[Chunk.Index(x - 1, y, z)] == 0 ||
+                                    ch.Blocks[Chunk.Index(x, y + 1, z)] == 0 || ch.Blocks[Chunk.Index(x, y - 1, z)] == 0 ||
+                                    ch.Blocks[Chunk.Index(x, y, z + 1)] == 0 || ch.Blocks[Chunk.Index(x, y, z - 1)] == 0) wallOre++;
+                            }
+                    }
+                }
+            Check(wallOre > 300, "ore shows in cave walls (" + wallOre + " ore blocks touching cave air)");
+            Check(Recipes.SmeltFor((ushort)ItemId.RawRubber)?.Output == (ushort)ItemId.Rubber, "raw rubber smelts into rubber");
+
             // Machines: a clay kiln, and a generator -> copper wire -> electric furnace + battery box network.
             var mgo = new GameObject("SelfTestMachines");
             var machines = mgo.AddComponent<Machines>();
@@ -150,6 +172,14 @@ namespace Autonomia.EditorTools
             Check(battery.Energy > 1f && battery.Net != null && battery.Net == furnace.Net,
                   "spare generator power charges the battery box (" + battery.Energy.ToString("0.0") + " Wh)");
             Check(furnace.Net != null && Mathf.Approximately(furnace.Net.CapacityW, Machines.WireW), "plain copper wire limits the network to 4000 W");
+            // Tree tap on a rubber log: one raw rubber every 30 s.
+            world.SetBlock(bx, by + 6, bz, BlockType.RubberLog);
+            world.SetBlock(bx + 1, by + 6, bz, BlockType.TreeTapBlock);
+            var tap = machines.Get(new Vector3Int(bx + 1, by + 6, bz));
+            for (int i = 0; i < 650; i++) machines.Step(0.1f);
+            Check(tap != null && tap.Slots[0].id == (ushort)ItemId.RawRubber && tap.Slots[0].count == 2, "a tree tap on a rubber log drips raw rubber (2 in 65 s)");
+            Check(!BlockInfo.IsSolid(BlockType.TreeTapBlock) && BlockInfo.IsTargetable(BlockType.TreeTapBlock), "a placed tree tap can be clicked but walked through");
+            Check(ItemInfo.Name((ushort)BlockType.Grinder) == "Grinder", "the grinder block exists");
             Object.DestroyImmediate(mgo);
         }
 

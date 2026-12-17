@@ -23,7 +23,8 @@ namespace Autonomia
         {
             gm = GameManager.Instance;
             gameObject.AddComponent<DayNightCycle>();
-            gameObject.AddComponent<GrassField>();
+            // Grass tufts on top of grass blocks are switched off (Oliver: they don't look good). GrassField.cs is kept.
+            // gameObject.AddComponent<GrassField>();
         }
 
         void Update()

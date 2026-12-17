@@ -37,13 +37,15 @@ namespace Autonomia
 
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
-            b == BlockType.CopperWire || b == BlockType.InsulatedCopperWire || b == BlockType.BlastFurnace || b == BlockType.TransportPipe;
+            b == BlockType.CopperWire || b == BlockType.InsulatedCopperWire || b == BlockType.BlastFurnace || b == BlockType.TransportPipe ||
+            b == BlockType.Grinder;
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)
         {
             if (BlockInfo.IsLeaves(b)) return 0.35f;
             if (BlockInfo.IsPebble(b)) return 0.1f;
+            if (b == BlockType.TreeTapBlock) return 0.4f;
             if (BlockInfo.IsLog(b)) return 7f;           // punching wood: the early-game grind
             if (BlockInfo.IsOre(b)) return 2.2f;
             switch (b)
@@ -110,6 +112,7 @@ namespace Autonomia
                 case BlockType.Grass: drops.Add(ItemStack.Of(BlockType.Dirt)); return;
                 case BlockType.FlintPebble: drops.Add(ItemStack.Of(ItemId.Flint)); return;
                 case BlockType.IronPebble: drops.Add(ItemStack.Of(ItemId.IronPebble)); return;
+                case BlockType.TreeTapBlock: drops.Add(ItemStack.Of(ItemId.TreeTap)); return;
                 case BlockType.CoalOre: drops.Add(ItemStack.Of(ItemId.Coal, OreGrade(x, y, z))); return;
                 case BlockType.IronOre: drops.Add(ItemStack.Of(ItemId.IronOreChunk, OreGrade(x, y, z))); return;
                 case BlockType.CopperOre: drops.Add(ItemStack.Of(ItemId.CopperOreChunk, OreGrade(x, y, z))); return;

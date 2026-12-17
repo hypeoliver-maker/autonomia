@@ -39,6 +39,7 @@ namespace Autonomia
         SiliconWafer,      // glass smelted again in the electric furnace: needed for solar panels
         CopperCoil,        // copper wire around an iron core: the heart of a generator
         DenseCopperCoil,   // a coil of coils, for later (tier 2) machines
+        RawRubber,         // sticky sap from a tree tap: smelt it into rubber
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -77,6 +78,7 @@ namespace Autonomia
                 case ItemId.SiliconWafer: return "Silicon wafer";
                 case ItemId.CopperCoil: return "Copper coil";
                 case ItemId.DenseCopperCoil: return "Dense copper coil";
+                case ItemId.RawRubber: return "Raw rubber";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -148,6 +150,7 @@ namespace Autonomia
                 case ItemId.SiliconWafer: return new Color(0.35f, 0.38f, 0.55f);
                 case ItemId.CopperCoil: return new Color(0.80f, 0.45f, 0.22f);
                 case ItemId.DenseCopperCoil: return new Color(0.60f, 0.30f, 0.12f);
+                case ItemId.RawRubber: return new Color(0.85f, 0.78f, 0.40f);
                 default: return Color.magenta;
             }
         }
@@ -177,6 +180,7 @@ namespace Autonomia
                 case BlockType.CopperWire: return new Color(0.85f, 0.48f, 0.25f);
                 case BlockType.InsulatedCopperWire: return new Color(0.10f, 0.10f, 0.10f);
                 case BlockType.Glass: return new Color(0.78f, 0.88f, 0.93f);
+                case BlockType.Grinder: return new Color(0.52f, 0.54f, 0.58f);
                 case BlockType.Leaves:
                 case BlockType.LeavesLight:
                 case BlockType.PineNeedles: return new Color(0.2f, 0.46f, 0.17f);
@@ -208,6 +212,7 @@ namespace Autonomia
                 case ItemId.SiliconWafer: return "Si";
                 case ItemId.CopperCoil: return "CC";
                 case ItemId.DenseCopperCoil: return "DC";
+                case ItemId.RawRubber: return "rR";
             }
             if (IsBlock(id))
             {
@@ -224,6 +229,7 @@ namespace Autonomia
                     case BlockType.BatteryBox: return "Bx";
                     case BlockType.CopperWire: return "Wi";
                     case BlockType.InsulatedCopperWire: return "IW";
+                    case BlockType.Grinder: return "Gr";
                 }
             }
             return "";
