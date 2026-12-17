@@ -25,11 +25,19 @@ Rules that follow from this:
 | Area | Owner | Files |
 |---|---|---|
 | Master chat: planning, git, project setup, coordination | the "Autonomia game setup" session | `README.md`, `CLAUDE.md`, `.gitignore`, `Branding/`, `ProjectSettings/` |
-| World, biomes, seed, terrain generation | Opus 5.5 session | `Assets/Scripts/World/` |
+| World, biomes, seed, terrain generation: lakes, ponds, rivers, mountains, bigger world | Opus 5.5 session | `Assets/Scripts/World/` |
 | UI and menus | Sonnet 5.5 session (medium effort) | `Assets/Scripts/UI/` |
+| Trees (models and blueprints) and chickens | the trees-and-chickens session | `Assets/Scripts/Nature/` |
 
 Anything not in the table (player, inventory, saving, ...) belongs to whoever Oliver asked to build it. If the
 owner is unclear, ask Oliver before editing. Update this table when the split changes.
+
+**Where areas touch:** trees and chickens must know where land and water are, so they depend on the world
+generator (`Assets/Scripts/World/`). The world session owns that code. If you are the trees-and-chickens
+session, read the world API, do not edit it, and ask Oliver if you need a new hook (for example a "what is
+the surface block here" or "is this water" query). If you are the world session, tell Oliver before changing
+the names or meaning of anything the Nature code calls. Block ids in `BlockType.cs` may only ever be added at
+the end of the list, never renumbered, because saved worlds store them.
 
 ## Project basics
 
