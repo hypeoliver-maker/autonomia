@@ -121,6 +121,41 @@ namespace Autonomia.EditorTools
             Check(flint > 20 && ironPebbles < flint / 10, "flint on the ground (" + flint + "), iron pebbles very rare (" + ironPebbles + ")");
             Check(rubber > 0, "rubber trees grow (" + rubber + " rubber log blocks)");
 
+            // Clay only under water; rubber trees in groups; small trees among the big ones.
+            int dryClay = 0, clayBeds = 0, smallTrunks = 0, bigTrunks = 0;
+            var rubberFeet = new System.Collections.Generic.List<Vector2Int>();
+            for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
+                for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
+                {
+                    var ch = world.GetChunk(ccx, ccz);
+                    for (int z = 0; z < Sz; z++)
+                        for (int x = 0; x < Sz; x++)
+                        {
+                            int wx = ccx * Sz + x, wz = ccz * Sz + z;
+                            var col = gen.Sample(wx, wz);
+                            if (ch.Blocks[Chunk.Index(x, col.Ground, z)] == (byte)BlockType.Clay) { if (col.Water < 0) dryClay++; else clayBeds++; }
+                            int y = col.Ground + 1;
+                            var foot = (BlockType)ch.Blocks[Chunk.Index(x, y, z)];
+                            if (!BlockInfo.IsLog(foot)) continue;
+                            bool wide = world.GetBlock(wx + 1, y + 3, wz) == foot || world.GetBlock(wx - 1, y + 3, wz) == foot ||
+                                        world.GetBlock(wx, y + 3, wz + 1) == foot || world.GetBlock(wx, y + 3, wz - 1) == foot;
+                            if (world.GetBlock(wx, y + 3, wz) != foot) continue;   // root, not a trunk
+                            if (wide) bigTrunks++; else smallTrunks++;
+                            if (foot == BlockType.RubberLog && !wide) rubberFeet.Add(new Vector2Int(wx, wz));
+                            else if (foot == BlockType.RubberLog && world.GetBlock(wx - 1, y + 3, wz) != foot && world.GetBlock(wx, y + 3, wz - 1) != foot) rubberFeet.Add(new Vector2Int(wx, wz));
+                        }
+                }
+            Check(dryClay == 0 && clayBeds > 0, "clay only under water (" + clayBeds + " clay bed blocks, " + dryClay + " on dry land)");
+            Check(smallTrunks > 0 && bigTrunks > 0, "small and big trees (" + smallTrunks + " small trunks, " + bigTrunks + " big trunk blocks)");
+            int lonely = 0;
+            foreach (var a in rubberFeet)
+            {
+                int near = 0;
+                foreach (var b in rubberFeet) if (a != b && (a - b).sqrMagnitude <= 28 * 28) near++;
+                if (near < 1) lonely++;
+            }
+            Check(rubberFeet.Count >= 3 && lonely == 0, "rubber trees grow in groups, never alone (" + rubberFeet.Count + " rubber trees, " + lonely + " alone)");
+
             // Ore you can see from inside the caves (Minecraft style).
             int wallOre = 0;
             for (int ccz = cm - 5; ccz <= cm + 5; ccz++)

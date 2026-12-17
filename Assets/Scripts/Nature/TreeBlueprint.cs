@@ -45,7 +45,10 @@ namespace Autonomia
         {
             var t = new TreeBlueprint { Species = species, Seed = seed };
             var rng = new System.Random(unchecked((int)Noise.SubSeed(seed, (uint)species + 101u)));
-            if (species == TreeSpecies.Pine) t.BuildPine(rng); else t.BuildOak(rng);
+            // About 4 in 10 trees are a smaller, younger variant, so a forest isn't all the same size.
+            bool small = rng.NextDouble() < 0.4;
+            if (species == TreeSpecies.Pine) { if (small) t.BuildSmallPine(rng); else t.BuildPine(rng); }
+            else { if (small) t.BuildSmallOak(rng); else t.BuildOak(rng); }
             foreach (var kv in t.map) t.voxels.Add(new TreeVoxel(kv.Key.x, kv.Key.y, kv.Key.z, kv.Value));
             return t;
         }
@@ -107,6 +110,69 @@ namespace Autonomia
             for (int i = 0; i < 3; i++)
                 Puff(rng.Next(-3, 4), trunkH + rng.Next(-2, 2), rng.Next(-3, 4), 2.8f, 2.4f, rng);
             Put(0, trunkH, 0, TreePart.Leaves);
+        }
+
+        /// <summary>A young oak: 1-wide trunk 4..6 tall with a small round crown.</summary>
+        void BuildSmallOak(System.Random rng)
+        {
+            int trunkH = rng.Next(4, 7);
+            Height = trunkH + 2;
+            for (int y = 0; y < trunkH; y++) Put(0, y, 0, TreePart.Trunk);
+            if (rng.NextDouble() < 0.5)
+            {
+                // one short side branch
+                int dx = rng.Next(2) == 0 ? -1 : 1;
+                Put(dx, trunkH - 2, 0, TreePart.Branch);
+            }
+            SmallPuff(0, trunkH, 0, 2.4f, 2.0f, rng);
+            if (rng.NextDouble() < 0.6) SmallPuff(rng.Next(-1, 2), trunkH - 1, rng.Next(-1, 2), 1.6f, 1.4f, rng);
+            Put(0, trunkH, 0, TreePart.Leaves);
+        }
+
+        /// <summary>A young pine: 1-wide trunk 6..9 tall with narrow tiers.</summary>
+        void BuildSmallPine(System.Random rng)
+        {
+            int trunkH = rng.Next(6, 10);
+            Height = trunkH + 1;
+            for (int y = 0; y < trunkH + 1; y++) Put(0, y, 0, TreePart.Trunk);
+            for (int y = 2; y <= trunkH; y += 2)
+            {
+                float t = (float)(y - 2) / Mathf.Max(1, trunkH - 2);
+                float radius = Mathf.Lerp(2.6f, 0.6f, t);
+                SmallDisc(y, radius, rng);
+                SmallDisc(y + 1, Mathf.Max(0.5f, radius - 1.1f), rng);
+            }
+            Put(0, trunkH + 1, 0, TreePart.LeavesLight);
+        }
+
+        // Shapes for 1-wide trunks: centred on the block (0, 0) instead of a 2 x 2 trunk.
+        void SmallPuff(int cx, int cy, int cz, float radiusXZ, float radiusY, System.Random rng)
+        {
+            int rx = Mathf.CeilToInt(radiusXZ), ry = Mathf.CeilToInt(radiusY);
+            for (int dy = -ry; dy <= ry; dy++)
+                for (int dx = -rx; dx <= rx; dx++)
+                    for (int dz = -rx; dz <= rx; dz++)
+                    {
+                        float fx = dx / radiusXZ, fz = dz / radiusXZ, fy = dy / radiusY;
+                        float d = fx * fx + fy * fy + fz * fz;
+                        if (d > 1f) continue;
+                        if (d > 0.7f && rng.NextDouble() < 0.35) continue;
+                        bool light = dy > 0 && rng.NextDouble() < 0.28;
+                        Put(cx + dx, cy + dy, cz + dz, light ? TreePart.LeavesLight : TreePart.Leaves);
+                    }
+        }
+
+        void SmallDisc(int y, float radius, System.Random rng)
+        {
+            int r = Mathf.CeilToInt(radius);
+            for (int x = -r; x <= r; x++)
+                for (int z = -r; z <= r; z++)
+                {
+                    float d = Mathf.Sqrt(x * x + z * z);
+                    if (d > radius) continue;
+                    if (d > radius - 1f && rng.NextDouble() < 0.3) continue;
+                    Put(x, y, z, rng.NextDouble() < 0.18 ? TreePart.LeavesLight : TreePart.Leaves);
+                }
         }
 
         // ---------------------------------------------------------------- pine

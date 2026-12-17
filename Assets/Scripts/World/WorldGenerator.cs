@@ -291,8 +291,10 @@ namespace Autonomia
             int h = c.Ground;
             if (c.Water >= 0 || c.Shore || h <= WaterLevel + 1)
             {
-                // River and lake beds, beaches and pond rims: sand, with patches of clay.
-                return Noise.Fbm(x / 24f, z / 24f, claySeed, 2) > 0.22f ? BlockType.Clay : BlockType.Sand;
+                // River and lake beds, beaches and pond rims: sand. Clay only under water (Oliver: a bit
+                // harder to find, and only underwater), in scattered patches on the bed.
+                if (c.Water >= 0 && Noise.Fbm(x / 24f, z / 24f, claySeed, 2) > 0.30f) return BlockType.Clay;
+                return BlockType.Sand;
             }
             float snow = SnowLine + 5f * Noise.Fbm(x / 40f, z / 40f, snowSeed, 2);
             if (h >= snow) return BlockType.Snow;

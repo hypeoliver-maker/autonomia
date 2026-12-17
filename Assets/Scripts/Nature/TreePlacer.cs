@@ -29,11 +29,15 @@ namespace Autonomia
         const float SpawnClearRadius = 7f;
 
         // Noise layer ids for this file (own numbers, kept away from the terrain's).
-        const uint LayerForest = 100, LayerBare = 101, LayerSpecies = 102, LayerTrees = 103;
+        const uint LayerForest = 100, LayerBare = 101, LayerSpecies = 102, LayerTrees = 103, LayerGroves = 104;
+
+        // Rubber trees only grow in groves (Oliver: rarer, but 3 to 8 together when you find them).
+        const int GroveCell = 96, GroveMargin = 20;
+        const float GroveRadius = 13f;
 
         // Per-world values, worked out once when a new generator shows up.
         static WorldGenerator cachedGen;
-        static uint forestSeed, bareSeed, speciesSeed, treeSeed;
+        static uint forestSeed, bareSeed, speciesSeed, treeSeed, groveSeed;
         static int spawnX, spawnZ;
 
         static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);
@@ -52,6 +56,7 @@ namespace Autonomia
             bareSeed = Noise.SubSeed(g.Seed, LayerBare);
             speciesSeed = Noise.SubSeed(g.Seed, LayerSpecies);
             treeSeed = Noise.SubSeed(g.Seed, LayerTrees);
+            groveSeed = Noise.SubSeed(g.Seed, LayerGroves);
             g.FindSpawn(out spawnX, out spawnZ);
         }
 
@@ -69,6 +74,25 @@ namespace Autonomia
             // No trees on mountains.
             p *= 1f - SmoothStep(0.05f, 0.25f, g.Mountains(x, z));
             return p;
+        }
+
+        /// <summary>True inside a rubber tree grove: about one 96 x 96 square in five has one, 13 blocks across.</summary>
+        static bool InRubberGrove(int x, int z)
+        {
+            int gx = FloorDiv(x, GroveCell), gz = FloorDiv(z, GroveCell);
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int cx = gx + dx, cz = gz + dz;
+                    uint h = Noise.Mix(groveSeed ^ Noise.Mix((uint)cx * 0x8da6b343u ^ (uint)cz * 0xd8163841u));
+                    if ((h & 0xFF) >= 50) continue;
+                    int span = GroveCell - 2 * GroveMargin;
+                    float px = cx * GroveCell + GroveMargin + (h >> 8) % (uint)span;
+                    float pz = cz * GroveCell + GroveMargin + (h >> 16) % (uint)span;
+                    float ddx = x - px, ddz = z - pz;
+                    if (ddx * ddx + ddz * ddz <= GroveRadius * GroveRadius) return true;
+                }
+            return false;
         }
 
         static uint Hash(int cx, int cz)
@@ -124,7 +148,9 @@ namespace Autonomia
                     int az = cz * Cell + 1 + (int)((h >> 16) % 6u);
                     if (ax < 3 || az < 3 || ax >= WorldSettings.SizeBlocks - 4 || az >= WorldSettings.SizeBlocks - 4) continue;
 
-                    if ((h & 0xFF) / 256f >= Chance(g, ax, az)) continue;
+                    bool grove = InRubberGrove(ax, az);
+                    if (grove) { if ((h & 0xFF) >= 220) continue; }            // most cells in a grove grow one
+                    else if ((h & 0xFF) / 256f >= Chance(g, ax, az)) continue;
 
                     float dxs = ax - spawnX, dzs = az - spawnZ;
                     if (dxs * dxs + dzs * dzs < SpawnClearRadius * SpawnClearRadius) continue;
@@ -134,11 +160,11 @@ namespace Autonomia
                     if (g.Caves.NearEntranceMouth(ax, az, 3)) continue; // never on top of a cave mouth
 
                     // Pines on high ground and in pine groves; oaks everywhere else.
-                    bool pine = ground > WorldGenerator.WaterLevel + 20 || Noise.Fbm(ax / 90f, az / 90f, speciesSeed, 2) > 0.08f;
+                    bool pine = !grove && (ground > WorldGenerator.WaterLevel + 20 || Noise.Fbm(ax / 90f, az / 90f, speciesSeed, 2) > 0.08f);
                     var species = pine ? TreeSpecies.Pine : TreeSpecies.Oak;
                     var tree = TreeBlueprint.Generate(species, unchecked((int)(h >> 4)));
-                    // About one oak in six is a rubber tree (tap it with a tree tap for rubber).
-                    bool rubber = !pine && ((h >> 24) & 0xFF) < 42;
+                    // Rubber trees only in their groves (place a tree tap on them for raw rubber).
+                    bool rubber = grove;
                     Place(c, tree, ax, ground + 1, az, rubber ? BlockType.RubberLog : BlockType.Log);
                 }
             }
