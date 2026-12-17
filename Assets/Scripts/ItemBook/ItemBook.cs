@@ -117,7 +117,6 @@ namespace Autonomia
                 fieldBg = Solid(new Color(0.96f, 0.91f, 0.78f));
                 field = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleLeft, border = new RectOffset(0, 0, 0, 0), padding = new RectOffset(8, 8, 2, 2) };
                 foreach (var st in new[] { field.normal, field.hover, field.active, field.focused }) { st.background = fieldBg; st.textColor = Ink; }
-                field.normal.scaledBackgrounds = field.focused.scaledBackgrounds = new Texture2D[0];
                 tabStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             }
             title.fontSize = Mathf.RoundToInt(22 * s);
