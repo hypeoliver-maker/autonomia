@@ -46,7 +46,7 @@ Shader "Autonomia/VoxelUnlit"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv) * i.color;
-                c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.22, 0.28, 0.5), _NightDim);
+                c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.11, 0.14, 0.27), _NightDim * i.color.a); // deep night: dark blue. Vertex alpha = how much sky reaches the face (0 in deep caves and on glowing blocks)
                 UNITY_APPLY_FOG(i.fogCoord, c);
                 c.a = 1;
                 return c;

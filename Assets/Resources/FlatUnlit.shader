@@ -49,7 +49,7 @@ Shader "Autonomia/FlatUnlit"
             {
                 fixed4 c = _Color;
                 c.rgb *= i.shade;
-                c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.22, 0.28, 0.5), _NightDim);
+                c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.11, 0.14, 0.27), _NightDim); // deep night: dark blue
                 UNITY_APPLY_FOG(i.fogCoord, c);
                 c.a = 1;
                 return c;

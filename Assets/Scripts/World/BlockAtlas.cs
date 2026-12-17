@@ -2,7 +2,10 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    /// <summary>Builds the placeholder (deliberately plain) block texture atlas at runtime.</summary>
+    /// <summary>
+    /// Builds the block texture atlas at runtime. Nature (grass, dirt, sand, trees, water) looks natural;
+    /// stone is a duller grey, and machines and man-made blocks are worn, gritty industrial steel.
+    /// </summary>
     public static class BlockAtlas
     {
         const int Tile = 16;
@@ -21,66 +24,172 @@ namespace Autonomia
             new Color(0.45f, 0.90f, 0.25f),
         };
 
-        /// <summary>Placeholder look for machine, wire and pipe tiles 26 to 32.</summary>
+        // ---- Industrial look: worn steel, grime, rust, hazard stripes (machines and man-made blocks). ----
+        static readonly Color SteelDark = new Color(0.13f, 0.13f, 0.15f);
+        static readonly Color Steel = new Color(0.36f, 0.37f, 0.39f);
+        static readonly Color SteelLight = new Color(0.58f, 0.59f, 0.61f);
+        static readonly Color Rust = new Color(0.40f, 0.24f, 0.14f);
+        static readonly Color HazardYellow = new Color(0.80f, 0.60f, 0.12f);
+        static readonly Color Copper = new Color(0.78f, 0.45f, 0.24f);
+
+        /// <summary>Repeatable 0..1 noise for one pixel of one tile.</summary>
+        static float Hash(int x, int y, int salt)
+        {
+            uint h = (uint)(x * 73856093) ^ (uint)(y * 19349663) ^ (uint)(salt * 83492791);
+            h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+            return (h & 0xFFFF) / 65535f;
+        }
+
+        /// <summary>
+        /// A riveted steel plate: dark seam round the edge, lit top-left bevel, shaded bottom-right,
+        /// a rivet in each corner, grime that gathers towards the bottom and a few rust specks.
+        /// (Texture y runs upwards: y = 0 is the bottom row.)
+        /// </summary>
+        static Color Plate(int x, int y, int salt, Color body)
+        {
+            if (x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1) return SteelDark;
+            if ((x == 2 || x == Tile - 3) && (y == 2 || y == Tile - 3)) return SteelLight;          // rivet head
+            if ((x == 3 || x == Tile - 2) && (y == 1 || y == Tile - 4)) return SteelDark;           // rivet shadow
+            Color c = body;
+            if (x == 1 || y == Tile - 2) c = Color.Lerp(c, SteelLight, 0.45f);
+            else if (x == Tile - 2 || y == 1) c = Color.Lerp(c, SteelDark, 0.45f);
+            float n = Hash(x, y, salt);
+            c = Color.Lerp(c, SteelDark, Mathf.Clamp01((7f - y) / 7f) * 0.35f + n * 0.12f);
+            if (n > 0.965f) c = Color.Lerp(c, Rust, 0.8f);
+            return c;
+        }
+
+        /// <summary>Diagonal yellow and black warning stripes.</summary>
+        static Color Hazard(int x, int y) => ((x + y) / 2) % 2 == 0 ? HazardYellow : SteelDark;
+
+        /// <summary>Dark steel floor grating, the background of wires and pipes.</summary>
+        static Color Grate(int x, int y) => (x % 4 == 0 || y % 4 == 0) ? SteelDark * 0.7f : SteelDark * 1.6f;
+
+        /// <summary>Machine, wire and pipe tiles 26 to 32: heavy, worn, industrial steel.</summary>
         static Color MachineColor(int tile, int x, int y, out float spread)
         {
-            spread = 0.10f;
-            bool edge = x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1;
+            spread = 0.06f;
             switch (tile)
             {
-                case 26: // generator: grey casing, orange furnace slot
-                    if (x >= 4 && x <= 11 && y >= 3 && y <= 8) return new Color(0.95f, 0.50f, 0.10f);
-                    return edge ? new Color(0.20f, 0.20f, 0.22f) : new Color(0.42f, 0.42f, 0.46f);
-                case 27: // electric furnace: light casing, glowing blue slot
-                    if (x >= 4 && x <= 11 && y >= 3 && y <= 8) return new Color(0.30f, 0.65f, 0.95f);
-                    return edge ? new Color(0.30f, 0.30f, 0.34f) : new Color(0.62f, 0.64f, 0.68f);
-                case 28: // blast furnace: black brick, red-hot slot
-                    if (x >= 4 && x <= 11 && y >= 3 && y <= 8) return new Color(0.90f, 0.20f, 0.08f);
-                    return (y % 4 == 0 || (x + (y / 4 % 2) * 4) % 8 == 0) ? new Color(0.05f, 0.05f, 0.06f) : new Color(0.16f, 0.15f, 0.17f);
-                case 29: // solar panel: dark blue cells in a grid
-                    return (x % 4 == 0 || y % 4 == 0) ? new Color(0.75f, 0.78f, 0.82f) : new Color(0.08f, 0.14f, 0.38f);
-                case 30: // copper wire: copper strand on a dark background
-                    return (x >= 6 && x <= 9) || (y >= 6 && y <= 9) ? new Color(0.85f, 0.48f, 0.25f) : new Color(0.12f, 0.08f, 0.06f);
-                case 31: // insulated wire: copper core inside black rubber
-                    if ((x >= 7 && x <= 8) || (y >= 7 && y <= 8)) return new Color(0.85f, 0.48f, 0.25f);
-                    return ((x >= 5 && x <= 10) || (y >= 5 && y <= 10)) ? new Color(0.06f, 0.06f, 0.07f) : new Color(0.12f, 0.08f, 0.06f);
-                default: // transport pipe: iron pipe with darker bands
-                    return ((x >= 4 && x <= 11) || (y >= 4 && y <= 11)) ? ((x + y) % 8 == 0 ? new Color(0.35f, 0.36f, 0.40f) : new Color(0.62f, 0.64f, 0.68f)) : new Color(0.12f, 0.12f, 0.14f);
+                case 26: // generator: dark riveted casing, fire behind a grate, a hazard band above it
+                    if (x >= 4 && x <= 11 && y >= 3 && y <= 8)
+                    {
+                        if (x == 4 || x == 11 || y == 3 || y == 8) return SteelDark;
+                        if (x % 2 == 1) return new Color(0.20f, 0.20f, 0.22f); // grate bars
+                        return Color.Lerp(new Color(1.00f, 0.78f, 0.25f), new Color(0.75f, 0.18f, 0.04f), (y - 4) / 3f);
+                    }
+                    if (y >= 10 && y <= 11 && x >= 3 && x <= 12) return Hazard(x, y);
+                    return Plate(x, y, tile, Steel * 0.85f);
+                case 27: // electric furnace: lighter steel, a window onto a glowing heating coil, vents, power light
+                    if (x >= 3 && x <= 12 && y >= 3 && y <= 9)
+                    {
+                        if (x == 3 || x == 12 || y == 3 || y == 9) return SteelDark;
+                        bool coil = ((y == 5 || y == 7) && x >= 5 && x <= 10) || (x == 10 && y == 6) || (x == 5 && (y == 4 || y == 8));
+                        if (coil) return new Color(1.00f, 0.45f, 0.12f);
+                        return (y == 4 || y == 6 || y == 8) ? new Color(0.28f, 0.10f, 0.04f) : new Color(0.08f, 0.06f, 0.06f);
+                    }
+                    if (y == 12 && x >= 4 && x <= 9 && x % 2 == 0) return SteelDark;           // vent slots
+                    if (y == 12 && (x == 11 || x == 12)) return new Color(0.25f, 0.85f, 0.90f); // power light
+                    return Plate(x, y, tile, Steel * 1.1f);
+                case 28: // blast furnace: sooty black iron plates around a red-hot mouth
+                    if (x >= 4 && x <= 11 && y >= 3 && y <= 8)
+                    {
+                        if (y == 8) return SteelDark; // lintel
+                        return Color.Lerp(new Color(1.00f, 0.55f, 0.12f), new Color(0.70f, 0.10f, 0.03f), (y - 3) / 4f);
+                    }
+                    {
+                        Color b = Plate(x, y, tile, new Color(0.20f, 0.19f, 0.20f));
+                        if (y % 5 == 0) b = SteelDark;                                              // plate seams
+                        if (x >= 4 && x <= 11 && y >= 9 && y <= 11) b = Color.Lerp(b, Color.black, 0.5f); // soot
+                        return b;
+                    }
+                case 29: // solar panel: dark cells in a grey grid inside a steel frame
+                    if (x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1) return SteelDark;
+                    if (x == 1 || y == 1 || x == Tile - 2 || y == Tile - 2) return Steel;
+                    if (x % 4 == 1 || y % 4 == 1) return new Color(0.45f, 0.47f, 0.50f);
+                    return (x - y == 4 && x < 10) ? new Color(0.30f, 0.38f, 0.55f) : new Color(0.06f, 0.10f, 0.22f);
+                case 30: // copper wire: a bright copper strand over steel grating
+                    if ((x >= 6 && x <= 9) || (y >= 6 && y <= 9)) return (x == 7 || y == 7) ? Copper * 1.2f : Copper;
+                    return Grate(x, y);
+                case 31: // insulated wire: copper core inside black rubber with grey bands, over grating
+                    if ((x >= 7 && x <= 8) || (y >= 7 && y <= 8)) return Copper;
+                    if ((x >= 5 && x <= 10) || (y >= 5 && y <= 10))
+                        return ((x >= 5 && x <= 10 ? y : x) % 5 == 0) ? new Color(0.24f, 0.24f, 0.25f) : new Color(0.06f, 0.06f, 0.07f);
+                    return Grate(x, y);
+                default: // 32 transport pipe: round-shaded steel pipe with bolted flanges, over grating
+                    {
+                        if (!((x >= 4 && x <= 11) || (y >= 4 && y <= 11))) return Grate(x, y);
+                        if (x <= 1 || x >= Tile - 2 || y <= 1 || y >= Tile - 2)
+                            return (x + y) % 3 == 0 ? SteelLight : SteelDark * 1.6f;               // flange with bolts
+                        float d = Mathf.Min(Mathf.Abs(x - 7.5f), Mathf.Abs(y - 7.5f));
+                        Color c = Color.Lerp(SteelLight, Steel * 0.6f, d / 4f);
+                        if (Hash(x, y, tile) > 0.93f) c = Color.Lerp(c, Rust, 0.7f);
+                        return c;
+                    }
             }
         }
 
-        // Rough placeholder looks for the tier 0 / tier 1 blocks (tiles 33..40).
+        // Tier 0 / tier 1 blocks (tiles 33..43): weathered wood, steel fittings, worn machines.
         static Color GameplayColor(int tile, int x, int y, out float spread)
         {
-            var plank = new Color(0.66f, 0.50f, 0.30f);
-            var plankDark = new Color(0.45f, 0.32f, 0.18f);
-            spread = 0.12f;
+            var plank = new Color(0.50f, 0.41f, 0.30f);     // weathered, a bit grey
+            var plankDark = new Color(0.27f, 0.22f, 0.16f);
+            spread = 0.10f;
             switch (tile)
             {
-                case 33: // planks: horizontal boards
-                    return y % 4 == 0 || (x + (y / 4) * 5) % 16 == 0 ? plankDark : plank;
-                case 34: // crafting table top: a 3 x 3 grid drawn on wood
-                    return (x % 5 == 0 || y % 5 == 0) ? new Color(0.25f, 0.17f, 0.09f) : new Color(0.72f, 0.56f, 0.34f);
-                case 35: // crafting table side: planks with a tool rack
-                    if (y >= 10 && y <= 12 && x >= 3 && x <= 12) return new Color(0.55f, 0.55f, 0.58f);
-                    return y % 4 == 0 ? plankDark : plank;
-                case 36: // crate: plank box with a dark frame and a cross brace
-                    if (x <= 1 || y <= 1 || x >= 14 || y >= 14 || x == y || x == 15 - y) return plankDark;
+                case 33: // planks: horizontal boards, nailed down
+                    if (y % 4 == 0 || (x + (y / 4) * 5) % 16 == 0) return plankDark;
+                    if ((x == 2 || x == 13) && y % 4 == 2) return SteelDark; // nail heads
                     return plank;
-                case 37: // battery box: dark case, green charge bar, copper terminals
-                    if (y >= 12 && (x == 4 || x == 11)) return new Color(0.85f, 0.48f, 0.25f);
-                    if (y >= 4 && y <= 8 && x >= 3 && x <= 12) return x <= 9 ? new Color(0.25f, 0.85f, 0.30f) : new Color(0.10f, 0.25f, 0.12f);
-                    return new Color(0.18f, 0.18f, 0.20f);
-                case 38: // rubber log side: pale bark with dark sap streaks
+                case 34: // crafting table top: a steel work surface with a scribed 3 x 3 grid, wooden rim
+                    spread = 0.06f;
+                    if (x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1) return plankDark;
+                    if (x % 5 == 0 || y % 5 == 0) return SteelDark * 1.3f;
+                    return Color.Lerp(Color.Lerp(Steel, SteelLight, 0.3f), SteelDark, Hash(x, y, tile) * 0.2f);
+                case 35: // crafting table side: planks with a steel tool rack and hanging tools
+                    if (y >= 10 && y <= 11 && x >= 2 && x <= 13) return Steel;
+                    if (y >= 6 && y <= 9 && (x == 4 || x == 8 || x == 11)) return SteelLight;
+                    return y % 4 == 0 ? plankDark : plank;
+                case 36: // crate: boards with bolted steel corner brackets and a steel band
+                    if ((x <= 3 || x >= 12) && (y <= 3 || y >= 12))
+                        return ((x == 2 || x == 13) && (y == 2 || y == 13)) ? SteelLight : Steel;
+                    if (x <= 1 || y <= 1 || x >= 14 || y >= 14) return plankDark;
+                    if (y == 7 || y == 8) return Steel * 0.8f;
+                    return y % 4 == 0 ? Color.Lerp(plank, plankDark, 0.5f) : plank;
+                case 37: // battery box: dark riveted case, copper terminals, charge bar, warning stripes
+                    spread = 0.06f;
+                    if (y >= 12 && y <= 14 && (x == 4 || x == 11)) return Copper;
+                    if (y >= 5 && y <= 9 && x >= 3 && x <= 12)
+                    {
+                        if (y == 5 || y == 9 || x == 3 || x == 12) return SteelDark;
+                        return x <= 9 ? new Color(0.25f, 0.85f, 0.30f) : new Color(0.08f, 0.20f, 0.10f);
+                    }
+                    if (y >= 2 && y <= 3 && x >= 2 && x <= 13) return Hazard(x, y);
+                    return Plate(x, y, tile, new Color(0.22f, 0.22f, 0.24f));
+                case 38: // rubber log side: pale bark with dark sap streaks (nature: unchanged)
                     spread = 0.14f;
                     return x % 5 == 0 ? new Color(0.30f, 0.27f, 0.18f) : ((x * 3 + y) % 11 == 0 ? new Color(0.85f, 0.78f, 0.40f) : new Color(0.55f, 0.50f, 0.36f));
                 case 39: // flint: dark glassy grey-black
                     spread = 0.30f;
                     return (x + y) % 5 == 0 ? new Color(0.45f, 0.45f, 0.50f) : new Color(0.16f, 0.16f, 0.19f);
-                case 41: // glass: pale blue-white pane with a frame and a glint
+                case 42: // grinder: riveted steel, a dark mouth full of grinding teeth, warning stripes
+                    spread = 0.06f;
+                    if (y >= 6 && y <= 11 && x >= 3 && x <= 12)
+                    {
+                        if (y == 6 || y == 11 || x == 3 || x == 12) return SteelDark;
+                        return ((x + y) % 3 == 0) ? new Color(0.75f, 0.75f, 0.78f) : new Color(0.08f, 0.08f, 0.09f);
+                    }
+                    if (y >= 2 && y <= 3 && x >= 2 && x <= 13) return Hazard(x, y);
+                    return Plate(x, y, tile, Steel);
+                case 43: // tree tap: light wood spout with a dark sap drop
+                    spread = 0.10f;
+                    return (x >= 6 && x <= 9 && y <= 5) ? new Color(0.85f, 0.78f, 0.40f) : new Color(0.72f, 0.56f, 0.34f);
+                case 41: // glass: a grimy pane in a steel frame, with a glint
                     spread = 0.04f;
-                    if (x == 0 || y == 0 || x == 15 || y == 15) return new Color(0.70f, 0.78f, 0.82f);
-                    return (x - y == 3 || x - y == 4) && x < 10 ? new Color(0.95f, 0.98f, 1f) : new Color(0.78f, 0.88f, 0.93f);
+                    if (x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1) return SteelDark;
+                    if (x == 1 || y == 1 || x == Tile - 2 || y == Tile - 2) return Steel;
+                    if ((x - y == 3 || x - y == 4) && x < 10) return new Color(0.90f, 0.93f, 0.95f);
+                    return Color.Lerp(new Color(0.66f, 0.74f, 0.78f), new Color(0.40f, 0.42f, 0.40f), Mathf.Clamp01((5f - y) / 5f) * 0.5f);
                 default: // 40 iron pebble: rusty brown with orange specks
                     spread = 0.25f;
                     return (x * 7 + y * 3) % 6 == 0 ? new Color(0.85f, 0.45f, 0.20f) : new Color(0.45f, 0.30f, 0.24f);
@@ -99,13 +208,13 @@ namespace Autonomia
             var rng = new System.Random(1234);
             var grass = new Color(0.33f, 0.62f, 0.22f);
             var dirt = new Color(0.45f, 0.30f, 0.17f);
-            var stone = new Color(0.50f, 0.50f, 0.52f);
+            var stone = new Color(0.45f, 0.45f, 0.46f);
             var water = new Color(0.20f, 0.42f, 0.78f);
             var sand = new Color(0.86f, 0.80f, 0.56f);
             var clay = new Color(0.60f, 0.63f, 0.70f);
             var snow = new Color(0.94f, 0.96f, 1.00f);
-            var softStone = new Color(0.62f, 0.58f, 0.50f);  // warm, sandy grey: the top layer
-            var hardStone = new Color(0.27f, 0.27f, 0.31f);  // dark blue-grey: the bottom layer
+            var softStone = new Color(0.56f, 0.54f, 0.49f);  // warm, concrete-like grey: the top layer
+            var hardStone = new Color(0.24f, 0.24f, 0.27f);  // dark blue-grey: the bottom layer
 
             for (int tile = 0; tile < BlockInfo.TileCount; tile++)
             {
@@ -181,6 +290,8 @@ namespace Autonomia
                                 spread = 0.18f; break;
                             default: baseColor = stone; break;
                         }
+                        // Stone is pitted: a few darker pock marks.
+                        if ((tile == 3 || tile == 18 || tile == 19) && Hash(x, y, tile) > 0.93f) baseColor *= 0.62f;
                         float v = 1f - spread / 2f + (float)rng.NextDouble() * spread;
                         tex.SetPixel(tile * Tile + x, y, new Color(baseColor.r * v, baseColor.g * v, baseColor.b * v, 1f));
                     }
