@@ -4,7 +4,8 @@ namespace Autonomia
 {
     /// <summary>
     /// Sets the whole game up at runtime (world, player, camera, HUD), so an empty scene is enough.
-    /// Keys: WASD move, Space jump, Shift sprint, F1 dev mode (fly), Esc menu.
+    /// Starts at the title screen; a world is entered from the world list. Keys: WASD move, Space jump,
+    /// Shift sprint, 1-9/scroll hotbar, E inventory, F1 dev mode (fly), Esc menu.
     /// </summary>
     public sealed class GameManager : MonoBehaviour
     {
@@ -12,10 +13,19 @@ namespace Autonomia
 
         public VoxelWorld World { get; private set; }
         public PlayerController Player { get; private set; }
+        public Inventory Inventory { get; } = new Inventory();
+        /// <summary>The world being played, or null while on the title screen.</summary>
+        public WorldInfo CurrentWorld { get; private set; }
+        public bool InGame => CurrentWorld != null;
         public bool Paused { get; private set; }
-        public bool Dead => Player != null && Player.Health.IsDead;
+        public bool InventoryOpen { get; private set; }
+        public string Toast { get; private set; }
+        public float ToastUntil { get; private set; }
+        public bool Dead => InGame && Player.Health.IsDead;
 
         Material material;
+        Camera cam;
+        GameHud hud;
         static readonly Color Sky = new Color(0.55f, 0.74f, 0.95f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -28,6 +38,7 @@ namespace Autonomia
         void Awake()
         {
             Instance = this;
+            GameSettings.Apply();
 
             var shader = Resources.Load<Shader>("VoxelUnlit");
             material = new Material(shader) { mainTexture = BlockAtlas.Create() };
@@ -41,7 +52,7 @@ namespace Autonomia
             Player.CameraPivot = pivot;
             World.SetViewer(playerObj.transform);
 
-            var cam = Camera.main;
+            cam = Camera.main;
             if (cam == null)
             {
                 var camObj = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -53,7 +64,6 @@ namespace Autonomia
             cam.transform.localRotation = Quaternion.identity;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Sky;
-            cam.fieldOfView = 70f;
             cam.nearClipPlane = 0.05f;
             float view = WorldSettings.RenderDistanceChunks * WorldSettings.ChunkSize;
             cam.farClipPlane = view * 1.6f;
@@ -64,24 +74,105 @@ namespace Autonomia
             RenderSettings.fogStartDistance = view * 0.55f;
             RenderSettings.fogEndDistance = view * 0.97f;
 
-            gameObject.AddComponent<GameHud>();
+            hud = gameObject.AddComponent<GameHud>();
 
-            StartWorld(new System.Random().Next(1, int.MaxValue));
-            SetPaused(false);
+            StartPanorama();
         }
 
-        public void StartWorld(int seed)
+        /// <summary>Title screen backdrop: a random world seen from the air, turning slowly.</summary>
+        void StartPanorama()
         {
-            World.Init(seed, material);
-            Player.Teleport(World.SpawnPoint());
+            World.Init(new System.Random().Next(1, int.MaxValue), material);
+            Player.SetDevMode(false);
+            Player.Teleport(World.SpawnPoint() + Vector3.up * 28f);
             Player.Health.Respawn();
-            Player.Frozen = false;
+            Player.Yaw = Random.Range(0f, 360f);
+            Player.Frozen = true;
+            Player.CameraPivot.localPosition = new Vector3(0f, 1.62f, 0f);
+            Player.CameraPivot.localRotation = Quaternion.Euler(16f, 0f, 0f);
+            Paused = false;
+            InventoryOpen = false;
+            Time.timeScale = 1f;
+            UpdateCursor();
         }
+
+        /// <summary>Enters a world from the list: restores the saved player, or starts a fresh one.</summary>
+        public void OpenWorld(WorldInfo info)
+        {
+            var d = info.Data;
+            World.Init(d.seed, material);
+            Inventory.Clear();
+            if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
+            {
+                Player.Teleport(SafePosition(new Vector3(d.x, d.y, d.z)));
+                Player.Yaw = d.yaw;
+                Player.SetDevMode(d.dev);
+                Player.Health.Respawn();
+                Player.Health.SetCurrent(d.health);
+                Player.Hunger.Set(d.hunger);
+                d.items.CopyTo(Inventory.Slots, 0);
+                Inventory.Selected = Mathf.Clamp(d.selected, 0, Inventory.HotbarSize - 1);
+            }
+            else
+            {
+                Player.SetDevMode(false);
+                Player.Teleport(World.SpawnPoint());
+                Player.Yaw = 0f;
+                Player.Health.Respawn();
+                Player.Hunger.Set(PlayerHunger.Max);
+                Inventory.GiveStarterItems();
+            }
+            CurrentWorld = info;
+            InventoryOpen = false;
+            SaveSystem.Touch(info);
+            SetPaused(false);
+            ShowToast(d.hasPlayer ? "Welcome back" : "Welcome to " + info.Name);
+        }
+
+        /// <summary>If the terrain changed since the save (new generator), lift the player out of solid ground.</summary>
+        Vector3 SafePosition(Vector3 p)
+        {
+            int x = Mathf.FloorToInt(p.x), z = Mathf.FloorToInt(p.z);
+            int top = WorldSettings.Height - 3;
+            for (int y = Mathf.Clamp(Mathf.FloorToInt(p.y), 0, top); y < top; y++)
+            {
+                if (!Solid(x, y, z) && !Solid(x, y + 1, z) && !Solid(x, y + 2, z))
+                    return new Vector3(p.x, Mathf.Max(p.y, y + 0.01f), p.z);
+            }
+            return World.SpawnPoint();
+        }
+
+        bool Solid(int x, int y, int z)
+        {
+            var b = World.GetBlock(x, y, z);
+            return b != BlockType.Air && b != BlockType.Water;
+        }
+
+        public void ExitToTitle()
+        {
+            SaveNow(false);
+            CurrentWorld = null;
+            StartPanorama();
+        }
+
+        public void SaveNow(bool announce = true)
+        {
+            if (!InGame) return;
+            try
+            {
+                SaveSystem.Save(CurrentWorld, this);
+                if (announce) ShowToast("Game saved");
+            }
+            catch (System.Exception e) { ShowToast("Save failed: " + e.Message); }
+        }
+
+        public void ShowToast(string t) { Toast = t; ToastUntil = Time.unscaledTime + 2.5f; }
 
         public void Respawn()
         {
             Player.Teleport(World.SpawnPoint());
             Player.Health.Respawn();
+            Player.Hunger.Set(PlayerHunger.Max);
             SetPaused(false);
         }
 
@@ -91,28 +182,59 @@ namespace Autonomia
         {
             Paused = paused;
             Time.timeScale = paused ? 0f : 1f;
-            Player.Frozen = paused;
+            Player.Frozen = paused || InventoryOpen || !InGame;
+            UpdateCursor();
+        }
+
+        public void SetInventoryOpen(bool open)
+        {
+            InventoryOpen = open;
+            Player.Frozen = Paused || open || !InGame;
             UpdateCursor();
         }
 
         void UpdateCursor()
         {
-            bool free = Paused || Dead;
+            bool free = Paused || Dead || InventoryOpen || !InGame;
             Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = free;
         }
 
         void Update()
         {
+            cam.fieldOfView = GameSettings.Fov;
+
+            if (!InGame)
+            {
+                Player.Yaw += Time.deltaTime * 4f;   // slow turn behind the menu
+                Player.transform.rotation = Quaternion.Euler(0f, Player.Yaw, 0f);
+                return;
+            }
             if (Dead)
             {
                 Player.Frozen = true;
                 UpdateCursor();
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.Escape)) SetPaused(!Paused);
-            if (!Paused && Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
-            if (!Paused && Cursor.lockState != CursorLockMode.Locked) UpdateCursor();
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (hud.CloseOptionsOnEscape()) { }
+                else if (InventoryOpen) SetInventoryOpen(false);
+                else SetPaused(!Paused);
+            }
+            if (!Paused)
+            {
+                if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
+                if (Input.GetKeyDown(KeyCode.E)) SetInventoryOpen(!InventoryOpen);
+                for (int i = 0; i < Inventory.HotbarSize; i++)
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Inventory.Selected = i;
+                float wheel = Input.GetAxis("Mouse ScrollWheel");
+                if (wheel > 0f) Inventory.Scroll(-1);
+                else if (wheel < 0f) Inventory.Scroll(1);
+                if (!InventoryOpen && Cursor.lockState != CursorLockMode.Locked) UpdateCursor();
+            }
         }
+
+        void OnApplicationQuit() { SaveNow(false); GameSettings.Save(); }
     }
 }

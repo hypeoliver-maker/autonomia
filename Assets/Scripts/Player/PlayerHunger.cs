@@ -1,0 +1,33 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>Hunger: 10 drumsticks = 20 points. Drains over time (faster when sprinting); starving hurts slowly.</summary>
+    public sealed class PlayerHunger : MonoBehaviour
+    {
+        public const int Max = 20;
+        public int Current { get; private set; } = Max;
+
+        PlayerController controller;
+        float drain, tick;
+
+        void Awake() => controller = GetComponent<PlayerController>();
+
+        public void Set(int v) { Current = Mathf.Clamp(v, 0, Max); drain = tick = 0f; }
+        public void Restore(int v) => Set(Current + v);
+
+        void Update()
+        {
+            if (controller.Frozen || controller.DevMode || controller.Health.IsDead) return;
+            bool sprinting = Input.GetKey(KeyCode.LeftShift);
+            drain += Time.deltaTime * (sprinting ? 2.5f : 1f);
+            if (drain >= 25f) { drain = 0f; if (Current > 0) Current--; }
+
+            tick += Time.deltaTime;
+            if (tick < 4f) return;
+            tick = 0f;
+            if (Current == 0) { if (controller.Health.Current > 2) controller.Health.Damage(1); }
+            else if (Current >= 18) controller.Health.Heal(1);
+        }
+    }
+}

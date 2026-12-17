@@ -26,6 +26,10 @@ namespace Autonomia
             regenTimer = 0f;
         }
 
+        public void Heal(int points) { if (!IsDead) Current = Mathf.Min(Max, Current + points); }
+
+        public void SetCurrent(int v) => Current = Mathf.Clamp(v, 1, Max);
+
         public void Respawn()
         {
             Current = Max;

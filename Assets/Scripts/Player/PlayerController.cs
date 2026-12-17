@@ -6,7 +6,7 @@ namespace Autonomia
     /// First-person walking with simple voxel collision. WASD to walk, mouse to look, Space to jump
     /// (needed to climb the hills), Shift to sprint. In dev mode you fly: Space up, Left Ctrl down.
     /// </summary>
-    [RequireComponent(typeof(PlayerHealth))]
+    [RequireComponent(typeof(PlayerHealth), typeof(PlayerHunger))]
     public sealed class PlayerController : MonoBehaviour
     {
         const float HalfWidth = 0.3f;
@@ -17,9 +17,10 @@ namespace Autonomia
         public Transform CameraPivot;
         public bool DevMode;
         public bool Frozen;
-        public float MouseSensitivity = 2.5f;
 
         public PlayerHealth Health { get; private set; }
+        public PlayerHunger Hunger { get; private set; }
+        public float Yaw { get => yaw; set => yaw = value; }
 
         Vector3 velocity;
         float yaw, pitch;
@@ -27,7 +28,7 @@ namespace Autonomia
         bool wasGrounded = true;
         float fallStartY;
 
-        void Awake() => Health = GetComponent<PlayerHealth>();
+        void Awake() { Health = GetComponent<PlayerHealth>(); Hunger = GetComponent<PlayerHunger>(); }
 
         public void Teleport(Vector3 p)
         {
@@ -52,8 +53,8 @@ namespace Autonomia
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
 
-            yaw += Input.GetAxis("Mouse X") * MouseSensitivity;
-            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * MouseSensitivity, -89f, 89f);
+            yaw += Input.GetAxis("Mouse X") * GameSettings.Sensitivity;
+            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * GameSettings.Sensitivity * (GameSettings.InvertY ? -1f : 1f), -89f, 89f);
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             if (CameraPivot != null)
             {
