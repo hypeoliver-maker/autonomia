@@ -46,7 +46,9 @@ namespace Autonomia
             if (BlockInfo.IsLeaves(b)) return 0.35f;
             if (BlockInfo.IsPebble(b)) return 0.1f;
             if (b == BlockType.TreeTapBlock) return 0.4f;
-            if (BlockInfo.IsLog(b)) return 7f;           // punching wood: the early-game grind
+            if (BlockInfo.IsLight(b)) return 0.15f;
+            if (BlockInfo.IsSapling(b)) return 0.1f;
+            if (BlockInfo.IsLog(b)) return 7f;          // punching wood: the early-game grind
             if (BlockInfo.IsOre(b)) return 2.2f;
             switch (b)
             {

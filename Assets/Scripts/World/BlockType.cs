@@ -51,11 +51,17 @@ namespace Autonomia
         Glass = 39,          // smelted from sand (drawn as a plain block for now)
         Grinder = 40,        // furnace-like machine: only the block exists so far, it does nothing yet
         TreeTapBlock = 41,   // a tree tap placed on a rubber log: right click it for raw rubber
+        Torch = 42,          // burns out after a while (Lighting/LightSystem.cs, burn time lives in Machines)
+        Lantern = 43,        // burns much longer than a torch, needs iron
+        // Saplings (Nature/SaplingGrowth.cs): placed on grass or dirt, they grow into the matching tree.
+        SaplingOak = 44,
+        SaplingPine = 45,
+        SaplingRubber = 46,
     }
 
     public static class BlockInfo
     {
-        public const int TileCount = 44;
+        public const int TileCount = 46;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -109,21 +115,35 @@ namespace Autonomia
                 case BlockType.Glass: return 41;
                 case BlockType.Grinder: return 42;
                 case BlockType.TreeTapBlock: return 43;
+                case BlockType.Torch: return 44;
+                case BlockType.Lantern: return 45;
+                case BlockType.SaplingOak: return 22;       // drawn as a small leafy box (leaf tiles)
+                case BlockType.SaplingPine: return 24;
+                case BlockType.SaplingRubber: return 23;
                 default: return 3;
             }
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava && !IsPebble(type) && !IsSmallBox(type);
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
+
+        /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
+        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.TransportPipe;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && !IsPebble(type) && !IsSmallBox(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone, walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble;
 
         /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
-        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock;
+        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type);
+
+        /// <summary>Young trees you plant: a small box on the ground that grows into a tree after a while.</summary>
+        public static bool IsSapling(BlockType type) => type == BlockType.SaplingOak || type == BlockType.SaplingPine || type == BlockType.SaplingRubber;
+
+        /// <summary>Placed light sources (they also glow on their own and give off light to the blocks around).</summary>
+        public static bool IsLight(BlockType type) => type == BlockType.Torch || type == BlockType.Lantern;
 
         /// <summary>Blocks you can target with the mouse (break, open). Pebbles count; air and liquids do not.</summary>
         public static bool IsTargetable(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava;
@@ -135,6 +155,6 @@ namespace Autonomia
         public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava;
 
         /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
-        public static bool Glows(BlockType type) => type == BlockType.Lava;
+        public static bool Glows(BlockType type) => type == BlockType.Lava || IsLight(type);
     }
 }

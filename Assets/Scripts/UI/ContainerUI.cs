@@ -133,7 +133,7 @@ namespace Autonomia
         {
             Styles(s);
             tooltip = null;
-            if (gm.Screen == UiScreen.RecipeBook) { DrawBook(s); DrawTooltip(s); return; }
+            if (gm.Screen == UiScreen.RecipeBook) { DrawBook(gm, s); DrawTooltip(s); return; }
 
             float slot = 52f * s, pad = 16f * s;
             float topH = TopHeight(gm, slot);
@@ -276,7 +276,7 @@ namespace Autonomia
                 case BlockType.ElectricFurnace:
                     GUI.Label(new Rect(cx - 3.4f * slot, y - 4f * s, slot * 1.2f, 20f * s), "Smelt", text);
                     Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s, IsSmeltable);
-                    Bar(new Rect(cx - 2.2f * slot, y + 36f * s, slot * 2f, 12f * s), m.Progress / Machines.SmeltTime(m.Slots[0]), new Color(1f, 0.8f, 0.3f));
+                    Bar(new Rect(cx - 2.2f * slot, y + 36f * s, slot * 2f, 12f * s), m.Progress / Machines.ElectricSmeltTime(m.Slots[0]), new Color(1f, 0.8f, 0.3f));
                     Slot(new Rect(cx - 0.1f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 1, ref held, s, Nothing);
                     break;
 
@@ -297,14 +297,32 @@ namespace Autonomia
 
         static readonly string[] Tabs = { "Tier 0", "Tier 1" };
 
-        static void DrawBook(float s)
+        /// <summary>Dev mode: clicking an entry puts it straight into the inventory (left 1, right 10, shift = full stack).</summary>
+        static void DevTake(ushort id, Rect r)
         {
+            var e = Event.current;
+            if (e.type != EventType.MouseDown || !r.Contains(e.mousePosition)) return;
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.Player.DevMode) return;
+            int max = ItemInfo.MaxStackOf(id);
+            int n = e.shift ? max : (e.button == 1 ? Mathf.Min(10, max) : 1);
+            int left = gm.Inventory.Add(ItemStack.Of(id, n));
+            gm.ShowToast(left >= n ? "Inventory full" : "Took " + (n - left) + " x " + ItemInfo.Name(id));
+            e.Use();
+        }
+
+        static void DrawBook(GameManager gm, float s)
+        {
+            bool dev = gm.Player.DevMode;
             float w = 860f * s, h = 600f * s;
             var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             UiKit.Panel(r);
-            GUI.Label(new Rect(r.x + 20f * s, r.y + 10f * s, w, 30f * s), "<b>Recipe book</b>   (Esc to close)", text);
+            GUI.Label(new Rect(r.x + 20f * s, r.y + 10f * s, w, 30f * s),
+                "<b>Recipe book</b>   (Esc to close)" + (dev ? "   <color=#ffd24a><b>DEV MODE: click an item to take it. Left 1, right 10, shift full stack. No ingredients needed.</b></color>" : ""), text);
 
-            for (int t = 0; t < Tabs.Length; t++)
+            int tabCount = Tabs.Length;
+            if (bookTab >= tabCount) { bookTab = 0; bookPage = 0; }
+            for (int t = 0; t < tabCount; t++)
             {
                 var tr = new Rect(r.x + 20f * s + t * 140f * s, r.y + 44f * s, 130f * s, 34f * s);
                 if (UiKit.Button(tr, (bookTab == t ? "> " : "") + Tabs[t])) { bookTab = t; bookPage = 0; }
@@ -360,7 +378,9 @@ namespace Autonomia
             }
             float ox = gx + 3 * slot + 24f * s;
             GUI.Label(new Rect(ox - 22f * s, gy + slot, 20f * s, slot), "=", centre);
-            DrawSlot(new Rect(ox, gy + slot, slot + 6f * s, slot + 6f * s), ItemStack.Of(rec.Output, rec.Count), false, s);
+            var outRect = new Rect(ox, gy + slot, slot + 6f * s, slot + 6f * s);
+            DrawSlot(outRect, ItemStack.Of(rec.Output, rec.Count), false, s);
+            DevTake(rec.Output, outRect);
             string where = rec.FitsInInventory ? "inventory or crafting table" : "crafting table";
             string how = rec.Pattern == null ? "any order" : "this shape";
             GUI.Label(new Rect(ox + slot + 14f * s, gy, cell.xMax - ox - slot - 18f * s, cell.height - 12f * s),

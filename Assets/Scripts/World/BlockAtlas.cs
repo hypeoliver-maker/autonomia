@@ -181,6 +181,14 @@ namespace Autonomia
                     }
                     if (y >= 2 && y <= 3 && x >= 2 && x <= 13) return Hazard(x, y);
                     return Plate(x, y, tile, Steel);
+                case 44: // torch: a brown stick topped by a bright flame (the block glows by itself)
+                    spread = 0.06f;
+                    if (y >= 10) return y >= 13 ? new Color(1.00f, 0.95f, 0.60f) : new Color(1.00f, 0.62f, 0.15f);
+                    return y == 9 ? new Color(0.22f, 0.12f, 0.06f) : (x % 5 == 0 ? new Color(0.30f, 0.19f, 0.10f) : new Color(0.46f, 0.31f, 0.17f));
+                case 45: // lantern: dark iron frame around a warm glowing glass
+                    spread = 0.05f;
+                    if (x <= 1 || x >= Tile - 2 || y <= 1 || y >= Tile - 2 || (x == 7 || x == 8)) return SteelDark;
+                    return Color.Lerp(new Color(1.00f, 0.85f, 0.40f), new Color(1.00f, 0.55f, 0.12f), Mathf.Abs(y - 8f) / 7f);
                 case 43: // tree tap: light wood spout with a dark sap drop
                     spread = 0.10f;
                     return (x >= 6 && x <= 9 && y <= 5) ? new Color(0.85f, 0.78f, 0.40f) : new Color(0.72f, 0.56f, 0.34f);

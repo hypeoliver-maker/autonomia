@@ -70,6 +70,13 @@ namespace Autonomia
             "5.o4b3ao", "6.o2eo3o", "6.o2eo", "6.o2eo", "6.o2eo", "6.o2eo", "6.o2eo", "6.4o",
         };
 
+        static readonly string[] Sword =
+        {
+            "",
+            "7.2o", "6.oaco", "6.oaco", "6.oaco", "6.oaco", "6.oaco", "6.oaco", "6.oaco", "6.oaco",
+            "4.o6do", "4.8o", "6.o2eo", "6.o2eo", "6.o2eo", "6.4o",
+        };
+
         static readonly string[] Pickaxe =
         {
             "",
@@ -177,6 +184,7 @@ namespace Autonomia
                 case (ushort)ItemId.FlintAxe: look = new Look(Axe, C(0.32f, 0.32f, 0.37f), Color.white, Wood); return true;
                 case (ushort)ItemId.IronAxe: look = new Look(Axe, Steel, Color.white, Wood); return true;
                 case (ushort)ItemId.IronPickaxe: look = new Look(Pickaxe, Steel, Color.white, Wood); return true;
+                case (ushort)ItemId.IronSword: look = new Look(Sword, Steel, C(0.62f, 0.46f, 0.18f), Wood); return true;
                 case (ushort)ItemId.TreeTap:
                 case (ushort)BlockType.TreeTapBlock: look = new Look(Tap, C(0.66f, 0.50f, 0.30f), C(0.90f, 0.82f, 0.42f), Color.white); return true;
                 case (ushort)ItemId.Rubber: look = new Look(Slab, C(0.15f, 0.15f, 0.16f), Color.white, Color.white); return true;

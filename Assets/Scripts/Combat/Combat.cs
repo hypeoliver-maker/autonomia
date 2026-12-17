@@ -1,0 +1,83 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Combat rules. Health is in half-hearts everywhere (the player has 20). Damage the player deals
+    /// depends on what they hold: fist 1 heart, flint axe or iron pickaxe 3, iron axe 5, iron sword 6.
+    /// Hits push the target back. After being hit the player can't be hit again for half a second.
+    /// </summary>
+    public static class Combat
+    {
+        public const float AttackReach = 3.5f;
+        public const float AttackCooldown = 0.45f;
+
+        /// <summary>Damage (half-hearts) dealt with this item in hand.</summary>
+        public static int WeaponDamage(ushort held)
+        {
+            switch ((ItemId)held)
+            {
+                case ItemId.IronSword: return 12;
+                case ItemId.IronAxe: return 10;
+                case ItemId.FlintAxe: return 6;
+                case ItemId.IronPickaxe: return 6;
+                case ItemId.QuantumDrill: return 40;
+                default: return 2;
+            }
+        }
+
+        /// <summary>Ray against a box (min..max). Returns the distance along the ray, or -1.</summary>
+        public static float RayBox(Vector3 origin, Vector3 dir, Vector3 min, Vector3 max)
+        {
+            float t0 = 0f, t1 = float.MaxValue;
+            for (int a = 0; a < 3; a++)
+            {
+                if (Mathf.Abs(dir[a]) < 1e-6f)
+                {
+                    if (origin[a] < min[a] || origin[a] > max[a]) return -1f;
+                    continue;
+                }
+                float inv = 1f / dir[a];
+                float ta = (min[a] - origin[a]) * inv, tb = (max[a] - origin[a]) * inv;
+                if (ta > tb) { float t = ta; ta = tb; tb = t; }
+                t0 = Mathf.Max(t0, ta);
+                t1 = Mathf.Min(t1, tb);
+                if (t0 > t1) return -1f;
+            }
+            return t0;
+        }
+    }
+
+    /// <summary>A red flash at the screen edges when the player gets hurt by an enemy.</summary>
+    public sealed class CombatHud : MonoBehaviour
+    {
+        Texture2D vignette;
+
+        void OnGUI()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.InGame || gm.Player == null) return;
+            float t = Time.time - gm.Player.Health.LastHurtTime;
+            if (t > 0.45f) return;
+            if (vignette == null) vignette = MakeVignette();
+            GUI.color = new Color(1f, 1f, 1f, 1f - t / 0.45f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), vignette);
+            GUI.color = Color.white;
+        }
+
+        static Texture2D MakeVignette()
+        {
+            const int N = 64;
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float dx = (x - N / 2f) / (N / 2f), dy = (y - N / 2f) / (N / 2f);
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    tex.SetPixel(x, y, new Color(0.75f, 0f, 0f, Mathf.Clamp01((d - 0.55f) * 1.6f) * 0.75f));
+                }
+            tex.Apply();
+            return tex;
+        }
+    }
+}

@@ -38,6 +38,11 @@ namespace Autonomia
             wasGrounded = true;
         }
 
+        /// <summary>A push (from a hit or a blast). Fades out with friction over a moment.</summary>
+        public void Knockback(Vector3 v) { push = new Vector3(v.x, 0f, v.z); if (v.y > velocity.y) velocity.y = v.y; }
+
+        Vector3 push;
+
         public void SetDevMode(bool on)
         {
             DevMode = on;
@@ -80,8 +85,9 @@ namespace Autonomia
                 var liquid = LiquidAt(world, transform.position);
                 if (liquid == BlockType.Lava) speed *= 0.3f;
                 else if (liquid == BlockType.Water) speed *= 0.55f;
-                velocity.x = wish.x * speed;
-                velocity.z = wish.z * speed;
+                velocity.x = wish.x * speed + push.x;
+                velocity.z = wish.z * speed + push.z;
+                push = Vector3.MoveTowards(push, Vector3.zero, 20f * dt);
                 if (liquid != BlockType.Air)
                 {
                     // Swimming: sink slowly, Space swims up.

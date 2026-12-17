@@ -58,7 +58,11 @@ namespace Autonomia
 
         public static bool IsEntityBlock(BlockType t) =>
             t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
-            t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock;
+            t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
+            BlockInfo.IsSapling(t);   // a sapling is an entity so its growth time is counted and saved
+
+        /// <summary>Every placed block entity (read-only use: the light system looks for torches and lanterns here).</summary>
+        public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
 
         public static bool IsPowerBlock(BlockType t) =>
             t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
@@ -77,8 +81,26 @@ namespace Autonomia
             }
         }
 
+        /// <summary>How many times each rubber tree has been tapped (key: the tree's lowest log, see RubberTrees). A tree is drained after TreeMaxCollects.</summary>
+        public readonly Dictionary<Vector3Int, int> RubberUse = new Dictionary<Vector3Int, int>();
+        public const int TreeMaxCollects = 18;
+        public const int TapBatch = 3;   // raw rubber a tap gives per day
+
+        /// <summary>Seconds between two fills of a tap: one game day (DayNightCycle.dayLengthSeconds, 600 by default).</summary>
+        public float TapDaySeconds
+        {
+            get
+            {
+                if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
+                return sky == null ? 600f : Mathf.Max(30f, sky.dayLengthSeconds);
+            }
+        }
+
+        public int TreeUsed(Vector3Int key) => RubberUse.TryGetValue(key, out var n) ? n : 0;
+
         public void Clear()
         {
+            RubberUse.Clear();
             entities.Clear();
             networks.Clear();
             networksDirty = true;
@@ -94,6 +116,7 @@ namespace Autonomia
             if (entities.TryGetValue(p, out var e) && e.Type == t) return e;
             e = new BlockEntity { Pos = p, Type = t, Slots = new ItemStack[SlotCount(t)] };
             entities[p] = e;
+            if (BlockInfo.IsLight(t)) e.Fuel = e.FuelMax = LightSystem.BurnSeconds(t);   // a new torch starts full
             if (IsPowerBlock(t)) networksDirty = true;
             return e;
         }
@@ -128,6 +151,9 @@ namespace Autonomia
                     x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type,
                     slots = e.Slots, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
                 });
+            // How often each rubber tree was tapped is saved as extra entries of type RubberLog (progress = the count).
+            foreach (var kv in RubberUse)
+                list.Add(new EntitySave { x = kv.Key.x, y = kv.Key.y, z = kv.Key.z, type = (byte)BlockType.RubberLog, progress = kv.Value });
             return list.ToArray();
         }
 
@@ -138,6 +164,7 @@ namespace Autonomia
             foreach (var s in saved)
             {
                 var t = (BlockType)s.type;
+                if (t == BlockType.RubberLog) { RubberUse[new Vector3Int(s.x, s.y, s.z)] = Mathf.RoundToInt(s.progress); continue; }
                 if (!IsEntityBlock(t)) continue;
                 var e = new BlockEntity
                 {
@@ -168,11 +195,30 @@ namespace Autonomia
         public void Step(float dt)
         {
             if (networksDirty) RebuildNetworks();
+            List<Vector3Int> burntOut = null;
+            List<BlockEntity> grown = null;
             foreach (var e in entities.Values)
             {
                 if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
                 else if (e.Type == BlockType.TreeTapBlock) TickTap(e, dt);
+                else if (BlockInfo.IsSapling(e.Type))
+                {
+                    e.Progress += dt;
+                    if (e.Progress >= SaplingGrowth.GrowSeconds(e.Type)) (grown ?? (grown = new List<BlockEntity>())).Add(e);
+                }
+                else if (BlockInfo.IsLight(e.Type))
+                {
+                    e.Fuel -= dt;
+                    if (e.Fuel <= 0f) (burntOut ?? (burntOut = new List<Vector3Int>())).Add(e.Pos);
+                }
             }
+            // Torches and lanterns that ran out disappear (done after the loop: removing them changes the dictionary).
+            if (burntOut != null && VoxelWorld.Instance != null)
+                foreach (var p in burntOut) VoxelWorld.Instance.SetBlock(p.x, p.y, p.z, BlockType.Air);
+            // Saplings whose time is up become trees (also after the loop). If there is no room yet, try again in 10 s.
+            if (grown != null && VoxelWorld.Instance != null)
+                foreach (var e in grown)
+                    if (!SaplingGrowth.TryGrow(VoxelWorld.Instance, e.Pos, e.Type)) e.Progress = SaplingGrowth.GrowSeconds(e.Type) - 10f;
             foreach (var n in networks) TickNetwork(n, dt);
         }
 
@@ -200,47 +246,78 @@ namespace Autonomia
             else output.count += r.Count;
         }
 
-        /// <summary>Clay kiln: burns wood, charcoal or coal to smelt one item every 10 seconds.</summary>
+        /// <summary>Heat units one smelt of this item costs (1 for most things).</summary>
+        public static float HeatCost(ItemStack input)
+        {
+            var r = input.IsEmpty ? null : Recipes.SmeltFor(input.id);
+            return r == null ? 1f : r.Heat;
+        }
+
+        /// <summary>
+        /// Clay kiln: fuel fills a pool of heat units (e.Fuel; coal gives 10, a log 3) and every smelt
+        /// takes its own heat cost from the pool when it finishes, so one coal smelts many items.
+        /// </summary>
         static void TickKiln(BlockEntity e, float dt)
         {
             bool can = CanSmelt(e.Slots[0], e.Slots[2], false);
-            if (e.Fuel <= 0f && can && !e.Slots[1].IsEmpty && ItemInfo.FuelSeconds(e.Slots[1].id) > 0f)
+            float cost = HeatCost(e.Slots[0]);
+            if (can && e.Fuel < cost && !e.Slots[1].IsEmpty && ItemInfo.HeatUnits(e.Slots[1].id) > 0f)
             {
-                e.FuelMax = e.Fuel = ItemInfo.FuelSeconds(e.Slots[1].id);
+                e.Fuel += ItemInfo.HeatUnits(e.Slots[1].id);
+                e.FuelMax = Mathf.Max(e.Fuel, ItemInfo.HeatUnits(e.Slots[1].id));
                 e.Slots[1].count--;
                 if (e.Slots[1].count <= 0) e.Slots[1] = default;
             }
-            if (e.Fuel > 0f) e.Fuel -= dt;
-            if (e.Fuel > 0f && can)
+            if (can && e.Fuel >= cost)
             {
                 e.Progress += dt;
-                if (e.Progress >= SmeltTime(e.Slots[0])) { e.Progress = 0f; FinishSmelt(ref e.Slots[0], ref e.Slots[2]); }
+                if (e.Progress >= SmeltTime(e.Slots[0]))
+                {
+                    e.Progress = 0f;
+                    e.Fuel -= cost;
+                    FinishSmelt(ref e.Slots[0], ref e.Slots[2]);
+                }
             }
             else if (!can) e.Progress = 0f;
         }
 
-        /// <summary>1 at noon, 0 at night (from the sky). Full sun if there is no day/night cycle.</summary>
-        public const float TapSeconds = 30f;
-        public const int TapHolds = 4;
+        /// <summary>The electric furnace wastes less heat than a kiln: smelting takes 30% less than the kiln's time per heat unit.</summary>
+        public static float ElectricSmeltTime(ItemStack input) => SmeltTime(input) * Mathf.Max(0.3f, HeatCost(input) * 0.7f);
 
-        /// <summary>A tree tap touching a rubber log fills with raw rubber: one every 30 s, up to 4.</summary>
-        static void TickTap(BlockEntity e, float dt)
+        /// <summary>
+        /// A tree tap on a rubber log fills with TapBatch (3) raw rubber once per game day, then waits until
+        /// it is emptied. A tree that has been tapped TreeMaxCollects (18) times is drained: its taps stay empty.
+        /// </summary>
+        void TickTap(BlockEntity e, float dt)
         {
             var world = VoxelWorld.Instance;
-            bool onTree = false;
-            foreach (var d in Sides)
-            {
-                var q = e.Pos + d;
-                if (world.GetBlock(q.x, q.y, q.z) == BlockType.RubberLog) { onTree = true; break; }
-            }
-            if (!onTree || e.Slots[0].count >= TapHolds) { e.Progress = 0f; return; }
+            var tree = RubberTrees.KeyNextTo(world, e.Pos);
+            if (tree == null || e.Slots[0].count >= TapBatch) { e.Progress = 0f; return; }
             e.Progress += dt;
-            if (e.Progress < TapSeconds) return;
+            if (e.Progress < TapDaySeconds) return;
             e.Progress = 0f;
-            if (e.Slots[0].IsEmpty) e.Slots[0] = ItemStack.Of(ItemId.RawRubber, 1);
-            else e.Slots[0].count++;
+            if (TreeUsed(tree.Value) >= TreeMaxCollects) return;   // drained: nothing more comes out
+            e.Slots[0] = ItemStack.Of(ItemId.RawRubber, TapBatch);
         }
 
+        /// <summary>Called when the player empties a tap: counts one collection against its tree. Returns how many are left (0 = drained now).</summary>
+        public int RegisterCollect(Vector3Int tapPos)
+        {
+            var tree = RubberTrees.KeyNextTo(VoxelWorld.Instance, tapPos);
+            if (tree == null) return TreeMaxCollects;
+            int used = TreeUsed(tree.Value) + 1;
+            RubberUse[tree.Value] = used;
+            return Mathf.Max(0, TreeMaxCollects - used);
+        }
+
+        /// <summary>True if the tree this tap sits on has been tapped out.</summary>
+        public bool IsDrained(Vector3Int tapPos)
+        {
+            var tree = RubberTrees.KeyNextTo(VoxelWorld.Instance, tapPos);
+            return tree != null && TreeUsed(tree.Value) >= TreeMaxCollects;
+        }
+
+        /// <summary>1 at noon, 0 at night (from the sky), less under clouds. Full sun if there is no day/night cycle.</summary>
         float Daylight()
         {
             if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
@@ -314,7 +391,7 @@ namespace Autonomia
             foreach (var f in furnaces)
             {
                 f.Progress += dt * share;
-                if (f.Progress >= SmeltTime(f.Slots[0])) { f.Progress = 0f; FinishSmelt(ref f.Slots[0], ref f.Slots[1]); }
+                if (f.Progress >= ElectricSmeltTime(f.Slots[0])) { f.Progress = 0f; FinishSmelt(ref f.Slots[0], ref f.Slots[1]); }
             }
 
             n.SupplyW = supply; n.DemandW = demand; n.DeliveredW = delivered;

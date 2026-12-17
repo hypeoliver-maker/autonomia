@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -58,6 +59,20 @@ namespace Autonomia.EditorTools
                   "electronic circuit: insulated wire top and bottom, tin wire and iron in the middle");
             Check(Recipes.Match(Grid(3, null, BlockType.InsulatedCopperWire, null, ItemId.TinIngot, ItemId.TinWireCoil, ItemId.TinIngot, ItemId.TinIngot, ItemId.TinWireCoil, ItemId.TinIngot), 3)?.Output == (ushort)ItemId.BatteryCell,
                   "battery cell: insulated wire, tin on the sides, tin wire coils in the middle (no coal)");
+
+            // Combat: a sword beats an axe beats a fist; goblins take damage and survive a single sword hit.
+            Check(Combat.WeaponDamage((ushort)ItemId.IronSword) > Combat.WeaponDamage((ushort)ItemId.IronAxe) &&
+                  Combat.WeaponDamage((ushort)ItemId.IronAxe) > Combat.WeaponDamage(0), "sword hits harder than an axe, an axe harder than a fist");
+            Check(Recipes.Match(Grid(3, null, ItemId.IronIngot, null, null, ItemId.IronIngot, null, null, ItemId.Stick, null), 3)?.Output == (ushort)ItemId.IronSword,
+                  "iron sword: 2 iron and a stick");
+            Check(Combat.RayBox(Vector3.zero, Vector3.forward, new Vector3(-0.3f, -1f, 2f), new Vector3(0.3f, 1f, 2.6f)) > 1.9f &&
+                  Combat.RayBox(Vector3.zero, Vector3.up, new Vector3(-0.3f, -1f, 2f), new Vector3(0.3f, 1f, 2.6f)) < 0f, "attack aiming hits what you look at");
+            {
+                var warrior = Goblin.Spawn(GoblinKind.Warrior, new Vector3(5000.5f, 600f, 5000.5f));
+                bool died = warrior.Hurt(Combat.WeaponDamage((ushort)ItemId.IronSword), Vector3.zero);
+                Check(!died && warrior.Health == warrior.MaxHealth - 12, "a goblin warrior survives one sword hit (" + warrior.Health + "/" + warrior.MaxHealth + ")");
+                Object.DestroyImmediate(warrior.gameObject);
+            }
 
             // Mining rules.
             Check(!Mining.BreakTime(BlockType.SoftStone, 0, out _, out _), "soft stone can't be mined by hand");
@@ -207,12 +222,48 @@ namespace Autonomia.EditorTools
             Check(battery.Energy > 1f && battery.Net != null && battery.Net == furnace.Net,
                   "spare generator power charges the battery box (" + battery.Energy.ToString("0.0") + " Wh)");
             Check(furnace.Net != null && Mathf.Approximately(furnace.Net.CapacityW, Machines.WireW), "plain copper wire limits the network to 4000 W");
-            // Tree tap on a rubber log: one raw rubber every 30 s.
+            // Tree tap on a rubber log: 3 raw rubber once per game day (600 s), one tap per tree, a tree is drained after 18 collections.
             world.SetBlock(bx, by + 6, bz, BlockType.RubberLog);
+            world.SetBlock(bx, by + 7, bz, BlockType.RubberLog);
             world.SetBlock(bx + 1, by + 6, bz, BlockType.TreeTapBlock);
-            var tap = machines.Get(new Vector3Int(bx + 1, by + 6, bz));
-            for (int i = 0; i < 650; i++) machines.Step(0.1f);
-            Check(tap != null && tap.Slots[0].id == (ushort)ItemId.RawRubber && tap.Slots[0].count == 2, "a tree tap on a rubber log drips raw rubber (2 in 65 s)");
+            var tapPos = new Vector3Int(bx + 1, by + 6, bz);
+            var tap = machines.Get(tapPos);
+            for (int i = 0; i < 5900; i++) machines.Step(0.1f);
+            Check(tap != null && tap.Slots[0].IsEmpty, "a tree tap gives nothing before a whole day has passed (590 s)");
+            for (int i = 0; i < 200; i++) machines.Step(0.1f);
+            Check(tap.Slots[0].id == (ushort)ItemId.RawRubber && tap.Slots[0].count == Machines.TapBatch, "a tree tap on a rubber log gives " + Machines.TapBatch + " raw rubber after a day");
+            Check(RubberTrees.HasTap(world, new Vector3Int(bx, by + 7, bz)), "a tree that has a tap is recognised from any of its logs (one tap per tree)");
+            for (int i = 0; i < 17; i++) machines.RegisterCollect(tapPos);
+            Check(!machines.IsDrained(tapPos), "a rubber tree is not drained after 17 collections");
+            Check(machines.RegisterCollect(tapPos) == 0 && machines.IsDrained(tapPos), "a rubber tree is drained after 18 collections");
+            tap.Slots[0] = default;
+            for (int i = 0; i < 6500; i++) machines.Step(0.1f);
+            Check(tap.Slots[0].IsEmpty, "a drained rubber tree gives no more rubber");
+            var saved = machines.Export();
+            machines.Import(saved);
+            Check(machines.IsDrained(tapPos), "the drained state survives saving and loading");
+            Check(Recipes.SmeltFor((ushort)BlockType.RubberLog)?.Output == (ushort)ItemId.Rubber && Recipes.SmeltFor((ushort)BlockType.RubberLog).Heat == 1f, "a rubber log smelts into 1 rubber at iron's heat cost");
+
+            // Saplings: average drops per felled tree, and a planted sapling grows into a tree.
+            int oakDrops = 0, rubberDrops = 0;
+            const int trees = 4000;
+            for (int i = 0; i < trees; i++)
+            {
+                var l = new List<ItemStack>();
+                SaplingGrowth.AddDrops(BlockType.Log, false, new Vector3Int(i, 500, i * 7 % 311), l);
+                foreach (var s in l) oakDrops += s.count;
+                l.Clear();
+                SaplingGrowth.AddDrops(BlockType.RubberLog, false, new Vector3Int(i, 500, i * 7 % 311), l);
+                foreach (var s in l) rubberDrops += s.count;
+            }
+            Check(Mathf.Abs(oakDrops / (float)trees - 1.5f) < 0.06f, "an oak or pine tree drops 1.5 saplings on average (" + (oakDrops / (float)trees).ToString("0.00") + ")");
+            Check(Mathf.Abs(rubberDrops / (float)trees - 1.2f) < 0.06f, "a rubber tree drops 1.2 saplings on average (" + (rubberDrops / (float)trees).ToString("0.00") + ")");
+            int gx = bx + 20, gz = bz + 20, gy = by - 8;
+            for (int dz = -1; dz <= 2; dz++) for (int dx = -1; dx <= 2; dx++) world.SetBlock(gx + dx, gy, gz + dz, BlockType.Grass);
+            world.SetBlock(gx, gy + 1, gz, BlockType.SaplingRubber);
+            Check(machines.Get(new Vector3Int(gx, gy + 1, gz)) != null, "a placed sapling is tracked so it can grow");
+            for (int i = 0; i < 4300; i++) machines.Step(0.1f);
+            Check(world.GetBlock(gx, gy + 1, gz) == BlockType.RubberLog && world.GetBlock(gx, gy + 3, gz) == BlockType.RubberLog, "a rubber sapling grows into a rubber tree after 7 minutes");
             Check(!BlockInfo.IsSolid(BlockType.TreeTapBlock) && BlockInfo.IsTargetable(BlockType.TreeTapBlock), "a placed tree tap can be clicked but walked through");
             Check(ItemInfo.Name((ushort)BlockType.Grinder) == "Grinder", "the grinder block exists");
             Object.DestroyImmediate(mgo);

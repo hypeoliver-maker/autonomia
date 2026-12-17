@@ -40,6 +40,8 @@ namespace Autonomia
         CopperCoil,        // copper wire around an iron core: the heart of a generator
         DenseCopperCoil,   // a coil of coils, for later (tier 2) machines
         RawRubber,         // sticky sap from a tree tap: smelt it into rubber
+        LanternHelmet,     // keep it in your inventory: lights your way (H turns the lamp on and off)
+        IronSword,         // the first real weapon (goblins!)
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -59,6 +61,7 @@ namespace Autonomia
                 case ItemId.RecipeBook: return "Recipe book";
                 case ItemId.FlintAxe: return "Flint axe";
                 case ItemId.IronAxe: return "Iron axe";
+                case ItemId.IronSword: return "Iron sword";
                 case ItemId.IronPickaxe: return "Iron pickaxe";
                 case ItemId.TreeTap: return "Tree tap";
                 case ItemId.IronPebble: return "Iron pebble";
@@ -79,6 +82,7 @@ namespace Autonomia
                 case ItemId.CopperCoil: return "Copper coil";
                 case ItemId.DenseCopperCoil: return "Dense copper coil";
                 case ItemId.RawRubber: return "Raw rubber";
+                case ItemId.LanternHelmet: return "Lantern helmet";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -100,6 +104,9 @@ namespace Autonomia
                 case BlockType.InsulatedCopperWire: return "Insulated copper wire";
                 case BlockType.FlintPebble: return "Flint";
                 case BlockType.IronPebble: return "Iron pebble";
+                case BlockType.SaplingOak: return "Oak sapling";
+                case BlockType.SaplingPine: return "Pine sapling";
+                case BlockType.SaplingRubber: return "Rubber sapling";
                 default:
                 {
                     // CoalOre -> "Coal ore", PineNeedles -> "Pine needles"
@@ -151,6 +158,8 @@ namespace Autonomia
                 case ItemId.CopperCoil: return new Color(0.80f, 0.45f, 0.22f);
                 case ItemId.DenseCopperCoil: return new Color(0.60f, 0.30f, 0.12f);
                 case ItemId.RawRubber: return new Color(0.85f, 0.78f, 0.40f);
+                case ItemId.IronSword: return new Color(0.80f, 0.80f, 0.84f);
+                case ItemId.LanternHelmet: return new Color(0.80f, 0.62f, 0.22f);
                 default: return Color.magenta;
             }
         }
@@ -181,9 +190,14 @@ namespace Autonomia
                 case BlockType.InsulatedCopperWire: return new Color(0.10f, 0.10f, 0.10f);
                 case BlockType.Glass: return new Color(0.78f, 0.88f, 0.93f);
                 case BlockType.Grinder: return new Color(0.52f, 0.54f, 0.58f);
+                case BlockType.Torch: return new Color(1.00f, 0.62f, 0.15f);
+                case BlockType.Lantern: return new Color(0.95f, 0.75f, 0.30f);
                 case BlockType.Leaves:
                 case BlockType.LeavesLight:
                 case BlockType.PineNeedles: return new Color(0.2f, 0.46f, 0.17f);
+                case BlockType.SaplingOak: return new Color(0.30f, 0.62f, 0.20f);
+                case BlockType.SaplingPine: return new Color(0.12f, 0.40f, 0.24f);
+                case BlockType.SaplingRubber: return new Color(0.62f, 0.66f, 0.34f);
                 default: return BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }
         }
@@ -213,6 +227,8 @@ namespace Autonomia
                 case ItemId.CopperCoil: return "CC";
                 case ItemId.DenseCopperCoil: return "DC";
                 case ItemId.RawRubber: return "rR";
+                case ItemId.IronSword: return "Sw";
+                case ItemId.LanternHelmet: return "LH";
             }
             if (IsBlock(id))
             {
@@ -230,16 +246,21 @@ namespace Autonomia
                     case BlockType.CopperWire: return "Wi";
                     case BlockType.InsulatedCopperWire: return "IW";
                     case BlockType.Grinder: return "Gr";
+                    case BlockType.Torch: return "To";
+                    case BlockType.Lantern: return "La";
+                    case BlockType.SaplingOak: return "So";
+                    case BlockType.SaplingPine: return "Sp";
+                    case BlockType.SaplingRubber: return "Sr";
                 }
             }
             return "";
         }
 
-        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.RecipeBook ? 1 : MaxStack;
+        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.RecipeBook || id == (ushort)ItemId.LanternHelmet ? 1 : MaxStack;
 
         // ---- tools ------------------------------------------------------------------------------
 
-        public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap;
+        public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap || id == (ushort)ItemId.IronSword;
 
         public static ToolKind Tool(ushort id)
         {
@@ -273,6 +294,7 @@ namespace Autonomia
                 case ItemId.FlintAxe: return 60;     // wears out fast (README)
                 case ItemId.IronAxe: return 300;
                 case ItemId.IronPickaxe: return 300;
+                case ItemId.IronSword: return 250;
                 case ItemId.TreeTap: return 40;
                 default: return 0;
             }
@@ -292,7 +314,24 @@ namespace Autonomia
             }
         }
 
-        /// <summary>Seconds of burning in a clay kiln or a generator, or 0 if it doesn't burn.</summary>
+        /// <summary>Heat units a fuel gives a clay kiln (one smelt costs about 1: see SmeltRecipe.Heat). 0 if it doesn't burn.</summary>
+        public static float HeatUnits(ushort id)
+        {
+            switch (id)
+            {
+                case (ushort)ItemId.Coal: return 10f;
+                case (ushort)ItemId.Charcoal: return 8f;
+                case (ushort)ItemId.Stick: return 0.5f;
+                case (ushort)BlockType.Log:
+                case (ushort)BlockType.RubberLog: return 3f;
+                case (ushort)BlockType.Planks: return 1.5f;
+                case (ushort)BlockType.CraftingTable:
+                case (ushort)BlockType.Crate: return 1.5f;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>Seconds of burning in a generator (the clay kiln uses HeatUnits), or 0 if it doesn't burn.</summary>
         public static float FuelSeconds(ushort id)
         {
             switch (id)

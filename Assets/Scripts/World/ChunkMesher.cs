@@ -104,15 +104,18 @@ namespace Autonomia
         }
 
         /// <summary>A small box inside the block cell (from x0,y0,z0 to x1,y1,z1, all 0..1).</summary>
-        static void AddBox(BlockType type, int x, int y, int z, float x0, float y0, float z0, float x1, float y1, float z1, float tileW, float pad)
+        static void AddBox(BlockType type, int x, int y, int z, float x0, float y0, float z0, float x1, float y1, float z1, float tileW, float pad, float inset = 0f)
         {
             int tile = BlockInfo.Tile(type, 0);
-            float u0 = tile * tileW + pad * tileW, u1 = (tile + 1) * tileW - pad * tileW;
+            // 'inset' samples only the middle of the tile, so a thin cable shows the strand, not a squashed picture.
+            float p = pad + inset;
+            float u0 = tile * tileW + p * tileW, u1 = (tile + 1) * tileW - p * tileW;
             for (int f = 0; f < 6; f++)
             {
                 if (f == 1 && y0 <= 0f) continue; // bottom: lies on the ground
                 byte sh = (byte)Mathf.RoundToInt(Shade[f] * 255f);
-                var col = new Color32(sh, sh, sh, 255);
+                // Light sources shine at full brightness (alpha 0 = no night darkening), like lava.
+                var col = BlockInfo.Glows(type) ? new Color32(255, 255, 255, 0) : new Color32(sh, sh, sh, 255);
                 int start = Verts.Count;
                 for (int k = 0; k < 4; k++)
                 {
@@ -120,11 +123,43 @@ namespace Autonomia
                     float cy = Corners[f, k, 1] == 1 ? y1 : y0;
                     float cz = Corners[f, k, 2] == 1 ? z1 : z0;
                     Verts.Add(new Vector3(x + cx, y + cy, z + cz));
-                    Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(pad, 1f - pad, QuadUv[k].y)));
+                    Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(p, 1f - p, QuadUv[k].y)));
                     Colors.Add(col);
                 }
                 Tris.Add(start); Tris.Add(start + 1); Tris.Add(start + 2);
                 Tris.Add(start); Tris.Add(start + 2); Tris.Add(start + 3);
+            }
+        }
+
+        /// <summary>Does a cable or pipe at this cell join the block at (nx, ny, nz)?</summary>
+        static bool CableJoins(BlockType self, BlockType other)
+        {
+            if (self == BlockType.TransportPipe)
+                return other == BlockType.TransportPipe || other == BlockType.Crate || other == BlockType.ClayKiln ||
+                       other == BlockType.ElectricFurnace || other == BlockType.Grinder || other == BlockType.BlastFurnace;
+            return BlockInfo.IsCable(other) && other != BlockType.TransportPipe || Machines.IsPowerBlock(other);
+        }
+
+        /// <summary>A thin cable: a small core plus an arm toward every neighbour it joins (like Tekkit's cables).</summary>
+        static void AddCable(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        {
+            float lo = type == BlockType.TransportPipe ? 0.3f : 0.38f, hi = 1f - lo;
+            const float inset = 0.3f;
+            AddBox(type, x, y, z, lo, lo, lo, hi, hi, hi, tileW, pad, inset);
+            for (int f = 0; f < 6; f++)
+            {
+                if (!CableJoins(type, Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]))) continue;
+                float ax0 = lo, ay0 = lo, az0 = lo, ax1 = hi, ay1 = hi, az1 = hi;
+                switch (f)
+                {
+                    case 0: ay0 = hi; ay1 = 1f; break;
+                    case 1: ay0 = 0f; ay1 = lo; break;
+                    case 2: ax0 = hi; ax1 = 1f; break;
+                    case 3: ax0 = 0f; ax1 = lo; break;
+                    case 4: az0 = hi; az1 = 1f; break;
+                    default: az0 = 0f; az1 = lo; break;
+                }
+                AddBox(type, x, y, z, ax0, ay0, az0, ax1, ay1, az1, tileW, pad, inset);
             }
         }
 
@@ -163,6 +198,9 @@ namespace Autonomia
                         var type = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
                         if (type == BlockType.Air) continue;
                         if (BlockInfo.IsPebble(type)) { AddPebble(type, x, y, z, tileW, pad); continue; }
+                        if (BlockInfo.IsCable(type)) { AddCable(c, world, type, x, y, z, tileW, pad); continue; }
+                        if (type == BlockType.Torch) { AddBox(type, x, y, z, 0.43f, 0f, 0.43f, 0.57f, 0.62f, 0.57f, tileW, pad); continue; }
+                        if (type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
                         if (BlockInfo.IsSmallBox(type)) { AddBox(type, x, y, z, 0.32f, 0.3f, 0.32f, 0.68f, 0.72f, 0.68f, tileW, pad); continue; }
                         bool water = type == BlockType.Water;
                         // Lower the water surface when there is air above it.

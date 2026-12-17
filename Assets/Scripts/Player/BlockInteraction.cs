@@ -25,6 +25,8 @@ namespace Autonomia
         public float SwingTimer { get; private set; }   // > 0 while the arm swings (used by the character model)
         /// <summary>0..1 while a block is being broken (the HUD draws it).</summary>
         public float BreakProgress { get; private set; }
+        /// <summary>The block being broken (valid while BreakProgress > 0; BreakEffects draws cracks on it).</summary>
+        public Vector3Int BreakingCell => breakingCell;
 
         GameManager gm;
         PlayerController player;
@@ -109,7 +111,7 @@ namespace Autonomia
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
             // Chickens in front of the block?
-            if (Input.GetMouseButtonDown(0) && hitCooldown <= 0f && TryHitChicken(origin, dir, blockDist)) { ResetBreak(); return; }
+            if (Input.GetMouseButtonDown(0) && hitCooldown <= 0f && (TryHitGoblin(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist))) { ResetBreak(); return; }
 
             if (!hitBlock)
             {
@@ -261,6 +263,12 @@ namespace Autonomia
                                 var q = new Vector3Int(l.x + dx, l.y + dy, l.z + dz);
                                 if (BlockInfo.IsLeaves(world.GetBlock(q.x, q.y, q.z))) leaves.Add(q);
                             }
+                // What kind of tree is it? (decides which sapling it drops: oak, pine or rubber)
+                var logType = world.GetBlock(logs[0].x, logs[0].y, logs[0].z);
+                bool pine = false;
+                foreach (var q in leaves) if (world.GetBlock(q.x, q.y, q.z) == BlockType.PineNeedles) { pine = true; break; }
+                SaplingGrowth.AddDrops(logType, pine, logs[0], drops);
+
                 foreach (var l in logs)
                 {
                     var t = world.GetBlock(l.x, l.y, l.z);
@@ -277,6 +285,32 @@ namespace Autonomia
             if (!player.DevMode && gm.Inventory.WearSelected(logs.Count)) Message(ItemInfo.Name(held) + " broke");
             Message("Timber! " + logs.Count + " logs");
             SwingTimer = 0.25f;
+        }
+
+        /// <summary>Left click on a goblin: weapon damage (see Combat) and a push back. Swords and axes wear a little.</summary>
+        bool TryHitGoblin(Vector3 origin, Vector3 dir, float maxDist)
+        {
+            Goblin best = null;
+            float bestT = Mathf.Min(maxDist, Combat.AttackReach);
+            foreach (var g in Goblin.All)
+            {
+                if (g == null) continue;
+                Vector3 p = g.transform.position;
+                float t = Combat.RayBox(origin, dir, new Vector3(p.x - Goblin.HalfWidth, p.y, p.z - Goblin.HalfWidth),
+                                                     new Vector3(p.x + Goblin.HalfWidth, p.y + Goblin.Height, p.z + Goblin.HalfWidth));
+                if (t < 0f || t > bestT) continue;
+                best = g; bestT = t;
+            }
+            if (best == null) return false;
+            ushort held = gm.Inventory.SelectedId;
+            hitCooldown = Combat.AttackCooldown;
+            SwingTimer = 0.25f;
+            Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
+            bool killed = best.Hurt(Combat.WeaponDamage(held), knock);
+            if (!player.DevMode && (held == (ushort)ItemId.IronSword || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
+                Message(ItemInfo.Name(held) + " broke");
+            if (killed) Message("Goblin defeated");
+            return true;
         }
 
         bool TryHitChicken(Vector3 origin, Vector3 dir, float maxDist)
@@ -308,16 +342,24 @@ namespace Autonomia
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             ushort held = gm.Inventory.SelectedId;
 
+            if (BlockInfo.IsLight(type) || BlockInfo.IsSapling(type)) return false;   // nothing to open: right click keeps placing what you hold
             if (type == BlockType.CraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
             if (type == BlockType.TreeTapBlock && Machines.Instance != null)
             {
                 // Collect what the tap has dripped.
                 var tap = Machines.Instance.Get(cell);
                 int n = tap == null || tap.Slots[0].IsEmpty ? 0 : tap.Slots[0].count;
-                if (n == 0) { Message("Nothing yet: a tree tap drips 1 raw rubber every 30 seconds"); return true; }
+                if (n == 0)
+                {
+                    if (Machines.Instance.IsDrained(cell)) Message("This rubber tree is drained: no more rubber from it");
+                    else Message("Nothing yet: a tree tap gives " + Machines.TapBatch + " raw rubber once a day (about "
+                        + Mathf.CeilToInt(Machines.Instance.TapDaySeconds / 60f) + " minutes)");
+                    return true;
+                }
                 if (!player.DevMode) Give(new List<ItemStack> { tap.Slots[0] });
                 tap.Slots[0] = default;
-                Message("Collected " + n + " raw rubber");
+                int left = Machines.Instance.RegisterCollect(cell);
+                Message("Collected " + n + " raw rubber" + (left == 0 ? ". The tree is drained now" : " (" + left + " left in this tree)"));
                 SwingTimer = 0.25f;
                 return true;
             }
@@ -337,6 +379,7 @@ namespace Autonomia
             {
                 // Place the tap on the side of a rubber log.
                 if (type != BlockType.RubberLog) { Message("Place the tree tap on a rubber tree (pale bark)"); return true; }
+                if (RubberTrees.HasTap(world, cell)) { Message("This tree already has a tree tap (one per tree)"); return true; }
                 var at = world.GetBlock(before.x, before.y, before.z);
                 if (before == cell || (at != BlockType.Air && !BlockInfo.IsPebble(at))) return true;
                 if (world.SetBlock(before.x, before.y, before.z, BlockType.TreeTapBlock))
@@ -381,6 +424,16 @@ namespace Autonomia
             var existing = world.GetBlock(at.x, at.y, at.z);
             if (existing != BlockType.Air && existing != BlockType.Water && !BlockInfo.IsPebble(existing)) return;
             if (BlockInfo.IsSolid(type) && OverlapsPlayer(at)) return;
+            if (BlockInfo.IsSapling(type))
+            {
+                var ground = world.GetBlock(at.x, at.y - 1, at.z);
+                if (ground != BlockType.Grass && ground != BlockType.Dirt) { Message("Saplings need grass or dirt"); return; }
+            }
+            if (BlockInfo.IsLight(type) && !BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z)))
+            {
+                Message("Torches and lanterns stand on the ground");
+                return;
+            }
             if (BlockInfo.IsPebble(existing) && !player.DevMode) Give(DropsOf(existing, at));
             if (!world.SetBlock(at.x, at.y, at.z, type)) return;
             if (!player.DevMode) gm.Inventory.TakeSelected();

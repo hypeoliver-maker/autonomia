@@ -27,6 +27,7 @@ namespace Autonomia
         public int Count = 1;
         public float Seconds = 10f;     // smelting time at full heat / full power
         public bool ElectricOnly;        // only the electric furnace gets hot enough
+        public float Heat = 1f;          // heat units one smelt costs. A coal gives 10, so one coal smelts 10 iron (see ItemInfo.HeatUnits)
     }
 
     public static class Recipes
@@ -47,8 +48,8 @@ namespace Autonomia
         static void Shapeless(int tier, ushort output, int count, params ushort[] items) =>
             All.Add(new Recipe { Tier = tier, Ingredients = items, Output = output, Count = count });
 
-        static void Smelt(ushort input, ushort output, int count = 1, float seconds = 10f, bool electricOnly = false) =>
-            Smelting.Add(new SmeltRecipe { Input = input, Output = output, Count = count, Seconds = seconds, ElectricOnly = electricOnly });
+        static void Smelt(ushort input, ushort output, int count = 1, float seconds = 10f, bool electricOnly = false, float heat = 1f) =>
+            Smelting.Add(new SmeltRecipe { Input = input, Output = output, Count = count, Seconds = seconds, ElectricOnly = electricOnly, Heat = heat });
 
         static Recipes()
         {
@@ -59,11 +60,19 @@ namespace Autonomia
             Shaped(0, I(ItemId.FlintAxe), 1, new[] { "FF", "FS" }, 'F', I(ItemId.Flint), 'S', I(ItemId.Stick));
             Shaped(0, B(BlockType.CraftingTable), 1, new[] { "PP", "FP" }, 'P', B(BlockType.Planks), 'F', I(ItemId.Flint));
 
+            // Light: torches burn out (15 minutes), lanterns last much longer (see Lighting/LightSystem.cs).
+            Shaped(0, B(BlockType.Torch), 4, new[] { "C", "S" }, 'C', I(ItemId.Charcoal), 'S', I(ItemId.Stick));
+            Shaped(0, B(BlockType.Torch), 4, new[] { "C", "S" }, 'C', I(ItemId.Coal), 'S', I(ItemId.Stick));
+
             // ---- tier 0: at the crafting table (3 x 3) ----
+            Shaped(1, B(BlockType.Lantern), 1, new[] { "III", "GTG", ".I." }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass), 'T', B(BlockType.Torch));
+            Shaped(1, I(ItemId.LanternHelmet), 1, new[] { "III", "ILI" }, 'I', I(ItemId.IronIngot), 'L', B(BlockType.Lantern));
             Shaped(0, B(BlockType.ClayKiln), 1, new[] { "CCC", "C.C", "CCC" }, 'C', B(BlockType.Clay));
-            Shaped(0, I(ItemId.TreeTap), 1, new[] { ".S.", "PPP", "P.." }, 'S', I(ItemId.Stick), 'P', B(BlockType.Planks));
+            // The tree tap needs iron (spout and blade), so it is a tier 1 item, not a tier 0 one.
+            Shaped(1, I(ItemId.TreeTap), 1, new[] { ".S.", "III", "P.." }, 'S', I(ItemId.Stick), 'I', I(ItemId.IronIngot), 'P', B(BlockType.Planks));
             Shaped(0, B(BlockType.Crate), 1, new[] { "PPP", "P.P", "PPP" }, 'P', B(BlockType.Planks));
             Shaped(0, I(ItemId.IronPickaxe), 1, new[] { "III", ".S.", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
+            Shaped(0, I(ItemId.IronSword), 1, new[] { "I", "I", "S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.IronAxe), 1, new[] { "II", "IS", ".S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
 
             // ---- tier 1: power ----
@@ -90,16 +99,20 @@ namespace Autonomia
                 'P', B(BlockType.Planks), 'I', B(BlockType.InsulatedCopperWire), 'B', I(ItemId.BatteryCell));
 
             // ---- smelting (clay kiln and electric furnace) ----
-            Smelt(B(BlockType.Log), I(ItemId.Charcoal));
-            Smelt(B(BlockType.RubberLog), I(ItemId.Charcoal));
-            Smelt(I(ItemId.IronPebble), I(ItemId.IronIngot));
-            Smelt(I(ItemId.IronOreChunk), I(ItemId.IronIngot));
-            Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot));
-            Smelt(I(ItemId.TinOreChunk), I(ItemId.TinIngot));
-            Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken));
-            Smelt(B(BlockType.Sand), B(BlockType.Glass));
-            Smelt(I(ItemId.RawRubber), I(ItemId.Rubber));
-            Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true);
+            // 'heat' is what each smelt costs in heat units: a tough metal costs more, so one coal (10 units)
+            // smelts 10 iron, 12 copper, but only 3 of something rare (cost 3).
+            Smelt(B(BlockType.Log), I(ItemId.Charcoal), heat: 1f);
+            // A rubber log gives 1 rubber, at the same heat as iron: it is the slow, costly way.
+            // The tree tap's raw rubber (below) stays the cheap way: 0.3 heat each, but only a few per day.
+            Smelt(B(BlockType.RubberLog), I(ItemId.Rubber), heat: 1f);
+            Smelt(I(ItemId.IronPebble), I(ItemId.IronIngot), heat: 1f);
+            Smelt(I(ItemId.IronOreChunk), I(ItemId.IronIngot), heat: 1f);
+            Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot), heat: 0.8f);
+            Smelt(I(ItemId.TinOreChunk), I(ItemId.TinIngot), heat: 0.6f);
+            Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken), heat: 0.3f);
+            Smelt(B(BlockType.Sand), B(BlockType.Glass), heat: 0.5f);
+            Smelt(I(ItemId.RawRubber), I(ItemId.Rubber), heat: 0.3f);
+            Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true, heat: 1.5f);
         }
 
         public static SmeltRecipe SmeltFor(ushort input)

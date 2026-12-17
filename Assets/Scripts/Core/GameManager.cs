@@ -85,9 +85,14 @@ namespace Autonomia
             var blocks = playerObj.AddComponent<BlockInteraction>();
             model = playerObj.AddComponent<PlayerModel>();
             model.Init(cam, blocks);
+            playerObj.AddComponent<BreakEffects>();   // first-person hand, cracks and chips while breaking
 
             hud = gameObject.AddComponent<GameHud>();
+            gameObject.AddComponent<GoblinSpawner>();   // goblins in caves and on the surface at night (Assets/Scripts/Combat/)
+            gameObject.AddComponent<CombatHud>();
+            if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();   // automatic check of the built game (-smoketest)
             gameObject.AddComponent<Machines>();   // crates, kilns, generators, furnaces, batteries, solar (Assets/Scripts/Machines/)
+            gameObject.AddComponent<LightSystem>();   // torches, lanterns, helmet lamp (Assets/Scripts/Lighting/)
             gameObject.AddComponent<WeatherSystem>(); // rain, dry thunderstorm, fog (Assets/Scripts/Weather/)
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
 

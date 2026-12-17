@@ -19,6 +19,7 @@ Shader "Autonomia/VoxelWater"
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
+            #include "VoxelLights.cginc"
 
             sampler2D _MainTex;
             float _Alpha;
@@ -36,6 +37,7 @@ Shader "Autonomia/VoxelWater"
                 float4 pos : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 fixed4 color : COLOR;
+                float3 wpos : TEXCOORD2;
                 UNITY_FOG_COORDS(1)
             };
 
@@ -45,14 +47,21 @@ Shader "Autonomia/VoxelWater"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 o.color = v.color;
+                o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
 
             fixed4 frag(v2f i) : SV_Target
             {
-                fixed4 c = tex2D(_MainTex, i.uv) * i.color;
+                fixed4 tex = tex2D(_MainTex, i.uv);
+                fixed4 c = tex * i.color;
                 c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.11, 0.14, 0.27), _NightDim * i.color.a); // deep night: dark blue. Vertex alpha = how much sky reaches the face (0 in deep caves and on glowing blocks)
+                if (_PtCount > 0.5)
+                {
+                    float dark = saturate(max(1.0 - i.color.a, _NightDim * i.color.a));
+                    c.rgb += tex.rgb * VoxelPointLight(i.wpos, VoxelFaceNormal(i.wpos)) * lerp(0.25, 1.25, dark);
+                }
                 UNITY_APPLY_FOG(i.fogCoord, c);
                 c.a = _Alpha;
                 return c;
