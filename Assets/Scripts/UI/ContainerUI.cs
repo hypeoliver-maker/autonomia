@@ -149,8 +149,14 @@ namespace Autonomia
             float slot = 52f * s, pad = 16f * s;
             float topH = TopHeight(gm, slot);
             float w = 9 * slot + 2 * pad, h = topH + 4 * slot + 2 * pad + 54f * s;
-            var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
+            // In dev mode the item book (ItemBook/ItemBook.cs) sits to the right; the two are centred together.
+            bool book = ItemBook.Available(gm);
+            float bookGap = book ? 14f * s : 0f, bookW = book ? ItemBook.Width(s) : 0f;
+            if (book && w + bookGap + bookW > Screen.width - 16f * s) bookW = Mathf.Max(300f * s, Screen.width - 16f * s - w - bookGap);
+            var r = new Rect((Screen.width - (w + bookGap + bookW)) / 2f, (Screen.height - h) / 2f, w, h);
             UiKit.Panel(r);
+            if (book) ItemBook.Draw(new Rect(r.xMax + bookGap, r.y, bookW, h), gm, s);
+            else ItemBook.ReleaseKeyboard();
             var top = new Rect(r.x + pad, r.y + 8f * s, w - 2 * pad, topH);
 
             switch (gm.Screen)
@@ -224,8 +230,11 @@ namespace Autonomia
             var output = recipe == null ? default : ItemStack.Of(recipe.Output, recipe.Count);
             var orect = new Rect(ox + 8f * s, oy, slot - 2f * s, slot - 2f * s);
             DrawSlot(orect, output, false, s);
-            if (recipe != null && Clicked(orect) && Recipes.TryCraft(grid, size, ref held) && !gm.Player.DevMode)
-                gm.Player.Hunger.Exhaust(0.5f);
+            if (recipe != null && Clicked(orect) && Recipes.TryCraft(grid, size, ref held))
+            {
+                Sfx.Craft();
+                if (!gm.Player.DevMode) gm.Player.Hunger.Exhaust(0.5f);
+            }
         }
 
         // ---- machines ------------------------------------------------------------------------

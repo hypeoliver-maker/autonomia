@@ -11,7 +11,7 @@
 | 7 | Minimap, explored map (M), saved waypoints and one home with teleport | Implemented, awaiting playtest |
 | 8 | Collect flint and iron pebbles with right-click | Tested and completed |
 | 9 | Stone Age distance fog and chunk visibility | Not started |
-| 10 | Material-specific footsteps and impact sounds | Not started |
+| 10 | Material-specific footsteps, impact sounds, pickups and machine hum | Implemented, awaiting listening test |
 | 11 | Balance exposed cave ores and buried veins | Not started |
 
 Use **Tested and completed** after gameplay checks pass. Record the reason for any **Blocked** task.

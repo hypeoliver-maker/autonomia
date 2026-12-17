@@ -91,6 +91,12 @@ namespace Autonomia
             return false;
         }
 
+        void ToolBroke(ushort held)
+        {
+            Sfx.ToolBreak();
+            Message(ItemInfo.Name(held) + " broke");
+        }
+
         void Message(string text)
         {
             if (messageCooldown > 0f) return;
@@ -182,7 +188,7 @@ namespace Autonomia
             breakTime += Time.deltaTime;
             BreakProgress = Mathf.Clamp01(breakTime / Mathf.Max(breakNeeded, 0.0001f));
             if (SwingTimer <= 0f) SwingTimer = 0.25f;
-            if (breakTime < breakNeeded) return;
+            if (breakTime < breakNeeded) { if (!player.DevMode) Sfx.Mining(type, cell, BreakProgress); return; }
 
             if (fellLogs != null) FellTree(world, fellLogs, held);
             else BreakBlock(world, cell, type, held);
@@ -211,6 +217,7 @@ namespace Autonomia
             var drops = new List<ItemStack>();
             if (Machines.IsEntityBlock(type) && Machines.Instance != null) drops.AddRange(Machines.Instance.TakeContents(cell));
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
+            Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
             if (BlockInfo.IsOre(type) && !player.DevMode)
             {
@@ -219,7 +226,7 @@ namespace Autonomia
             }
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= ItemInfo.MiningCostWh(held);
-            else if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) Message(ItemInfo.Name(held) + " broke");
+            else if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) ToolBroke(held);
             SwingTimer = 0.25f;
         }
 
@@ -294,8 +301,10 @@ namespace Autonomia
                 }
             }
             finally { world.EndBatch(); }
+            Sfx.Break(BlockType.Log, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
+            Sfx.TreeFall(logs[logs.Count - 1] + new Vector3(0.5f, 0.5f, 0.5f));
             DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!player.DevMode && gm.Inventory.WearSelected(logs.Count)) Message(ItemInfo.Name(held) + " broke");
+            if (!player.DevMode && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
             Message("Timber! " + logs.Count + " logs");
             SwingTimer = 0.25f;
         }
@@ -321,7 +330,7 @@ namespace Autonomia
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
             best.Hurt(Combat.WeaponDamage(held), knock);
             if (!player.DevMode && (held == (ushort)ItemId.IronSword || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
-                Message(ItemInfo.Name(held) + " broke");
+                ToolBroke(held);
             return true;
         }
 
@@ -423,6 +432,7 @@ namespace Autonomia
                 bool burger = held == (ushort)ItemId.Cheeseburger;
                 if (hunger.Current >= PlayerHunger.Max && !burger) { Message("You're not hungry"); return true; }
                 hunger.Restore(food);
+                Sfx.Eat();
                 if (burger) player.Health.Heal(PlayerHealth.Max);   // the dev cheeseburger fills both bars
                 if (!player.DevMode) gm.Inventory.TakeSelected();
                 Message("Ate " + ItemInfo.Name(held).ToLower());
@@ -455,6 +465,7 @@ namespace Autonomia
             // Drag-placing across a pebble must not overwrite it or bypass the pickup check.
             if (BlockInfo.IsPebble(existing) && !player.DevMode) return;
             if (!world.SetBlock(at.x, at.y, at.z, type)) return;
+            Sfx.Place(type, at + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode) gm.Inventory.TakeSelected();
             cooldown = PlaceRepeat;
             SwingTimer = 0.25f;
@@ -475,6 +486,7 @@ namespace Autonomia
                 if (!slot.IsEmpty && (slot.id != drop.id || slot.count >= max)) continue;
                 if (!world.SetBlock(p.x, p.y, p.z, BlockType.Air)) return;
                 inv.Add(drop);
+                Sfx.Pickup();
                 SwingTimer = 0.25f;
                 return;
             }

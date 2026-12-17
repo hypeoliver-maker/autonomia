@@ -93,6 +93,7 @@ namespace Autonomia
             gameObject.AddComponent<WeatherSystem>(); // rain, dry thunderstorm, fog (Assets/Scripts/Weather/)
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
             gameObject.AddComponent<MapSystem>();     // minimap, M map, waypoints, home (Assets/Scripts/Map/)
+            gameObject.AddComponent<SoundManager>();  // footsteps, mining, pickups, machine hum (Assets/Scripts/Audio/)
 
             StartPanorama();
         }
@@ -227,8 +228,11 @@ namespace Autonomia
             ShowToast("Dev kit: 64 cheeseburgers and a quantum drill");
         }
 
+        int lastSelected;
+
         public void SetInventoryOpen(bool open)
         {
+            if (InGame && open != InventoryOpen) { if (open) Sfx.InvOpen(); else Sfx.InvClose(); }
             if (!open)
             {
                 if (InGame) hud.ReturnItems();
@@ -275,7 +279,7 @@ namespace Autonomia
             {
                 if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
                 if (Input.GetKeyDown(KeyCode.F2) && Player.DevMode) GiveDevKit();
-                bool typing = MapSystem.TextFocused;   // the waypoint name box has the keyboard
+                bool typing = MapSystem.TextFocused || (InventoryOpen && ItemBook.TextFocused);   // a text box has the keyboard
                 if (Input.GetKeyDown(KeyCode.E) && !typing) SetInventoryOpen(!InventoryOpen);
                 if (Input.GetKeyDown(KeyCode.M) && !typing)   // the map (Assets/Scripts/Map/)
                 {
@@ -288,6 +292,7 @@ namespace Autonomia
                 if (Screen == UiScreen.Map) { }   // the wheel zooms the map
                 else if (wheel > 0f) Inventory.Scroll(-1);
                 else if (wheel < 0f) Inventory.Scroll(1);
+                if (Inventory.Selected != lastSelected) { lastSelected = Inventory.Selected; Sfx.HotbarTick(); }
                 if (!InventoryOpen && Cursor.lockState != CursorLockMode.Locked) UpdateCursor();
             }
         }

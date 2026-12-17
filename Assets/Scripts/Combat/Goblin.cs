@@ -151,6 +151,7 @@ namespace Autonomia
         {
             if (Health <= 0) return false;
             Health -= amount;
+            if (Health > 0) Sfx.GoblinHurt(transform.position + Vector3.up); else Sfx.GoblinDie(transform.position + Vector3.up);
             hurtFlash = 0.25f;
             lastSeenHurt = Time.time;
             push = new Vector3(knock.x, 0f, knock.z);

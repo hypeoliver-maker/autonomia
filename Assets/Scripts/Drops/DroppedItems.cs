@@ -174,7 +174,9 @@ namespace Autonomia
 
                 if (canPick && d.age > PickupDelay && (d.pos - body).sqrMagnitude < PickupRadius * PickupRadius)
                 {
+                    int before = d.stack.count;
                     int left = gm.Inventory.Add(d.stack);
+                    if (left < before) Sfx.Pickup();
                     if (left <= 0) { Remove(i); continue; }
                     d.stack.count = left; // inventory full: the rest stays on the ground
                 }

@@ -31,6 +31,8 @@ Rules that follow from this:
 | Goblin structures (huts, houses, buried prison and bunker): blueprints only, nothing places them in the world yet | the master chat built the first four | `Assets/Scripts/Structures/`, `Assets/Editor/StructureTests.cs` |
 | The game's look (industrial block textures, night and cave darkness), item icons, items dropped on the ground | the look-and-shader session | `Assets/Scripts/Icons/`, `Assets/Scripts/Drops/`, `Assets/Editor/IconPreview.cs` (block textures live in `World/BlockAtlas.cs`; it may edit the painters there with Oliver's OK) |
 | Minimap, full map (M), waypoints, one home with teleport | the master chat built it | `Assets/Scripts/Map/`, `Assets/Editor/MapTests.cs` (small hooks in `GameManager`, `GameHud`, `SaveSystem`) |
+| Sound effects (footsteps, mining, pickups, machine hum), made in code | the master chat built it | `Assets/Scripts/Audio/`, `Assets/Editor/SoundTests.cs` (one-line `Sfx.` calls in Player, Combat, Drops, Nature) |
+| Item book (dev mode item list next to the inventory) | the master chat built it | `Assets/Scripts/ItemBook/` (hook in `UI/ContainerUI.cs`) |
 
 Anything not in the table (player, inventory, saving, ...) belongs to whoever Oliver asked to build it. If the
 owner is unclear, ask Oliver before editing. Update this table when the split changes.

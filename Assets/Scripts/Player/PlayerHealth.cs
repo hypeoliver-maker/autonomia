@@ -24,6 +24,7 @@ namespace Autonomia
             if (IsDead || points <= 0) return;
             if (Controller != null && Controller.DevMode) return;
             Current = Mathf.Max(0, Current - points);
+            if (Current <= 0) Sfx.Death(); else Sfx.Hurt();
             sinceDamage = 0f;
             regenTimer = 0f;
         }

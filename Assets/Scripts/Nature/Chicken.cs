@@ -39,6 +39,7 @@ namespace Autonomia
         public bool Hit()
         {
             hits--;
+            Sfx.ChickenHurt(transform.position + Vector3.up * 0.3f);
             if (hits > 0) { timer = 0f; return false; } // it runs off
             Destroy(gameObject);
             return true;
