@@ -66,23 +66,58 @@ namespace Autonomia
         /// <summary>How far under the ground (as generated) the open space at (nx, ny, nz) is.</summary>
         static int DepthAt(Chunk c, int nx, int ny, int nz) => c.GroundAt(Mathf.Clamp(nx, -1, S), Mathf.Clamp(nz, -1, S)) - ny;
 
-        static Color32 FaceColour(Chunk c, BlockType type, int f, int x, int z, int ny, int depth)
+        static Color32 FaceColour(Chunk c, BlockType type, int f, int x, int y, int z, int ny, int depth)
         {
             if (BlockInfo.Glows(type)) return new Color32(255, 255, 255, 255);
             float shade = Shade[f];
+            // Ore grade shows in the world: poor ore is dull, rich ore bright.
+            if (BlockInfo.IsOre(type))
+            {
+                int grade = Mining.OreGrade(c.X * S + x, y, c.Z * S + z);
+                shade *= grade == Mining.Poor ? 0.7f : grade == Mining.Rich ? 1.25f : 1f;
+            }
             if (depth < 1)
             {
-                byte sh = (byte)Mathf.RoundToInt(shade * 255f);
+                byte sh = (byte)Mathf.Clamp(Mathf.RoundToInt(shade * 255f), 0, 255);
                 return new Color32(sh, sh, sh, 255);
             }
             int col = Mathf.Clamp(x, 0, S - 1) + Mathf.Clamp(z, 0, S - 1) * S;
             Color tint = ny >= c.SoftBottom[col] ? SoftCave : ny >= c.HardTop[col] ? RegularCave : HardCave;
             Color lit = Color.Lerp(Color.white, tint, Mathf.Clamp01(depth / 6f)) * shade;
-            return new Color32((byte)Mathf.RoundToInt(lit.r * 255f), (byte)Mathf.RoundToInt(lit.g * 255f), (byte)Mathf.RoundToInt(lit.b * 255f), 255);
+            return new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(lit.r * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(lit.g * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(lit.b * 255f), 0, 255), 255);
         }
 
         /// <summary>Builds the mesh with only the surface (no caves). Used when nobody is looking.</summary>
         public static Mesh Build(Chunk c, VoxelWorld world) => Build(c, world, Chunk.H, Chunk.H);
+
+        /// <summary>A small flat stone lying on the block below (flint, iron pebble).</summary>
+        static void AddPebble(BlockType type, int x, int y, int z, float tileW, float pad)
+        {
+            int tile = BlockInfo.Tile(type, 0);
+            float u0 = tile * tileW + pad * tileW, u1 = (tile + 1) * tileW - pad * tileW;
+            // Each pebble sits at its own spot in the cell so a field of them does not look like a grid.
+            uint h = Noise.Mix((uint)(x * 73856093) ^ (uint)(y * 19349663) ^ (uint)(z * 83492791));
+            float ox = 0.2f + (h & 0xFF) / 255f * 0.35f, oz = 0.2f + ((h >> 8) & 0xFF) / 255f * 0.35f;
+            const float w = 0.38f, hgt = 0.14f;
+            for (int f = 0; f < 6; f++)
+            {
+                if (f == 1) continue; // bottom: lies on the ground
+                byte sh = (byte)Mathf.RoundToInt(Shade[f] * 255f);
+                var col = new Color32(sh, sh, sh, 255);
+                int start = Verts.Count;
+                for (int k = 0; k < 4; k++)
+                {
+                    float cx = Corners[f, k, 0] == 1 ? ox + w : ox;
+                    float cy = Corners[f, k, 1] == 1 ? hgt : 0f;
+                    float cz = Corners[f, k, 2] == 1 ? oz + w : oz;
+                    Verts.Add(new Vector3(x + cx, y + cy, z + cz));
+                    Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(pad, 1f - pad, QuadUv[k].y)));
+                    Colors.Add(col);
+                }
+                Tris.Add(start); Tris.Add(start + 1); Tris.Add(start + 2);
+                Tris.Add(start); Tris.Add(start + 2); Tris.Add(start + 3);
+            }
+        }
 
         /// <summary>
         /// Builds the mesh. Faces at the surface (and the first few blocks of a cave mouth) are always
@@ -118,6 +153,7 @@ namespace Autonomia
                     {
                         var type = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
                         if (type == BlockType.Air) continue;
+                        if (BlockInfo.IsPebble(type)) { AddPebble(type, x, y, z, tileW, pad); continue; }
                         bool water = type == BlockType.Water;
                         // Lower the water surface when there is air above it.
                         float topY = water && Neighbour(c, world, x, y + 1, z) == BlockType.Air ? WaterSurface : 1f;
@@ -133,7 +169,7 @@ namespace Autonomia
                             int ny = y + Dir[f, 1];
                             int depth = DepthAt(c, x + Dir[f, 0], ny, z + Dir[f, 2]);
                             if (depth >= 3 && (ny < viewLo || ny > viewHi)) continue; // a cave face out of view
-                            var col = FaceColour(c, type, f, x, z, ny, depth);
+                            var col = FaceColour(c, type, f, x, y, z, ny, depth);
 
                             int start = Verts.Count;
                             for (int k = 0; k < 4; k++)

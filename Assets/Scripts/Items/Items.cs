@@ -1,0 +1,281 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Everything that can sit in an inventory slot. Ids 1..255 are blocks (BlockType, so a block in
+    /// your hand is just its block id); ids from 256 up are items that are not blocks (tools, ingots,
+    /// food...). Ids are saved: only ever add new ones at the end.
+    /// </summary>
+    public enum ItemId : ushort
+    {
+        None = 0,
+        RecipeBook = 256,
+        Flint,
+        IronPebble,
+        Stick,
+        FlintAxe,
+        IronAxe,
+        IronPickaxe,
+        TreeTap,
+        Rubber,
+        Charcoal,
+        Coal,
+        IronOreChunk,
+        CopperOreChunk,
+        TinOreChunk,
+        Cobaltine,
+        IronIngot,
+        CopperIngot,
+        TinIngot,
+        BatteryCell,
+        RawChicken,
+        CookedChicken,
+        Cheeseburger,      // dev mode only: fills health and food completely
+        QuantumDrill,      // dev mode only: breaks anything very fast, never wears out
+    }
+
+    public enum ToolKind { None, Axe, Pickaxe, Drill }
+
+    /// <summary>Names, looks, stack sizes, tools, food and fuel for every item id.</summary>
+    public static class ItemInfo
+    {
+        public const int MaxStack = 64;
+
+        public static bool IsBlock(ushort id) => id > 0 && id < 256;
+
+        public static string Name(ushort id)
+        {
+            if (IsBlock(id)) return BlockName((BlockType)id);
+            switch ((ItemId)id)
+            {
+                case ItemId.RecipeBook: return "Recipe book";
+                case ItemId.FlintAxe: return "Flint axe";
+                case ItemId.IronAxe: return "Iron axe";
+                case ItemId.IronPickaxe: return "Iron pickaxe";
+                case ItemId.TreeTap: return "Tree tap";
+                case ItemId.IronPebble: return "Iron pebble";
+                case ItemId.IronOreChunk: return "Iron ore";
+                case ItemId.CopperOreChunk: return "Copper ore";
+                case ItemId.TinOreChunk: return "Tin ore";
+                case ItemId.IronIngot: return "Iron ingot";
+                case ItemId.CopperIngot: return "Copper ingot";
+                case ItemId.TinIngot: return "Tin ingot";
+                case ItemId.BatteryCell: return "Battery cell";
+                case ItemId.RawChicken: return "Raw chicken";
+                case ItemId.CookedChicken: return "Cooked chicken";
+                case ItemId.QuantumDrill: return "Quantum drill";
+                default: return ((ItemId)id).ToString();
+            }
+        }
+
+        static string BlockName(BlockType b)
+        {
+            switch (b)
+            {
+                case BlockType.SoftStone: return "Soft stone";
+                case BlockType.HardStone: return "Hard stone";
+                case BlockType.Stone: return "Stone";
+                case BlockType.ClayKiln: return "Clay kiln";
+                case BlockType.CraftingTable: return "Crafting table";
+                case BlockType.BatteryBox: return "Battery box";
+                case BlockType.RubberLog: return "Rubber log";
+                case BlockType.ElectricFurnace: return "Electric furnace";
+                case BlockType.SolarPanel: return "Solar panel";
+                case BlockType.CopperWire: return "Copper wire";
+                case BlockType.InsulatedCopperWire: return "Insulated copper wire";
+                case BlockType.FlintPebble: return "Flint";
+                case BlockType.IronPebble: return "Iron pebble";
+                default:
+                {
+                    // CoalOre -> "Coal ore", PineNeedles -> "Pine needles"
+                    string s = b.ToString();
+                    var sb = new System.Text.StringBuilder();
+                    for (int i = 0; i < s.Length; i++)
+                    {
+                        if (i > 0 && char.IsUpper(s[i])) { sb.Append(' '); sb.Append(char.ToLower(s[i])); }
+                        else sb.Append(s[i]);
+                    }
+                    return sb.ToString();
+                }
+            }
+        }
+
+        /// <summary>Main colour of the item's (rough) inventory icon.</summary>
+        public static Color Colour(ushort id)
+        {
+            if (IsBlock(id)) return BlockColour((BlockType)id);
+            switch ((ItemId)id)
+            {
+                case ItemId.RecipeBook: return new Color(0.55f, 0.25f, 0.15f);
+                case ItemId.Flint: return new Color(0.2f, 0.2f, 0.24f);
+                case ItemId.IronPebble: return new Color(0.55f, 0.36f, 0.26f);
+                case ItemId.Stick: return new Color(0.55f, 0.40f, 0.22f);
+                case ItemId.FlintAxe: return new Color(0.35f, 0.35f, 0.40f);
+                case ItemId.IronAxe:
+                case ItemId.IronPickaxe: return new Color(0.78f, 0.78f, 0.80f);
+                case ItemId.TreeTap: return new Color(0.62f, 0.48f, 0.28f);
+                case ItemId.Rubber: return new Color(0.12f, 0.12f, 0.12f);
+                case ItemId.Charcoal: return new Color(0.15f, 0.12f, 0.10f);
+                case ItemId.Coal: return new Color(0.06f, 0.06f, 0.07f);
+                case ItemId.IronOreChunk: return new Color(0.70f, 0.55f, 0.45f);
+                case ItemId.CopperOreChunk: return new Color(0.80f, 0.50f, 0.30f);
+                case ItemId.TinOreChunk: return new Color(0.72f, 0.74f, 0.76f);
+                case ItemId.Cobaltine: return new Color(0.15f, 0.35f, 0.95f);
+                case ItemId.IronIngot: return new Color(0.85f, 0.85f, 0.88f);
+                case ItemId.CopperIngot: return new Color(0.90f, 0.52f, 0.28f);
+                case ItemId.TinIngot: return new Color(0.80f, 0.82f, 0.86f);
+                case ItemId.BatteryCell: return new Color(0.25f, 0.75f, 0.30f);
+                case ItemId.RawChicken: return new Color(0.95f, 0.70f, 0.65f);
+                case ItemId.CookedChicken: return new Color(0.70f, 0.42f, 0.18f);
+                case ItemId.Cheeseburger: return new Color(0.95f, 0.75f, 0.20f);
+                case ItemId.QuantumDrill: return new Color(0.70f, 0.30f, 0.95f);
+                default: return Color.magenta;
+            }
+        }
+
+        static Color BlockColour(BlockType b)
+        {
+            switch (b)
+            {
+                case BlockType.Grass: return new Color(0.35f, 0.65f, 0.2f);
+                case BlockType.Dirt: return new Color(0.5f, 0.33f, 0.18f);
+                case BlockType.Stone: return new Color(0.5f, 0.5f, 0.52f);
+                case BlockType.SoftStone: return new Color(0.62f, 0.58f, 0.50f);
+                case BlockType.HardStone: return new Color(0.27f, 0.27f, 0.31f);
+                case BlockType.Sand: return new Color(0.86f, 0.8f, 0.56f);
+                case BlockType.Clay: return new Color(0.6f, 0.63f, 0.7f);
+                case BlockType.Snow: return new Color(0.94f, 0.96f, 1f);
+                case BlockType.Log: return new Color(0.38f, 0.25f, 0.14f);
+                case BlockType.RubberLog: return new Color(0.55f, 0.50f, 0.36f);
+                case BlockType.Planks: return new Color(0.66f, 0.50f, 0.30f);
+                case BlockType.CraftingTable: return new Color(0.72f, 0.56f, 0.34f);
+                case BlockType.Crate: return new Color(0.58f, 0.42f, 0.24f);
+                case BlockType.ClayKiln: return new Color(0.72f, 0.38f, 0.22f);
+                case BlockType.Generator: return new Color(0.40f, 0.40f, 0.44f);
+                case BlockType.ElectricFurnace: return new Color(0.55f, 0.55f, 0.60f);
+                case BlockType.SolarPanel: return new Color(0.10f, 0.18f, 0.45f);
+                case BlockType.BatteryBox: return new Color(0.20f, 0.20f, 0.22f);
+                case BlockType.CopperWire: return new Color(0.85f, 0.48f, 0.25f);
+                case BlockType.InsulatedCopperWire: return new Color(0.10f, 0.10f, 0.10f);
+                case BlockType.Leaves:
+                case BlockType.LeavesLight:
+                case BlockType.PineNeedles: return new Color(0.2f, 0.46f, 0.17f);
+                default: return BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
+            }
+        }
+
+        /// <summary>Two letters drawn on the icon so items with similar colours can be told apart.</summary>
+        public static string Code(ushort id)
+        {
+            switch ((ItemId)id)
+            {
+                case ItemId.RecipeBook: return "Bk";
+                case ItemId.FlintAxe: return "FA";
+                case ItemId.IronAxe: return "IA";
+                case ItemId.IronPickaxe: return "IP";
+                case ItemId.TreeTap: return "Tp";
+                case ItemId.IronOreChunk: return "Fe";
+                case ItemId.CopperOreChunk: return "Cu";
+                case ItemId.TinOreChunk: return "Sn";
+                case ItemId.IronIngot: return "Fe";
+                case ItemId.CopperIngot: return "Cu";
+                case ItemId.TinIngot: return "Sn";
+                case ItemId.Cobaltine: return "Co";
+                case ItemId.QuantumDrill: return "QD";
+            }
+            if (IsBlock(id))
+            {
+                var b = (BlockType)id;
+                if (BlockInfo.IsOre(b)) return b.ToString().Substring(0, 2);
+                switch (b)
+                {
+                    case BlockType.CraftingTable: return "CT";
+                    case BlockType.Crate: return "Cr";
+                    case BlockType.ClayKiln: return "Kn";
+                    case BlockType.Generator: return "Gn";
+                    case BlockType.ElectricFurnace: return "EF";
+                    case BlockType.SolarPanel: return "So";
+                    case BlockType.BatteryBox: return "Bx";
+                    case BlockType.CopperWire: return "Wi";
+                    case BlockType.InsulatedCopperWire: return "IW";
+                }
+            }
+            return "";
+        }
+
+        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.RecipeBook ? 1 : MaxStack;
+
+        // ---- tools ------------------------------------------------------------------------------
+
+        public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap;
+
+        public static ToolKind Tool(ushort id)
+        {
+            switch ((ItemId)id)
+            {
+                case ItemId.FlintAxe:
+                case ItemId.IronAxe: return ToolKind.Axe;
+                case ItemId.IronPickaxe: return ToolKind.Pickaxe;
+                case ItemId.QuantumDrill: return ToolKind.Drill;
+                default: return ToolKind.None;
+            }
+        }
+
+        /// <summary>0 = none/flint, 1 = iron (can mine soft stone), 9 = quantum drill.</summary>
+        public static int ToolTier(ushort id)
+        {
+            switch ((ItemId)id)
+            {
+                case ItemId.IronAxe:
+                case ItemId.IronPickaxe: return 1;
+                case ItemId.QuantumDrill: return 9;
+                default: return 0;
+            }
+        }
+
+        /// <summary>How many times a tool can be used before it breaks (0 = never breaks).</summary>
+        public static int Durability(ushort id)
+        {
+            switch ((ItemId)id)
+            {
+                case ItemId.FlintAxe: return 60;     // wears out fast (README)
+                case ItemId.IronAxe: return 300;
+                case ItemId.IronPickaxe: return 300;
+                case ItemId.TreeTap: return 40;
+                default: return 0;
+            }
+        }
+
+        // ---- food and fuel ----------------------------------------------------------------------
+
+        /// <summary>Hunger points restored by eating (20 = full bar), or 0 if not food.</summary>
+        public static int Food(ushort id)
+        {
+            switch ((ItemId)id)
+            {
+                case ItemId.RawChicken: return 3;
+                case ItemId.CookedChicken: return 8;
+                case ItemId.Cheeseburger: return 20;
+                default: return 0;
+            }
+        }
+
+        /// <summary>Seconds of burning in a clay kiln or a generator, or 0 if it doesn't burn.</summary>
+        public static float FuelSeconds(ushort id)
+        {
+            switch (id)
+            {
+                case (ushort)ItemId.Coal: return 80f;
+                case (ushort)ItemId.Charcoal: return 80f;
+                case (ushort)ItemId.Stick: return 5f;
+                case (ushort)BlockType.Log:
+                case (ushort)BlockType.RubberLog: return 30f;
+                case (ushort)BlockType.Planks: return 15f;
+                case (ushort)BlockType.CraftingTable:
+                case (ushort)BlockType.Crate: return 15f;
+                default: return 0f;
+            }
+        }
+    }
+}

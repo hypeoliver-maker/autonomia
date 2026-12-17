@@ -22,6 +22,7 @@ Shader "Autonomia/VoxelWater"
 
             sampler2D _MainTex;
             float _Alpha;
+            float _NightDim; // global, set by DayNightCycle: 0 = day (also the default), 1 = deep night
 
             struct appdata
             {
@@ -51,6 +52,7 @@ Shader "Autonomia/VoxelWater"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv) * i.color;
+                c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.22, 0.28, 0.5), _NightDim);
                 UNITY_APPLY_FOG(i.fogCoord, c);
                 c.a = _Alpha;
                 return c;

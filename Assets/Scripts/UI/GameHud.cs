@@ -80,7 +80,11 @@ namespace Autonomia
             float instant = 1f / Mathf.Max(Time.unscaledDeltaTime, 0.0001f);
             fps = Mathf.Lerp(fps, instant, 0.05f);
             if (!gm.Paused) showOptions = false;
-            if (!gm.InventoryOpen && !held.IsEmpty) { gm.Inventory.Add((BlockType)held.block, held.count); held = default; }
+            if (!gm.InventoryOpen)
+            {
+                if (!held.IsEmpty) { gm.Inventory.Add(held); held = default; }
+                ContainerUI.ReturnGrids(gm.Inventory);   // nothing is lost when a crafting panel closes
+            }
         }
 
         /// <summary>Esc closes the options screen first. Returns true if it did.</summary>
@@ -127,6 +131,16 @@ namespace Autonomia
                 GUI.DrawTexture(new Rect(cx - len, cy - th / 2f, len * 2f, th), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(cx - th / 2f, cy - len, th, len * 2f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
+                var bi = gm.Player.GetComponent<BlockInteraction>();
+                if (bi != null && bi.BreakProgress > 0f)
+                {
+                    var br = new Rect(cx - 30f * s, cy + 16f * s, 60f * s, 6f * s);
+                    GUI.color = new Color(0f, 0f, 0f, 0.6f);
+                    GUI.DrawTexture(br, Texture2D.whiteTexture);
+                    GUI.color = new Color(1f, 1f, 1f, 0.9f);
+                    GUI.DrawTexture(new Rect(br.x, br.y, br.width * bi.BreakProgress, br.height), Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                }
             }
 
             if (GameSettings.ShowDebug) DrawInfo(s);
@@ -165,40 +179,7 @@ namespace Autonomia
             }
         }
 
-        static Color BlockColor(byte b)
-        {
-            switch ((BlockType)b)
-            {
-                case BlockType.Grass: return new Color(0.35f, 0.65f, 0.2f);
-                case BlockType.Dirt: return new Color(0.5f, 0.33f, 0.18f);
-                case BlockType.Stone: return new Color(0.5f, 0.5f, 0.52f);
-                case BlockType.Water: return new Color(0.2f, 0.42f, 0.78f);
-                case BlockType.Sand: return new Color(0.86f, 0.8f, 0.56f);
-                case BlockType.Clay: return new Color(0.6f, 0.63f, 0.7f);
-                case BlockType.Snow: return new Color(0.94f, 0.96f, 1f);
-                default: return Color.magenta;
-            }
-        }
-
-        static string BlockName(byte b) => ((BlockType)b).ToString();
-
-        void DrawSlot(Rect r, ItemStack st, bool selected, float s)
-        {
-            GUI.color = selected ? new Color(1f, 1f, 1f, 0.95f) : new Color(0f, 0f, 0f, 0.55f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = selected ? new Color(0.25f, 0.25f, 0.25f, 1f) : new Color(0.12f, 0.12f, 0.12f, 0.9f);
-            float b = 3f * s;
-            GUI.DrawTexture(new Rect(r.x + b, r.y + b, r.width - 2 * b, r.height - 2 * b), Texture2D.whiteTexture);
-            if (!st.IsEmpty)
-            {
-                GUI.color = BlockColor(st.block);
-                float p = 9f * s;
-                GUI.DrawTexture(new Rect(r.x + p, r.y + p, r.width - 2 * p, r.height - 2 * p), Texture2D.whiteTexture);
-                GUI.color = Color.white;
-                GUI.Label(new Rect(r.x, r.y, r.width - 4f * s, r.height - 2f * s), st.count.ToString(), small);
-            }
-            GUI.color = Color.white;
-        }
+        void DrawSlot(Rect r, ItemStack st, bool selected, float s) => ContainerUI.DrawSlot(r, st, selected, s);
 
         void DrawHotbar(float s)
         {
@@ -208,50 +189,12 @@ namespace Autonomia
                 DrawSlot(new Rect(x0 + i * slot, y, slot - 2f * s, slot - 2f * s), gm.Inventory.Slots[i], i == gm.Inventory.Selected, s);
             var sel = gm.Inventory.Slots[gm.Inventory.Selected];
             if (!sel.IsEmpty)
-                GUI.Label(new Rect(0, y - 70f * s, Screen.width, 20f * s), BlockName(sel.block), new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
+                GUI.Label(new Rect(0, y - 70f * s, Screen.width, 20f * s), ItemInfo.Name(sel.id) + (gm.Inventory.Selected == Inventory.BookSlot ? "  (right click to open)" : ""), new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
         }
 
         // ---------- inventory ----------
 
-        void DrawInventory(float s)
-        {
-            float slot = 52f * s, pad = 16f * s;
-            float w = 9 * slot + 2 * pad, h = 4 * slot + 2 * pad + 44f * s + 10f * s;
-            var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
-            UiKit.Panel(r);
-            GUI.Label(new Rect(r.x + pad, r.y + 6f * s, w, 28f * s), "<b>Inventory</b>", label);
-
-            var inv = gm.Inventory;
-            float gx = r.x + pad, gy = r.y + 40f * s;
-            Event e = Event.current;
-            for (int i = 0; i < Inventory.Size; i++)
-            {
-                // main inventory rows first (slots 9-35), hotbar row last (slots 0-8), as in Minecraft
-                int row, col;
-                if (i < 9) { row = 3; col = i; } else { row = (i - 9) / 9; col = (i - 9) % 9; }
-                float yy = gy + row * slot + (row == 3 ? 10f * s : 0f);
-                var sr = new Rect(gx + col * slot, yy, slot - 2f * s, slot - 2f * s);
-                DrawSlot(sr, inv.Slots[i], i == inv.Selected && i < 9, s);
-                if (e.type == EventType.MouseDown && sr.Contains(e.mousePosition))
-                {
-                    if (e.button == 0) { inv.Swap(ref held, i); }
-                    else if (e.button == 1 && !inv.Slots[i].IsEmpty && held.IsEmpty)
-                    {
-                        // right click picks up half the stack
-                        var st = inv.Slots[i]; int half = (st.count + 1) / 2;
-                        held = new ItemStack { block = st.block, count = half };
-                        st.count -= half; inv.Slots[i] = st.count <= 0 ? default : st;
-                    }
-                    e.Use();
-                }
-            }
-
-            if (!held.IsEmpty)
-            {
-                var mp = Event.current.mousePosition;
-                DrawSlot(new Rect(mp.x - slot / 2f, mp.y - slot / 2f, slot - 2f * s, slot - 2f * s), held, false, s);
-            }
-        }
+        void DrawInventory(float s) => ContainerUI.Draw(gm, ref held, s);
 
         // ---------- info / pause / death ----------
 
@@ -262,7 +205,7 @@ namespace Autonomia
             string text =
                 $"{gm.CurrentWorld.Name}\n{mode}\nSeed {gm.World.Seed}   World {WorldSettings.SizeBlocks}x{WorldSettings.SizeBlocks}\n" +
                 $"XYZ {p.x:0.0} / {p.y:0.0} / {p.z:0.0}   {fps:0} fps   chunks {gm.World.LoadedMeshCount}\n" +
-                "1-9 hotbar   E inventory   F1 dev mode   F5 view   LMB break   RMB place   Esc menu";
+                "1-9 hotbar   E inventory   F1 dev mode   F2 dev kit (in dev mode)   F5 view   LMB hold to break   RMB use / place   Esc menu";
             GUI.Label(new Rect(10f * s, 8f * s, 900f * s, 140f * s), text, label);
         }
 
@@ -275,7 +218,7 @@ namespace Autonomia
                 return;
             }
 
-            float w = 440f * s, h = 470f * s;
+            float w = 440f * s, h = (gm.Player.DevMode ? 532f : 470f) * s;
             var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             UiKit.Panel(r);
             float x = r.x + 30f * s, y = r.y + 18f * s, bw = w - 60f * s, bh = 50f * s, gap = 12f * s;
@@ -290,7 +233,10 @@ namespace Autonomia
             y += bh + gap;
             bool dev = gm.Player.DevMode;
             if (UiKit.Button(new Rect(x, y, bw, bh), dev ? "Dev mode: ON" : "Dev mode: OFF")) gm.SetDevMode(!dev);
-            y += bh + gap + 10f * s;
+            y += bh + gap;
+            if (dev && UiKit.Button(new Rect(x, y, bw, bh), "Dev kit: 64 cheeseburgers + quantum drill")) gm.GiveDevKit();
+            if (dev) y += bh + gap;
+            y += 10f * s;
             if (UiKit.Button(new Rect(x, y, bw, bh), "Save and quit to title")) gm.ExitToTitle();
         }
 

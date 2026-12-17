@@ -1,0 +1,182 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Plants trees into a chunk. Called at the end of WorldGenerator.Fill for each chunk, after the
+    /// terrain is made. Like the terrain it has no state: where a tree stands depends only on the seed
+    /// and the block coordinates, so a tree that crosses a chunk border is cut identically by both chunks.
+    ///
+    /// How it decides:
+    ///  - The world is cut into 8x8 cells. Each cell has at most one tree, at a random spot inside it,
+    ///    so trees are never packed shoulder to shoulder.
+    ///  - Each spot gets a chance to hold a tree. Forest areas (a very large-scale noise) have a high
+    ///    chance, plains have a very low chance (a lone tree here and there), "bare" areas have none,
+    ///    and mountains have none.
+    ///  - A tree only grows on dry, level ground, away from water, sand and cliffs, and never on top of
+    ///    the player's spawn point.
+    /// </summary>
+    public static class TreePlacer
+    {
+        const int S = Chunk.S;
+        const int Cell = 8;
+        const int Margin = 8;          // how far (in blocks) a tree reaches from its trunk
+        const int MaxAboveWater = 30;  // no trees higher than this above the water level (rocky and snowy ground)
+
+        // Chance that a cell holds a tree.
+        const float ForestChance = 0.5f;
+        const float PlainsChance = 0.02f;   // roughly 3 trees on a 100x100 patch of plains
+        const float SpawnClearRadius = 7f;
+
+        // Noise layer ids for this file (own numbers, kept away from the terrain's).
+        const uint LayerForest = 100, LayerBare = 101, LayerSpecies = 102, LayerTrees = 103;
+
+        // Per-world values, worked out once when a new generator shows up.
+        static WorldGenerator cachedGen;
+        static uint forestSeed, bareSeed, speciesSeed, treeSeed;
+        static int spawnX, spawnZ;
+
+        static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);
+
+        static float SmoothStep(float lo, float hi, float v)
+        {
+            float t = Mathf.Clamp01((v - lo) / (hi - lo));
+            return t * t * (3f - 2f * t);
+        }
+
+        static void Prepare(WorldGenerator g)
+        {
+            if (g == cachedGen) return;
+            cachedGen = g;
+            forestSeed = Noise.SubSeed(g.Seed, LayerForest);
+            bareSeed = Noise.SubSeed(g.Seed, LayerBare);
+            speciesSeed = Noise.SubSeed(g.Seed, LayerSpecies);
+            treeSeed = Noise.SubSeed(g.Seed, LayerTrees);
+            g.FindSpawn(out spawnX, out spawnZ);
+        }
+
+        /// <summary>0 = open plains, 1 = deep forest. Smoothly changes over a few hundred blocks.</summary>
+        public static float Forestness(int x, int z) => SmoothStep(0.02f, 0.20f, Noise.Fbm(x / 130f, z / 130f, forestSeed, 2));
+
+        /// <summary>Chance (0..1) that the 8x8 cell around this spot holds a tree.</summary>
+        static float Chance(WorldGenerator g, int x, int z)
+        {
+            float forest = Forestness(x, z);
+            float p = Mathf.Lerp(PlainsChance, ForestChance, forest);
+            // Treeless stretches of plains (not inside forests).
+            float bare = SmoothStep(-0.10f, -0.22f, Noise.Fbm(x / 190f, z / 190f, bareSeed, 2));
+            p *= 1f - bare * (1f - forest);
+            // No trees on mountains.
+            p *= 1f - SmoothStep(0.05f, 0.25f, g.Mountains(x, z));
+            return p;
+        }
+
+        static uint Hash(int cx, int cz)
+        {
+            unchecked { return Noise.Mix(treeSeed ^ Noise.Mix((uint)cx * 0x27d4eb2du + 3u) ^ Noise.Mix((uint)cz * 0x165667b1u + 11u)); }
+        }
+
+        /// <summary>Dry, level, non-shore ground for a 2x2 trunk whose south-west corner is (x, z). Returns the ground y.</summary>
+        static bool FindGround(WorldGenerator g, int x, int z, out int ground)
+        {
+            ground = 0;
+            var a = g.Sample(x, z);
+            if (a.Water >= 0 || a.Shore) return false;
+            ground = a.Ground;
+            if (ground <= WorldGenerator.WaterLevel + 2 || ground > WorldGenerator.WaterLevel + MaxAboveWater) return false;
+            // The other three trunk columns must be the same height, dry and not shore.
+            var b = g.Sample(x + 1, z); if (b.Water >= 0 || b.Shore || b.Ground != ground) return false;
+            var c = g.Sample(x, z + 1); if (c.Water >= 0 || c.Shore || c.Ground != ground) return false;
+            var d = g.Sample(x + 1, z + 1); if (d.Water >= 0 || d.Shore || d.Ground != ground) return false;
+            // Gentle slope all round: a cliff edge or river bank is no place for a tree.
+            if (Mathf.Abs(g.Sample(x - 1, z).Ground - ground) > 1) return false;
+            if (Mathf.Abs(g.Sample(x + 2, z).Ground - ground) > 1) return false;
+            if (Mathf.Abs(g.Sample(x, z - 1).Ground - ground) > 1) return false;
+            if (Mathf.Abs(g.Sample(x, z + 2).Ground - ground) > 1) return false;
+            return true;
+        }
+
+        static BlockType BlockFor(TreePart part, TreeSpecies species)
+        {
+            switch (part)
+            {
+                case TreePart.Trunk:
+                case TreePart.Branch: return BlockType.Log;
+                case TreePart.LeavesLight: return species == TreeSpecies.Pine ? BlockType.PineNeedles : BlockType.LeavesLight;
+                default: return species == TreeSpecies.Pine ? BlockType.PineNeedles : BlockType.Leaves;
+            }
+        }
+
+        public static void Stamp(Chunk c, WorldGenerator g)
+        {
+            Prepare(g);
+            int ox = c.X * S, oz = c.Z * S;
+            int cx0 = FloorDiv(ox - Margin, Cell), cx1 = FloorDiv(ox + S - 1 + Margin, Cell);
+            int cz0 = FloorDiv(oz - Margin, Cell), cz1 = FloorDiv(oz + S - 1 + Margin, Cell);
+
+            for (int cz = cz0; cz <= cz1; cz++)
+            {
+                for (int cx = cx0; cx <= cx1; cx++)
+                {
+                    uint h = Hash(cx, cz);
+                    // Trunk position inside the cell: 1..6, so two trunks are always at least 3 blocks apart.
+                    int ax = cx * Cell + 1 + (int)((h >> 8) % 6u);
+                    int az = cz * Cell + 1 + (int)((h >> 16) % 6u);
+                    if (ax < 3 || az < 3 || ax >= WorldSettings.SizeBlocks - 4 || az >= WorldSettings.SizeBlocks - 4) continue;
+
+                    if ((h & 0xFF) / 256f >= Chance(g, ax, az)) continue;
+
+                    float dxs = ax - spawnX, dzs = az - spawnZ;
+                    if (dxs * dxs + dzs * dzs < SpawnClearRadius * SpawnClearRadius) continue;
+
+                    int ground;
+                    if (!FindGround(g, ax, az, out ground)) continue;
+                    if (g.Caves.NearEntranceMouth(ax, az, 3)) continue; // never on top of a cave mouth
+
+                    // Pines on high ground and in pine groves; oaks everywhere else.
+                    bool pine = ground > WorldGenerator.WaterLevel + 20 || Noise.Fbm(ax / 90f, az / 90f, speciesSeed, 2) > 0.08f;
+                    var species = pine ? TreeSpecies.Pine : TreeSpecies.Oak;
+                    var tree = TreeBlueprint.Generate(species, unchecked((int)(h >> 4)));
+                    // About one oak in six is a rubber tree (tap it with a tree tap for rubber).
+                    bool rubber = !pine && ((h >> 24) & 0xFF) < 42;
+                    Place(c, tree, ax, ground + 1, az, rubber ? BlockType.RubberLog : BlockType.Log);
+                }
+            }
+        }
+
+        static void Place(Chunk c, TreeBlueprint tree, int ax, int baseY, int az, BlockType logType)
+        {
+            int ox = c.X * S, oz = c.Z * S;
+            foreach (var v in tree.Voxels)
+            {
+                int wx = ax + v.Pos.x, wz = az + v.Pos.z, wy = baseY + v.Pos.y;
+                if (wx < ox || wx >= ox + S || wz < oz || wz >= oz + S) continue;
+                if (wy < 0 || wy >= Chunk.H) continue;
+                int lx = wx - ox, lz = wz - oz;
+                var block = BlockFor(v.Part, tree.Species);
+                bool wood = block == BlockType.Log;
+                if (wood) block = logType;
+
+                int i = Chunk.Index(lx, wy, lz);
+                var existing = (BlockType)c.Blocks[i];
+                // Only grow into air; wood may also replace leaves of a neighbouring tree.
+                bool free = existing == BlockType.Air
+                    || (wood && (existing == BlockType.Leaves || existing == BlockType.LeavesLight || existing == BlockType.PineNeedles));
+                if (!free) continue;
+                c.Blocks[i] = (byte)block;
+                if (wy > c.MaxY) c.MaxY = wy;
+
+                // Roots at the foot of the trunk reach down to the ground if it dips there.
+                if (wood && v.Pos.y == 0)
+                {
+                    for (int y = wy - 1; y >= 0; y--)
+                    {
+                        int j = Chunk.Index(lx, y, lz);
+                        if ((BlockType)c.Blocks[j] != BlockType.Air) break;
+                        c.Blocks[j] = (byte)logType;
+                    }
+                }
+            }
+        }
+    }
+}

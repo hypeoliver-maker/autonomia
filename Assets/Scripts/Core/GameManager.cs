@@ -2,6 +2,9 @@ using UnityEngine;
 
 namespace Autonomia
 {
+    /// <summary>Which full-screen panel is open (all of them free the mouse and freeze the player).</summary>
+    public enum UiScreen { None, Inventory, CraftingTable, Machine, RecipeBook }
+
     /// <summary>
     /// Sets the whole game up at runtime (world, player, camera, HUD), so an empty scene is enough.
     /// Starts at the title screen; a world is entered from the world list. Keys: WASD move, Space jump,
@@ -20,6 +23,9 @@ namespace Autonomia
         public bool InGame => CurrentWorld != null;
         public bool Paused { get; private set; }
         public bool InventoryOpen { get; private set; }
+        /// <summary>The open panel, and the machine it shows (for UiScreen.Machine).</summary>
+        public UiScreen Screen { get; private set; }
+        public BlockEntity ScreenEntity { get; private set; }
         public string Toast { get; private set; }
         public float ToastUntil { get; private set; }
         public bool Dead => InGame && Player.Health.IsDead;
@@ -81,6 +87,7 @@ namespace Autonomia
             model.Init(cam, blocks);
 
             hud = gameObject.AddComponent<GameHud>();
+            gameObject.AddComponent<Machines>();   // crates, kilns, generators, furnaces, batteries, solar (Assets/Scripts/Machines/)
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
 
             StartPanorama();
@@ -109,6 +116,7 @@ namespace Autonomia
             var d = info.Data;
             World.Init(d.seed, material);
             World.ImportEdits(d.edits);
+            if (Machines.Instance != null) Machines.Instance.Import(d.machines);
             Inventory.Clear();
             if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
             {
@@ -119,6 +127,7 @@ namespace Autonomia
                 Player.Health.SetCurrent(d.health);
                 Player.Hunger.Set(d.hunger);
                 d.items.CopyTo(Inventory.Slots, 0);
+                Inventory.Migrate();   // old saves: block-only slots, and the recipe book goes in slot 0
                 Inventory.Selected = Mathf.Clamp(d.selected, 0, Inventory.HotbarSize - 1);
             }
             else
@@ -194,8 +203,26 @@ namespace Autonomia
             UpdateCursor();
         }
 
+        /// <summary>Opens a panel (inventory, crafting table, a machine, the recipe book).</summary>
+        public void OpenScreen(UiScreen screen, BlockEntity entity)
+        {
+            Screen = screen;
+            ScreenEntity = entity;
+            SetInventoryOpen(screen != UiScreen.None);
+        }
+
+        /// <summary>Dev mode: 64 cheeseburgers (fill health and food) and the quantum drill.</summary>
+        public void GiveDevKit()
+        {
+            Inventory.Add(ItemId.Cheeseburger, 64);
+            Inventory.Add(ItemId.QuantumDrill, 1);
+            ShowToast("Dev kit: 64 cheeseburgers and a quantum drill");
+        }
+
         public void SetInventoryOpen(bool open)
         {
+            if (!open) { Screen = UiScreen.None; ScreenEntity = null; }
+            else if (Screen == UiScreen.None) Screen = UiScreen.Inventory;
             InventoryOpen = open;
             Player.Frozen = Paused || open || !InGame;
             UpdateCursor();
@@ -234,6 +261,7 @@ namespace Autonomia
             if (!Paused)
             {
                 if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
+                if (Input.GetKeyDown(KeyCode.F2) && Player.DevMode) GiveDevKit();
                 if (Input.GetKeyDown(KeyCode.F5)) model.CycleView();
                 if (Input.GetKeyDown(KeyCode.E)) SetInventoryOpen(!InventoryOpen);
                 for (int i = 0; i < Inventory.HotbarSize; i++)

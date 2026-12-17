@@ -77,10 +77,28 @@ namespace Autonomia
             else
             {
                 float speed = sprint ? 6.5f : 4.5f;
+                var liquid = LiquidAt(world, transform.position);
+                if (liquid == BlockType.Lava) speed *= 0.3f;
+                else if (liquid == BlockType.Water) speed *= 0.55f;
                 velocity.x = wish.x * speed;
                 velocity.z = wish.z * speed;
-                velocity.y = Mathf.Max(velocity.y - 28f * dt, -60f);
-                if (grounded && Input.GetKey(KeyCode.Space)) velocity.y = 8.6f;
+                if (liquid != BlockType.Air)
+                {
+                    // Swimming: sink slowly, Space swims up.
+                    velocity.y = Mathf.Max(velocity.y - 9f * dt, -2.5f);
+                    if (Input.GetKey(KeyCode.Space)) velocity.y = liquid == BlockType.Lava ? 1.5f : 3.2f;
+                    fallStartY = transform.position.y; // water breaks a fall
+                }
+                else
+                {
+                    velocity.y = Mathf.Max(velocity.y - 28f * dt, -60f);
+                    if (grounded && Input.GetKey(KeyCode.Space)) velocity.y = 8.6f;
+                }
+                if (liquid == BlockType.Lava)
+                {
+                    lavaTimer -= dt;
+                    if (lavaTimer <= 0f) { lavaTimer = 0.5f; Health.Damage(1); } // a heart per second
+                }
             }
 
             Move(world, velocity * dt);
@@ -182,6 +200,22 @@ namespace Autonomia
             transform.position = p;
         }
 
+        float lavaTimer;
+
+        /// <summary>Water or lava the body is in (lava wins), or Air.</summary>
+        static BlockType LiquidAt(VoxelWorld world, Vector3 p)
+        {
+            var result = BlockType.Air;
+            int x = Mathf.FloorToInt(p.x), z = Mathf.FloorToInt(p.z);
+            for (int y = Mathf.FloorToInt(p.y + 0.1f); y <= Mathf.FloorToInt(p.y + 1.2f); y++)
+            {
+                var b = world.GetBlock(x, y, z);
+                if (b == BlockType.Lava) return BlockType.Lava;
+                if (b == BlockType.Water) result = BlockType.Water;
+            }
+            return result;
+        }
+
         static bool Collides(VoxelWorld world, Vector3 p)
         {
             int x0 = Mathf.FloorToInt(p.x - HalfWidth), x1 = Mathf.FloorToInt(p.x + HalfWidth);
@@ -190,7 +224,7 @@ namespace Autonomia
             for (int y = y0; y <= y1; y++)
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++)
-                        { var b = world.GetBlock(x, y, z); if (b != BlockType.Air && b != BlockType.Water) return true; }
+                        if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return true;
             return false;
         }
     }

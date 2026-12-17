@@ -25,15 +25,41 @@ namespace Autonomia
         // Stone layers (README tiers 1 and 3). Regular stone is Stone (3) above.
         SoftStone = 18,     // the top layer, about 100 blocks thick
         HardStone = 19,     // the bottom layer, all the way down
+        // Trees (placed by Nature/TreePlacer.cs).
+        Log = 20,
+        Leaves = 21,
+        LeavesLight = 22,   // sunlit leaves, a lighter green for variation
+        PineNeedles = 23,
+        // Caves (World/Caves.cs): lava lakes at the bottom of the big regular-stone caves.
+        Lava = 24,
+        // Machines and logistics: defined for later use, NOT placeable or generated yet.
+        Generator = 25,
+        ElectricFurnace = 26,
+        BlastFurnace = 27,
+        SolarPanel = 28,
+        CopperWire = 29,
+        InsulatedCopperWire = 30,
+        TransportPipe = 31,
+        // Tier 0 / tier 1 gameplay.
+        Planks = 32,
+        CraftingTable = 33,
+        Crate = 34,          // small crate, 9 slots (bigger crates come later)
+        BatteryBox = 35,
+        RubberLog = 36,      // trunk of a rubber tree: tap it with a tree tap for rubber
+        FlintPebble = 37,    // a flint lying on the ground (small, not solid)
+        IronPebble = 38,     // a rare iron pebble lying on the ground (small, not solid)
     }
 
     public static class BlockInfo
     {
-        public const int TileCount = 20;
+        public const int TileCount = 41;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
-        // 15 cobaltine ore, 16 uranium ore, 17 clay kiln, 18 soft stone, 19 hard stone.
+        // 15 cobaltine ore, 16 uranium ore, 17 clay kiln, 18 soft stone, 19 hard stone,
+        // 20 log side, 21 log end, 22 leaves, 23 light leaves, 24 pine needles, 25 lava,
+        // 26 generator, 27 electric furnace, 28 blast furnace, 29 solar panel, 30 copper wire,
+        // 31 insulated copper wire, 32 transport pipe.
         // face: 0 = top, 1 = bottom, 2 = side.
         public static int Tile(BlockType type, int face)
         {
@@ -58,16 +84,48 @@ namespace Autonomia
                 case BlockType.ClayKiln: return 17;
                 case BlockType.SoftStone: return 18;
                 case BlockType.HardStone: return 19;
+                case BlockType.Log: return face == 2 ? 20 : 21;
+                case BlockType.Leaves: return 22;
+                case BlockType.LeavesLight: return 23;
+                case BlockType.PineNeedles: return 24;
+                case BlockType.Lava: return 25;
+                case BlockType.Generator: return 26;
+                case BlockType.ElectricFurnace: return 27;
+                case BlockType.BlastFurnace: return 28;
+                case BlockType.SolarPanel: return 29;
+                case BlockType.CopperWire: return 30;
+                case BlockType.InsulatedCopperWire: return 31;
+                case BlockType.TransportPipe: return 32;
+                case BlockType.Planks: return 33;
+                case BlockType.CraftingTable: return face == 0 ? 34 : face == 1 ? 33 : 35;
+                case BlockType.Crate: return 36;
+                case BlockType.BatteryBox: return 37;
+                case BlockType.RubberLog: return face == 2 ? 38 : 21;
+                case BlockType.FlintPebble: return 39;
+                case BlockType.IronPebble: return 40;
                 default: return 3;
             }
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.Water;
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava && !IsPebble(type);
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water;
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && !IsPebble(type);
 
-        public static bool IsLiquid(BlockType type) => type == BlockType.Water;
+        /// <summary>Small things lying on the ground: drawn as a little flat stone, walked through, picked up by hand.</summary>
+        public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble;
+
+        /// <summary>Blocks you can target with the mouse (break, open). Pebbles count; air and liquids do not.</summary>
+        public static bool IsTargetable(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava;
+
+        public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog;
+        public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
+        public static bool IsOre(BlockType type) => type >= BlockType.CoalOre && type <= BlockType.UraniumOre;
+
+        public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava;
+
+        /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
+        public static bool Glows(BlockType type) => type == BlockType.Lava;
     }
 }

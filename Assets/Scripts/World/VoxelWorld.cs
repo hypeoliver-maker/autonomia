@@ -25,7 +25,17 @@ namespace Autonomia
         Material waterMaterial;
         Material[] materials;
         Transform viewer;
+
+        // Caves are only meshed near the player's height (see ChunkMesher.Build). The view moves in
+        // steps of ViewStep blocks; when it moves, nearby chunks are rebuilt, nearest first.
+        const int ViewStep = 24, ViewReach = 48;
+        int viewStep = int.MinValue;
+        int viewLo = WorldSettings.Height, viewHi = WorldSettings.Height;
         int unloadCountdown;
+
+        // Player edits (mined / placed blocks), kept per chunk so they survive the chunk being dropped and
+        // regenerated, and so they can be saved. chunk key -> (local block index -> block id).
+        readonly Dictionary<int, Dictionary<int, byte>> edits = new Dictionary<int, Dictionary<int, byte>>();
 
         static int Key(int cx, int cz) => cx * Side + cz;
 
@@ -44,7 +54,10 @@ namespace Autonomia
             Instance = this;
             foreach (var c in chunks.Values) ReleaseObject(c);
             chunks.Clear();
+            edits.Clear();
             Seed = seed;
+            Mining.Seed = seed;
+            if (Machines.Instance != null) Machines.Instance.Clear();
             generator = new WorldGenerator(seed);
             material = mat;
             // Water uses its own see-through shader with the same block atlas.
@@ -63,6 +76,7 @@ namespace Autonomia
             {
                 c = new Chunk(cx, cz);
                 generator.Fill(c);
+                ApplyEdits(c, key);
                 chunks[key] = c;
             }
             return c;
@@ -77,6 +91,128 @@ namespace Autonomia
             int cx = x / S, cz = z / S;
             var c = GetChunk(cx, cz);
             return (BlockType)c.Blocks[Chunk.Index(x - cx * S, y, z - cz * S)];
+        }
+
+        // ---- player edits ----
+
+        void ApplyEdits(Chunk c, int key)
+        {
+            if (edits.TryGetValue(key, out var own))
+            {
+                foreach (var kv in own)
+                {
+                    c.Blocks[kv.Key] = kv.Value;
+                    int y = kv.Key / (S * S);
+                    if (kv.Value != (byte)BlockType.Air) { if (y > c.MaxY) c.MaxY = y; if (y < c.MinY) c.MinY = y; }
+                    else if (y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);
+                    if (kv.Value == (byte)BlockType.Air || kv.Value == (byte)BlockType.Water) c.Open[y] = true; // the mesher skips closed slices
+                }
+            }
+            // A hole mined at the edge of a neighbouring chunk exposes faces of this chunk: let the mesher see them.
+            for (int d = 0; d < 4; d++)
+            {
+                int dx = d == 0 ? 1 : d == 1 ? -1 : 0, dz = d == 2 ? 1 : d == 3 ? -1 : 0;
+                int nx = c.X + dx, nz = c.Z + dz;
+                if (nx < 0 || nz < 0 || nx >= Side || nz >= Side) continue;
+                if (!edits.TryGetValue(Key(nx, nz), out var nb)) continue;
+                foreach (var kv in nb)
+                {
+                    if (kv.Value != (byte)BlockType.Air) continue;
+                    int lx = kv.Key % S, lz = (kv.Key / S) % S, y = kv.Key / (S * S);
+                    bool touches = (dx == 1 && lx == 0) || (dx == -1 && lx == S - 1) || (dz == 1 && lz == 0) || (dz == -1 && lz == S - 1);
+                    if (touches && y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Changes one block, remembers the edit and rebuilds the affected chunk meshes right away
+        /// (plus the neighbouring chunk when the block is on a chunk border). Returns false if out of range.
+        /// </summary>
+        public bool SetBlock(int x, int y, int z, BlockType type)
+        {
+            if (y < 0 || y >= Chunk.H || x < 0 || z < 0 || x >= WorldSettings.SizeBlocks || z >= WorldSettings.SizeBlocks) return false;
+            int cx = x / S, cz = z / S, lx = x - cx * S, lz = z - cz * S;
+            var c = GetChunk(cx, cz);
+            int idx = Chunk.Index(lx, y, lz);
+            if (c.Blocks[idx] == (byte)type) return true;
+            var before = (BlockType)c.Blocks[idx];
+            c.Blocks[idx] = (byte)type;
+            if (Machines.Instance != null) Machines.Instance.OnBlockChanged(x, y, z, before, type);
+
+            int key = Key(cx, cz);
+            if (!edits.TryGetValue(key, out var own)) edits[key] = own = new Dictionary<int, byte>();
+            own[idx] = (byte)type;
+
+            if (type != BlockType.Air) { if (y > c.MaxY) c.MaxY = y; if (y < c.MinY) c.MinY = y; }
+            else if (y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);
+            if (type == BlockType.Air || type == BlockType.Water) c.Open[y] = true; // the mesher skips closed slices
+
+            Rebuild(c);
+            if (lx == 0) TouchNeighbour(cx - 1, cz, y, type);
+            if (lx == S - 1) TouchNeighbour(cx + 1, cz, y, type);
+            if (lz == 0) TouchNeighbour(cx, cz - 1, y, type);
+            if (lz == S - 1) TouchNeighbour(cx, cz + 1, y, type);
+            return true;
+        }
+
+        void TouchNeighbour(int cx, int cz, int y, BlockType type)
+        {
+            if (cx < 0 || cz < 0 || cx >= Side || cz >= Side) return;
+            if (!chunks.TryGetValue(Key(cx, cz), out var n)) return;   // not loaded: it will see the edit when generated
+            if (type == BlockType.Air && y - 1 < n.MinY) n.MinY = Mathf.Max(0, y - 1);
+            Rebuild(n);
+        }
+
+        int batchDepth;
+        readonly HashSet<Chunk> batchDirty = new HashSet<Chunk>();
+
+        /// <summary>
+        /// Changes many blocks at once (a falling tree): call SetBlock as often as needed between
+        /// BeginBatch and EndBatch, and each touched chunk is rebuilt only once at the end.
+        /// </summary>
+        public void BeginBatch() => batchDepth++;
+
+        public void EndBatch()
+        {
+            if (--batchDepth > 0) return;
+            batchDepth = 0;
+            var list = new List<Chunk>(batchDirty);
+            batchDirty.Clear();
+            foreach (var c in list) Rebuild(c);
+        }
+
+        void Rebuild(Chunk c)
+        {
+            if (batchDepth > 0) { batchDirty.Add(c); return; }
+            if (!c.HasMesh) return;
+            c.HasMesh = false;
+            EnsureMesh(c.X, c.Z);
+        }
+
+        /// <summary>All edits as packed numbers, for saving. Pass them back to ImportEdits after Init.</summary>
+        public long[] ExportEdits()
+        {
+            var list = new List<long>();
+            foreach (var chunk in edits)
+                foreach (var e in chunk.Value)
+                    list.Add(((long)chunk.Key * (S * S * Chunk.H) + e.Key) * 256 + e.Value);
+            return list.ToArray();
+        }
+
+        public void ImportEdits(long[] packed)
+        {
+            if (packed == null) return;
+            long per = (long)S * S * Chunk.H;
+            foreach (long p in packed)
+            {
+                byte block = (byte)(p % 256);
+                long rest = p / 256;
+                int key = (int)(rest / per), idx = (int)(rest % per);
+                if (!edits.TryGetValue(key, out var d)) edits[key] = d = new Dictionary<int, byte>();
+                d[idx] = block;
+            }
+            foreach (var kv in chunks) ApplyEdits(kv.Value, kv.Key);
         }
 
         /// <summary>Dry, grassy ground as close to the middle of the world as possible.</summary>
@@ -95,7 +231,7 @@ namespace Autonomia
             var c = GetChunk(cx, cz);
             if (c.HasMesh) return c;
 
-            var mesh = ChunkMesher.Build(c, this);
+            var mesh = ChunkMesher.Build(c, this, viewLo, viewHi);
             if (c.Object == null)
             {
                 c.Object = new GameObject($"Chunk {cx},{cz}");
@@ -105,7 +241,9 @@ namespace Autonomia
                 c.Object.AddComponent<MeshRenderer>();
             }
             var mf = c.Object.GetComponent<MeshFilter>();
+            var oldMesh = mf.sharedMesh;
             mf.sharedMesh = mesh;
+            if (oldMesh != null) Destroy(oldMesh);
             var mr = c.Object.GetComponent<MeshRenderer>();
             mr.sharedMaterials = materials;
             c.HasMesh = true;
@@ -119,6 +257,16 @@ namespace Autonomia
             int pcx = Mathf.Clamp(Mathf.FloorToInt(viewer.position.x) / S, 0, Side - 1);
             int pcz = Mathf.Clamp(Mathf.FloorToInt(viewer.position.z) / S, 0, Side - 1);
             int r = WorldSettings.RenderDistanceChunks;
+
+            int step = Mathf.FloorToInt(viewer.position.y / ViewStep);
+            if (step != viewStep)
+            {
+                viewStep = step;
+                viewLo = step * ViewStep - ViewReach;
+                viewHi = step * ViewStep + ViewStep + ViewReach;
+                // Rebuild everything in view (the old meshes stay up until their replacement is ready).
+                foreach (var ch in chunks.Values) ch.HasMesh = false;
+            }
 
             // Mesh the nearest chunks that are still missing, a couple per frame so there are no hitches.
             for (int built = 0; built < MeshesPerFrame; built++)

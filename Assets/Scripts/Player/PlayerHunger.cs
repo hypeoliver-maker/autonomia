@@ -18,6 +18,15 @@ namespace Autonomia
         public void Set(int v) { Current = Mathf.Clamp(v, 0, Max); drain = tick = 0f; }
         public void Restore(int v) => Set(Current + v);
 
+        float exhaustion;
+
+        /// <summary>Hard work (crafting) costs food: every 1 point of exhaustion takes half a drumstick.</summary>
+        public void Exhaust(float points)
+        {
+            exhaustion += points;
+            while (exhaustion >= 1f) { exhaustion -= 1f; if (Current > 0) Current--; }
+        }
+
         void Update()
         {
             if (controller == null) controller = GetComponent<PlayerController>();

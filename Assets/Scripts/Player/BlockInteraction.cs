@@ -1,22 +1,43 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Autonomia
 {
     /// <summary>
-    /// Breaking (left mouse) and placing (right mouse) blocks. Reach is 6 blocks. In survival, broken blocks
-    /// go into the inventory and placing uses up the selected item; in dev mode nothing is used up.
+    /// What the player does with the mouse. Reach is 6 blocks.
+    ///
+    /// Left mouse (hold): breaks the block you look at. How long it takes depends on the block and the
+    /// tool in your hand (see Mining): wood by hand takes forever, an axe is quick; stone needs an iron
+    /// pickaxe. With an axe (or the quantum drill) on the bottom log of a tree, the whole tree comes
+    /// down. Left click on a chicken hits it (two hits for raw chicken).
+    ///
+    /// Right mouse: opens what you look at (crafting table, crate, clay kiln, machines; wires show their
+    /// network), taps a rubber tree with a tree tap, eats food, opens the recipe book (slot 0), or
+    /// places the block in your hand.
+    ///
+    /// Dev mode: everything breaks at once and nothing is used up or picked up.
     /// </summary>
     public sealed class BlockInteraction : MonoBehaviour
     {
         public const float Reach = 6f;
-        const float Repeat = 0.22f;
+        const float PlaceRepeat = 0.22f;
 
         public float SwingTimer { get; private set; }   // > 0 while the arm swings (used by the character model)
+        /// <summary>0..1 while a block is being broken (the HUD draws it).</summary>
+        public float BreakProgress { get; private set; }
 
         GameManager gm;
         PlayerController player;
         GameObject highlight;
-        float cooldown;
+        float cooldown, hitCooldown, messageCooldown;
+
+        Vector3Int breakingCell = new Vector3Int(int.MinValue, 0, 0);
+        float breakTime, breakNeeded;
+        List<Vector3Int> fellLogs;
+
+        // A tapped rubber log has to recover before it gives rubber again.
+        readonly Dictionary<Vector3Int, float> tapped = new Dictionary<Vector3Int, float>();
+        const float TapRecover = 30f;
 
         void Awake()
         {
@@ -39,14 +60,12 @@ namespace Autonomia
             highlight.SetActive(false);
         }
 
-        static bool IsSolid(BlockType b) => b != BlockType.Air && b != BlockType.Water;
-
-        /// <summary>Walks a ray through the block grid. Returns the first solid block; 'before' is the cell the ray was in just before it.</summary>
+        /// <summary>Walks a ray through the block grid. Returns the first block you can aim at; 'before' is the cell the ray was in just before it.</summary>
         public static bool Raycast(VoxelWorld world, Vector3 origin, Vector3 dir, float maxDist, out Vector3Int cell, out Vector3Int before)
         {
             cell = Vector3Int.FloorToInt(origin);
             before = cell;
-            if (IsSolid(world.GetBlock(cell.x, cell.y, cell.z))) return true;
+            if (BlockInfo.IsTargetable(world.GetBlock(cell.x, cell.y, cell.z))) return true;
 
             var step = new Vector3Int(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1, dir.z > 0 ? 1 : -1);
             var delta = new Vector3(
@@ -65,60 +84,295 @@ namespace Autonomia
                 before = cell;
                 cell[axis] += step[axis];
                 max[axis] += delta[axis];
-                if (IsSolid(world.GetBlock(cell.x, cell.y, cell.z))) return true;
+                if (BlockInfo.IsTargetable(world.GetBlock(cell.x, cell.y, cell.z))) return true;
             }
             return false;
+        }
+
+        void Message(string text)
+        {
+            if (messageCooldown > 0f) return;
+            messageCooldown = 1.2f;
+            gm.ShowToast(text);
         }
 
         void Update()
         {
             if (SwingTimer > 0f) SwingTimer -= Time.deltaTime;
             cooldown -= Time.deltaTime;
+            hitCooldown -= Time.deltaTime;
+            messageCooldown -= Time.deltaTime;
 
             bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen;
             var world = VoxelWorld.Instance;
-            if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); return; }
+            if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); ResetBreak(); return; }
 
             Vector3 origin = player.CameraPivot.position, dir = player.CameraPivot.forward;
-            if (!Raycast(world, origin, dir, Reach, out var cell, out var before))
+            bool hitBlock = Raycast(world, origin, dir, Reach, out var cell, out var before);
+            float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
+
+            // Chickens in front of the block?
+            if (Input.GetMouseButtonDown(0) && hitCooldown <= 0f && TryHitChicken(origin, dir, blockDist)) { ResetBreak(); return; }
+
+            if (!hitBlock)
             {
                 highlight.SetActive(false);
+                ResetBreak();
+                if (Input.GetMouseButtonDown(1)) UseItemInAir();
                 return;
             }
             highlight.SetActive(true);
             highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
 
-            bool left = Input.GetMouseButton(0), right = Input.GetMouseButton(1);
-            if (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)) cooldown = 0f;
-            if (cooldown > 0f || (!left && !right)) return;
+            if (Input.GetMouseButton(0)) HoldBreak(world, cell);
+            else ResetBreak();
 
-            if (left) Break(world, cell);
-            else Place(world, cell, before);
+            if (Input.GetMouseButtonDown(1)) { cooldown = 0f; if (Use(world, cell, before)) return; }
+            if (Input.GetMouseButton(1) && cooldown <= 0f) Place(world, cell, before);
         }
 
-        void Break(VoxelWorld world, Vector3Int cell)
+        void ResetBreak()
         {
-            if (cell.y <= 0) return;                         // the bottom layer of the world cannot be dug
+            breakingCell = new Vector3Int(int.MinValue, 0, 0);
+            breakTime = 0f;
+            BreakProgress = 0f;
+            fellLogs = null;
+        }
+
+        // ---- breaking -------------------------------------------------------------------------
+
+        void HoldBreak(VoxelWorld world, Vector3Int cell)
+        {
+            if (cell.y <= 0) return;                              // the bottom layer of the world cannot be dug
             var type = world.GetBlock(cell.x, cell.y, cell.z);
+            ushort held = gm.Inventory.SelectedId;
+
+            if (cell != breakingCell)
+            {
+                ResetBreak();
+                breakingCell = cell;
+                if (player.DevMode) breakNeeded = 0.05f;
+                else if (!Mining.BreakTime(type, held, out breakNeeded, out string why))
+                {
+                    if (!string.IsNullOrEmpty(why)) Message(why);
+                    breakNeeded = float.PositiveInfinity;
+                }
+                // Felling: an axe on the bottom log of a tree takes the whole tree.
+                var tool = ItemInfo.Tool(held);
+                if ((tool == ToolKind.Axe || tool == ToolKind.Drill) && BlockInfo.IsLog(type))
+                {
+                    fellLogs = FindTree(world, cell);
+                    if (fellLogs != null && !player.DevMode && tool == ToolKind.Axe)
+                        breakNeeded = Mathf.Min(breakNeeded + 0.3f * (fellLogs.Count - 1), 15f);
+                }
+            }
+            if (float.IsInfinity(breakNeeded)) { BreakProgress = 0f; return; }
+
+            breakTime += Time.deltaTime;
+            BreakProgress = Mathf.Clamp01(breakTime / Mathf.Max(breakNeeded, 0.0001f));
+            if (SwingTimer <= 0f) SwingTimer = 0.25f;
+            if (breakTime < breakNeeded) return;
+
+            if (fellLogs != null) FellTree(world, fellLogs, held);
+            else BreakBlock(world, cell, type, held);
+            ResetBreak();
+        }
+
+        void Give(List<ItemStack> drops)
+        {
+            if (player.DevMode) return;
+            foreach (var d in drops)
+                if (gm.Inventory.Add(d) > 0) Message("Inventory full");
+        }
+
+        void BreakBlock(VoxelWorld world, Vector3Int cell, BlockType type, ushort held)
+        {
+            var drops = new List<ItemStack>();
+            if (Machines.IsEntityBlock(type) && Machines.Instance != null) drops.AddRange(Machines.Instance.TakeContents(cell));
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
-            if (!player.DevMode) gm.Inventory.Add(type, 1);
-            cooldown = Repeat;
+            Mining.Drops(type, cell.x, cell.y, cell.z, drops);
+            if (BlockInfo.IsOre(type) && !player.DevMode)
+            {
+                int grade = Mining.OreGrade(cell.x, cell.y, cell.z);
+                if (grade != Mining.Normal) Message(Mining.GradeName(grade) + " " + ItemInfo.Name((ushort)type).ToLower());
+            }
+            Give(drops);
+            if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) Message(ItemInfo.Name(held) + " broke");
             SwingTimer = 0.25f;
+        }
+
+        static readonly List<Vector3Int> Around = BuildAround();
+
+        static List<Vector3Int> BuildAround()
+        {
+            var l = new List<Vector3Int>();
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (dx != 0 || dy != 0 || dz != 0) l.Add(new Vector3Int(dx, dy, dz));
+            return l;
+        }
+
+        /// <summary>
+        /// The logs of the tree whose bottom log is at 'start', or null if this isn't the bottom of a tree
+        /// (a log with another log under it, or a pile of logs without leaves).
+        /// </summary>
+        static List<Vector3Int> FindTree(VoxelWorld world, Vector3Int start)
+        {
+            if (BlockInfo.IsLog(world.GetBlock(start.x, start.y - 1, start.z))) return null; // not the bottom
+            var logs = new List<Vector3Int> { start };
+            var seen = new HashSet<Vector3Int> { start };
+            bool leaves = false;
+            for (int i = 0; i < logs.Count && logs.Count < 250; i++)
+            {
+                foreach (var d in Around)
+                {
+                    var q = logs[i] + d;
+                    if (q.y < start.y || seen.Contains(q)) continue;   // a tree grows up from its foot
+                    seen.Add(q);
+                    var b = world.GetBlock(q.x, q.y, q.z);
+                    if (BlockInfo.IsLog(b)) logs.Add(q);
+                    else if (BlockInfo.IsLeaves(b)) leaves = true;
+                }
+            }
+            return leaves ? logs : null;
+        }
+
+        void FellTree(VoxelWorld world, List<Vector3Int> logs, ushort held)
+        {
+            var drops = new List<ItemStack>();
+            world.BeginBatch();
+            try
+            {
+                // Leaves near the trunk and branches fall with it.
+                var leaves = new HashSet<Vector3Int>();
+                foreach (var l in logs)
+                    for (int dy = -1; dy <= 4; dy++)
+                        for (int dz = -4; dz <= 4; dz++)
+                            for (int dx = -4; dx <= 4; dx++)
+                            {
+                                var q = new Vector3Int(l.x + dx, l.y + dy, l.z + dz);
+                                if (BlockInfo.IsLeaves(world.GetBlock(q.x, q.y, q.z))) leaves.Add(q);
+                            }
+                foreach (var l in logs)
+                {
+                    var t = world.GetBlock(l.x, l.y, l.z);
+                    if (world.SetBlock(l.x, l.y, l.z, BlockType.Air)) drops.Add(ItemStack.Of(t));
+                }
+                foreach (var q in leaves)
+                {
+                    world.SetBlock(q.x, q.y, q.z, BlockType.Air);
+                    Mining.Drops(BlockType.Leaves, q.x, q.y, q.z, drops);
+                }
+            }
+            finally { world.EndBatch(); }
+            Give(drops);
+            if (!player.DevMode && gm.Inventory.WearSelected(logs.Count)) Message(ItemInfo.Name(held) + " broke");
+            Message("Timber! " + logs.Count + " logs");
+            SwingTimer = 0.25f;
+        }
+
+        bool TryHitChicken(Vector3 origin, Vector3 dir, float maxDist)
+        {
+            Chicken best = null;
+            float bestT = maxDist;
+            foreach (var c in Chicken.All)
+            {
+                if (c == null) continue;
+                Vector3 centre = c.transform.position + Vector3.up * 0.35f;
+                float t = Vector3.Dot(centre - origin, dir);
+                if (t < 0f || t > bestT) continue;
+                if ((origin + dir * t - centre).sqrMagnitude > 0.45f * 0.45f) continue;
+                best = c; bestT = t;
+            }
+            if (best == null) return false;
+            hitCooldown = 0.35f;
+            SwingTimer = 0.25f;
+            if (best.Hit() && !player.DevMode)
+                Give(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) });
+            return true;
+        }
+
+        // ---- right mouse --------------------------------------------------------------------
+
+        /// <summary>Right click on a block: open it, tap it, or use the item in hand. True if something happened.</summary>
+        bool Use(VoxelWorld world, Vector3Int cell, Vector3Int before)
+        {
+            var type = world.GetBlock(cell.x, cell.y, cell.z);
+            ushort held = gm.Inventory.SelectedId;
+
+            if (type == BlockType.CraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
+            if (Machines.IsEntityBlock(type) && Machines.Instance != null)
+            {
+                gm.OpenScreen(UiScreen.Machine, Machines.Instance.Get(cell));
+                return true;
+            }
+            if ((type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire) && Machines.Instance != null)
+            {
+                var n = Machines.Instance.NetworkAt(cell);
+                gm.ShowToast(n == null ? "Wire: not connected to any machine"
+                    : $"Network: {n.SupplyW:0} W made, {n.DemandW:0} W wanted, {n.StoredWh:0}/{n.StorageWh:0} Wh stored, carries up to {n.CapacityW:0} W");
+                return true;
+            }
+            if (held == (ushort)ItemId.TreeTap)
+            {
+                if (type != BlockType.RubberLog) { Message("Use the tree tap on a rubber tree"); return true; }
+                if (tapped.TryGetValue(cell, out float until) && Time.time < until) { Message("This rubber tree needs time to drip again"); return true; }
+                tapped[cell] = Time.time + TapRecover;
+                if (!player.DevMode)
+                {
+                    Give(new List<ItemStack> { ItemStack.Of(ItemId.Rubber) });
+                    if (gm.Inventory.WearSelected(1)) Message("Tree tap broke");
+                }
+                SwingTimer = 0.25f;
+                return true;
+            }
+            return UseItemInAir();
+        }
+
+        /// <summary>Things you can do with the item in hand without a block: eat, read the book.</summary>
+        bool UseItemInAir()
+        {
+            ushort held = gm.Inventory.SelectedId;
+            if (held == (ushort)ItemId.RecipeBook) { gm.OpenScreen(UiScreen.RecipeBook, null); return true; }
+            int food = ItemInfo.Food(held);
+            if (food > 0)
+            {
+                var hunger = player.Hunger;
+                bool burger = held == (ushort)ItemId.Cheeseburger;
+                if (hunger.Current >= PlayerHunger.Max && !burger) { Message("You're not hungry"); return true; }
+                hunger.Restore(food);
+                if (burger) player.Health.Heal(PlayerHealth.Max);   // the dev cheeseburger fills both bars
+                if (!player.DevMode) gm.Inventory.TakeSelected();
+                Message("Ate " + ItemInfo.Name(held).ToLower());
+                SwingTimer = 0.25f;
+                return true;
+            }
+            return false;
         }
 
         void Place(VoxelWorld world, Vector3Int hit, Vector3Int at)
         {
             var type = gm.Inventory.SelectedBlock;
-            if (type == BlockType.Air || type == BlockType.Water) return;
-            if (at == hit) return;                           // eye is inside a block: nowhere sensible to place
+            if (type == BlockType.Air) return;
+            if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;   // a pebble gets replaced
+            else if (at == hit) return;                                              // eye inside a block: nowhere sensible
             if (at.y < 0 || at.y >= Chunk.H) return;
             var existing = world.GetBlock(at.x, at.y, at.z);
-            if (existing != BlockType.Air && existing != BlockType.Water) return;
-            if (OverlapsPlayer(at)) return;
+            if (existing != BlockType.Air && existing != BlockType.Water && !BlockInfo.IsPebble(existing)) return;
+            if (BlockInfo.IsSolid(type) && OverlapsPlayer(at)) return;
+            if (BlockInfo.IsPebble(existing) && !player.DevMode) Give(DropsOf(existing, at));
             if (!world.SetBlock(at.x, at.y, at.z, type)) return;
             if (!player.DevMode) gm.Inventory.TakeSelected();
-            cooldown = Repeat;
+            cooldown = PlaceRepeat;
             SwingTimer = 0.25f;
+        }
+
+        static List<ItemStack> DropsOf(BlockType t, Vector3Int p)
+        {
+            var l = new List<ItemStack>();
+            Mining.Drops(t, p.x, p.y, p.z, l);
+            return l;
         }
 
         bool OverlapsPlayer(Vector3Int b)

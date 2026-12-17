@@ -17,6 +17,7 @@ namespace Autonomia
         public bool dev;
         public ItemStack[] items;
         public long[] edits;               // mined / placed blocks (see VoxelWorld.ExportEdits)
+        public EntitySave[] machines;      // crates, kilns, machines: contents, fuel, charge (see Machines.Export)
     }
 
     /// <summary>One world on disk: a folder under worlds/ holding world.json.</summary>
@@ -87,6 +88,7 @@ namespace Autonomia
             d.selected = gm.Inventory.Selected; d.dev = p.DevMode;
             d.items = (ItemStack[])gm.Inventory.Slots.Clone();
             d.edits = gm.World.ExportEdits();
+            d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             string path = FileOf(info.Folder), tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(d));   // write then swap, so a crash never leaves a half-written save
             if (File.Exists(path)) File.Delete(path);

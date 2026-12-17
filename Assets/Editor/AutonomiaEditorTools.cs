@@ -21,6 +21,122 @@ namespace Autonomia.EditorTools
         }
 
         /// <summary>Headless check: generation is deterministic, meshes are built, collision queries work.</summary>
+        static ItemStack[] Grid(int size, params object[] cells)
+        {
+            var g = new ItemStack[size * size];
+            for (int i = 0; i < cells.Length && i < g.Length; i++)
+            {
+                if (cells[i] == null) continue;
+                ushort id = cells[i] is ItemId item ? (ushort)item : (ushort)(BlockType)cells[i];
+                g[i] = ItemStack.Of(id);
+            }
+            return g;
+        }
+
+        /// <summary>Tier 0 / tier 1: recipes, mining rules, ores, pebbles, rubber trees, smelting and power.</summary>
+        static void GameplayChecks(VoxelWorld world, System.Action<bool, string> Check)
+        {
+            // Crafting chain: punch a log -> planks -> sticks; flint + stick -> axe; planks + flint -> table.
+            Check(Recipes.Match(Grid(2, BlockType.Log), 2)?.Output == (ushort)BlockType.Planks, "log makes planks in the inventory");
+            Check(Recipes.Match(Grid(2, BlockType.Planks, null, BlockType.Planks), 2)?.Output == (ushort)ItemId.Stick, "two planks make sticks");
+            Check(Recipes.Match(Grid(2, ItemId.Flint, ItemId.Flint, ItemId.Flint, ItemId.Stick), 2)?.Output == (ushort)ItemId.FlintAxe, "flint and a stick make a flint axe");
+            Check(Recipes.Match(Grid(2, BlockType.Planks, BlockType.Planks, ItemId.Flint, BlockType.Planks), 2)?.Output == (ushort)BlockType.CraftingTable, "planks and flint make a crafting table");
+            Check(Recipes.Match(Grid(3, BlockType.Clay, BlockType.Clay, BlockType.Clay, BlockType.Clay, null, BlockType.Clay, BlockType.Clay, BlockType.Clay, BlockType.Clay), 3)?.Output == (ushort)BlockType.ClayKiln, "8 clay make a clay kiln");
+            Check(Recipes.Match(Grid(3, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, null, ItemId.Stick, null, null, ItemId.Stick, null), 3)?.Output == (ushort)ItemId.IronPickaxe, "iron pickaxe recipe");
+            Check(Recipes.Match(Grid(2, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, ItemId.Stick), 2) == null, "3 x 3 recipes don't work in the 2 x 2 grid");
+            Check(Recipes.SmeltFor((ushort)ItemId.IronPebble)?.Output == (ushort)ItemId.IronIngot, "iron pebbles smelt into iron");
+
+            // Mining rules.
+            Check(!Mining.BreakTime(BlockType.SoftStone, 0, out _, out _), "soft stone can't be mined by hand");
+            Check(!Mining.BreakTime(BlockType.IronOre, (ushort)ItemId.FlintAxe, out _, out _), "flint can't mine iron ore");
+            Check(Mining.BreakTime(BlockType.IronOre, (ushort)ItemId.IronPickaxe, out float t1, out _) && t1 < 3f, "the iron pickaxe mines ore");
+            Mining.BreakTime(BlockType.Log, 0, out float hand, out _);
+            Mining.BreakTime(BlockType.Log, (ushort)ItemId.FlintAxe, out float axe, out _);
+            Check(hand >= 5f && axe < hand / 3f, "punching wood is slow (" + hand + " s), a flint axe is quick (" + axe + " s)");
+            Check(Mining.BreakTime(BlockType.HardStone, (ushort)ItemId.QuantumDrill, out float drill, out _) && drill < 0.1f, "the quantum drill breaks anything almost at once");
+            int[] seen = new int[4];
+            for (int i = 0; i < 2000; i++) seen[Mining.OreGrade(i * 3, 400, i * 7)]++;
+            Check(seen[1] > 0 && seen[3] > 0 && seen[2] > seen[1] && seen[2] > seen[3],
+                  "ore grades: normal is most common (poor " + seen[1] + ", normal " + seen[2] + ", rich " + seen[3] + ")");
+            var drops = new System.Collections.Generic.List<ItemStack>();
+            Mining.Drops(BlockType.IronOre, 10, 400, 10, drops);
+            Check(drops.Count == 1 && drops[0].id == (ushort)ItemId.IronOreChunk && drops[0].count == Mining.OreGrade(10, 400, 10),
+                  "iron ore gives 1-3 pieces by grade");
+
+            // Inventory: the recipe book lives in slot 0 and never moves.
+            var inv = new Inventory();
+            inv.GiveStarterItems();
+            ItemStack held = ItemStack.Of(BlockType.Dirt, 5);
+            inv.Swap(ref held, 0);
+            inv.Add(BlockType.Dirt, 10);
+            Check(inv.Slots[0].id == (ushort)ItemId.RecipeBook && held.count == 5 && inv.Slots[1].id == (ushort)BlockType.Dirt,
+                  "the recipe book stays in slot 0");
+
+            // World: ores, pebbles and rubber trees in a 220 x 220 area around the middle.
+            var gen = world.Generator;
+            int cm = WorldSettings.ChunksPerSide / 2, Sz = WorldSettings.ChunkSize;
+            int[] oreCount = new int[64];
+            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0;
+            for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
+                for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
+                {
+                    var ch = world.GetChunk(ccx, ccz);
+                    for (int z = 0; z < Sz; z++)
+                        for (int x = 0; x < Sz; x++)
+                        {
+                            int ci = x + z * Sz;
+                            for (int y = 1; y < WorldSettings.Height - 1; y++)
+                            {
+                                var b = (BlockType)ch.Blocks[Chunk.Index(x, y, z)];
+                                if (b == BlockType.FlintPebble) flint++;
+                                else if (b == BlockType.IronPebble) ironPebbles++;
+                                else if (b == BlockType.RubberLog) rubber++;
+                                if (!BlockInfo.IsOre(b)) continue;
+                                oreCount[(int)b]++;
+                                if (y < ch.SoftBottom[ci]) oreOutsideSoft++;
+                                if ((b == BlockType.TinOre || b == BlockType.CobaltineOre) && y > 395) deepOnlyWrong++;
+                            }
+                        }
+                }
+            Check(oreCount[(int)BlockType.CoalOre] > 0 && oreCount[(int)BlockType.IronOre] > 0 && oreCount[(int)BlockType.CopperOre] > 0 && oreCount[(int)BlockType.TinOre] > 0,
+                  "coal, iron, copper and tin in the soft stone (coal " + oreCount[(int)BlockType.CoalOre] + ", iron " + oreCount[(int)BlockType.IronOre] +
+                  ", copper " + oreCount[(int)BlockType.CopperOre] + ", tin " + oreCount[(int)BlockType.TinOre] + ", cobaltine " + oreCount[(int)BlockType.CobaltineOre] + ")");
+            Check(oreCount[(int)BlockType.ZincOre] == 0 && oreCount[(int)BlockType.NickelOre] == 0 && oreCount[(int)BlockType.GoldOre] == 0 && oreCount[(int)BlockType.UraniumOre] == 0,
+                  "no zinc, nickel, gold or uranium yet");
+            Check(oreOutsideSoft == 0, "all ore is in the soft stone layer (" + oreOutsideSoft + " outside)");
+            Check(deepOnlyWrong == 0, "tin and cobaltine only near the bottom of the soft stone");
+            Check(flint > 20 && ironPebbles < flint / 10, "flint on the ground (" + flint + "), iron pebbles very rare (" + ironPebbles + ")");
+            Check(rubber > 0, "rubber trees grow (" + rubber + " rubber log blocks)");
+
+            // Machines: a clay kiln, and a generator -> copper wire -> electric furnace + battery box network.
+            var mgo = new GameObject("SelfTestMachines");
+            var machines = mgo.AddComponent<Machines>();
+            int bx = WorldSettings.SizeBlocks / 2 + 40, bz = WorldSettings.SizeBlocks / 2 + 40, by = WorldSettings.Height - 20;
+            world.SetBlock(bx, by, bz, BlockType.ClayKiln);
+            var kiln = machines.Get(new Vector3Int(bx, by, bz));
+            kiln.Slots[0] = ItemStack.Of(ItemId.IronPebble, 2);
+            kiln.Slots[1] = ItemStack.Of(BlockType.Log, 1);
+            for (int i = 0; i < 230; i++) machines.Step(0.1f);
+            Check(kiln.Slots[2].id == (ushort)ItemId.IronIngot && kiln.Slots[2].count == 2, "the clay kiln smelts iron pebbles into iron with a log for fuel");
+
+            world.SetBlock(bx + 2, by, bz, BlockType.Generator);
+            world.SetBlock(bx + 3, by, bz, BlockType.CopperWire);
+            world.SetBlock(bx + 4, by, bz, BlockType.CopperWire);
+            world.SetBlock(bx + 5, by, bz, BlockType.ElectricFurnace);
+            world.SetBlock(bx + 4, by, bz + 1, BlockType.BatteryBox);
+            var genE = machines.Get(new Vector3Int(bx + 2, by, bz));
+            var furnace = machines.Get(new Vector3Int(bx + 5, by, bz));
+            var battery = machines.Get(new Vector3Int(bx + 4, by, bz + 1));
+            genE.Slots[0] = ItemStack.Of(ItemId.Coal, 1);
+            furnace.Slots[0] = ItemStack.Of(ItemId.CopperOreChunk, 3);
+            for (int i = 0; i < 350; i++) machines.Step(0.1f);
+            Check(furnace.Slots[1].id == (ushort)ItemId.CopperIngot && furnace.Slots[1].count == 3, "generator + copper wire runs the electric furnace (3 copper ingots in 35 s)");
+            Check(battery.Energy > 1f && battery.Net != null && battery.Net == furnace.Net,
+                  "spare generator power charges the battery box (" + battery.Energy.ToString("0.0") + " Wh)");
+            Check(furnace.Net != null && Mathf.Approximately(furnace.Net.CapacityW, Machines.WireW), "plain copper wire limits the network to 4000 W");
+            Object.DestroyImmediate(mgo);
+        }
+
         static bool HasSurfaceWater(VoxelWorld world, int cx, int cz)
         {
             for (int z = 0; z < WorldSettings.ChunkSize; z++)
@@ -236,6 +352,8 @@ namespace Autonomia.EditorTools
                   "water chunk has a water submesh and two materials");
             var waterShader = Resources.Load<Shader>("VoxelWater");
             Check(waterShader != null && waterShader.isSupported, "VoxelWater shader loads and is supported");
+
+            GameplayChecks(world, Check);
 
             Object.DestroyImmediate(go);
             Debug.Log(ok ? "[Autonomia] SELFTEST PASSED" : "[Autonomia] SELFTEST FAILED");

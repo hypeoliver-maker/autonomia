@@ -381,13 +381,14 @@ namespace Autonomia
         {
             uint h = Noise.Mix(chamberSeed ^ Noise.Mix((uint)x * 0x27d4eb2du ^ (uint)y * 0x165667b1u ^ (uint)z * 0x9E3779B1u));
             if ((h & 0xFF) >= 46) return BlockType.SoftStone; // about 18% of the floor is ore
+            // Same rules as the veins (OreGenerator): no zinc yet; tin and cobaltine only near the bottom.
             uint k = (h >> 8) % 100u;
-            if (k < 30) return BlockType.CoalOre;
-            if (k < 58) return BlockType.IronOre;
-            if (k < 78) return BlockType.CopperOre;
-            if (k < 90) return BlockType.TinOre;
-            if (k < 98) return BlockType.ZincOre;
-            return BlockType.CobaltineOre; // the soft stone's "holy shit, I found it"
+            bool deep = y < 390;
+            if (k < 35) return deep ? BlockType.IronOre : BlockType.CoalOre;
+            if (k < 70) return BlockType.IronOre;
+            if (k < 92) return BlockType.CopperOre;
+            if (k < 98) return deep ? BlockType.TinOre : BlockType.CopperOre;
+            return y < 365 ? BlockType.CobaltineOre : BlockType.IronOre; // the soft stone's "holy shit, I found it"
         }
 
         // ---- entrances ------------------------------------------------------------------------

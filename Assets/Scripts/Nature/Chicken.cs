@@ -1,0 +1,220 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// A basic chicken: built from a few boxes at runtime (no art assets needed) and it wanders
+    /// around its starting spot, stopping now and then to peck. Add it to an empty GameObject, or call
+    /// Chicken.Spawn(position). Standalone: it does not depend on the voxel world. It snaps to the
+    /// ground if there is a collider below it; otherwise it keeps its starting height.
+    /// </summary>
+    public class Chicken : MonoBehaviour
+    {
+        public float wanderRadius = 6f;
+        public float walkSpeed = 1.1f;
+        public float turnSpeed = 240f;
+        public Vector2 idleTime = new Vector2(1.5f, 5f);
+        public Vector2 walkTime = new Vector2(1.5f, 4f);
+        public int seed;
+
+        Transform head, legL, legR, body;
+        Vector3 home;
+        Vector3 target;
+        bool walking;
+        float timer;
+        float walkPhase;
+        bool pecking;
+        float peckTimer;
+        System.Random rng;
+        float groundY;
+
+        /// <summary>Every live chicken (the player's attack checks these).</summary>
+        public static readonly System.Collections.Generic.List<Chicken> All = new System.Collections.Generic.List<Chicken>();
+        int hits = 2;
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        /// <summary>Hit by the player. Returns true when this hit killed it (then it is gone).</summary>
+        public bool Hit()
+        {
+            hits--;
+            if (hits > 0) { timer = 0f; return false; } // it runs off
+            Destroy(gameObject);
+            return true;
+        }
+
+        public static Chicken Spawn(Vector3 position, int seed = 0)
+        {
+            var go = new GameObject("Chicken");
+            go.transform.position = position;
+            var c = go.AddComponent<Chicken>();
+            c.seed = seed;
+            return c;
+        }
+
+        void Start()
+        {
+            rng = new System.Random(seed != 0 ? seed : GetHashCode()); // GetInstanceID() is an error in Unity 6.7
+            home = transform.position;
+            groundY = home.y;
+            Build();
+            transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+            StartIdle();
+        }
+
+        // Chicken is about 0.7 blocks tall. Local +Z is forward.
+        void Build()
+        {
+            var white = BlockMesh.MakeMaterial(new Color(0.95f, 0.94f, 0.90f));
+            var shade = BlockMesh.MakeMaterial(new Color(0.84f, 0.82f, 0.76f));
+            var red = BlockMesh.MakeMaterial(new Color(0.80f, 0.12f, 0.10f));
+            var yellow = BlockMesh.MakeMaterial(new Color(0.95f, 0.72f, 0.15f));
+            var black = BlockMesh.MakeMaterial(Color.black);
+
+            body = Part("Body", transform, new Vector3(0f, 0.38f, 0f), new Vector3(0.34f, 0.30f, 0.46f), white);
+            Part("Tail", body, new Vector3(0f, 0.12f, -0.30f), new Vector3(0.12f, 0.22f, 0.10f), shade);
+            Part("WingL", body, new Vector3(-0.19f, 0f, -0.02f), new Vector3(0.05f, 0.20f, 0.30f), shade);
+            Part("WingR", body, new Vector3(0.19f, 0f, -0.02f), new Vector3(0.05f, 0.20f, 0.30f), shade);
+
+            head = Part("Head", body, new Vector3(0f, 0.22f, 0.25f), new Vector3(0.17f, 0.20f, 0.17f), white);
+            Part("Beak", head, new Vector3(0f, -0.02f, 0.12f), new Vector3(0.07f, 0.05f, 0.08f), yellow);
+            Part("Comb", head, new Vector3(0f, 0.12f, 0.01f), new Vector3(0.04f, 0.07f, 0.11f), red);
+            Part("Wattle", head, new Vector3(0f, -0.10f, 0.07f), new Vector3(0.04f, 0.07f, 0.04f), red);
+            Part("EyeL", head, new Vector3(-0.09f, 0.03f, 0.05f), new Vector3(0.02f, 0.04f, 0.04f), black);
+            Part("EyeR", head, new Vector3(0.09f, 0.03f, 0.05f), new Vector3(0.02f, 0.04f, 0.04f), black);
+
+            // Legs pivot at the hip so they can swing.
+            legL = Pivot("LegL", transform, new Vector3(-0.08f, 0.24f, 0.02f));
+            legR = Pivot("LegR", transform, new Vector3(0.08f, 0.24f, 0.02f));
+            Part("Leg", legL, new Vector3(0f, -0.11f, 0f), new Vector3(0.04f, 0.22f, 0.04f), yellow);
+            Part("Foot", legL, new Vector3(0f, -0.22f, 0.04f), new Vector3(0.09f, 0.03f, 0.12f), yellow);
+            Part("Leg", legR, new Vector3(0f, -0.11f, 0f), new Vector3(0.04f, 0.22f, 0.04f), yellow);
+            Part("Foot", legR, new Vector3(0f, -0.22f, 0.04f), new Vector3(0.09f, 0.03f, 0.12f), yellow);
+        }
+
+        static Transform Pivot(string name, Transform parent, Vector3 localPos)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.localPosition = localPos;
+            return t;
+        }
+
+        static Transform Part(string name, Transform parent, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            var col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col); // chickens do not need to block the player yet
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go.transform;
+        }
+
+        void StartIdle()
+        {
+            walking = false;
+            timer = Mathf.Lerp(idleTime.x, idleTime.y, (float)rng.NextDouble());
+        }
+
+        void StartWalk()
+        {
+            float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
+            float dist = (float)rng.NextDouble() * wanderRadius;
+            target = home + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * dist;
+            walking = true;
+            pecking = false;
+            timer = Mathf.Lerp(walkTime.x, walkTime.y, (float)rng.NextDouble());
+        }
+
+        void Update()
+        {
+            if (rng == null) return;
+            timer -= Time.deltaTime;
+
+            if (walking)
+            {
+                Vector3 to = target - transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude < 0.04f || timer <= 0f) StartIdle();
+                else
+                {
+                    var want = Quaternion.LookRotation(to);
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, want, turnSpeed * Time.deltaTime);
+                    // only move once roughly facing the target, so it does not slide sideways
+                    if (Quaternion.Angle(transform.rotation, want) < 40f)
+                    {
+                        Vector3 next = transform.position + transform.forward * walkSpeed * Time.deltaTime;
+                        if (CanStep(next)) transform.position = next;
+                        else StartIdle(); // a tree, a cliff or water is in the way: stop and pick another direction later
+                    }
+                    SnapToGround();
+                }
+                walkPhase += Time.deltaTime * walkSpeed * 9f;
+            }
+            else if (timer <= 0f) StartWalk();
+
+            Animate();
+        }
+
+        // Can the chicken stand at 'next'? In the voxel world: there must be dry ground that is at most
+        // one block up or about one and a half down. Without a world (a preview scene) anything goes.
+        bool CanStep(Vector3 next)
+        {
+            var world = VoxelWorld.Instance;
+            if (world == null) return true;
+            float gy;
+            if (!NatureGround.TryGround(world, next.x, next.z, groundY + 2f, 5, out gy)) return false;
+            return gy - groundY <= 1.1f && groundY - gy <= 1.6f;
+        }
+
+        void SnapToGround()
+        {
+            var world = VoxelWorld.Instance;
+            if (world != null)
+            {
+                float gy;
+                var pos = transform.position;
+                if (NatureGround.TryGround(world, pos.x, pos.z, groundY + 2f, 5, out gy)) groundY = gy;
+            }
+            else
+            {
+                // No voxel world: use colliders if there are any.
+                RaycastHit hit;
+                if (Physics.Raycast(transform.position + Vector3.up * 5f, Vector3.down, out hit, 30f)) groundY = hit.point.y;
+            }
+            var p = transform.position;
+            p.y = Mathf.Lerp(p.y, groundY, 12f * Time.deltaTime);
+            transform.position = p;
+        }
+
+        void Animate()
+        {
+            float swing = walking ? Mathf.Sin(walkPhase) * 38f : 0f;
+            legL.localRotation = Quaternion.Euler(swing, 0f, 0f);
+            legR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+
+            float bob = walking ? Mathf.Abs(Mathf.Sin(walkPhase)) * 0.02f : 0f;
+            body.localPosition = new Vector3(0f, 0.38f + bob, 0f);
+
+            // Head: bobs forward and back while walking, pecks the ground now and then while idle.
+            float headZ = 0.25f, headTilt = 0f;
+            if (walking) headZ += Mathf.Sin(walkPhase * 2f) * 0.03f;
+            else
+            {
+                if (!pecking && rng.NextDouble() < 0.6 * Time.deltaTime) { pecking = true; peckTimer = 0f; }
+                if (pecking)
+                {
+                    peckTimer += Time.deltaTime * 5f;
+                    headTilt = Mathf.Sin(peckTimer * Mathf.PI) * 55f;
+                    if (peckTimer >= 2f) pecking = false; // two pecks
+                }
+            }
+            head.localPosition = new Vector3(0f, 0.22f, headZ);
+            head.localRotation = Quaternion.Euler(Mathf.Max(0f, headTilt), 0f, 0f);
+        }
+    }
+}
