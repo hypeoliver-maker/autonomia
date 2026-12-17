@@ -105,6 +105,14 @@ namespace Autonomia
             "2.o2ao4.o2ao", "2.o3a4o3ao", "3.2o6a2o", "5.6o",
         };
 
+        // A loop of cable tied with two straps.
+        static readonly string[] CableCoil =
+        {
+            "", "",
+            "5.6o", "3.2o2ac3a2o", "2.oac6ocao", ".oaco6.ocao", ".oao8.oao", ".odo8.odo", ".oao8.oao",
+            ".obao6.oabo", "2.obb6obbo", "3.2o6b2o", "5.6o",
+        };
+
         static readonly string[] Book =
         {
             "",
@@ -202,6 +210,8 @@ namespace Autonomia
                 case (ushort)ItemId.CookedChicken: look = new Look(Meat, C(0.68f, 0.38f, 0.16f), C(0.92f, 0.90f, 0.82f), Color.white); return true;
                 case (ushort)ItemId.Cheeseburger: look = new Look(Burger, C(0.82f, 0.55f, 0.24f), Color.white, Color.white); return true;
                 case (ushort)ItemId.QuantumDrill: look = new Look(Drill, C(0.50f, 0.25f, 0.75f), Steel, C(0.30f, 0.95f, 0.95f)); return true;
+                case (ushort)BlockType.CopperWire: look = new Look(CableCoil, CopperC, Steel, Color.white); return true;
+                case (ushort)BlockType.InsulatedCopperWire: look = new Look(CableCoil, C(0.13f, 0.13f, 0.14f), C(0.86f, 0.50f, 0.18f), Color.white); return true;
                 case (ushort)ItemId.TinWire: look = new Look(Wire, TinC, Color.white, Color.white); return true;
                 case (ushort)ItemId.TinWireCoil: look = new Look(Coil, TinC, CopperC, Color.white); return true;
                 case (ushort)ItemId.CopperCoil: look = new Look(Coil, CopperC, C(0.55f, 0.56f, 0.60f), Color.white); return true;

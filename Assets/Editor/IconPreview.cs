@@ -41,7 +41,47 @@ namespace Autonomia.EditorTools
             File.WriteAllBytes(path, big.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(big);
             Debug.Log("Item icons saved to " + Path.GetFullPath(path));
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-wireOut") ExportWires(args[i + 1]);
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        /// <summary>
+        /// The wire tiles as ChunkMesher.AddWire reads them: the side of three blocks of wire in a row, then
+        /// the cut end. Copper wire on top, insulated wire below, blown up 12x.
+        /// </summary>
+        static void ExportWires(string path)
+        {
+            const int scale = 12, blocks = 3, gap = 4;
+            var atlas = BlockAtlas.Create();
+            var kinds = new[] { (BlockType.CopperWire, 6, 4), (BlockType.InsulatedCopperWire, 5, 6) };
+            int w = (blocks * 16 + gap + 6) * scale, h = (2 * 6 + gap * 3) * scale;
+            var img = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var bg = new Color(0.12f, 0.12f, 0.12f, 1f);
+            var fill = new Color[w * h];
+            for (int i = 0; i < fill.Length; i++) fill[i] = bg;
+            img.SetPixels(fill);
+            int row = gap;
+            foreach (var (type, lo, thick) in kinds)
+            {
+                int tile = BlockInfo.Tile(type, 0);
+                for (int py = 0; py < thick; py++)
+                {
+                    for (int px = 0; px < blocks * 16; px++) Block(img, px, row + py, atlas.GetPixel(tile * 16 + px % 16, lo + py), scale);
+                    for (int px = 0; px < thick; px++) Block(img, blocks * 16 + gap + px, row + py, atlas.GetPixel(tile * 16 + lo + px, py), scale);
+                }
+                row += 6 + gap;
+            }
+            img.Apply();
+            File.WriteAllBytes(path, img.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(img);
+            UnityEngine.Object.DestroyImmediate(atlas);
+            Debug.Log("Wire preview saved to " + Path.GetFullPath(path));
+        }
+
+        static void Block(Texture2D img, int x, int y, Color c, int scale)
+        {
+            for (int dy = 0; dy < scale; dy++)
+                for (int dx = 0; dx < scale; dx++) img.SetPixel(x * scale + dx, y * scale + dy, c);
         }
     }
 }

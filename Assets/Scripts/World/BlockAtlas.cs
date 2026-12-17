@@ -110,15 +110,42 @@ namespace Autonomia
                     if (x == 1 || y == 1 || x == Tile - 2 || y == Tile - 2) return Steel;
                     if (x % 4 == 1 || y % 4 == 1) return new Color(0.45f, 0.47f, 0.50f);
                     return (x - y == 4 && x < 10) ? new Color(0.30f, 0.38f, 0.55f) : new Color(0.06f, 0.10f, 0.22f);
-                case 30: // copper wire: a bright copper strand over steel grating
-                    if ((x >= 6 && x <= 9) || (y >= 6 && y <= 9)) return Hash(x / 2, y / 2, tile) > 0.87f
-                        ? new Color(0.27f, 0.48f, 0.40f) : (x == 7 || y == 7) ? Copper * 1.25f : Copper;
-                    return Grate(x, y);
-                case 31: // insulated wire: copper core inside black rubber with grey bands, over grating
-                    if ((x >= 7 && x <= 8) || (y >= 7 && y <= 8)) return Copper;
-                    if ((x >= 5 && x <= 10) || (y >= 5 && y <= 10))
-                        return ((x >= 5 && x <= 10 ? y : x) % 5 == 0) ? new Color(0.24f, 0.24f, 0.25f) : new Color(0.06f, 0.06f, 0.07f);
-                    return Grate(x, y);
+                // Wires are thin cables (see ChunkMesher.AddWire). Their sides read this tile with x running
+                // along the cable and y across it, so the pattern repeats every 4 or 8 pixels and joins up from
+                // block to block. The cut end of a cable reads a small square at the bottom of the tile.
+                case 30: // bare copper wire, 4 px thick (rows 6..9): twisted strands, a little green patina
+                    spread = 0.03f;
+                    if (y <= 3 && x >= 6 && x <= 9) // cut end: strand ends
+                        return ((x + y) % 2 == 0) ? Copper * 1.3f : Copper * 0.7f;
+                    {
+                        int r = Mathf.Clamp(y - 6, 0, 3);
+                        int twist = (x + r) % 4;
+                        Color c = twist == 0 ? Copper * 0.55f : twist == 1 ? Copper * 1.35f : Copper;
+                        if (r == 0 || r == 3) c *= 0.8f;
+                        if (Hash(x, r, tile) > 0.93f) c = Color.Lerp(c, new Color(0.27f, 0.48f, 0.40f), 0.7f);
+                        return c;
+                    }
+                case 31: // insulated wire, 6 px thick (rows 5..10): black rubber wrapped round in a spiral,
+                         // an orange binding ring every 8 px, darker edges so it reads round
+                    spread = 0.03f;
+                    {
+                        var rubber = new Color(0.085f, 0.085f, 0.095f);
+                        var rim = new Color(0.035f, 0.035f, 0.04f);
+                        if (y <= 5 && x >= 5 && x <= 10) // cut end: copper core in the rubber
+                        {
+                            int dx = x - 5;
+                            if (y == 5 || y == 0 || dx == 0 || dx == 5) return rim;
+                            if ((dx == 2 || dx == 3) && (y == 2 || y == 3)) return (dx + y) % 2 == 0 ? Copper * 1.3f : Copper;
+                            return rubber * 0.7f;
+                        }
+                        int r = Mathf.Clamp(y - 5, 0, 5);
+                        if (r == 0 || r == 5) return rim;
+                        if (x % 8 == 3) return r == 1 || r == 4 ? new Color(0.62f, 0.33f, 0.12f) : new Color(0.86f, 0.50f, 0.18f);
+                        float lift = r == 2 || r == 3 ? 1.2f : 0.9f;        // a soft highlight down the middle
+                        int wrap = (x + r) % 4;                             // diagonal turns of the wrapped tape:
+                        float seam = wrap == 0 ? 0.35f : wrap == 1 ? 2.3f : wrap == 2 ? 1.55f : 1.1f;  // gap, lit edge, falling off
+                        return rubber * lift * seam;
+                    }
                 default: // Iron pipe windows. The transparent chunk pass reads the pane opacity.
                     int edge = Mathf.Min(Mathf.Min(x, 15 - x), Mathf.Min(y, 15 - y));
                     if (edge == 0) return SteelDark;

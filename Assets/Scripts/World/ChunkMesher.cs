@@ -149,9 +149,9 @@ namespace Autonomia
         /// <summary>A thin cable: a small core plus an arm toward every neighbour it joins (like Tekkit's cables).</summary>
         static void AddCable(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
-            float lo = type == BlockType.TransportPipe ? 0.3f : 0.38f, hi = 1f - lo;
-            bool pipe = type == BlockType.TransportPipe;
-            float inset = pipe ? 0f : 0.3f;
+            if (type != BlockType.TransportPipe) { AddWire(c, world, type, x, y, z, tileW, pad); return; }
+            float lo = 0.3f, hi = 1f - lo, inset = 0f;
+            bool pipe = true;
             int joins = 0;
             for (int f = 0; f < 6; f++)
             {
@@ -170,6 +170,74 @@ namespace Autonomia
                 AddBox(type, x, y, z, ax0, ay0, az0, ax1, ay1, az1, tileW, pad, inset, pipe ? 3 << (f & ~1) : 0);
             }
             AddBox(type, x, y, z, lo, lo, lo, hi, hi, hi, tileW, pad, inset, pipe ? joins : 0);
+        }
+
+        /// <summary>Axis a face looks along, in x, y, z order (0 = x, 1 = y, 2 = z).</summary>
+        static int FaceAxis(int f) => f < 2 ? 1 : f < 4 ? 0 : 2;
+
+        static readonly float[] WireLo = new float[3], WireHi = new float[3], WireP = new float[3];
+
+        /// <summary>
+        /// A wire: a thin core plus an arm toward every neighbour it joins. The sides read the tile with x
+        /// running along the wire, taken from the position in the cell, so the wrapping runs on unbroken from
+        /// block to block; y runs across it. A dead end shows the cut end (a small square at the bottom of the
+        /// tile, see BlockAtlas). Faces inside the wire or pressed against what it joins are left out.
+        /// </summary>
+        static void AddWire(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        {
+            float lo = type == BlockType.InsulatedCopperWire ? 5f / 16f : 6f / 16f, hi = 1f - lo;  // 6 px or 4 px thick
+            int joins = 0, axes = 0;
+            for (int f = 0; f < 6; f++)
+                if (CableJoins(type, Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2])))
+                {
+                    joins |= 1 << f;
+                    axes |= 1 << FaceAxis(f);
+                }
+            int tile = BlockInfo.Tile(type, 0);
+
+            for (int f = 0; f < 6; f++)
+            {
+                if ((joins & (1 << f)) == 0) continue;
+                int a = FaceAxis(f);
+                for (int i = 0; i < 3; i++) { WireLo[i] = lo; WireHi[i] = hi; }
+                if ((f & 1) == 0) { WireLo[a] = hi; WireHi[a] = 1f; } else { WireLo[a] = 0f; WireHi[a] = lo; }
+                for (int g = 0; g < 6; g++)
+                    if (FaceAxis(g) != a) WireFace(tile, x, y, z, g, a, false, lo, tileW, pad);
+            }
+
+            for (int i = 0; i < 3; i++) { WireLo[i] = lo; WireHi[i] = hi; }
+            for (int g = 0; g < 6; g++)
+            {
+                if ((joins & (1 << g)) != 0) continue;   // an arm carries on here
+                int n = FaceAxis(g);
+                bool cap = axes == 1 << n || (axes == 0 && n == 0);
+                int along = n == 0 ? 2 : 0;
+                for (int i = 0; i < 3; i++)
+                    if (i != n && (axes & (1 << i)) != 0) { along = i; break; }
+                WireFace(tile, x, y, z, g, along, cap, lo, tileW, pad);
+            }
+        }
+
+        /// <summary>One face of the wire box WireLo..WireHi. 'along' is the axis the tile's x follows.</summary>
+        static void WireFace(int tile, int x, int y, int z, int f, int along, bool cap, float lo, float tileW, float pad)
+        {
+            int n = FaceAxis(f);
+            int ua = cap ? (n == 0 ? 1 : 0) : along;
+            int va = 3 - n - ua;
+            float vShift = cap ? lo : 0f;
+            byte sh = (byte)Mathf.RoundToInt(Shade[f] * 255f);
+            var col = new Color32(sh, sh, sh, 255);
+            int start = Verts.Count;
+            for (int k = 0; k < 4; k++)
+            {
+                for (int i = 0; i < 3; i++) WireP[i] = Corners[f, k, i] == 1 ? WireHi[i] : WireLo[i];
+                Verts.Add(new Vector3(x + WireP[0], y + WireP[1], z + WireP[2]));
+                float u = Mathf.Clamp(WireP[ua], pad, 1f - pad), v = Mathf.Clamp(WireP[va] - vShift, pad, 1f - pad);
+                Uvs.Add(new Vector2((tile + u) * tileW, v));
+                Colors.Add(col);
+            }
+            Tris.Add(start); Tris.Add(start + 1); Tris.Add(start + 2);
+            Tris.Add(start); Tris.Add(start + 2); Tris.Add(start + 3);
         }
 
         /// <summary>
