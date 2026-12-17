@@ -38,9 +38,11 @@ namespace Autonomia.EditorTools
             world.Init(12345, new Material(shader));
             int mid = WorldSettings.SizeBlocks / 2;
             var spawn = world.SpawnPoint();
-            Check(world.GetBlock(mid, Mathf.FloorToInt(spawn.y) - 1, mid) == BlockType.Grass, "spawn stands on grass");
-            Check(world.GetBlock(mid, Mathf.FloorToInt(spawn.y), mid) == BlockType.Air, "air above spawn");
-            Check(world.GetBlock(mid, Mathf.FloorToInt(spawn.y) - 3, mid) == BlockType.Dirt, "dirt under grass");
+            int sx = Mathf.FloorToInt(spawn.x), sy = Mathf.FloorToInt(spawn.y), sz = Mathf.FloorToInt(spawn.z);
+            Check(world.GetBlock(sx, sy - 1, sz) == BlockType.Grass, "spawn stands on grass");
+            Check(world.GetBlock(sx, sy, sz) == BlockType.Air && world.GetBlock(sx, sy + 1, sz) == BlockType.Air, "air above spawn (not under water)");
+            Check(world.GetBlock(sx, sy - 3, sz) == BlockType.Dirt, "dirt under grass");
+            Check(Mathf.Abs(sx - mid) < 100 && Mathf.Abs(sz - mid) < 100, "spawn is near the middle of the world (" + sx + ", " + sz + ")");
             Check(world.GetBlock(mid, 2, mid) == BlockType.Stone, "stone deep down");
             Check(world.GetBlock(-1, 10, 10) == BlockType.Air && world.GetBlock(WorldSettings.SizeBlocks, 10, 10) == BlockType.Air, "outside the fixed world is air");
 
@@ -94,7 +96,58 @@ namespace Autonomia.EditorTools
             // every machine or runtime (or the generator was changed on purpose: then update the number).
             long fp = 0;
             for (int i = 0; i < 1000; i++) fp = fp * 31 + full.Height(i, (i * 7) % WorldSettings.SizeBlocks);
-            Check(fp == -1426222464740526231L, "seed 12345 matches the reference terrain fingerprint (" + fp + ")");
+            Check(fp == -5753084096800925415L, "seed 12345 matches the reference terrain fingerprint (" + fp + ")");
+
+            // Water: rivers and lakes exist, and no water block has air beside it (that would be a
+            // floating wall of water). Checked on every column of a 300 x 300 area in the middle.
+            int waterCols = 0, leaks = 0, sand = 0, clay = 0;
+            for (int z = 350; z < 650; z++)
+            {
+                for (int x = 350; x < 650; x++)
+                {
+                    var col = full.Sample(x, z);
+                    if (col.Water < 0) continue;
+                    waterCols++;
+                    for (int y = col.Ground + 1; y <= col.Water; y++)
+                    {
+                        if (full.Sample(x + 1, z).Ground < y && full.Sample(x + 1, z).Water < y) leaks++;
+                        if (full.Sample(x - 1, z).Ground < y && full.Sample(x - 1, z).Water < y) leaks++;
+                        if (full.Sample(x, z + 1).Ground < y && full.Sample(x, z + 1).Water < y) leaks++;
+                        if (full.Sample(x, z - 1).Ground < y && full.Sample(x, z - 1).Water < y) leaks++;
+                    }
+                }
+            }
+            Check(waterCols > 2000, "seed 12345 has rivers and lakes near spawn (" + waterCols + " water columns)");
+            Check(leaks == 0, "no water hangs in the air (" + leaks + " leaking faces)");
+
+            for (int cz = 18; cz < 32; cz++)
+            {
+                for (int cx = 18; cx < 32; cx++)
+                {
+                    var ch = world.GetChunk(cx, cz);
+                    foreach (byte blk in ch.Blocks)
+                    {
+                        if (blk == (byte)BlockType.Sand) sand++;
+                        else if (blk == (byte)BlockType.Clay) clay++;
+                    }
+                }
+            }
+            Check(sand > 0 && clay > 0, "beaches and river beds have sand and clay (" + sand + " sand, " + clay + " clay blocks)");
+
+            // A chunk with water gets a see-through water submesh.
+            Chunk wet = null;
+            for (int cz = 18; cz < 32 && wet == null; cz++)
+                for (int cx = 18; cx < 32 && wet == null; cx++)
+                {
+                    var ch = world.GetChunk(cx, cz);
+                    if (System.Array.IndexOf(ch.Blocks, (byte)BlockType.Water) >= 0) wet = world.EnsureMesh(cx, cz);
+                }
+            Check(wet != null && wet.Object.GetComponent<MeshFilter>().sharedMesh.subMeshCount == 2
+                  && wet.Object.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(1) > 0
+                  && wet.Object.GetComponent<MeshRenderer>().sharedMaterials.Length == 2,
+                  "water chunk has a water submesh and two materials");
+            var waterShader = Resources.Load<Shader>("VoxelWater");
+            Check(waterShader != null && waterShader.isSupported, "VoxelWater shader loads and is supported");
 
             Object.DestroyImmediate(go);
             Debug.Log(ok ? "[Autonomia] SELFTEST PASSED" : "[Autonomia] SELFTEST FAILED");

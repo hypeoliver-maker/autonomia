@@ -22,6 +22,8 @@ namespace Autonomia
         readonly Dictionary<int, Chunk> chunks = new Dictionary<int, Chunk>();
         WorldGenerator generator;
         Material material;
+        Material waterMaterial;
+        Material[] materials;
         Transform viewer;
         int unloadCountdown;
 
@@ -45,6 +47,11 @@ namespace Autonomia
             Seed = seed;
             generator = new WorldGenerator(seed);
             material = mat;
+            // Water uses its own see-through shader with the same block atlas.
+            var waterShader = Resources.Load<Shader>("VoxelWater");
+            if (waterMaterial == null && waterShader != null) waterMaterial = new Material(waterShader);
+            if (waterMaterial != null && mat != null) waterMaterial.mainTexture = mat.mainTexture;
+            materials = waterMaterial != null ? new[] { material, waterMaterial } : new[] { material, material };
         }
 
         public void SetViewer(Transform t) => viewer = t;
@@ -72,11 +79,15 @@ namespace Autonomia
             return (BlockType)c.Blocks[Chunk.Index(x - cx * S, y, z - cz * S)];
         }
 
+        /// <summary>Dry, grassy ground as close to the middle of the world as possible.</summary>
         public Vector3 SpawnPoint()
         {
-            int x = WorldSettings.SizeBlocks / 2, z = WorldSettings.SizeBlocks / 2;
+            generator.FindSpawn(out int x, out int z);
             return new Vector3(x + 0.5f, generator.Height(x, z) + 1.01f, z + 0.5f);
         }
+
+        /// <summary>The seed's world generator, for code that needs to ask about terrain (heights, water).</summary>
+        public WorldGenerator Generator => generator;
 
         /// <summary>Builds (or rebuilds) the mesh for one chunk right now.</summary>
         public Chunk EnsureMesh(int cx, int cz)
@@ -96,7 +107,7 @@ namespace Autonomia
             var mf = c.Object.GetComponent<MeshFilter>();
             mf.sharedMesh = mesh;
             var mr = c.Object.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = material;
+            mr.sharedMaterials = materials;
             c.HasMesh = true;
             return c;
         }

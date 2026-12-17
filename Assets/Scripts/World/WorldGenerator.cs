@@ -4,21 +4,57 @@ namespace Autonomia
     /// Seed-based terrain: the same seed always gives the same world. Only depends on block
     /// coordinates, so any chunk can be generated on its own at any time.
     ///
-    /// The surface is three noise layers mixed together:
-    /// - hilliness (very large scale) picks flat plains or rolling hills,
-    /// - mountains (large scale) raise ridged ranges over a small part of the map,
-    /// - rolling (medium scale) is the actual up-and-down of the ground.
+    /// Built in layers:
+    /// 1. Land: hilliness (very large scale) picks flat plains or rolling hills, mountains (large
+    ///    scale) raise ridged ranges, rolling (medium scale) is the up-and-down of the ground.
+    /// 2. Rivers: winding lines where a warped noise crosses zero. They cut a valley down to the
+    ///    water level, wider in the mountains so they become gorges instead of slots.
+    /// 3. Lakes: anything below the water level fills with water (hollows in the hills, river mouths).
+    /// 4. Ponds: small round pools higher up, each with its own water level, on flat-ish ground.
+    /// 5. Surface: sand beaches and river beds with clay patches, rocky cliffs, snowy peaks.
     /// </summary>
     public sealed class WorldGenerator
     {
-        const float BaseHeight = 44f;
+        /// <summary>Surface height of rivers and lakes.</summary>
+        public const int WaterLevel = 40;
+
+        const float BaseHeight = 46f;
         const int DirtDepth = 3;
+        const float SnowLine = 86f;
+
+        // Rivers: |noise| below RiverWidth is the water channel; the valley reaches out to RiverWidth + valley.
+        const float RiverWidth = 0.013f;
+
+        // Ponds: at most one per PondCell x PondCell square, kept PondMargin away from the square's edge.
+        const int PondCell = 80, PondMargin = 16;
 
         // Noise layer ids. Changing these changes every world, so only ever add new ones.
-        const uint LayerRolling = 1, LayerHilliness = 2, LayerMountains = 3, LayerRidges = 4;
+        const uint LayerRolling = 1, LayerHilliness = 2, LayerMountains = 3, LayerRidges = 4,
+            LayerWarpX = 5, LayerWarpZ = 6, LayerRivers = 7, LayerPonds = 8, LayerClay = 9, LayerSnow = 10;
 
         public readonly int Seed;
-        readonly uint rollingSeed, hillinessSeed, mountainSeed, ridgeSeed;
+        readonly uint rollingSeed, hillinessSeed, mountainSeed, ridgeSeed, warpXSeed, warpZSeed, riverSeed, claySeed, snowSeed;
+
+        struct Pond
+        {
+            public bool Active;
+            public int X, Z, Radius, Level, Depth;
+            public uint Shape;
+        }
+
+        /// <summary>Pond radius at this column: wobbles by up to 25% so ponds are not perfect circles.</summary>
+        static float PondRadius(in Pond p, int x, int z) => p.Radius * (1f + 0.5f * Noise.Gradient(x / 7f, z / 7f, p.Shape));
+
+        readonly int pondCellsPerSide;
+        readonly Pond[] ponds;
+
+        /// <summary>One column of the world: the top solid block and, if any, the water surface above it.</summary>
+        public struct Column
+        {
+            public int Ground;   // y of the top solid block
+            public int Water;    // y of the top water block, or -1 for dry land
+            public bool Shore;   // right next to a pond (gets a sand rim)
+        }
 
         public WorldGenerator(int seed)
         {
@@ -27,6 +63,18 @@ namespace Autonomia
             hillinessSeed = Noise.SubSeed(seed, LayerHilliness);
             mountainSeed = Noise.SubSeed(seed, LayerMountains);
             ridgeSeed = Noise.SubSeed(seed, LayerRidges);
+            warpXSeed = Noise.SubSeed(seed, LayerWarpX);
+            warpZSeed = Noise.SubSeed(seed, LayerWarpZ);
+            riverSeed = Noise.SubSeed(seed, LayerRivers);
+            claySeed = Noise.SubSeed(seed, LayerClay);
+            snowSeed = Noise.SubSeed(seed, LayerSnow);
+
+            pondCellsPerSide = (WorldSettings.SizeBlocks + PondCell - 1) / PondCell;
+            ponds = new Pond[pondCellsPerSide * pondCellsPerSide];
+            uint pondSeed = Noise.SubSeed(seed, LayerPonds);
+            for (int cz = 0; cz < pondCellsPerSide; cz++)
+                for (int cx = 0; cx < pondCellsPerSide; cx++)
+                    ponds[cz * pondCellsPerSide + cx] = PlacePond(cx, cz, pondSeed);
         }
 
         static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
@@ -38,14 +86,24 @@ namespace Autonomia
             return t * t * (3f - 2f * t);
         }
 
+        static int Round(float v) => (int)System.Math.Round(v);
+
         /// <summary>0 = flat plains, 1 = full hills.</summary>
         public float Hilliness(int x, int z) => SmoothStep(-0.25f, 0.25f, Noise.Fbm(x / 320f, z / 320f, hillinessSeed, 2));
 
         /// <summary>0 = no mountains, 1 = in the middle of a mountain range.</summary>
         public float Mountains(int x, int z) => SmoothStep(0.12f, 0.38f, Noise.Fbm(x / 420f, z / 420f, mountainSeed, 2));
 
-        /// <summary>y of the top (grass) block at this column.</summary>
-        public int Height(int x, int z)
+        /// <summary>0 in the middle of a river, growing outwards. Below RiverWidth is water.</summary>
+        public float RiverDistance(int x, int z)
+        {
+            float wx = x + 55f * Noise.Fbm(x / 170f, z / 170f, warpXSeed, 2);
+            float wz = z + 55f * Noise.Fbm(x / 170f, z / 170f, warpZSeed, 2);
+            return System.Math.Abs(Noise.Fbm(wx / 400f, wz / 400f, riverSeed, 3));
+        }
+
+        /// <summary>Land plus river valleys, before lakes and ponds.</summary>
+        float LandHeight(int x, int z)
         {
             float rolling = Noise.Fbm(x / 110f, z / 110f, rollingSeed, 4);
             float hilly = Hilliness(x, z);
@@ -54,30 +112,201 @@ namespace Autonomia
             float mountain = Mountains(x, z);
             if (mountain > 0f)
             {
-                float ridge = 1f - System.Math.Abs(Noise.Fbm(x / 150f, z / 150f, ridgeSeed, 4)) * 1.6f;
-                ridge = Clamp01(ridge);
+                float ridge = Clamp01(1f - System.Math.Abs(Noise.Fbm(x / 150f, z / 150f, ridgeSeed, 4)) * 1.6f);
                 h += mountain * (10f + ridge * ridge * 42f);
             }
 
-            int y = (int)System.Math.Round(h);
-            return y < 4 ? 4 : y > WorldSettings.Height - 4 ? WorldSettings.Height - 4 : y;
+            // River valley: the channel is cut below the water level, the banks slope down to just
+            // above it. Wider valleys in hills and mountains, so rivers become gorges, not slots.
+            float valley = 0.04f + 0.04f * hilly + 0.12f * mountain;
+            float r = RiverDistance(x, z);
+            if (r < RiverWidth)
+            {
+                float core = 1f - r / RiverWidth;                       // 1 in the middle of the channel
+                float bed = WaterLevel - 1.5f - 2.5f * core;            // 2 to 4 blocks deep
+                if (h > bed) h = bed;
+            }
+            else if (r < RiverWidth + valley)
+            {
+                const float bank = WaterLevel + 1f;
+                if (h > bank)
+                {
+                    float t = SmoothStep(RiverWidth, RiverWidth + valley, r);
+                    h = bank + (h - bank) * t;
+                }
+            }
+            return h;
+        }
+
+        Pond PlacePond(int cx, int cz, uint pondSeed)
+        {
+            var p = new Pond();
+            uint r1 = Noise.Mix(pondSeed ^ Noise.Mix((uint)(cz * pondCellsPerSide + cx) + 0x1234567u));
+            uint r2 = Noise.Mix(r1 + 0x9E3779B9u);
+            uint r3 = Noise.Mix(r2 + 0x9E3779B9u);
+            if ((r1 & 0xFF) >= 100) return p; // about 40% of squares try to get a pond
+
+            int span = PondCell - 2 * PondMargin;
+            p.X = cx * PondCell + PondMargin + (int)((r1 >> 8) % (uint)span);
+            p.Z = cz * PondCell + PondMargin + (int)((r2 >> 8) % (uint)span);
+            p.Radius = 4 + (int)(r2 % 7u);         // 4..10 blocks, up to 25% more where the edge wobbles out
+            p.Shape = Noise.Mix(r3 ^ 0x5bd1e995u);
+            p.Depth = 2 + (int)(r3 % 3u);          // 2..4 blocks deep in the middle
+            if (p.X + p.Radius * 1.25f + 4 >= WorldSettings.SizeBlocks || p.Z + p.Radius * 1.25f + 4 >= WorldSettings.SizeBlocks) return p;
+
+            // The pond only works where the ground around it is roughly level: its water level is the
+            // lowest point of the rim, so the water can never spill over the side.
+            int rimMin = int.MaxValue, rimMax = int.MinValue;
+            for (int i = 0; i < 24; i++)
+            {
+                double a = i * System.Math.PI * 2.0 / 24.0;
+                int x = p.X + Round((float)(System.Math.Cos(a) * (p.Radius * 1.25f + 2.5f)));
+                int z = p.Z + Round((float)(System.Math.Sin(a) * (p.Radius * 1.25f + 2.5f)));
+                int h = Round(LandHeight(x, z));
+                if (h < rimMin) rimMin = h;
+                if (h > rimMax) rimMax = h;
+            }
+            int centre = Round(LandHeight(p.X, p.Z));
+            p.Level = rimMin;
+            if (p.Level <= WaterLevel + 2) return p;           // lakes and rivers already cover the low ground
+            if (centre - p.Level > 3) return p;                // a hill top, not a hollow
+            if (rimMax - p.Level > 9) return p;                // too steep: the pond would hang on a slope
+            p.Active = true;
+            return p;
+        }
+
+        /// <summary>Everything about one column: ground height and water.</summary>
+        public Column Sample(int x, int z)
+        {
+            int ground = Round(LandHeight(x, z));
+            var col = new Column { Ground = ground, Water = ground < WaterLevel ? WaterLevel : -1 };
+
+            int pcx = x / PondCell, pcz = z / PondCell;
+            if (x >= 0 && z >= 0 && pcx < pondCellsPerSide && pcz < pondCellsPerSide)
+            {
+                var p = ponds[pcz * pondCellsPerSide + pcx];
+                if (p.Active)
+                {
+                    int dx = x - p.X, dz = z - p.Z;
+                    float d = (float)System.Math.Sqrt(dx * dx + dz * dz);
+                    float radius = PondRadius(p, x, z);
+                    if (d < radius)
+                    {
+                        float f = d / radius;
+                        int bowl = p.Level - Round(1f + (p.Depth - 1) * (1f - f * f));
+                        if (bowl < col.Ground) col.Ground = bowl;
+                        col.Water = p.Level;
+                    }
+                    else if (d <= radius + 2.5f)
+                    {
+                        // A low rim seals the pond where the ground dips between rim samples.
+                        if (col.Ground < p.Level + 1) col.Ground = p.Level + 1;
+                        col.Shore = col.Ground <= p.Level + 2;
+                    }
+                }
+            }
+
+            if (col.Ground < 4) col.Ground = 4;
+            if (col.Ground > WorldSettings.Height - 4) col.Ground = WorldSettings.Height - 4;
+            if (col.Water <= col.Ground) col.Water = -1;
+            return col;
+        }
+
+        /// <summary>y of the top solid block at this column (under any water).</summary>
+        public int Height(int x, int z) => Sample(x, z).Ground;
+
+        /// <summary>y of the top water block at this column, or -1 if it is dry.</summary>
+        public int WaterTop(int x, int z) => Sample(x, z).Water;
+
+        /// <summary>
+        /// A dry, grassy, fairly flat spot as close to the middle of the world as possible.
+        /// Returns the (x, z) column; stand on top of Height(x, z).
+        /// </summary>
+        public void FindSpawn(out int sx, out int sz)
+        {
+            int mid = WorldSettings.SizeBlocks / 2;
+            for (int r = 0; r < 300; r++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dz)) != r) continue; // ring only
+                        int x = mid + dx, z = mid + dz;
+                        if (IsGoodSpawn(x, z)) { sx = x; sz = z; return; }
+                    }
+                }
+            }
+            sx = mid; sz = mid;
+        }
+
+        bool IsGoodSpawn(int x, int z)
+        {
+            var c = Sample(x, z);
+            if (c.Water >= 0 || c.Shore || c.Ground <= WaterLevel + 1 || c.Ground >= SnowLine - 6) return false;
+            return SurfaceAt(x, z, c, Sample(x + 1, z).Ground, Sample(x - 1, z).Ground, Sample(x, z + 1).Ground, Sample(x, z - 1).Ground) == BlockType.Grass;
+        }
+
+        BlockType SurfaceAt(int x, int z, Column c, int hE, int hW, int hN, int hS)
+        {
+            int h = c.Ground;
+            if (c.Water >= 0 || c.Shore || h <= WaterLevel + 1)
+            {
+                // River and lake beds, beaches and pond rims: sand, with patches of clay.
+                return Noise.Fbm(x / 24f, z / 24f, claySeed, 2) > 0.22f ? BlockType.Clay : BlockType.Sand;
+            }
+            float snow = SnowLine + 5f * Noise.Fbm(x / 40f, z / 40f, snowSeed, 2);
+            if (h >= snow) return BlockType.Snow;
+            int slope = System.Math.Max(System.Math.Max(System.Math.Abs(h - hE), System.Math.Abs(h - hW)),
+                                        System.Math.Max(System.Math.Abs(h - hN), System.Math.Abs(h - hS)));
+            if (slope >= 3 || (h > SnowLine - 14 && slope >= 2)) return BlockType.Stone; // bare rock on cliffs
+            return BlockType.Grass;
+        }
+
+        /// <summary>The block that goes under the surface block, down to DirtDepth.</summary>
+        static BlockType UnderFor(BlockType surface)
+        {
+            switch (surface)
+            {
+                case BlockType.Grass: return BlockType.Dirt;
+                case BlockType.Sand: return BlockType.Sand;
+                case BlockType.Clay: return BlockType.Clay;
+                default: return BlockType.Stone;
+            }
         }
 
         public void Fill(Chunk c)
         {
             const int S = Chunk.S;
+            const int G = S + 2; // one extra column on each side, for slopes
+            var cols = new Column[G * G];
+            int ox = c.X * S - 1, oz = c.Z * S - 1;
+            for (int z = 0; z < G; z++)
+                for (int x = 0; x < G; x++)
+                    cols[z * G + x] = Sample(ox + x, oz + z);
+
             int maxY = 0;
             for (int z = 0; z < S; z++)
             {
                 for (int x = 0; x < S; x++)
                 {
-                    int h = Height(c.X * S + x, c.Z * S + z);
-                    if (h > maxY) maxY = h;
+                    int i = (z + 1) * G + (x + 1);
+                    var col = cols[i];
+                    int h = col.Ground;
+                    var surface = SurfaceAt(c.X * S + x, c.Z * S + z, col, cols[i + 1].Ground, cols[i - 1].Ground, cols[i + G].Ground, cols[i - G].Ground);
+                    var under = UnderFor(surface);
+                    int underDepth = surface == BlockType.Sand || surface == BlockType.Clay ? 2 : DirtDepth;
+
                     for (int y = 0; y <= h; y++)
                     {
-                        BlockType t = y == h ? BlockType.Grass : (y >= h - DirtDepth ? BlockType.Dirt : BlockType.Stone);
+                        BlockType t = y == h ? surface : (y >= h - underDepth ? under : BlockType.Stone);
                         c.Blocks[Chunk.Index(x, y, z)] = (byte)t;
                     }
+                    for (int y = h + 1; y <= col.Water; y++)
+                        c.Blocks[Chunk.Index(x, y, z)] = (byte)BlockType.Water;
+
+                    int top = col.Water > h ? col.Water : h;
+                    if (top > maxY) maxY = top;
                 }
             }
             c.MaxY = maxY;
