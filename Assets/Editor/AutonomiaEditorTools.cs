@@ -71,6 +71,31 @@ namespace Autonomia.EditorTools
             Check(differs, "different seed gives different terrain");
             Check(max - min >= 8 && max < WorldSettings.Height - 4, "terrain has hills (height range " + min + ".." + max + ")");
 
+            // Negative seeds are their own worlds, not copies of the positive one.
+            var pos = new WorldGenerator(5);
+            var neg = new WorldGenerator(-5);
+            int negDiffers = 0;
+            for (int i = 0; i < 400; i++)
+            {
+                int x = (i * 37) % WorldSettings.SizeBlocks, z = (i * 91) % WorldSettings.SizeBlocks;
+                if (pos.Height(x, z) != neg.Height(x, z)) negDiffers++;
+            }
+            Check(negDiffers > 200, "seed -5 is a different world from seed 5 (" + negDiffers + "/400 columns differ)");
+
+            // Mountains: the whole map should have some, and they should rise well above the plains.
+            var full = new WorldGenerator(12345);
+            int top = 0;
+            for (int z = 0; z < WorldSettings.SizeBlocks; z += 4)
+                for (int x = 0; x < WorldSettings.SizeBlocks; x += 4)
+                    top = Mathf.Max(top, full.Height(x, z));
+            Check(top >= 80 && top < WorldSettings.Height - 4, "seed 12345 has mountains (highest point " + top + ")");
+
+            // Reference fingerprint, measured outside Unity. If this fails, worlds are not the same on
+            // every machine or runtime (or the generator was changed on purpose: then update the number).
+            long fp = 0;
+            for (int i = 0; i < 1000; i++) fp = fp * 31 + full.Height(i, (i * 7) % WorldSettings.SizeBlocks);
+            Check(fp == -1426222464740526231L, "seed 12345 matches the reference terrain fingerprint (" + fp + ")");
+
             Object.DestroyImmediate(go);
             Debug.Log(ok ? "[Autonomia] SELFTEST PASSED" : "[Autonomia] SELFTEST FAILED");
             EditorApplication.Exit(ok ? 0 : 1);

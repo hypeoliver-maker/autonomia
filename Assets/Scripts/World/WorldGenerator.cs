@@ -1,48 +1,66 @@
-using UnityEngine;
-
 namespace Autonomia
 {
     /// <summary>
     /// Seed-based terrain: the same seed always gives the same world. Only depends on block
     /// coordinates, so any chunk can be generated on its own at any time.
+    ///
+    /// The surface is three noise layers mixed together:
+    /// - hilliness (very large scale) picks flat plains or rolling hills,
+    /// - mountains (large scale) raise ridged ranges over a small part of the map,
+    /// - rolling (medium scale) is the actual up-and-down of the ground.
     /// </summary>
     public sealed class WorldGenerator
     {
-        const int Octaves = 4;
         const float BaseHeight = 44f;
-        const float HeightRange = 60f;   // total spread of the noise; hills reach roughly +-15 blocks
-        const float BaseFrequency = 1f / 90f;
         const int DirtDepth = 3;
 
+        // Noise layer ids. Changing these changes every world, so only ever add new ones.
+        const uint LayerRolling = 1, LayerHilliness = 2, LayerMountains = 3, LayerRidges = 4;
+
         public readonly int Seed;
-        readonly float[] offX = new float[Octaves];
-        readonly float[] offZ = new float[Octaves];
+        readonly uint rollingSeed, hillinessSeed, mountainSeed, ridgeSeed;
 
         public WorldGenerator(int seed)
         {
             Seed = seed;
-            var rng = new System.Random(seed);
-            for (int i = 0; i < Octaves; i++)
-            {
-                offX[i] = (float)(rng.NextDouble() * 10000.0);
-                offZ[i] = (float)(rng.NextDouble() * 10000.0);
-            }
+            rollingSeed = Noise.SubSeed(seed, LayerRolling);
+            hillinessSeed = Noise.SubSeed(seed, LayerHilliness);
+            mountainSeed = Noise.SubSeed(seed, LayerMountains);
+            ridgeSeed = Noise.SubSeed(seed, LayerRidges);
         }
+
+        static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+
+        /// <summary>0 below lo, 1 above hi, smooth in between.</summary>
+        static float SmoothStep(float lo, float hi, float v)
+        {
+            float t = Clamp01((v - lo) / (hi - lo));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>0 = flat plains, 1 = full hills.</summary>
+        public float Hilliness(int x, int z) => SmoothStep(-0.25f, 0.25f, Noise.Fbm(x / 320f, z / 320f, hillinessSeed, 2));
+
+        /// <summary>0 = no mountains, 1 = in the middle of a mountain range.</summary>
+        public float Mountains(int x, int z) => SmoothStep(0.12f, 0.38f, Noise.Fbm(x / 420f, z / 420f, mountainSeed, 2));
 
         /// <summary>y of the top (grass) block at this column.</summary>
         public int Height(int x, int z)
         {
-            float amp = 1f, freq = BaseFrequency, sum = 0f, total = 0f;
-            for (int o = 0; o < Octaves; o++)
+            float rolling = Noise.Fbm(x / 110f, z / 110f, rollingSeed, 4);
+            float hilly = Hilliness(x, z);
+            float h = BaseHeight + rolling * (3f + 20f * hilly);
+
+            float mountain = Mountains(x, z);
+            if (mountain > 0f)
             {
-                sum += amp * Mathf.PerlinNoise(x * freq + offX[o], z * freq + offZ[o]);
-                total += amp;
-                amp *= 0.5f;
-                freq *= 2f;
+                float ridge = 1f - System.Math.Abs(Noise.Fbm(x / 150f, z / 150f, ridgeSeed, 4)) * 1.6f;
+                ridge = Clamp01(ridge);
+                h += mountain * (10f + ridge * ridge * 42f);
             }
-            float n = sum / total; // roughly 0..1, centred on 0.5
-            int h = Mathf.RoundToInt(BaseHeight + (n - 0.5f) * HeightRange);
-            return Mathf.Clamp(h, 4, WorldSettings.Height - 4);
+
+            int y = (int)System.Math.Round(h);
+            return y < 4 ? 4 : y > WorldSettings.Height - 4 ? WorldSettings.Height - 4 : y;
         }
 
         public void Fill(Chunk c)
