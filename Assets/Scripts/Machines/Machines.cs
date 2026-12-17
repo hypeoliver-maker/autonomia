@@ -244,7 +244,8 @@ namespace Autonomia
         float Daylight()
         {
             if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
-            return sky == null ? 1f : Mathf.Clamp01(1f - sky.Night);
+            float d = sky == null ? 1f : Mathf.Clamp01(1f - sky.Night);
+            return d * (1f - 0.75f * WeatherSystem.Overcast); // clouds and storms cut solar power
         }
 
         void TickNetwork(Network n, float dt)
