@@ -147,6 +147,7 @@ namespace Autonomia
 
             DrawBars(s);
             DrawHotbar(s);
+            if (gm.Screen != UiScreen.Map) MapSystem.Instance?.DrawMini(s);
 
             if (!gm.Paused && !gm.Dead && !gm.InventoryOpen)
             {
@@ -174,6 +175,7 @@ namespace Autonomia
 
             if (gm.Dead) DrawDeath(s);
             else if (gm.Paused) DrawPause(s);
+            else if (gm.InventoryOpen && gm.Screen == UiScreen.Map) MapSystem.Instance?.DrawFull(s);
             else if (gm.InventoryOpen) DrawInventory(s);
         }
 
@@ -229,7 +231,7 @@ namespace Autonomia
             string text =
                 $"{gm.CurrentWorld.Name}\n{mode}\nSeed {gm.World.Seed}   World {WorldSettings.SizeBlocks}x{WorldSettings.SizeBlocks}\n" +
                 $"XYZ {p.x:0.0} / {p.y:0.0} / {p.z:0.0}   {fps:0} fps   chunks {gm.World.LoadedMeshCount}\n" +
-                "1-9 hotbar   E inventory   F1 dev mode   F2 dev kit (in dev mode)   LMB hold to break   RMB use / place   Esc menu";
+                "1-9 hotbar   E inventory   M map   F1 dev mode   F2 dev kit (in dev mode)   LMB hold to break   RMB use / place   Esc menu";
             GUI.Label(new Rect(10f * s, 8f * s, 900f * s, 140f * s), text, label);
         }
 

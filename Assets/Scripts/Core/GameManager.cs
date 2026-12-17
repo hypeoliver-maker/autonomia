@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>Which full-screen panel is open (all of them free the mouse and freeze the player).</summary>
-    public enum UiScreen { None, Inventory, CraftingTable, Machine, RecipeBook }
+    public enum UiScreen { None, Inventory, CraftingTable, Machine, RecipeBook, Map }
 
     /// <summary>
     /// Sets the whole game up at runtime (world, player, camera, HUD), so an empty scene is enough.
@@ -92,6 +92,7 @@ namespace Autonomia
             gameObject.AddComponent<LightSystem>();   // torches, lanterns, helmet lamp (Assets/Scripts/Lighting/)
             gameObject.AddComponent<WeatherSystem>(); // rain, dry thunderstorm, fog (Assets/Scripts/Weather/)
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
+            gameObject.AddComponent<MapSystem>();     // minimap, M map, waypoints, home (Assets/Scripts/Map/)
 
             StartPanorama();
         }
@@ -120,6 +121,7 @@ namespace Autonomia
             World.Init(d.seed, material, d);
             World.ImportEdits(d.edits);
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
+            MapSystem.Instance?.Load(d);
             Inventory.Clear();
             if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
             {
@@ -273,11 +275,18 @@ namespace Autonomia
             {
                 if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
                 if (Input.GetKeyDown(KeyCode.F2) && Player.DevMode) GiveDevKit();
-                if (Input.GetKeyDown(KeyCode.E)) SetInventoryOpen(!InventoryOpen);
+                bool typing = MapSystem.TextFocused;   // the waypoint name box has the keyboard
+                if (Input.GetKeyDown(KeyCode.E) && !typing) SetInventoryOpen(!InventoryOpen);
+                if (Input.GetKeyDown(KeyCode.M) && !typing)   // the map (Assets/Scripts/Map/)
+                {
+                    if (Screen == UiScreen.Map) SetInventoryOpen(false);
+                    else if (!InventoryOpen) OpenScreen(UiScreen.Map, null);
+                }
                 for (int i = 0; i < Inventory.HotbarSize; i++)
-                    if (Input.GetKeyDown(KeyCode.Alpha1 + i)) Inventory.Selected = i;
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + i) && !typing) Inventory.Selected = i;
                 float wheel = Input.GetAxis("Mouse ScrollWheel");
-                if (wheel > 0f) Inventory.Scroll(-1);
+                if (Screen == UiScreen.Map) { }   // the wheel zooms the map
+                else if (wheel > 0f) Inventory.Scroll(-1);
                 else if (wheel < 0f) Inventory.Scroll(1);
                 if (!InventoryOpen && Cursor.lockState != CursorLockMode.Locked) UpdateCursor();
             }

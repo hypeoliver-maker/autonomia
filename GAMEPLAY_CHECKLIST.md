@@ -8,7 +8,7 @@
 | 4 | Temporarily disable food and hunger | Not started |
 | 5 | Shift-click stack transfers and bulk crafting | Not started |
 | 6 | Remove enemy kill notifications | Tested and completed |
-| 7 | Minimap, explored map, saved waypoints and safe home teleport | Not started |
+| 7 | Minimap, explored map (M), saved waypoints and one home with teleport | Implemented, awaiting playtest |
 | 8 | Collect flint and iron pebbles with right-click | Tested and completed |
 | 9 | Stone Age distance fog and chunk visibility | Not started |
 | 10 | Material-specific footsteps and impact sounds | Not started |
