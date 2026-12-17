@@ -1,0 +1,520 @@
+using System.Collections.Generic;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Carves caves into a freshly filled chunk. Every stone layer has its own style, and a cave never
+    /// crosses from one layer into another (README: deeper layers are only reached by digging through):
+    /// each layer's caves stay a few blocks away from the layer borders.
+    ///
+    /// - Soft stone (tier 1): a labyrinth. Five stacked levels of long, winding, fairly wide corridors
+    ///   that go on and on (each level is the network of lines where a 2D noise crosses zero, so the
+    ///   corridors join up into a maze), joined by twisting 3D tunnels that climb between the levels.
+    ///   Corridors swell and narrow along the way. Every so often there is a big room; many hold a
+    ///   pool of water with ore in the floor around it. Entrances lead down from the surface.
+    /// - Regular stone (tier 2): very big, roomy caverns joined by wide tunnels that drop steeply and
+    ///   run a long way. Lava lakes fill the lowest parts.
+    /// - Hard stone (tier 3): very long, very narrow, cramped crawlways (1 to 2 wide, 2 tall) on four
+    ///   stacked levels.
+    ///
+    /// The cave noise is sampled every 4 blocks and blended in between, which keeps a chunk fast.
+    /// Same seed, same caves: like the rest of the world, this only depends on block coordinates.
+    /// </summary>
+    public sealed class Caves
+    {
+        const int S = Chunk.S;
+        const int H = Chunk.H;
+        const int Step = 4;
+        const int L = S / Step + 1;         // lattice points per side (6)
+        const int LY = H / Step + 1;        // lattice points up the column (161)
+
+        /// <summary>Caves stay this many blocks away from the border of their stone layer.</summary>
+        public const int LayerMargin = 4;
+        /// <summary>Soft stone caves stay at least this far under the ground (except entrances).</summary>
+        public const int SurfaceCover = 8;
+        /// <summary>Cave air in regular stone at or below this height is a lava lake.</summary>
+        public const int LavaLevel = WorldGenerator.HardStoneTop + 16;
+
+        enum Band : byte { None, Soft, Regular, Hard }
+
+        readonly WorldGenerator gen;
+        readonly uint softC, softD, regA, regB, regCavern, chamberSeed, entranceSeed;
+
+        // Stacked maze levels: where on the layer each level sits (0 = bottom, 1 = top), and its seeds.
+        static readonly float[] SoftLevelAt = { 0.12f, 0.30f, 0.48f, 0.66f, 0.84f };
+        static readonly float[] HardLevelAt = { 0.15f, 0.36f, 0.57f, 0.78f };
+        readonly uint[] softLine, softRise, softWide, hardLine, hardRise;
+
+        // Per column: the y range of each maze level's corridor here (empty when lo > hi).
+        readonly int[] softLo = new int[5], softHi = new int[5], hardLo = new int[4], hardHi = new int[4];
+
+        // Lattice samples for one chunk (reused between chunks; world generation runs on one thread).
+        readonly float[] f0 = new float[L * L * LY], f1 = new float[L * L * LY], f2 = new float[L * L * LY], f3 = new float[L * L * LY];
+        readonly Band[] lband = new Band[L * L * LY];
+        // One column's samples, blended from the 4 lattice columns around it.
+        readonly float[] c0 = new float[LY], c1 = new float[LY], c2 = new float[LY], c3 = new float[LY];
+
+        public Caves(WorldGenerator generator, int seed)
+        {
+            gen = generator;
+            softC = Noise.SubSeed(seed, 102); softD = Noise.SubSeed(seed, 103);
+            regA = Noise.SubSeed(seed, 110); regB = Noise.SubSeed(seed, 111); regCavern = Noise.SubSeed(seed, 112);
+            softLine = new uint[5]; softRise = new uint[5]; softWide = new uint[5];
+            for (uint k = 0; k < 5; k++) { softLine[k] = Noise.SubSeed(seed, 150 + k); softRise[k] = Noise.SubSeed(seed, 160 + k); softWide[k] = Noise.SubSeed(seed, 170 + k); }
+            hardLine = new uint[4]; hardRise = new uint[4];
+            for (uint k = 0; k < 4; k++) { hardLine[k] = Noise.SubSeed(seed, 180 + k); hardRise[k] = Noise.SubSeed(seed, 190 + k); }
+            chamberSeed = Noise.SubSeed(seed, 130);
+            entranceSeed = Noise.SubSeed(seed, 140);
+        }
+
+        static Band BandAt(int y, int ground, int hardTop, int softBottom)
+        {
+            if (y >= softBottom + LayerMargin && y <= ground - SurfaceCover) return Band.Soft;
+            if (y >= hardTop + LayerMargin && y <= softBottom - LayerMargin) return Band.Regular;
+            if (y >= 6 && y <= hardTop - LayerMargin) return Band.Hard;
+            return Band.None;
+        }
+
+        static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+
+        // ---- noise fields per style ---------------------------------------------------------
+
+        void SampleLattice(int x, int y, int z, Band band, int i)
+        {
+            lband[i] = band;
+            switch (band)
+            {
+                case Band.Soft:
+                    // Twisting 3D tunnels that climb between the maze levels: a tunnel runs where
+                    // both noises are near zero.
+                    f0[i] = 9f; f1[i] = 9f;
+                    f2[i] = Noise.Fbm3(x / 44f, y / 30f, z / 44f, softC, 2);
+                    f3[i] = Noise.Fbm3(x / 44f, y / 30f, z / 44f, softD, 2);
+                    break;
+                case Band.Regular:
+                    // Big tunnels that also change height a lot (steep), plus huge blobs of open cavern.
+                    f0[i] = Noise.Fbm3(x / 95f, y / 55f, z / 95f, regA, 2);
+                    f1[i] = Noise.Fbm3(x / 95f, y / 55f, z / 95f, regB, 2);
+                    f2[i] = Noise.Fbm3(x / 120f, y / 60f, z / 120f, regCavern, 3);
+                    f3[i] = 0f;
+                    break;
+                case Band.Hard: // the crawlways are worked out per column (MazeLevels)
+                    f0[i] = f1[i] = f2[i] = f3[i] = 9f;
+                    break;
+                default:
+                    f0[i] = f1[i] = f2[i] = f3[i] = 9f; // far from any cave
+                    break;
+            }
+        }
+
+        /// <summary>Carves this chunk. ground, hardTop and softBottom are per column (x + z * S).</summary>
+        public void Carve(Chunk c, int[] ground, int[] hardTop, int[] softBottom)
+        {
+            int bx = c.X * S, bz = c.Z * S;
+
+            // 1. Noise on a coarse lattice (every 4 blocks), each point in the style of its own layer.
+            for (int lz = 0; lz < L; lz++)
+            {
+                for (int lx = 0; lx < L; lx++)
+                {
+                    int wx = bx + lx * Step, wz = bz + lz * Step;
+                    int g = gen.Height(wx, wz);
+                    gen.StoneLayers(wx, wz, out int ht, out int sb);
+                    for (int ly = 0; ly < LY; ly++)
+                    {
+                        int y = ly * Step;
+                        // Sample a little past the layer edges so blending near a border still has data.
+                        var band = BandAt(y, g, ht, sb);
+                        if (band == Band.None)
+                        {
+                            if (y > sb && y <= g) band = Band.Soft;
+                            else if (y > ht && y <= sb) band = Band.Regular;
+                            else if (y <= ht) band = Band.Hard;
+                            if (y > g) band = Band.None;
+                        }
+                        SampleLattice(wx, y, wz, band, (lz * L + lx) * LY + ly);
+                    }
+                }
+            }
+
+            // 2. Every block in a cave band: blend the lattice and decide air or stone.
+            for (int z = 0; z < S; z++)
+            {
+                for (int x = 0; x < S; x++)
+                {
+                    int col = x + z * S;
+                    int g = ground[col], ht = hardTop[col], sb = softBottom[col];
+                    BlendColumn(x, z);
+
+                    MazeLevels(bx + x, bz + z, g, ht, sb);
+
+                    int yTop = g - SurfaceCover;
+                    for (int y = 6; y <= yTop; y++)
+                    {
+                        var band = BandAt(y, g, ht, sb);
+                        if (band == Band.None) continue;
+                        int ly = y / Step;
+                        float t = (y - ly * Step) / (float)Step;
+                        int ly1 = ly + 1 < LY ? ly + 1 : ly;
+                        float a = c0[ly] + (c0[ly1] - c0[ly]) * t;
+                        float b = c1[ly] + (c1[ly1] - c1[ly]) * t;
+                        bool air;
+                        switch (band)
+                        {
+                            case Band.Soft:
+                            {
+                                air = InLevel(y, softLo, softHi);
+                                if (!air)
+                                {
+                                    // Pinch the climbing tunnels shut near the top and bottom of the layer.
+                                    float edge = Clamp01(System.Math.Min(y - (sb + LayerMargin), yTop - y) / 5f);
+                                    float w = 0.042f * (0.4f + 0.6f * edge);
+                                    float cc = c2[ly] + (c2[ly1] - c2[ly]) * t;
+                                    float dd = c3[ly] + (c3[ly1] - c3[ly]) * t;
+                                    air = cc * cc + dd * dd < w * w;
+                                }
+                                break;
+                            }
+                            case Band.Regular:
+                            {
+                                float edge = Clamp01(System.Math.Min(y - (ht + LayerMargin), (sb - LayerMargin) - y) / 12f);
+                                float cav = c2[ly] + (c2[ly1] - c2[ly]) * t;
+                                float w = 0.12f * (0.3f + 0.7f * edge);
+                                air = cav > 0.30f + 0.3f * (1f - edge) || a * a + b * b < w * w;
+                                break;
+                            }
+                            default: // Hard
+                                air = InLevel(y, hardLo, hardHi);
+                                break;
+                        }
+                        if (!air) continue;
+                        int idx = Chunk.Index(x, y, z);
+                        c.Blocks[idx] = (byte)(band == Band.Regular && y <= LavaLevel ? BlockType.Lava : BlockType.Air);
+                    }
+                }
+            }
+
+            // 3. Entrances from the surface down into the soft stone maze.
+            CarveEntrances(c, ground);
+
+            // 4. Big rooms in the soft stone, with pools and ore.
+            CarveChambers(c, ground, softBottom);
+        }
+
+        static bool InLevel(int y, int[] lo, int[] hi)
+        {
+            for (int k = 0; k < lo.Length; k++) if (y >= lo[k] && y <= hi[k]) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The maze levels at one column. Each level is a network of corridors along the lines where a
+        /// 2D noise crosses zero (like the rivers on the surface): long, winding, joined into a maze.
+        /// Each corridor's floor rises and falls gently, and it is tallest along its middle.
+        /// </summary>
+        void MazeLevels(int x, int z, int ground, int hardTop, int softBottom)
+        {
+            // Soft stone: fairly wide corridors (about 3 to 6 blocks), 3 to 5 tall.
+            int softFloor = softBottom + LayerMargin, softCeil = ground - SurfaceCover;
+            for (int k = 0; k < softLo.Length; k++)
+            {
+                softLo[k] = 1; softHi[k] = 0;
+                float n = System.Math.Abs(Noise.Fbm(x / 75f, z / 75f, softLine[k], 2));
+                float w = 0.04f * (1f + 0.6f * Noise.Fbm(x / 45f, z / 45f, softWide[k], 2)); // swells and narrows
+                if (n >= w) continue;
+                float mid = 1f - n / w;                                    // 1 in the middle of the corridor
+                float cy = softFloor + (softCeil - softFloor) * SoftLevelAt[k] + 14f * Noise.Fbm(x / 110f, z / 110f, softRise[k], 2);
+                int lo = (int)cy, hi = (int)(cy + 2f + 3f * mid);
+                if (lo < softFloor || hi > softCeil) continue;
+                softLo[k] = lo; softHi[k] = hi;
+            }
+
+            // Hard stone: cramped crawlways, 1 to 2 wide and 2 tall (just enough to squeeze through).
+            int hardFloor = 6, hardCeil = hardTop - LayerMargin;
+            for (int k = 0; k < hardLo.Length; k++)
+            {
+                hardLo[k] = 1; hardHi[k] = 0;
+                float n = System.Math.Abs(Noise.Fbm(x / 90f, z / 90f, hardLine[k], 2));
+                if (n >= 0.016f) continue;
+                float cy = hardFloor + (hardCeil - hardFloor) * HardLevelAt[k] + 9f * Noise.Fbm(x / 120f, z / 120f, hardRise[k], 2);
+                int lo = (int)cy, hi = lo + 1;
+                if (lo < hardFloor || hi > hardCeil) continue;
+                hardLo[k] = lo; hardHi[k] = hi;
+            }
+        }
+
+        void BlendColumn(int x, int z)
+        {
+            int lx = x / Step, lz = z / Step;
+            float fx = (x - lx * Step) / (float)Step, fz = (z - lz * Step) / (float)Step;
+            int lx1 = lx + 1 < L ? lx + 1 : lx, lz1 = lz + 1 < L ? lz + 1 : lz;
+            int i00 = (lz * L + lx) * LY, i10 = (lz * L + lx1) * LY, i01 = (lz1 * L + lx) * LY, i11 = (lz1 * L + lx1) * LY;
+            float w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz;
+            for (int ly = 0; ly < LY; ly++)
+            {
+                c0[ly] = f0[i00 + ly] * w00 + f0[i10 + ly] * w10 + f0[i01 + ly] * w01 + f0[i11 + ly] * w11;
+                c1[ly] = f1[i00 + ly] * w00 + f1[i10 + ly] * w10 + f1[i01 + ly] * w01 + f1[i11 + ly] * w11;
+                c2[ly] = f2[i00 + ly] * w00 + f2[i10 + ly] * w10 + f2[i01 + ly] * w01 + f2[i11 + ly] * w11;
+                c3[ly] = f3[i00 + ly] * w00 + f3[i10 + ly] * w10 + f3[i01 + ly] * w01 + f3[i11 + ly] * w11;
+            }
+        }
+
+        // ---- big rooms (soft stone) -----------------------------------------------------------
+
+        const int ChamberCell = 112, ChamberMargin = 38;
+        const float ShellScale = 1.45f; // a solid wall this much bigger than the room seals its pool
+
+        struct Chamber
+        {
+            public bool Active, Pool;
+            public int X, Y, Z, Rx, Ry, Rz, WaterTop;
+            public uint Seed;
+        }
+
+        readonly Dictionary<long, Chamber> chambers = new Dictionary<long, Chamber>();
+
+        static long CellKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+
+        Chamber GetChamber(int cx, int cz)
+        {
+            long key = CellKey(cx, cz);
+            if (chambers.TryGetValue(key, out var ch)) return ch;
+            ch = PlaceChamber(cx, cz);
+            chambers[key] = ch;
+            return ch;
+        }
+
+        Chamber PlaceChamber(int cx, int cz)
+        {
+            var ch = new Chamber();
+            uint r1 = Noise.Mix(chamberSeed ^ Noise.Mix((uint)cx * 0x8da6b343u ^ (uint)cz * 0xd8163841u));
+            uint r2 = Noise.Mix(r1 + 0x9E3779B9u), r3 = Noise.Mix(r2 + 0x9E3779B9u);
+            if ((r1 & 0xFF) >= 150) return ch; // about 60% of squares have a big room
+
+            int span = ChamberCell - 2 * ChamberMargin;
+            ch.X = cx * ChamberCell + ChamberMargin + (int)((r1 >> 8) % (uint)span);
+            ch.Z = cz * ChamberCell + ChamberMargin + (int)((r2 >> 8) % (uint)span);
+            if (ch.X < 40 || ch.Z < 40 || ch.X > WorldSettings.SizeBlocks - 40 || ch.Z > WorldSettings.SizeBlocks - 40) return ch;
+            ch.Rx = 12 + (int)(r2 % 11u);     // 12..22 blocks
+            ch.Rz = 12 + (int)(r3 % 11u);
+            ch.Ry = 7 + (int)((r3 >> 8) % 5u); // 7..11 blocks
+            ch.Pool = ((r3 >> 16) & 0xFF) < 160; // most rooms have water
+            ch.Seed = r3;
+
+            // It must fit inside the soft stone under the lowest ground around it.
+            int minGround = int.MaxValue, maxSoftBottom = int.MinValue;
+            for (int i = 0; i < 9; i++)
+            {
+                int px = ch.X + (i % 3 - 1) * (int)(ch.Rx * ShellScale);
+                int pz = ch.Z + (i / 3 - 1) * (int)(ch.Rz * ShellScale);
+                minGround = System.Math.Min(minGround, gen.Height(px, pz));
+                gen.StoneLayers(px, pz, out _, out int sb);
+                maxSoftBottom = System.Math.Max(maxSoftBottom, sb);
+            }
+            int lo = maxSoftBottom + LayerMargin + (int)(ch.Ry * ShellScale) + 2;
+            int hi = minGround - SurfaceCover - (int)(ch.Ry * ShellScale) - 2;
+            if (hi < lo) return ch;
+            ch.Y = lo + (int)((r1 >> 20) % (uint)(hi - lo + 1)) / 2; // lower half of the layer more often
+            ch.WaterTop = ch.Y - (int)(ch.Ry * 0.3f);
+            ch.Active = true;
+            return ch;
+        }
+
+        float ChamberDistance(in Chamber ch, int x, int y, int z)
+        {
+            float dx = (x - ch.X) / (float)ch.Rx, dy = (y - ch.Y) / (float)ch.Ry, dz = (z - ch.Z) / (float)ch.Rz;
+            if (dy < 0f) dy *= 1.25f; // a flatter floor than ceiling
+            float d = dx * dx + dy * dy + dz * dz;
+            return d * (1f + 0.22f * Noise.Gradient3(x / 7f, y / 7f, z / 7f, ch.Seed)); // rough, natural walls
+        }
+
+        void CarveChambers(Chunk c, int[] ground, int[] softBottom)
+        {
+            int bx = c.X * S, bz = c.Z * S;
+            int cx0 = (bx - 30) / ChamberCell, cx1 = (bx + S + 30) / ChamberCell;
+            int cz0 = (bz - 30) / ChamberCell, cz1 = (bz + S + 30) / ChamberCell;
+            for (int ccz = cz0; ccz <= cz1; ccz++)
+            {
+                for (int ccx = cx0; ccx <= cx1; ccx++)
+                {
+                    if (ccx < 0 || ccz < 0) continue;
+                    var ch = GetChamber(ccx, ccz);
+                    if (!ch.Active) continue;
+                    int ex = (int)(ch.Rx * ShellScale) + 1, ey = (int)(ch.Ry * ShellScale) + 1, ez = (int)(ch.Rz * ShellScale) + 1;
+                    int x0 = System.Math.Max(0, ch.X - ex - bx), x1 = System.Math.Min(S - 1, ch.X + ex - bx);
+                    int z0 = System.Math.Max(0, ch.Z - ez - bz), z1 = System.Math.Min(S - 1, ch.Z + ez - bz);
+                    if (x0 > x1 || z0 > z1) continue;
+                    float shell2 = ShellScale * ShellScale;
+                    for (int z = z0; z <= z1; z++)
+                    {
+                        for (int x = x0; x <= x1; x++)
+                        {
+                            for (int y = ch.Y - ey; y <= ch.Y + ey; y++)
+                            {
+                                float d = ChamberDistance(ch, bx + x, y, bz + z);
+                                if (d >= shell2) continue;
+                                int idx = Chunk.Index(x, y, z);
+                                if (d < 1f)
+                                {
+                                    c.Blocks[idx] = (byte)(ch.Pool && y <= ch.WaterTop ? BlockType.Water : BlockType.Air);
+                                    continue;
+                                }
+                                // The wall around the room: solid below the water line so the pool can't
+                                // leak into a tunnel, with ore in the floor.
+                                var b = (BlockType)c.Blocks[idx];
+                                bool open = b == BlockType.Air || b == BlockType.Water;
+                                if (ch.Pool && y <= ch.WaterTop + 1 && open) c.Blocks[idx] = (byte)BlockType.SoftStone;
+                                if (y < ch.Y - ch.Ry * 0.35f && d < 1.4f)
+                                {
+                                    var cur = (BlockType)c.Blocks[idx];
+                                    if (cur == BlockType.SoftStone) c.Blocks[idx] = (byte)FloorOre(bx + x, y, bz + z);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Ore in a big room's floor: mostly the early metals, and once in a while cobaltine.</summary>
+        BlockType FloorOre(int x, int y, int z)
+        {
+            uint h = Noise.Mix(chamberSeed ^ Noise.Mix((uint)x * 0x27d4eb2du ^ (uint)y * 0x165667b1u ^ (uint)z * 0x9E3779B1u));
+            if ((h & 0xFF) >= 46) return BlockType.SoftStone; // about 18% of the floor is ore
+            uint k = (h >> 8) % 100u;
+            if (k < 30) return BlockType.CoalOre;
+            if (k < 58) return BlockType.IronOre;
+            if (k < 78) return BlockType.CopperOre;
+            if (k < 90) return BlockType.TinOre;
+            if (k < 98) return BlockType.ZincOre;
+            return BlockType.CobaltineOre; // the soft stone's "holy shit, I found it"
+        }
+
+        // ---- entrances ------------------------------------------------------------------------
+
+        const int EntranceCell = 128, EntranceMargin = 30;
+
+        sealed class Entrance
+        {
+            public bool Active;
+            public float[] Px, Py, Pz, R;
+        }
+
+        readonly Dictionary<long, Entrance> entrances = new Dictionary<long, Entrance>();
+
+        Entrance GetEntrance(int cx, int cz)
+        {
+            long key = CellKey(cx, cz);
+            if (entrances.TryGetValue(key, out var e)) return e;
+            e = PlaceEntrance(cx, cz);
+            entrances[key] = e;
+            return e;
+        }
+
+        Entrance PlaceEntrance(int cx, int cz)
+        {
+            var e = new Entrance();
+            uint r1 = Noise.Mix(entranceSeed ^ Noise.Mix((uint)cx * 0x8da6b343u ^ (uint)cz * 0xd8163841u));
+            uint r2 = Noise.Mix(r1 + 0x9E3779B9u), r3 = Noise.Mix(r2 + 0x9E3779B9u);
+            if ((r1 & 0xFF) >= 200) return e; // most squares try to get an entrance
+
+            int span = EntranceCell - 2 * EntranceMargin;
+            int sx = cx * EntranceCell + EntranceMargin + (int)((r1 >> 8) % (uint)span);
+            int sz = cz * EntranceCell + EntranceMargin + (int)((r2 >> 8) % (uint)span);
+            if (sx < 100 || sz < 100 || sx > WorldSettings.SizeBlocks - 100 || sz > WorldSettings.SizeBlocks - 100) return e;
+
+            double angle = (r2 % 3600u) / 3600.0 * System.Math.PI * 2.0;
+            float dirX = (float)System.Math.Cos(angle), dirZ = (float)System.Math.Sin(angle);
+            int length = 50 + (int)(r3 % 31u);          // 50..80 blocks long
+            float depth = 30f + (r3 >> 8) % 16u;        // ends 30..45 blocks under the mouth
+            float radius = 2.4f + ((r3 >> 16) % 10u) / 10f;
+            int n = length + 1;
+            e.Px = new float[n]; e.Py = new float[n]; e.Pz = new float[n]; e.R = new float[n];
+
+            int mouthGround = gen.Height(sx, sz);
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)length;
+                float wiggle = 7f * (float)System.Math.Sin(t * System.Math.PI * 2.0 + (r1 & 7));
+                float px = sx + dirX * length * t - dirZ * wiggle;
+                float pz = sz + dirZ * length * t + dirX * wiggle;
+                float slope = t < 0.15f ? t / 0.15f * 0.15f : t; // a gentle mouth, then steeper
+                e.Px[i] = px; e.Pz[i] = pz;
+                e.Py[i] = mouthGround + 1.5f - depth * slope;
+                e.R[i] = radius * (i == 0 ? 1.3f : 1f);
+
+                // Never near water (it would pour into the hole) and never out of the soft stone.
+                if (i % 3 != 0 && i != n - 1) continue;
+                int ix = (int)px, iz = (int)pz;
+                for (int k = 0; k < 5; k++)
+                {
+                    int ox = k == 1 ? 4 : k == 2 ? -4 : 0, oz = k == 3 ? 4 : k == 4 ? -4 : 0;
+                    var col = gen.Sample(ix + ox, iz + oz);
+                    if (col.Water >= 0 || col.Shore || col.Ground <= WorldGenerator.WaterLevel + 2) return e;
+                }
+                gen.StoneLayers(ix, iz, out _, out int sb);
+                if (e.Py[i] - radius < sb + LayerMargin + 2) return e;
+            }
+            e.Active = true;
+            return e;
+        }
+
+        void CarveEntrances(Chunk c, int[] ground)
+        {
+            int bx = c.X * S, bz = c.Z * S;
+            int cx = (bx + S / 2) / EntranceCell, cz = (bz + S / 2) / EntranceCell;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (cx + dx < 0 || cz + dz < 0) continue;
+                    var e = GetEntrance(cx + dx, cz + dz);
+                    if (!e.Active) continue;
+                    for (int i = 0; i < e.Px.Length; i++)
+                    {
+                        float r = e.R[i];
+                        int x0 = (int)System.Math.Floor(e.Px[i] - r) - bx, x1 = (int)System.Math.Ceiling(e.Px[i] + r) - bx;
+                        int z0 = (int)System.Math.Floor(e.Pz[i] - r) - bz, z1 = (int)System.Math.Ceiling(e.Pz[i] + r) - bz;
+                        if (x1 < 0 || z1 < 0 || x0 >= S || z0 >= S) continue;
+                        int y0 = (int)System.Math.Floor(e.Py[i] - r), y1 = (int)System.Math.Ceiling(e.Py[i] + r);
+                        for (int z = System.Math.Max(0, z0); z <= System.Math.Min(S - 1, z1); z++)
+                        {
+                            for (int x = System.Math.Max(0, x0); x <= System.Math.Min(S - 1, x1); x++)
+                            {
+                                for (int y = System.Math.Max(1, y0); y <= System.Math.Min(H - 1, y1); y++)
+                                {
+                                    float ddx = bx + x + 0.5f - e.Px[i], ddy = y + 0.5f - e.Py[i], ddz = bz + z + 0.5f - e.Pz[i];
+                                    if (ddx * ddx + ddy * ddy * 1.4f + ddz * ddz > r * r) continue;
+                                    int idx = Chunk.Index(x, y, z);
+                                    if (c.Blocks[idx] != (byte)BlockType.Water) c.Blocks[idx] = (byte)BlockType.Air;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>True if a cave entrance opens at the surface within this many blocks (spawn and trees avoid it).</summary>
+        public bool NearEntranceMouth(int x, int z, int distance)
+        {
+            int cx = x / EntranceCell, cz = z / EntranceCell;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (cx + dx < 0 || cz + dz < 0) continue;
+                    var e = GetEntrance(cx + dx, cz + dz);
+                    if (!e.Active) continue;
+                    // The first stretch of the tunnel is near the surface.
+                    for (int i = 0; i < e.Px.Length && i < 20; i++)
+                    {
+                        float ddx = x - e.Px[i], ddz = z - e.Pz[i], r = e.R[i] + distance;
+                        if (ddx * ddx + ddz * ddz <= r * r) return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+}

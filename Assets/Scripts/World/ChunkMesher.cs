@@ -49,15 +49,69 @@ namespace Autonomia
             return world.GetBlock(c.X * S + x, y, c.Z * S + z);
         }
 
-        public static Mesh Build(Chunk c, VoxelWorld world)
+        static Chunk NeighbourChunk(VoxelWorld world, int cx, int cz)
         {
+            if (cx < 0 || cz < 0 || cx >= WorldSettings.ChunksPerSide || cz >= WorldSettings.ChunksPerSide) return null;
+            return world.GetChunk(cx, cz);
+        }
+
+        static bool OpenAt(Chunk n, int y) => n == null || n.Open[y];
+
+        // Cave light per stone layer: warm and dim in soft stone, cold in regular stone, deep violet and
+        // darkest in hard stone. Faces get this tint by how far under the ground the open side is.
+        static readonly Color SoftCave = new Color(0.62f, 0.50f, 0.38f);
+        static readonly Color RegularCave = new Color(0.36f, 0.42f, 0.55f);
+        static readonly Color HardCave = new Color(0.30f, 0.24f, 0.44f);
+
+        /// <summary>How far under the ground (as generated) the open space at (nx, ny, nz) is.</summary>
+        static int DepthAt(Chunk c, int nx, int ny, int nz) => c.GroundAt(Mathf.Clamp(nx, -1, S), Mathf.Clamp(nz, -1, S)) - ny;
+
+        static Color32 FaceColour(Chunk c, BlockType type, int f, int x, int z, int ny, int depth)
+        {
+            if (BlockInfo.Glows(type)) return new Color32(255, 255, 255, 255);
+            float shade = Shade[f];
+            if (depth < 1)
+            {
+                byte sh = (byte)Mathf.RoundToInt(shade * 255f);
+                return new Color32(sh, sh, sh, 255);
+            }
+            int col = Mathf.Clamp(x, 0, S - 1) + Mathf.Clamp(z, 0, S - 1) * S;
+            Color tint = ny >= c.SoftBottom[col] ? SoftCave : ny >= c.HardTop[col] ? RegularCave : HardCave;
+            Color lit = Color.Lerp(Color.white, tint, Mathf.Clamp01(depth / 6f)) * shade;
+            return new Color32((byte)Mathf.RoundToInt(lit.r * 255f), (byte)Mathf.RoundToInt(lit.g * 255f), (byte)Mathf.RoundToInt(lit.b * 255f), 255);
+        }
+
+        /// <summary>Builds the mesh with only the surface (no caves). Used when nobody is looking.</summary>
+        public static Mesh Build(Chunk c, VoxelWorld world) => Build(c, world, Chunk.H, Chunk.H);
+
+        /// <summary>
+        /// Builds the mesh. Faces at the surface (and the first few blocks of a cave mouth) are always
+        /// drawn; cave faces only between viewLo and viewHi, the heights around the player. Drawing
+        /// every cave in 500 blocks of rock would be millions of hidden faces.
+        /// </summary>
+        public static Mesh Build(Chunk c, VoxelWorld world, int viewLo, int viewHi)
+        {
+            int minSurface = int.MaxValue;
+            foreach (short gy in c.Ground) if (gy < minSurface) minSurface = gy;
+
             Verts.Clear(); Uvs.Clear(); Colors.Clear(); Tris.Clear(); WaterTris.Clear();
             const float pad = 0.02f; // keep samples inside the tile so neighbouring tiles never bleed in
             float tileW = 1f / BlockInfo.TileCount;
 
             int top = Mathf.Min(c.MaxY, Chunk.H - 1);
-            for (int y = Mathf.Max(0, c.MinY); y <= top; y++)
+            // Neighbouring chunks (null = outside the world, which counts as open air).
+            var nE = NeighbourChunk(world, c.X + 1, c.Z);
+            var nW = NeighbourChunk(world, c.X - 1, c.Z);
+            var nN = NeighbourChunk(world, c.X, c.Z + 1);
+            var nS = NeighbourChunk(world, c.X, c.Z - 1);
+            for (int y = 0; y <= top; y++)
             {
+                // Skip slices of solid rock where nothing next to them is open: no face can show.
+                bool visible = c.Open[y] || (y > 0 && c.Open[y - 1]) || (y + 1 < Chunk.H && c.Open[y + 1])
+                               || OpenAt(nE, y) || OpenAt(nW, y) || OpenAt(nN, y) || OpenAt(nS, y);
+                if (!visible) continue;
+                if ((y < viewLo - 1 || y > viewHi + 1) && y < minSurface - 3) continue; // only caves out of view here
+
                 for (int z = 0; z < S; z++)
                 {
                     for (int x = 0; x < S; x++)
@@ -76,8 +130,10 @@ namespace Autonomia
                             int tile = BlockInfo.Tile(type, f == 0 ? 0 : f == 1 ? 1 : 2);
                             float u0 = tile * tileW + pad * tileW;
                             float u1 = (tile + 1) * tileW - pad * tileW;
-                            byte sh = (byte)Mathf.RoundToInt(Shade[f] * 255f);
-                            var col = new Color32(sh, sh, sh, 255);
+                            int ny = y + Dir[f, 1];
+                            int depth = DepthAt(c, x + Dir[f, 0], ny, z + Dir[f, 2]);
+                            if (depth >= 3 && (ny < viewLo || ny > viewHi)) continue; // a cave face out of view
+                            var col = FaceColour(c, type, f, x, z, ny, depth);
 
                             int start = Verts.Count;
                             for (int k = 0; k < 4; k++)

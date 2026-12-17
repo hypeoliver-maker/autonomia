@@ -21,6 +21,14 @@ namespace Autonomia.EditorTools
         }
 
         /// <summary>Headless check: generation is deterministic, meshes are built, collision queries work.</summary>
+        static bool HasSurfaceWater(VoxelWorld world, int cx, int cz)
+        {
+            for (int z = 0; z < WorldSettings.ChunkSize; z++)
+                for (int x = 0; x < WorldSettings.ChunkSize; x++)
+                    if (world.Generator.Sample(cx * WorldSettings.ChunkSize + x, cz * WorldSettings.ChunkSize + z).Water >= 0) return true;
+            return false;
+        }
+
         public static void SelfTest()
         {
             bool ok = true;
@@ -45,20 +53,74 @@ namespace Autonomia.EditorTools
             Check(Mathf.Abs(sx - mid) < 100 && Mathf.Abs(sz - mid) < 100, "spawn is near the middle of the world (" + sx + ", " + sz + ")");
             Check(world.GetBlock(mid, 2, mid) == BlockType.HardStone, "hard stone at the bottom of the world");
 
-            // Stone layers under spawn: soft near the surface, regular in the middle, hard at the bottom.
-            Check(world.GetBlock(sx, sy - 20, sz) == BlockType.SoftStone, "soft stone 20 blocks under spawn");
-            Check(world.GetBlock(sx, 320, sz) == BlockType.Stone, "regular stone at y 320");
-            Check(world.GetBlock(sx, 100, sz) == BlockType.HardStone, "hard stone at y 100");
+            // Stone layers under spawn (asked from the generator, so caves don't get in the way):
+            // each layer thinner than the one above it.
+            var gen = world.Generator;
+            Check(gen.StoneAt(sx, sy - 20, sz) == BlockType.SoftStone, "soft stone 20 blocks under spawn");
+            Check(gen.StoneAt(sx, 240, sz) == BlockType.Stone, "regular stone at y 240");
+            Check(gen.StoneAt(sx, 100, sz) == BlockType.HardStone, "hard stone at y 100");
             int softCount = 0, regularCount = 0, hardCount = 0;
-            for (int y = 0; y < sy; y++)
+            for (int y = 0; y < sy - 4; y++)
             {
-                var layerBlock = world.GetBlock(sx, y, sz);
+                var layerBlock = gen.StoneAt(sx, y, sz);
                 if (layerBlock == BlockType.SoftStone) softCount++;
                 else if (layerBlock == BlockType.Stone) regularCount++;
                 else if (layerBlock == BlockType.HardStone) hardCount++;
             }
-            Check(softCount >= 80 && softCount <= 140 && regularCount >= 230 && regularCount <= 270 && hardCount >= 175 && hardCount <= 205,
-                  "stone layer thickness under spawn (soft " + softCount + ", regular " + regularCount + ", hard " + hardCount + ")");
+            Check(softCount > regularCount && regularCount > hardCount && hardCount >= 130,
+                  "each stone layer is thinner than the one above (soft " + softCount + ", regular " + regularCount + ", hard " + hardCount + ")");
+
+            // Caves, in a 220 x 220 block area around the middle of the world.
+            {
+                int cm = WorldSettings.ChunksPerSide / 2;
+                long softOpen = 0, regOpen = 0, hardOpen = 0, nearBorder = 0, lavaBlocks = 0, caveWater = 0, caveLeaks = 0;
+                for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
+                {
+                    for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
+                    {
+                        var ch = world.GetChunk(ccx, ccz);
+                        for (int z = 0; z < WorldSettings.ChunkSize; z++)
+                        {
+                            for (int x = 0; x < WorldSettings.ChunkSize; x++)
+                            {
+                                int ci = x + z * WorldSettings.ChunkSize, gr = ch.GroundAt(x, z);
+                                int ht = ch.HardTop[ci], sb = ch.SoftBottom[ci];
+                                int wx = ccx * WorldSettings.ChunkSize + x, wz = ccz * WorldSettings.ChunkSize + z;
+                                for (int y = 1; y < gr - 2; y++)
+                                {
+                                    var bt = (BlockType)ch.Blocks[Chunk.Index(x, y, z)];
+                                    bool open = bt == BlockType.Air || bt == BlockType.Water || bt == BlockType.Lava;
+                                    if (!open) continue;
+                                    if (y >= sb) softOpen++; else if (y >= ht) regOpen++; else hardOpen++;
+                                    if (Mathf.Abs(y - sb) < 3 || Mathf.Abs(y - ht) < 3) nearBorder++;
+                                    if (bt == BlockType.Lava) lavaBlocks++;
+                                    if (bt == BlockType.Water) caveWater++;
+                                    if (bt == BlockType.Water || bt == BlockType.Lava)
+                                    {
+                                        // A liquid must never have air beside or under it (it would hang in the air).
+                                        if (world.GetBlock(wx + 1, y, wz) == BlockType.Air || world.GetBlock(wx - 1, y, wz) == BlockType.Air ||
+                                            world.GetBlock(wx, y, wz + 1) == BlockType.Air || world.GetBlock(wx, y, wz - 1) == BlockType.Air ||
+                                            world.GetBlock(wx, y - 1, wz) == BlockType.Air) caveLeaks++;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Check(softOpen > 10000 && regOpen > 50000 && hardOpen > 500,
+                      "caves in every stone layer (open blocks: soft " + softOpen + ", regular " + regOpen + ", hard " + hardOpen + ")");
+                Check(nearBorder == 0, "no cave crosses from one stone layer into another (" + nearBorder + " open blocks at a border)");
+                Check(lavaBlocks > 0, "lava lakes at the bottom of the regular stone caves (" + lavaBlocks + " lava blocks)");
+                Check(caveWater > 0, "big rooms in the soft stone with pools of water (" + caveWater + " water blocks underground)");
+                Check(caveLeaks == 0, "no water or lava hangs in the air in caves (" + caveLeaks + " leaks)");
+
+                bool entrance = false;
+                for (int z = mid - 300; z <= mid + 300 && !entrance; z += 4)
+                    for (int x = mid - 300; x <= mid + 300 && !entrance; x += 4)
+                        if (gen.Caves.NearEntranceMouth(x, z, 0)) entrance = true;
+                Check(entrance, "a cave entrance opens within 300 blocks of the middle of the world");
+                Check(!gen.Caves.NearEntranceMouth(sx, sz, 5), "spawn is not on top of a cave entrance");
+            }
             Check(sy > 500, "about 500 blocks of stone below the surface (spawn at y " + sy + ")");
             Check(world.GetBlock(-1, 10, 10) == BlockType.Air && world.GetBlock(WorldSettings.SizeBlocks, 10, 10) == BlockType.Air, "outside the fixed world is air");
 
@@ -66,6 +128,15 @@ namespace Autonomia.EditorTools
             var c = world.EnsureMesh(WorldSettings.ChunksPerSide / 2, WorldSettings.ChunksPerSide / 2);
             int verts = c.Object.GetComponent<MeshFilter>().sharedMesh.vertexCount;
             Check(verts > 1000 && verts % 4 == 0, "centre chunk mesh built (" + verts + " vertices)");
+            // Caves are only meshed near the player's height: the surface-only mesh must stay small.
+            {
+                var mid2 = world.GetChunk(WorldSettings.ChunksPerSide / 2, WorldSettings.ChunksPerSide / 2);
+                var surfaceOnly = ChunkMesher.Build(mid2, world);
+                var withCaves = ChunkMesher.Build(mid2, world, sy - 120, sy - 20);
+                Check(surfaceOnly.vertexCount < 8000 && withCaves.vertexCount > surfaceOnly.vertexCount,
+                      "caves are drawn only near the player (surface " + surfaceOnly.vertexCount + " vertices, with nearby caves " + withCaves.vertexCount + ")");
+                Object.DestroyImmediate(surfaceOnly); Object.DestroyImmediate(withCaves);
+            }
             var corner = world.EnsureMesh(0, 0);
             Check(corner.HasMesh, "corner chunk meshes without errors");
             var far = world.EnsureMesh(WorldSettings.ChunksPerSide - 1, WorldSettings.ChunksPerSide - 1);
@@ -157,7 +228,7 @@ namespace Autonomia.EditorTools
                 for (int cx = cmid - 7; cx < cmid + 7 && wet == null; cx++)
                 {
                     var ch = world.GetChunk(cx, cz);
-                    if (System.Array.IndexOf(ch.Blocks, (byte)BlockType.Water) >= 0) wet = world.EnsureMesh(cx, cz);
+                    if (HasSurfaceWater(world, cx, cz)) wet = world.EnsureMesh(cx, cz);
                 }
             Check(wet != null && wet.Object.GetComponent<MeshFilter>().sharedMesh.subMeshCount == 2
                   && wet.Object.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(1) > 0
