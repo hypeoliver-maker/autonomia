@@ -45,6 +45,19 @@ namespace Autonomia.EditorTools
             Check(Recipes.Match(Grid(3, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, null, ItemId.Stick, null, null, ItemId.Stick, null), 3)?.Output == (ushort)ItemId.IronPickaxe, "iron pickaxe recipe");
             Check(Recipes.Match(Grid(2, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, ItemId.Stick), 2) == null, "3 x 3 recipes don't work in the 2 x 2 grid");
             Check(Recipes.SmeltFor((ushort)ItemId.IronPebble)?.Output == (ushort)ItemId.IronIngot, "iron pebbles smelt into iron");
+            Check(Recipes.SmeltFor((ushort)BlockType.Sand)?.Output == (ushort)BlockType.Glass, "sand smelts into glass");
+            var wafer = Recipes.SmeltFor((ushort)BlockType.Glass);
+            Check(wafer != null && wafer.Output == (ushort)ItemId.SiliconWafer && wafer.ElectricOnly, "glass smelts into a silicon wafer, in the electric furnace only");
+            Check(Recipes.Match(Grid(3, BlockType.Glass, BlockType.Glass, BlockType.Glass, ItemId.ElectronicCircuit, BlockType.Generator, ItemId.ElectronicCircuit, ItemId.SiliconWafer, ItemId.SiliconWafer, ItemId.SiliconWafer), 3)?.Output == (ushort)BlockType.SolarPanel,
+                  "solar panel: glass, 2 circuits, a generator and 3 silicon wafers");
+            Check(Recipes.Match(Grid(3, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, BlockType.ClayKiln, ItemId.IronIngot, ItemId.IronIngot, ItemId.CopperCoil, ItemId.IronIngot), 3)?.Output == (ushort)BlockType.Generator,
+                  "generator needs a copper coil");
+            Check(Recipes.Match(Grid(3, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.CopperIngot, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire), 3)?.Output == (ushort)ItemId.TinWireCoil,
+                  "8 tin wire around a copper ingot make a tin wire coil");
+            Check(Recipes.Match(Grid(3, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, ItemId.TinWire, ItemId.IronIngot, ItemId.TinWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire), 3)?.Output == (ushort)ItemId.ElectronicCircuit,
+                  "electronic circuit: insulated wire top and bottom, tin wire and iron in the middle");
+            Check(Recipes.Match(Grid(3, null, BlockType.InsulatedCopperWire, null, ItemId.TinIngot, ItemId.TinWireCoil, ItemId.TinIngot, ItemId.TinIngot, ItemId.TinWireCoil, ItemId.TinIngot), 3)?.Output == (ushort)ItemId.BatteryCell,
+                  "battery cell: insulated wire, tin on the sides, tin wire coils in the middle (no coal)");
 
             // Mining rules.
             Check(!Mining.BreakTime(BlockType.SoftStone, 0, out _, out _), "soft stone can't be mined by hand");
@@ -118,6 +131,9 @@ namespace Autonomia.EditorTools
             kiln.Slots[1] = ItemStack.Of(BlockType.Log, 1);
             for (int i = 0; i < 230; i++) machines.Step(0.1f);
             Check(kiln.Slots[2].id == (ushort)ItemId.IronIngot && kiln.Slots[2].count == 2, "the clay kiln smelts iron pebbles into iron with a log for fuel");
+            kiln.Slots[0] = ItemStack.Of(BlockType.Glass, 1); kiln.Slots[1] = ItemStack.Of(BlockType.Log, 1); kiln.Slots[2] = default; kiln.Fuel = 0f;
+            for (int i = 0; i < 300; i++) machines.Step(0.1f);
+            Check(kiln.Slots[2].IsEmpty && kiln.Slots[0].count == 1, "the clay kiln can't make silicon wafers");
 
             world.SetBlock(bx + 2, by, bz, BlockType.Generator);
             world.SetBlock(bx + 3, by, bz, BlockType.CopperWire);

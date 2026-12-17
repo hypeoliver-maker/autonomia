@@ -171,12 +171,19 @@ namespace Autonomia
             foreach (var n in networks) TickNetwork(n, dt);
         }
 
-        static bool CanSmelt(ItemStack input, ItemStack output)
+        static bool CanSmelt(ItemStack input, ItemStack output, bool electric)
         {
             if (input.IsEmpty) return false;
             var r = Recipes.SmeltFor(input.id);
-            if (r == null) return false;
+            if (r == null || (r.ElectricOnly && !electric)) return false;
             return output.IsEmpty || (output.id == r.Output && output.count + r.Count <= ItemInfo.MaxStackOf(r.Output));
+        }
+
+        /// <summary>Seconds to smelt one of this item (10 for most things).</summary>
+        public static float SmeltTime(ItemStack input)
+        {
+            var r = input.IsEmpty ? null : Recipes.SmeltFor(input.id);
+            return r == null ? SmeltSeconds : r.Seconds;
         }
 
         static void FinishSmelt(ref ItemStack input, ref ItemStack output)
@@ -191,7 +198,7 @@ namespace Autonomia
         /// <summary>Clay kiln: burns wood, charcoal or coal to smelt one item every 10 seconds.</summary>
         static void TickKiln(BlockEntity e, float dt)
         {
-            bool can = CanSmelt(e.Slots[0], e.Slots[2]);
+            bool can = CanSmelt(e.Slots[0], e.Slots[2], false);
             if (e.Fuel <= 0f && can && !e.Slots[1].IsEmpty && ItemInfo.FuelSeconds(e.Slots[1].id) > 0f)
             {
                 e.FuelMax = e.Fuel = ItemInfo.FuelSeconds(e.Slots[1].id);
@@ -202,7 +209,7 @@ namespace Autonomia
             if (e.Fuel > 0f && can)
             {
                 e.Progress += dt;
-                if (e.Progress >= SmeltSeconds) { e.Progress = 0f; FinishSmelt(ref e.Slots[0], ref e.Slots[2]); }
+                if (e.Progress >= SmeltTime(e.Slots[0])) { e.Progress = 0f; FinishSmelt(ref e.Slots[0], ref e.Slots[2]); }
             }
             else if (!can) e.Progress = 0f;
         }
@@ -227,7 +234,7 @@ namespace Autonomia
                     case BlockType.SolarPanel: solar += SolarW * Daylight(); break;
                     case BlockType.Generator: generators.Add(e); break;
                     case BlockType.ElectricFurnace:
-                        if (CanSmelt(e.Slots[0], e.Slots[1])) { demand += FurnaceW; furnaces.Add(e); }
+                        if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += FurnaceW; furnaces.Add(e); }
                         else e.Progress = 0f;
                         break;
                     case BlockType.BatteryBox: batteries.Add(e); storage += BatteryWh; stored += e.Energy; break;
@@ -280,7 +287,7 @@ namespace Autonomia
             foreach (var f in furnaces)
             {
                 f.Progress += dt * share;
-                if (f.Progress >= SmeltSeconds) { f.Progress = 0f; FinishSmelt(ref f.Slots[0], ref f.Slots[1]); }
+                if (f.Progress >= SmeltTime(f.Slots[0])) { f.Progress = 0f; FinishSmelt(ref f.Slots[0], ref f.Slots[1]); }
             }
 
             n.SupplyW = supply; n.DemandW = demand; n.DeliveredW = delivered;

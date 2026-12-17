@@ -218,6 +218,7 @@ namespace Autonomia
 
         static bool IsFuel(ushort id) => ItemInfo.FuelSeconds(id) > 0f;
         static bool IsSmeltable(ushort id) => Recipes.SmeltFor(id) != null;
+        static bool IsKilnSmeltable(ushort id) { var r = Recipes.SmeltFor(id); return r != null && !r.ElectricOnly; }
         static bool Nothing(ushort id) => false;
 
         static void DrawMachine(GameManager gm, Rect top, ref ItemStack held, float s)
@@ -245,14 +246,14 @@ namespace Autonomia
 
                 case BlockType.ClayKiln:
                     GUI.Label(new Rect(cx - 3.4f * slot, y - 4f * s, slot * 1.2f, 20f * s), "Smelt", text);
-                    Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s, IsSmeltable);
+                    Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s, IsKilnSmeltable);
                     GUI.Label(new Rect(cx - 3.4f * slot, y + slot + 18f * s, slot * 1.2f, 20f * s), "Fuel", text);
                     Slot(new Rect(cx - 2.2f * slot, y + slot + 12f * s, slot - 2f * s, slot - 2f * s), m.Slots, 1, ref held, s, IsFuel);
-                    Bar(new Rect(cx - 2f * slot, y + 30f * s, slot * 2.6f, 12f * s), m.Progress / Machines.SmeltSeconds, new Color(1f, 0.8f, 0.3f));
+                    Bar(new Rect(cx - 2f * slot, y + 30f * s, slot * 2.6f, 12f * s), m.Progress / Machines.SmeltTime(m.Slots[0]), new Color(1f, 0.8f, 0.3f));
                     Bar(new Rect(cx - 1f * slot, y + slot + 30f * s, slot * 1.6f, 8f * s), m.FuelMax > 0f ? m.Fuel / m.FuelMax : 0f, new Color(1f, 0.4f, 0.1f));
                     Slot(new Rect(cx + 1.2f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 2, ref held, s, Nothing);
                     GUI.Label(new Rect(cx + 2.4f * slot, y + 10f * s, slot * 2.2f, slot * 2f),
-                        "Burns logs, planks, sticks, charcoal or coal.\nSmelts ore and iron pebbles into ingots, logs into charcoal, raw chicken into cooked.", text);
+                        "Burns logs, planks, sticks, charcoal or coal.\nSmelts ore and iron pebbles into ingots, logs into charcoal, sand into glass, raw chicken into cooked.", text);
                     break;
 
                 case BlockType.Generator:
@@ -267,7 +268,7 @@ namespace Autonomia
                 case BlockType.ElectricFurnace:
                     GUI.Label(new Rect(cx - 3.4f * slot, y - 4f * s, slot * 1.2f, 20f * s), "Smelt", text);
                     Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s, IsSmeltable);
-                    Bar(new Rect(cx - 2.2f * slot, y + 36f * s, slot * 2f, 12f * s), m.Progress / Machines.SmeltSeconds, new Color(1f, 0.8f, 0.3f));
+                    Bar(new Rect(cx - 2.2f * slot, y + 36f * s, slot * 2f, 12f * s), m.Progress / Machines.SmeltTime(m.Slots[0]), new Color(1f, 0.8f, 0.3f));
                     Slot(new Rect(cx - 0.1f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 1, ref held, s, Nothing);
                     GUI.Label(new Rect(cx + 1.1f * slot, y, top.width / 2f - slot, slot * 2f),
                         $"Uses {Machines.FurnaceW:0} W while smelting (10 s an item at full power).\n" + netText, text);
@@ -375,7 +376,8 @@ namespace Autonomia
                 DrawSlot(new Rect(x, yy, slot, slot), ItemStack.Of(sm.Input), false, s);
                 GUI.Label(new Rect(x + slot, yy, 30f * s, slot), "->", centre);
                 DrawSlot(new Rect(x + slot + 30f * s, yy, slot, slot), ItemStack.Of(sm.Output, sm.Count), false, s);
-                GUI.Label(new Rect(x + 2 * slot + 40f * s, yy + 8f * s, 300f * s, slot), ItemInfo.Name(sm.Input) + "  to  " + ItemInfo.Name(sm.Output), text);
+                GUI.Label(new Rect(x + 2 * slot + 40f * s, yy + 8f * s, 360f * s, slot), ItemInfo.Name(sm.Input) + "  to  " + ItemInfo.Name(sm.Output) +
+                    (sm.ElectricOnly ? $"  <color=#ffd24a>(electric furnace only, {sm.Seconds:0} s)</color>" : ""), text);
                 i++;
             }
         }

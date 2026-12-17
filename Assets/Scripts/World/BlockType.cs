@@ -48,11 +48,12 @@ namespace Autonomia
         RubberLog = 36,      // trunk of a rubber tree: tap it with a tree tap for rubber
         FlintPebble = 37,    // a flint lying on the ground (small, not solid)
         IronPebble = 38,     // a rare iron pebble lying on the ground (small, not solid)
+        Glass = 39,          // smelted from sand (drawn as a plain block for now)
     }
 
     public static class BlockInfo
     {
-        public const int TileCount = 41;
+        public const int TileCount = 42;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -103,6 +104,7 @@ namespace Autonomia
                 case BlockType.RubberLog: return face == 2 ? 38 : 21;
                 case BlockType.FlintPebble: return 39;
                 case BlockType.IronPebble: return 40;
+                case BlockType.Glass: return 41;
                 default: return 3;
             }
         }

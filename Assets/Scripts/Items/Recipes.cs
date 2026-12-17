@@ -25,6 +25,8 @@ namespace Autonomia
     {
         public ushort Input, Output;
         public int Count = 1;
+        public float Seconds = 10f;     // smelting time at full heat / full power
+        public bool ElectricOnly;        // only the electric furnace gets hot enough
     }
 
     public static class Recipes
@@ -45,8 +47,8 @@ namespace Autonomia
         static void Shapeless(int tier, ushort output, int count, params ushort[] items) =>
             All.Add(new Recipe { Tier = tier, Ingredients = items, Output = output, Count = count });
 
-        static void Smelt(ushort input, ushort output, int count = 1) =>
-            Smelting.Add(new SmeltRecipe { Input = input, Output = output, Count = count });
+        static void Smelt(ushort input, ushort output, int count = 1, float seconds = 10f, bool electricOnly = false) =>
+            Smelting.Add(new SmeltRecipe { Input = input, Output = output, Count = count, Seconds = seconds, ElectricOnly = electricOnly });
 
         static Recipes()
         {
@@ -67,14 +69,23 @@ namespace Autonomia
             // ---- tier 1: power ----
             Shaped(1, B(BlockType.CopperWire), 6, new[] { "CCC" }, 'C', I(ItemId.CopperIngot));
             Shapeless(1, B(BlockType.InsulatedCopperWire), 1, B(BlockType.CopperWire), I(ItemId.Rubber));
-            Shaped(1, B(BlockType.Generator), 1, new[] { "III", "IKI", "IWI" },
-                'I', I(ItemId.IronIngot), 'K', B(BlockType.ClayKiln), 'W', B(BlockType.CopperWire));
-            Shaped(1, B(BlockType.ElectricFurnace), 1, new[] { "CWC", "CKC", "CCC" },
-                'C', I(ItemId.CopperIngot), 'K', B(BlockType.ClayKiln), 'W', B(BlockType.CopperWire));
-            Shaped(1, B(BlockType.SolarPanel), 1, new[] { "CCC", "TWT", "III" },
-                'C', I(ItemId.CopperIngot), 'T', I(ItemId.TinIngot), 'W', B(BlockType.CopperWire), 'I', I(ItemId.IronIngot));
-            Shaped(1, I(ItemId.BatteryCell), 1, new[] { ".W.", "TKT", "TKT" },
-                'W', B(BlockType.CopperWire), 'T', I(ItemId.TinIngot), 'K', I(ItemId.Coal));
+            Shaped(1, I(ItemId.CopperCoil), 1, new[] { "WWW", "WIW", "WWW" }, 'W', B(BlockType.CopperWire), 'I', I(ItemId.IronIngot));
+            Shaped(1, I(ItemId.DenseCopperCoil), 1, new[] { "WCW", "CIC", "WCW" },
+                'W', B(BlockType.CopperWire), 'C', I(ItemId.CopperCoil), 'I', I(ItemId.IronIngot));
+            Shaped(1, B(BlockType.Generator), 1, new[] { "III", "IKI", "ICI" },
+                'I', I(ItemId.IronIngot), 'K', B(BlockType.ClayKiln), 'C', I(ItemId.CopperCoil));
+            Shaped(1, B(BlockType.ElectricFurnace), 1, new[] { "IWI", "IKI", "ICI" },
+                'I', I(ItemId.IronIngot), 'C', I(ItemId.CopperIngot), 'K', B(BlockType.ClayKiln), 'W', B(BlockType.CopperWire));
+            // Solar panels are meant to be a big project: glass, two circuits, a whole generator, and
+            // silicon wafers that only a working electric furnace can make.
+            Shaped(1, B(BlockType.SolarPanel), 1, new[] { "GGG", "EKE", "SSS" },
+                'G', B(BlockType.Glass), 'E', I(ItemId.ElectronicCircuit), 'K', B(BlockType.Generator), 'S', I(ItemId.SiliconWafer));
+            Shaped(1, I(ItemId.TinWire), 6, new[] { "TTT" }, 'T', I(ItemId.TinIngot));
+            Shaped(1, I(ItemId.ElectronicCircuit), 1, new[] { "WWW", "TIT", "WWW" },
+                'W', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinWire), 'I', I(ItemId.IronIngot));
+            Shaped(1, I(ItemId.TinWireCoil), 1, new[] { "WWW", "WCW", "WWW" }, 'W', I(ItemId.TinWire), 'C', I(ItemId.CopperIngot));
+            Shaped(1, I(ItemId.BatteryCell), 1, new[] { ".I.", "TKT", "TKT" },
+                'I', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinIngot), 'K', I(ItemId.TinWireCoil));
             Shaped(1, B(BlockType.BatteryBox), 1, new[] { "PIP", "BBB", "PPP" },
                 'P', B(BlockType.Planks), 'I', B(BlockType.InsulatedCopperWire), 'B', I(ItemId.BatteryCell));
 
@@ -86,6 +97,8 @@ namespace Autonomia
             Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot));
             Smelt(I(ItemId.TinOreChunk), I(ItemId.TinIngot));
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken));
+            Smelt(B(BlockType.Sand), B(BlockType.Glass));
+            Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true);
         }
 
         public static SmeltRecipe SmeltFor(ushort input)

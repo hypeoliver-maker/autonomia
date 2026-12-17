@@ -33,6 +33,12 @@ namespace Autonomia
         CookedChicken,
         Cheeseburger,      // dev mode only: fills health and food completely
         QuantumDrill,      // dev mode only: breaks anything very fast, never wears out
+        TinWire,           // a crafting part (not placed in the world)
+        TinWireCoil,       // tin wire wound around a copper core: the heart of a battery cell
+        ElectronicCircuit, // the game's stand-in for redstone: a part for electric machines
+        SiliconWafer,      // glass smelted again in the electric furnace: needed for solar panels
+        CopperCoil,        // copper wire around an iron core: the heart of a generator
+        DenseCopperCoil,   // a coil of coils, for later (tier 2) machines
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -65,6 +71,12 @@ namespace Autonomia
                 case ItemId.RawChicken: return "Raw chicken";
                 case ItemId.CookedChicken: return "Cooked chicken";
                 case ItemId.QuantumDrill: return "Quantum drill";
+                case ItemId.TinWire: return "Tin wire";
+                case ItemId.TinWireCoil: return "Tin wire coil";
+                case ItemId.ElectronicCircuit: return "Electronic circuit";
+                case ItemId.SiliconWafer: return "Silicon wafer";
+                case ItemId.CopperCoil: return "Copper coil";
+                case ItemId.DenseCopperCoil: return "Dense copper coil";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -130,6 +142,12 @@ namespace Autonomia
                 case ItemId.CookedChicken: return new Color(0.70f, 0.42f, 0.18f);
                 case ItemId.Cheeseburger: return new Color(0.95f, 0.75f, 0.20f);
                 case ItemId.QuantumDrill: return new Color(0.70f, 0.30f, 0.95f);
+                case ItemId.TinWire: return new Color(0.70f, 0.72f, 0.76f);
+                case ItemId.TinWireCoil: return new Color(0.80f, 0.60f, 0.45f);
+                case ItemId.ElectronicCircuit: return new Color(0.15f, 0.45f, 0.20f);
+                case ItemId.SiliconWafer: return new Color(0.35f, 0.38f, 0.55f);
+                case ItemId.CopperCoil: return new Color(0.80f, 0.45f, 0.22f);
+                case ItemId.DenseCopperCoil: return new Color(0.60f, 0.30f, 0.12f);
                 default: return Color.magenta;
             }
         }
@@ -158,6 +176,7 @@ namespace Autonomia
                 case BlockType.BatteryBox: return new Color(0.20f, 0.20f, 0.22f);
                 case BlockType.CopperWire: return new Color(0.85f, 0.48f, 0.25f);
                 case BlockType.InsulatedCopperWire: return new Color(0.10f, 0.10f, 0.10f);
+                case BlockType.Glass: return new Color(0.78f, 0.88f, 0.93f);
                 case BlockType.Leaves:
                 case BlockType.LeavesLight:
                 case BlockType.PineNeedles: return new Color(0.2f, 0.46f, 0.17f);
@@ -183,6 +202,12 @@ namespace Autonomia
                 case ItemId.TinIngot: return "Sn";
                 case ItemId.Cobaltine: return "Co";
                 case ItemId.QuantumDrill: return "QD";
+                case ItemId.TinWire: return "tw";
+                case ItemId.TinWireCoil: return "TC";
+                case ItemId.ElectronicCircuit: return "EC";
+                case ItemId.SiliconWafer: return "Si";
+                case ItemId.CopperCoil: return "CC";
+                case ItemId.DenseCopperCoil: return "DC";
             }
             if (IsBlock(id))
             {

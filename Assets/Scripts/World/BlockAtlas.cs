@@ -77,6 +77,10 @@ namespace Autonomia
                 case 39: // flint: dark glassy grey-black
                     spread = 0.30f;
                     return (x + y) % 5 == 0 ? new Color(0.45f, 0.45f, 0.50f) : new Color(0.16f, 0.16f, 0.19f);
+                case 41: // glass: pale blue-white pane with a frame and a glint
+                    spread = 0.04f;
+                    if (x == 0 || y == 0 || x == 15 || y == 15) return new Color(0.70f, 0.78f, 0.82f);
+                    return (x - y == 3 || x - y == 4) && x < 10 ? new Color(0.95f, 0.98f, 1f) : new Color(0.78f, 0.88f, 0.93f);
                 default: // 40 iron pebble: rusty brown with orange specks
                     spread = 0.25f;
                     return (x * 7 + y * 3) % 6 == 0 ? new Color(0.85f, 0.45f, 0.20f) : new Color(0.45f, 0.30f, 0.24f);
