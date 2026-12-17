@@ -28,7 +28,7 @@ Rules that follow from this:
 | World, biomes, seed, terrain generation: lakes, ponds, rivers, mountains, bigger world | Opus 5.5 session | `Assets/Scripts/World/` |
 | UI and menus | Sonnet 5.5 session (medium effort) | `Assets/Scripts/UI/` |
 | Trees (models and blueprints) and chickens | the trees-and-chickens session | `Assets/Scripts/Nature/` |
-| The game's look: screen filter, night and cave darkness, the industrial block textures | the look-and-shader session | `Assets/Scripts/Rendering/`, `Assets/Resources/IndustrialFilter.shader` (block textures live in `World/BlockAtlas.cs`; it may edit the painters there with Oliver's OK) |
+| The game's look (industrial block textures, night and cave darkness), item icons, items dropped on the ground | the look-and-shader session | `Assets/Scripts/Icons/`, `Assets/Scripts/Drops/`, `Assets/Editor/IconPreview.cs` (block textures live in `World/BlockAtlas.cs`; it may edit the painters there with Oliver's OK) |
 
 Anything not in the table (player, inventory, saving, ...) belongs to whoever Oliver asked to build it. If the
 owner is unclear, ask Oliver before editing. Update this table when the split changes.

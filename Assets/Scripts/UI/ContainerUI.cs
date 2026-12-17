@@ -56,14 +56,31 @@ namespace Autonomia
             GUI.DrawTexture(new Rect(r.x + b, r.y + b, r.width - 2 * b, r.height - 2 * b), Texture2D.whiteTexture);
             if (!st.IsEmpty)
             {
-                float p = r.width * 0.18f;
+                float p = r.width * 0.12f;
                 var icon = new Rect(r.x + p, r.y + p, r.width - 2 * p, r.height - 2 * p);
-                GUI.color = ItemInfo.Colour(st.id);
-                GUI.DrawTexture(icon, Texture2D.whiteTexture);
-                GUI.color = Color.white;
-                string code = ItemInfo.Code(st.id);
-                if (code.Length > 0) GUI.Label(icon, code, r.width < 40f * s ? tiny : centre);
-                if (st.count > 1) GUI.Label(new Rect(r.x, r.y, r.width - 3f * s, r.height - 1f * s), st.count.ToString(), small);
+                if (ItemIcons.TryGet(st.id, out Rect tc))
+                {
+                    // Pixel-art icon (Scripts/Icons/ItemIcons.cs).
+                    GUI.color = Color.white;
+                    GUI.DrawTextureWithTexCoords(icon, ItemIcons.Atlas, tc);
+                }
+                else
+                {
+                    GUI.color = ItemInfo.Colour(st.id);
+                    GUI.DrawTexture(icon, Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                    string code = ItemInfo.Code(st.id);
+                    if (code.Length > 0) GUI.Label(icon, code, r.width < 40f * s ? tiny : centre);
+                }
+                if (st.count > 1)
+                {
+                    var cr = new Rect(r.x, r.y, r.width - 3f * s, r.height - 1f * s);
+                    var keep = small.normal.textColor;
+                    small.normal.textColor = Color.black; // shadow, so the count reads on light icons
+                    GUI.Label(new Rect(cr.x + 1f, cr.y + 1f, cr.width, cr.height), st.count.ToString(), small);
+                    small.normal.textColor = keep;
+                    GUI.Label(cr, st.count.ToString(), small);
+                }
                 int dur = ItemInfo.Durability(st.id);
                 if (dur > 0 && st.wear > 0)
                 {
@@ -232,16 +249,12 @@ namespace Autonomia
             }
             GUI.Label(new Rect(top.x, top.y, top.width, 26f * s), "<b>" + ItemInfo.Name((ushort)m.Type) + "</b>", text);
             float y = top.y + 34f * s, cx = top.x + top.width / 2f;
-            var net = m.Net;
-            string netText = net == null ? "Not connected: link it to other power blocks with copper wire."
-                : $"Network: {net.SupplyW:0} W made, {net.DemandW:0} W wanted, batteries {net.StoredWh:0} / {net.StorageWh:0} Wh";
 
             switch (m.Type)
             {
                 case BlockType.Crate:
                     for (int i = 0; i < 9; i++)
                         Slot(new Rect(cx - 4.5f * slot + i * slot, y + 10f * s, slot - 2f * s, slot - 2f * s), m.Slots, i, ref held, s);
-                    GUI.Label(new Rect(top.x, y + slot + 16f * s, top.width, 24f * s), "Small crate: 9 slots. Bigger crates come later.", text);
                     break;
 
                 case BlockType.ClayKiln:
@@ -252,17 +265,12 @@ namespace Autonomia
                     Bar(new Rect(cx - 2f * slot, y + 30f * s, slot * 2.6f, 12f * s), m.Progress / Machines.SmeltTime(m.Slots[0]), new Color(1f, 0.8f, 0.3f));
                     Bar(new Rect(cx - 1f * slot, y + slot + 30f * s, slot * 1.6f, 8f * s), m.FuelMax > 0f ? m.Fuel / m.FuelMax : 0f, new Color(1f, 0.4f, 0.1f));
                     Slot(new Rect(cx + 1.2f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 2, ref held, s, Nothing);
-                    GUI.Label(new Rect(cx + 2.4f * slot, y + 10f * s, slot * 2.2f, slot * 2f),
-                        "Burns logs, planks, sticks, charcoal or coal.\nSmelts ore and iron pebbles into ingots, logs into charcoal, sand into glass, raw chicken into cooked.", text);
                     break;
 
                 case BlockType.Generator:
                     GUI.Label(new Rect(cx - 3.4f * slot, y - 4f * s, slot * 1.2f, 20f * s), "Fuel", text);
                     Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s, IsFuel);
                     Bar(new Rect(cx - 2.2f * slot, y + 36f * s, slot * 2f, 10f * s), m.FuelMax > 0f ? m.Fuel / m.FuelMax : 0f, new Color(1f, 0.4f, 0.1f));
-                    GUI.Label(new Rect(cx, y, top.width / 2f, slot * 2f),
-                        (m.Fuel > 0f ? $"<b>Burning: {Machines.GeneratorW:0} W</b>" : "Idle (burns only when something needs power)") +
-                        "\nCoal or charcoal: 80 s each.\n" + netText, text);
                     break;
 
                 case BlockType.ElectricFurnace:
@@ -270,26 +278,24 @@ namespace Autonomia
                     Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s, IsSmeltable);
                     Bar(new Rect(cx - 2.2f * slot, y + 36f * s, slot * 2f, 12f * s), m.Progress / Machines.SmeltTime(m.Slots[0]), new Color(1f, 0.8f, 0.3f));
                     Slot(new Rect(cx - 0.1f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 1, ref held, s, Nothing);
-                    GUI.Label(new Rect(cx + 1.1f * slot, y, top.width / 2f - slot, slot * 2f),
-                        $"Uses {Machines.FurnaceW:0} W while smelting (10 s an item at full power).\n" + netText, text);
                     break;
 
                 case BlockType.BatteryBox:
                     Bar(new Rect(cx - 3f * slot, y + 16f * s, slot * 6f, 20f * s), m.Energy / Machines.BatteryWh, new Color(0.3f, 0.9f, 0.35f));
                     GUI.Label(new Rect(cx - 3f * slot, y + 44f * s, slot * 7f, slot * 1.6f),
-                        $"<b>{m.Energy:0} / {Machines.BatteryWh:0} Wh</b>  (charges and discharges at up to {Machines.BatteryRateW:0} W)\n" + netText, text);
+                        $"<b>{m.Energy:0} / {Machines.BatteryWh:0} Wh</b>", text);
                     break;
 
                 case BlockType.SolarPanel:
                     GUI.Label(new Rect(cx - 4f * slot, y + 10f * s, slot * 8f, slot * 2f),
-                        $"Makes up to {Machines.SolarW:0} W in full sunlight, nothing at night.\n" + netText, text);
+                        $"Up to {Machines.SolarW:0} W in sunlight", text);
                     break;
             }
         }
 
         // ---- recipe book ---------------------------------------------------------------------
 
-        static readonly string[] Tabs = { "Tier 0", "Tier 1", "Smelting" };
+        static readonly string[] Tabs = { "Tier 0", "Tier 1" };
 
         static void DrawBook(float s)
         {
@@ -305,7 +311,6 @@ namespace Autonomia
             }
 
             float y0 = r.y + 92f * s, cellW = (w - 40f * s) / 2f, cellH = 150f * s;
-            if (bookTab == 2) { DrawSmelting(r, y0, s); return; }
 
             var list = new System.Collections.Generic.List<Recipe>();
             foreach (var rec in Recipes.All) if (rec.Tier == bookTab) list.Add(rec);
@@ -360,26 +365,6 @@ namespace Autonomia
             string how = rec.Pattern == null ? "any order" : "this shape";
             GUI.Label(new Rect(ox + slot + 14f * s, gy, cell.xMax - ox - slot - 18f * s, cell.height - 12f * s),
                 $"<b>{ItemInfo.Name(rec.Output)}</b>{(rec.Count > 1 ? " x" + rec.Count : "")}\n{where}, {how}", text);
-        }
-
-        static void DrawSmelting(Rect r, float y0, float s)
-        {
-            float slot = 40f * s, y = y0;
-            GUI.Label(new Rect(r.x + 20f * s, y, r.width - 40f * s, 50f * s),
-                "In the <b>clay kiln</b> (fuel: logs, planks, sticks, charcoal, coal) or the <b>electric furnace</b> (1500 W). 10 s per item.\n" +
-                "Ore gives 1, 2 or 3 pieces when mined, by grade: poor, normal or rich.", text);
-            y += 60f * s;
-            int i = 0;
-            foreach (var sm in Recipes.Smelting)
-            {
-                float x = r.x + 20f * s + (i % 2) * (r.width - 40f * s) / 2f, yy = y + (i / 2) * (slot + 10f * s);
-                DrawSlot(new Rect(x, yy, slot, slot), ItemStack.Of(sm.Input), false, s);
-                GUI.Label(new Rect(x + slot, yy, 30f * s, slot), "->", centre);
-                DrawSlot(new Rect(x + slot + 30f * s, yy, slot, slot), ItemStack.Of(sm.Output, sm.Count), false, s);
-                GUI.Label(new Rect(x + 2 * slot + 40f * s, yy + 8f * s, 360f * s, slot), ItemInfo.Name(sm.Input) + "  to  " + ItemInfo.Name(sm.Output) +
-                    (sm.ElectricOnly ? $"  <color=#ffd24a>(electric furnace only, {sm.Seconds:0} s)</color>" : ""), text);
-                i++;
-            }
         }
     }
 }

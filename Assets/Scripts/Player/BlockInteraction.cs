@@ -175,6 +175,16 @@ namespace Autonomia
             ResetBreak();
         }
 
+        /// <summary>
+        /// Drops items on the ground where something broke or died (Drops/DroppedItems.cs): they fall,
+        /// lie still, and are picked up by walking over them. Dev mode gets nothing, as before.
+        /// </summary>
+        void DropAt(List<ItemStack> drops, Vector3 at)
+        {
+            if (player.DevMode) return;
+            DroppedItems.SpawnAll(drops, at);
+        }
+
         void Give(List<ItemStack> drops)
         {
             if (player.DevMode) return;
@@ -193,7 +203,7 @@ namespace Autonomia
                 int grade = Mining.OreGrade(cell.x, cell.y, cell.z);
                 if (grade != Mining.Normal) Message(Mining.GradeName(grade) + " " + ItemInfo.Name((ushort)type).ToLower());
             }
-            Give(drops);
+            DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) Message(ItemInfo.Name(held) + " broke");
             SwingTimer = 0.25f;
         }
@@ -263,7 +273,7 @@ namespace Autonomia
                 }
             }
             finally { world.EndBatch(); }
-            Give(drops);
+            DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode && gm.Inventory.WearSelected(logs.Count)) Message(ItemInfo.Name(held) + " broke");
             Message("Timber! " + logs.Count + " logs");
             SwingTimer = 0.25f;
@@ -286,7 +296,7 @@ namespace Autonomia
             hitCooldown = 0.35f;
             SwingTimer = 0.25f;
             if (best.Hit() && !player.DevMode)
-                Give(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) });
+                DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, best.transform.position + Vector3.up * 0.3f);
             return true;
         }
 

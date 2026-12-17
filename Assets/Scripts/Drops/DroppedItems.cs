@@ -1,0 +1,391 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Items lying on the ground (Vintage Story style): a broken block pops out as a small cube, any
+    /// other item as a flat pixel sprite. It falls, lands and then just lies there - no hovering or
+    /// spinning. Walk over it to pick it up.
+    ///
+    /// Kept cheap on purpose:
+    /// - no physics engine: one manager moves every drop with a few block lookups, and a drop that
+    ///   has landed only checks every quarter second that the block under it is still there;
+    /// - meshes are shared per item (and per light level), all drops use two materials;
+    /// - equal drops that land close together merge into one stack;
+    /// - drops vanish after 10 minutes, and past 300 drops the oldest goes first.
+    /// Drops are not saved: they are cleared when you leave the world.
+    /// </summary>
+    public sealed class DroppedItems : MonoBehaviour
+    {
+        public const int MaxDrops = 300;
+        public const float Lifetime = 600f;
+
+        const float Gravity = 22f;
+        const float PickupRadius = 1.4f;     // around the middle of the player's body
+        const float PickupDelay = 0.5f;      // seconds before a fresh drop can be picked up
+        const float MergeRadius = 0.9f;
+        const float CubeHalf = 0.14f;        // a dropped block is a 0.28 m cube
+        const float SpriteSize = 0.5f;       // a dropped item is a 0.5 m flat sprite
+        const float SpriteHalf = 0.01f;
+        const int LightLevels = 4;           // 0 = open sky ... 3 = deep in a cave
+
+        static readonly Color CaveTint = new Color(0.22f, 0.22f, 0.27f);
+        static readonly float[] Shade = { 1f, 0.5f, 0.8f, 0.8f, 0.65f, 0.65f };
+
+        sealed class Drop
+        {
+            public ItemStack stack;
+            public Vector3 pos, vel;
+            public bool resting;
+            public float age;
+            public float half;
+            public int light = -1;
+            public MeshFilter filter;
+            public GameObject go;
+        }
+
+        static DroppedItems instance;
+
+        readonly List<Drop> drops = new List<Drop>();
+        readonly Dictionary<int, Mesh> meshes = new Dictionary<int, Mesh>();
+        VoxelWorld world;
+        Material blockMat, itemMat;
+        Color32[] iconPx;
+        int iconW;
+        float restCheck;
+
+        /// <summary>How many drops are lying around (for tests and debugging).</summary>
+        public static int Count => instance == null ? 0 : instance.drops.Count;
+
+        /// <summary>Drops a stack at a world position: it pops up a little, scatters and falls.</summary>
+        public static void Spawn(ItemStack st, Vector3 at)
+        {
+            if (st.IsEmpty) return;
+            if (instance == null) instance = new GameObject("DroppedItems").AddComponent<DroppedItems>();
+            instance.Add(st, at);
+        }
+
+        /// <summary>Drops a list of stacks at one place, joining equal items into as few drops as possible.</summary>
+        public static void SpawnAll(List<ItemStack> stacks, Vector3 at)
+        {
+            var joined = new List<ItemStack>();
+            foreach (var st in stacks)
+            {
+                if (st.IsEmpty) continue;
+                int left = st.count, max = ItemInfo.MaxStackOf(st.id);
+                for (int i = 0; i < joined.Count && left > 0 && max > 1; i++)
+                {
+                    var j = joined[i];
+                    if (j.id != st.id || j.wear != st.wear || j.count >= max) continue;
+                    int n = Mathf.Min(left, max - j.count);
+                    j.count += n; left -= n; joined[i] = j;
+                }
+                while (left > 0)
+                {
+                    int n = Mathf.Min(left, Mathf.Max(1, max));
+                    joined.Add(new ItemStack { id = st.id, count = n, wear = st.wear });
+                    left -= n;
+                }
+            }
+            foreach (var st in joined) Spawn(st, at);
+        }
+
+        /// <summary>Removes every drop (leaving a world).</summary>
+        public static void ClearAll()
+        {
+            if (instance != null) instance.Clear();
+        }
+
+        // ---- adding and removing ------------------------------------------------------------------
+
+        void Add(ItemStack st, Vector3 at)
+        {
+            if (world == null && GameManager.Instance != null) world = GameManager.Instance.World;
+            while (drops.Count >= MaxDrops) Remove(0); // the oldest goes first
+
+            bool cube = IsCube(st.id);
+            var d = new Drop
+            {
+                stack = st,
+                pos = at,
+                half = cube ? CubeHalf : SpriteHalf,
+                vel = new Vector3(Random.Range(-1.6f, 1.6f), Random.Range(2.5f, 4f), Random.Range(-1.6f, 1.6f)),
+            };
+            d.go = new GameObject("Drop " + ItemInfo.Name(st.id));
+            d.go.transform.SetParent(transform, false);
+            d.go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            d.filter = d.go.AddComponent<MeshFilter>();
+            var mr = d.go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = cube ? BlockMaterial() : ItemMaterial();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            drops.Add(d);
+            Relight(d);
+        }
+
+        void Remove(int i)
+        {
+            Destroy(drops[i].go);
+            drops.RemoveAt(i);
+        }
+
+        void Clear()
+        {
+            for (int i = drops.Count - 1; i >= 0; i--) Remove(i);
+        }
+
+        void OnDestroy()
+        {
+            foreach (var m in meshes.Values) Destroy(m);
+            if (blockMat != null) { Destroy(blockMat.mainTexture); Destroy(blockMat); }
+            if (itemMat != null) Destroy(itemMat);
+            if (instance == this) instance = null;
+        }
+
+        // ---- the update loop --------------------------------------------------------------------
+
+        void Update()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.InGame || gm.World == null) { if (drops.Count > 0) Clear(); world = null; return; }
+            if (gm.World != world) { Clear(); world = gm.World; }
+            if (gm.Paused || drops.Count == 0) return;
+
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            restCheck -= dt;
+            bool checkRest = restCheck <= 0f;
+            if (checkRest) restCheck = 0.25f;
+
+            bool canPick = gm.Player != null && !gm.Dead;
+            Vector3 body = canPick ? gm.Player.transform.position + Vector3.up * 0.9f : Vector3.zero;
+
+            for (int i = drops.Count - 1; i >= 0; i--)
+            {
+                var d = drops[i];
+                d.age += dt;
+                if (d.age > Lifetime) { Remove(i); continue; }
+
+                if (d.resting)
+                {
+                    if (checkRest && !Supported(d)) d.resting = false;
+                }
+                if (!d.resting && Fall(d, dt) && Merge(i)) continue; // landed and joined another drop
+
+                if (canPick && d.age > PickupDelay && (d.pos - body).sqrMagnitude < PickupRadius * PickupRadius)
+                {
+                    int left = gm.Inventory.Add(d.stack);
+                    if (left <= 0) { Remove(i); continue; }
+                    d.stack.count = left; // inventory full: the rest stays on the ground
+                }
+            }
+        }
+
+        // ---- falling ----------------------------------------------------------------------------
+
+        bool Solid(float x, float y, float z) =>
+            BlockInfo.IsSolid(world.GetBlock(Mathf.FloorToInt(x), Mathf.FloorToInt(y), Mathf.FloorToInt(z)));
+
+        bool Supported(Drop d) =>
+            !Solid(d.pos.x, d.pos.y, d.pos.z) && Solid(d.pos.x, d.pos.y - d.half - 0.05f, d.pos.z);
+
+        /// <summary>Moves a falling drop. Returns true on the frame it lands.</summary>
+        bool Fall(Drop d, float dt)
+        {
+            // Stuck inside a block (something was placed on it): pop up on top.
+            if (Solid(d.pos.x, d.pos.y, d.pos.z)) d.pos.y = Mathf.Floor(d.pos.y) + 1f + d.half;
+
+            d.vel.y = Mathf.Max(d.vel.y - Gravity * dt, -18f); // never more than a block per frame, so it cannot fall through
+            if (BlockInfo.IsLiquid(world.GetBlock(Mathf.FloorToInt(d.pos.x), Mathf.FloorToInt(d.pos.y), Mathf.FloorToInt(d.pos.z))))
+            {
+                // Sinks slowly through water and lava.
+                d.vel.x *= 1f - Mathf.Min(1f, 4f * dt);
+                d.vel.z *= 1f - Mathf.Min(1f, 4f * dt);
+                d.vel.y = Mathf.Max(d.vel.y, -1.5f);
+            }
+
+            var next = d.pos + d.vel * dt;
+            float low = d.pos.y - d.half + 0.02f;
+            if (Solid(next.x, low, d.pos.z)) { next.x = d.pos.x; d.vel.x = 0f; }
+            if (Solid(next.x, low, next.z)) { next.z = d.pos.z; d.vel.z = 0f; }
+
+            bool landed = false;
+            if (d.vel.y <= 0f && Solid(next.x, next.y - d.half, next.z))
+            {
+                next.y = Mathf.Floor(next.y - d.half) + 1f + d.half;
+                d.vel = Vector3.zero;
+                d.resting = landed = true;
+            }
+            else if (d.vel.y > 0f && Solid(next.x, next.y + d.half, next.z))
+            {
+                next.y = d.pos.y;
+                d.vel.y = 0f;
+            }
+
+            d.pos = next;
+            d.go.transform.position = d.pos;
+            if (landed || Time.frameCount % 8 == 0) Relight(d);
+            return landed;
+        }
+
+        /// <summary>Joins drop i into a resting drop of the same item close by. True if drop i is gone.</summary>
+        bool Merge(int i)
+        {
+            var d = drops[i];
+            int max = ItemInfo.MaxStackOf(d.stack.id);
+            if (max <= 1) return false;
+            for (int j = 0; j < drops.Count; j++)
+            {
+                var o = drops[j];
+                if (j == i || !o.resting || o.stack.id != d.stack.id || o.stack.count >= max) continue;
+                if ((o.pos - d.pos).sqrMagnitude > MergeRadius * MergeRadius) continue;
+                int n = Mathf.Min(d.stack.count, max - o.stack.count);
+                o.stack.count += n;
+                d.stack.count -= n;
+                if (d.stack.count <= 0) { Remove(i); return true; }
+            }
+            return false;
+        }
+
+        // ---- looks ------------------------------------------------------------------------------
+
+        /// <summary>Blocks drop as little cubes; pebbles, fittings and all other items as flat sprites.</summary>
+        static bool IsCube(ushort id) =>
+            ItemInfo.IsBlock(id) && BlockInfo.IsOpaque((BlockType)id) && !BlockInfo.IsLiquid((BlockType)id);
+
+        /// <summary>Picks the cave light level for where the drop lies and swaps to that mesh.</summary>
+        void Relight(Drop d)
+        {
+            int light = 0;
+            int x = Mathf.FloorToInt(d.pos.x), y = Mathf.FloorToInt(d.pos.y), z = Mathf.FloorToInt(d.pos.z);
+            var chunk = world != null ? world.GetChunk(Mathf.FloorToInt(x / (float)Chunk.S), Mathf.FloorToInt(z / (float)Chunk.S)) : null;
+            if (chunk != null)
+            {
+                int depth = chunk.GroundAt(x - chunk.X * Chunk.S, z - chunk.Z * Chunk.S) - y;
+                light = Mathf.Clamp(Mathf.CeilToInt(depth / 2f), 0, LightLevels - 1);
+            }
+            if (light == d.light) return;
+            d.light = light;
+            d.filter.sharedMesh = MeshFor(d.stack.id, light);
+        }
+
+        Material BlockMaterial()
+        {
+            if (blockMat == null)
+                blockMat = new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = BlockAtlas.Create(), name = "DropBlocks" };
+            return blockMat;
+        }
+
+        Material ItemMaterial()
+        {
+            if (itemMat == null)
+                itemMat = new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = ItemIcons.Atlas, name = "DropItems" };
+            return itemMat;
+        }
+
+        static Color32 Lit(float shade, int light)
+        {
+            float under = light / (float)(LightLevels - 1);
+            Color c = Color.Lerp(Color.white, CaveTint, under) * shade;
+            return new Color32((byte)(Mathf.Clamp01(c.r) * 255f), (byte)(Mathf.Clamp01(c.g) * 255f), (byte)(Mathf.Clamp01(c.b) * 255f), (byte)((1f - under) * 255f));
+        }
+
+        Mesh MeshFor(ushort id, int light)
+        {
+            int key = id * LightLevels + light;
+            if (meshes.TryGetValue(key, out var m)) return m;
+            m = IsCube(id) ? CubeMesh((BlockType)id, light) : SpriteMesh(id, light);
+            meshes[key] = m;
+            return m;
+        }
+
+        // Face order and corners as in World/ChunkMesher.cs: 0 top, 1 bottom, 2 +x, 3 -x, 4 +z, 5 -z.
+        static readonly int[,,] Corners =
+        {
+            { { 0, 1, 0 }, { 0, 1, 1 }, { 1, 1, 1 }, { 1, 1, 0 } },
+            { { 0, 0, 0 }, { 1, 0, 0 }, { 1, 0, 1 }, { 0, 0, 1 } },
+            { { 1, 0, 0 }, { 1, 1, 0 }, { 1, 1, 1 }, { 1, 0, 1 } },
+            { { 0, 0, 1 }, { 0, 1, 1 }, { 0, 1, 0 }, { 0, 0, 0 } },
+            { { 1, 0, 1 }, { 1, 1, 1 }, { 0, 1, 1 }, { 0, 0, 1 } },
+            { { 0, 0, 0 }, { 0, 1, 0 }, { 1, 1, 0 }, { 1, 0, 0 } },
+        };
+        static readonly Vector2[] QuadUv = { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
+
+        static Mesh CubeMesh(BlockType type, int light)
+        {
+            var verts = new List<Vector3>(24);
+            var uvs = new List<Vector2>(24);
+            var cols = new List<Color32>(24);
+            var tris = new List<int>(36);
+            const float pad = 0.02f;
+            float tileW = 1f / BlockInfo.TileCount;
+            for (int f = 0; f < 6; f++)
+            {
+                int tile = BlockInfo.Tile(type, f == 0 ? 0 : f == 1 ? 1 : 2);
+                float u0 = tile * tileW + pad * tileW, u1 = (tile + 1) * tileW - pad * tileW;
+                var col = Lit(Shade[f], light);
+                int start = verts.Count;
+                for (int k = 0; k < 4; k++)
+                {
+                    verts.Add(new Vector3((Corners[f, k, 0] * 2 - 1) * CubeHalf, (Corners[f, k, 1] * 2 - 1) * CubeHalf, (Corners[f, k, 2] * 2 - 1) * CubeHalf));
+                    uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(pad, 1f - pad, QuadUv[k].y)));
+                    cols.Add(col);
+                }
+                tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
+                tris.Add(start); tris.Add(start + 2); tris.Add(start + 3);
+            }
+            var m = new Mesh { name = "Drop " + type };
+            m.SetVertices(verts); m.SetUVs(0, uvs); m.SetColors(cols); m.SetTriangles(tris, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>
+        /// A flat sprite lying on the ground, built only from the icon's solid pixels: one quad per
+        /// horizontal run of pixels, so no see-through shader is needed and it stays a few dozen quads.
+        /// </summary>
+        Mesh SpriteMesh(ushort id, int light)
+        {
+            if (iconPx == null) { iconPx = ItemIcons.Atlas.GetPixels32(); iconW = ItemIcons.Atlas.width; }
+            ItemIcons.TryGet(id, out Rect tc);
+            int cx = Mathf.RoundToInt(tc.x * iconW), cy = Mathf.RoundToInt(tc.y * ItemIcons.Atlas.height);
+            const int n = ItemIcons.Cell;
+            float px = SpriteSize / n;
+            var col = Lit(1f, light);
+
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var cols = new List<Color32>();
+            var tris = new List<int>();
+            for (int y = 0; y < n; y++)
+            {
+                int x = 0;
+                while (x < n)
+                {
+                    while (x < n && iconPx[(cy + y) * iconW + cx + x].a < 128) x++;
+                    if (x >= n) break;
+                    int x0 = x;
+                    while (x < n && iconPx[(cy + y) * iconW + cx + x].a >= 128) x++;
+                    // Pixels x0..x-1 of row y. Sprite x -> world x, sprite y -> world z, lying at height 0.
+                    float wx0 = x0 * px - SpriteSize / 2f, wx1 = x * px - SpriteSize / 2f;
+                    float wz0 = y * px - SpriteSize / 2f, wz1 = (y + 1) * px - SpriteSize / 2f;
+                    // Sample the middle of each pixel row so point filtering never picks the neighbour.
+                    float u0 = (cx + x0 + 0.02f) / iconW, u1 = (cx + x - 0.02f) / iconW;
+                    float vMid = (cy + y + 0.5f) / ItemIcons.Atlas.height;
+                    int start = verts.Count;
+                    verts.Add(new Vector3(wx0, 0f, wz0)); verts.Add(new Vector3(wx0, 0f, wz1));
+                    verts.Add(new Vector3(wx1, 0f, wz1)); verts.Add(new Vector3(wx1, 0f, wz0));
+                    uvs.Add(new Vector2(u0, vMid)); uvs.Add(new Vector2(u0, vMid));
+                    uvs.Add(new Vector2(u1, vMid)); uvs.Add(new Vector2(u1, vMid));
+                    for (int k = 0; k < 4; k++) cols.Add(col);
+                    tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
+                    tris.Add(start); tris.Add(start + 2); tris.Add(start + 3);
+                }
+            }
+            var m = new Mesh { name = "Drop " + ItemInfo.Name(id) };
+            m.SetVertices(verts); m.SetUVs(0, uvs); m.SetColors(cols); m.SetTriangles(tris, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+    }
+}
