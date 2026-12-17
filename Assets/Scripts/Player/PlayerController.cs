@@ -1,0 +1,196 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// First-person walking with simple voxel collision. WASD to walk, mouse to look, Space to jump
+    /// (needed to climb the hills), Shift to sprint. In dev mode you fly: Space up, Left Ctrl down.
+    /// </summary>
+    [RequireComponent(typeof(PlayerHealth))]
+    public sealed class PlayerController : MonoBehaviour
+    {
+        const float HalfWidth = 0.3f;
+        const float BodyHeight = 1.8f;
+        const float EyeHeight = 1.62f;
+        const float Eps = 0.001f;
+
+        public Transform CameraPivot;
+        public bool DevMode;
+        public bool Frozen;
+        public float MouseSensitivity = 2.5f;
+
+        public PlayerHealth Health { get; private set; }
+
+        Vector3 velocity;
+        float yaw, pitch;
+        bool grounded;
+        bool wasGrounded = true;
+        float fallStartY;
+
+        void Awake() => Health = GetComponent<PlayerHealth>();
+
+        public void Teleport(Vector3 p)
+        {
+            transform.position = p;
+            velocity = Vector3.zero;
+            fallStartY = p.y;
+            wasGrounded = true;
+        }
+
+        public void SetDevMode(bool on)
+        {
+            DevMode = on;
+            velocity = Vector3.zero;
+            fallStartY = transform.position.y;
+            wasGrounded = false;
+        }
+
+        void Update()
+        {
+            var world = VoxelWorld.Instance;
+            if (Frozen || world == null) return;
+
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+
+            yaw += Input.GetAxis("Mouse X") * MouseSensitivity;
+            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * MouseSensitivity, -89f, 89f);
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            if (CameraPivot != null)
+            {
+                CameraPivot.localPosition = new Vector3(0f, EyeHeight, 0f);
+                CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+            }
+
+            float fwd = (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f);
+            float right = (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f);
+            Vector3 wish = transform.forward * fwd + transform.right * right;
+            if (wish.sqrMagnitude > 1f) wish.Normalize();
+            bool sprint = Input.GetKey(KeyCode.LeftShift);
+
+            if (DevMode)
+            {
+                float speed = sprint ? 40f : 12f;
+                float up = (Input.GetKey(KeyCode.Space) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f);
+                velocity = wish * speed + Vector3.up * (up * speed * 0.7f);
+            }
+            else
+            {
+                float speed = sprint ? 6.5f : 4.5f;
+                velocity.x = wish.x * speed;
+                velocity.z = wish.z * speed;
+                velocity.y = Mathf.Max(velocity.y - 28f * dt, -60f);
+                if (grounded && Input.GetKey(KeyCode.Space)) velocity.y = 8.6f;
+            }
+
+            Move(world, velocity * dt);
+            KeepInsideWorld();
+            HandleFallDamage();
+        }
+
+        void HandleFallDamage()
+        {
+            float y = transform.position.y;
+            if (DevMode)
+            {
+                fallStartY = y;
+                wasGrounded = false;
+                return;
+            }
+            if (!grounded)
+            {
+                fallStartY = wasGrounded ? y : Mathf.Max(fallStartY, y);
+            }
+            else if (!wasGrounded)
+            {
+                float dist = fallStartY - y;
+                if (dist > 3f) Health.Damage(Mathf.FloorToInt(dist - 3f));
+            }
+            wasGrounded = grounded;
+        }
+
+        void KeepInsideWorld()
+        {
+            // The world has a fixed size: an invisible wall keeps the player inside it.
+            Vector3 p = transform.position;
+            float max = WorldSettings.SizeBlocks - HalfWidth - Eps;
+            p.x = Mathf.Clamp(p.x, HalfWidth + Eps, max);
+            p.z = Mathf.Clamp(p.z, HalfWidth + Eps, max);
+            transform.position = p;
+        }
+
+        // ---- collision against the block grid ----
+
+        void Move(VoxelWorld world, Vector3 delta)
+        {
+            grounded = false;
+            float biggest = Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y), Mathf.Abs(delta.z));
+            int steps = Mathf.Max(1, Mathf.CeilToInt(biggest / 0.4f)); // small steps so fast falls never skip a floor
+            Vector3 sub = delta / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                MoveX(world, sub.x);
+                MoveZ(world, sub.z);
+                MoveY(world, sub.y);
+            }
+        }
+
+        void MoveX(VoxelWorld world, float dx)
+        {
+            if (dx == 0f) return;
+            Vector3 p = transform.position;
+            p.x += dx;
+            if (Collides(world, p))
+            {
+                p.x = dx > 0f ? Mathf.Floor(p.x + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p.x - HalfWidth) + 1f + HalfWidth + Eps;
+                velocity.x = 0f;
+            }
+            transform.position = p;
+        }
+
+        void MoveZ(VoxelWorld world, float dz)
+        {
+            if (dz == 0f) return;
+            Vector3 p = transform.position;
+            p.z += dz;
+            if (Collides(world, p))
+            {
+                p.z = dz > 0f ? Mathf.Floor(p.z + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p.z - HalfWidth) + 1f + HalfWidth + Eps;
+                velocity.z = 0f;
+            }
+            transform.position = p;
+        }
+
+        void MoveY(VoxelWorld world, float dy)
+        {
+            if (dy == 0f) return;
+            Vector3 p = transform.position;
+            p.y += dy;
+            if (Collides(world, p))
+            {
+                if (dy > 0f)
+                {
+                    p.y = Mathf.Floor(p.y + BodyHeight) - BodyHeight - Eps;
+                }
+                else
+                {
+                    p.y = Mathf.Floor(p.y) + 1f + Eps;
+                    grounded = true;
+                }
+                velocity.y = 0f;
+            }
+            transform.position = p;
+        }
+
+        static bool Collides(VoxelWorld world, Vector3 p)
+        {
+            int x0 = Mathf.FloorToInt(p.x - HalfWidth), x1 = Mathf.FloorToInt(p.x + HalfWidth);
+            int y0 = Mathf.FloorToInt(p.y), y1 = Mathf.FloorToInt(p.y + BodyHeight);
+            int z0 = Mathf.FloorToInt(p.z - HalfWidth), z1 = Mathf.FloorToInt(p.z + HalfWidth);
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                        if (world.GetBlock(x, y, z) != BlockType.Air) return true;
+            return false;
+        }
+    }
+}
