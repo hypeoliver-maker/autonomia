@@ -163,7 +163,7 @@ namespace Autonomia
             {
                 case UiScreen.CraftingTable: DrawCrafting(gm, top, grid3, 3, ref held, s, "Crafting table"); break;
                 case UiScreen.Machine: DrawMachine(gm, top, ref held, s); break;
-                default: DrawCrafting(gm, top, grid2, 2, ref held, s, "Inventory  (crafting 2 x 2: use a crafting table for 3 x 3)"); break;
+                default: DrawCrafting(gm, top, grid2, 2, ref held, s, "Inventory"); break;
             }
 
             // The player's inventory underneath: main rows first, hotbar last (slot 0 is the recipe book).
@@ -289,13 +289,13 @@ namespace Autonomia
                 case BlockType.ItemPump:
                     Slot(new Rect(cx - 4f * slot, y + 12f * s, slot, slot), m.Slots, 0, ref held, s, Nothing);
                     GUI.Label(new Rect(cx - 2.7f * slot, y, 7f * slot, 2.5f * slot),
-                        $"<b>In transit   ·   {Machines.PumpW:0} W</b>\nSupply from an adjacent crate or machine output. Run iron pipes to a separate destination. Click the slot to recover cargo.", text);
+                        $"<b>{Machines.PumpW:0} W</b>", text);
                     break;
                 case BlockType.BatteryBox:
                     Slot(new Rect(cx - 4.4f * slot, y + 12f * s, slot, slot), m.Slots, 0, ref held, s, ItemInfo.IsPoweredTool);
                     Bar(new Rect(cx - 3f * slot, y + 16f * s, slot * 6f, 20f * s), m.Energy / Machines.BatteryWh, new Color(0.3f, 0.9f, 0.35f));
                     GUI.Label(new Rect(cx - 3f * slot, y + 44f * s, slot * 7f, slot * 1.6f),
-                        $"<b>{m.Energy:0} / {Machines.BatteryWh:0} Wh</b>   ·   Insert a drill to charge", text);
+                        $"<b>{m.Energy:0} / {Machines.BatteryWh:0} Wh</b>", text);
                     break;
 
                 case BlockType.SolarPanel:

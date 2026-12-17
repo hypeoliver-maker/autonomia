@@ -95,7 +95,7 @@ namespace Autonomia
             float item = 66f * s;
             if (worlds.Count == 0)
             {
-                GUI.Label(view, "No worlds yet. Press \"Create new world\".", UiKit.Center);
+                GUI.Label(view, "No worlds yet.", UiKit.Center);
             }
             else
             {

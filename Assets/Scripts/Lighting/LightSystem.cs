@@ -71,10 +71,7 @@ namespace Autonomia
 
             bool hasHelmet = gm.Inventory != null && gm.Inventory.CountOf((ushort)ItemId.LanternHelmet) > 0;
             if (hasHelmet && !gm.Paused && !gm.InventoryOpen && Input.GetKeyDown(KeyCode.H))
-            {
                 HelmetOn = !HelmetOn;
-                gm.ShowToast(HelmetOn ? "Helmet lamp on" : "Helmet lamp off");
-            }
 
             if (hasHelmet && HelmetOn)
             {

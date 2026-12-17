@@ -149,7 +149,6 @@ namespace Autonomia
             InventoryOpen = false;
             SaveSystem.Touch(info);
             SetPaused(false);
-            ShowToast(d.hasPlayer ? "Welcome back" : "Welcome to " + info.Name);
             if (d.pendingReturns?.Count > 0) hud.ReturnItems();
         }
 

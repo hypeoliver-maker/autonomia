@@ -94,7 +94,6 @@ namespace Autonomia
         void ToolBroke(ushort held)
         {
             Sfx.ToolBreak();
-            Message(ItemInfo.Name(held) + " broke");
         }
 
         void Message(string text)
@@ -159,7 +158,6 @@ namespace Autonomia
             if (!player.DevMode && gm.Inventory.SelectedStack.ChargeWh < ItemInfo.MiningCostWh(held))
             {
                 ResetBreak();
-                Message("Drill discharged. Charge it in a Battery Box.");
                 return;
             }
             if (cell != breakingCell || held != breakingTool || player.DevMode != breakingInDev)
@@ -305,7 +303,6 @@ namespace Autonomia
             Sfx.TreeFall(logs[logs.Count - 1] + new Vector3(0.5f, 0.5f, 0.5f));
             DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
-            Message("Timber! " + logs.Count + " logs");
             SwingTimer = 0.25f;
         }
 
@@ -376,17 +373,10 @@ namespace Autonomia
                 // Collect what the tap has dripped.
                 var tap = Machines.Instance.Get(cell);
                 int n = tap == null || tap.Slots[0].IsEmpty ? 0 : tap.Slots[0].count;
-                if (n == 0)
-                {
-                    if (Machines.Instance.IsDrained(cell)) Message("This rubber tree is drained: no more rubber from it");
-                    else Message("Nothing yet: a tree tap gives " + Machines.TapBatch + " raw rubber once a day (about "
-                        + Mathf.CeilToInt(Machines.Instance.TapDaySeconds / 60f) + " minutes)");
-                    return true;
-                }
+                if (n == 0) return true;
                 if (!player.DevMode) Give(new List<ItemStack> { tap.Slots[0] });
                 tap.Slots[0] = default;
-                int left = Machines.Instance.RegisterCollect(cell);
-                Message("Collected " + n + " raw rubber" + (left == 0 ? ". The tree is drained now" : " (" + left + " left in this tree)"));
+                Machines.Instance.RegisterCollect(cell);
                 SwingTimer = 0.25f;
                 return true;
             }
@@ -405,15 +395,11 @@ namespace Autonomia
             if (held == (ushort)ItemId.TreeTap)
             {
                 // Place the tap on the side of a rubber log.
-                if (type != BlockType.RubberLog) { Message("Place the tree tap on a rubber tree (pale bark)"); return true; }
-                if (RubberTrees.HasTap(world, cell)) { Message("This tree already has a tree tap (one per tree)"); return true; }
+                if (type != BlockType.RubberLog || RubberTrees.HasTap(world, cell)) return true;
                 var at = world.GetBlock(before.x, before.y, before.z);
                 if (before == cell || (at != BlockType.Air && !BlockInfo.IsPebble(at))) return true;
-                if (world.SetBlock(before.x, before.y, before.z, BlockType.TreeTapBlock))
-                {
-                    if (!player.DevMode) gm.Inventory.TakeSelected();
-                    Message("Tree tap placed: right click it for raw rubber");
-                }
+                if (world.SetBlock(before.x, before.y, before.z, BlockType.TreeTapBlock) && !player.DevMode)
+                    gm.Inventory.TakeSelected();
                 SwingTimer = 0.25f;
                 return true;
             }
@@ -430,12 +416,11 @@ namespace Autonomia
             {
                 var hunger = player.Hunger;
                 bool burger = held == (ushort)ItemId.Cheeseburger;
-                if (hunger.Current >= PlayerHunger.Max && !burger) { Message("You're not hungry"); return true; }
+                if (hunger.Current >= PlayerHunger.Max && !burger) return true;
                 hunger.Restore(food);
                 Sfx.Eat();
                 if (burger) player.Health.Heal(PlayerHealth.Max);   // the dev cheeseburger fills both bars
                 if (!player.DevMode) gm.Inventory.TakeSelected();
-                Message("Ate " + ItemInfo.Name(held).ToLower());
                 SwingTimer = 0.25f;
                 return true;
             }
@@ -455,13 +440,9 @@ namespace Autonomia
             if (BlockInfo.IsSapling(type))
             {
                 var ground = world.GetBlock(at.x, at.y - 1, at.z);
-                if (ground != BlockType.Grass && ground != BlockType.Dirt) { Message("Saplings need grass or dirt"); return; }
+                if (ground != BlockType.Grass && ground != BlockType.Dirt) return;
             }
-            if (BlockInfo.IsLight(type) && !BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z)))
-            {
-                Message("Torches and lanterns stand on the ground");
-                return;
-            }
+            if (BlockInfo.IsLight(type) && !BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z))) return;
             // Drag-placing across a pebble must not overwrite it or bypass the pickup check.
             if (BlockInfo.IsPebble(existing) && !player.DevMode) return;
             if (!world.SetBlock(at.x, at.y, at.z, type)) return;

@@ -95,7 +95,7 @@ namespace Autonomia
             if (!held.IsEmpty) { pending.Add(held); held = default; }
             ContainerUI.CollectGrids(pending);
             RestorePendingItems();
-            if (pending.Count > 0) gm.ShowToast("Inventory full. Items will return when space opens.");
+            if (pending.Count > 0) gm.ShowToast("Inventory full");
         }
 
         void RestorePendingItems()
@@ -215,7 +215,7 @@ namespace Autonomia
                 DrawSlot(new Rect(x0 + i * slot, y, slot - 2f * s, slot - 2f * s), gm.Inventory.Slots[i], i == gm.Inventory.Selected, s);
             var sel = gm.Inventory.Slots[gm.Inventory.Selected];
             if (!sel.IsEmpty)
-                GUI.Label(new Rect(0, y - 70f * s, Screen.width, 20f * s), ItemInfo.Name(sel.id) + (gm.Inventory.Selected == Inventory.BookSlot ? "  (right click to open)" : ""), new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
+                GUI.Label(new Rect(0, y - 70f * s, Screen.width, 20f * s), ItemInfo.Name(sel.id), new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
         }
 
         // ---------- inventory ----------

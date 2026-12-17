@@ -292,7 +292,6 @@ namespace Autonomia
             gm.SetInventoryOpen(false);
             gm.Player.Teleport(new Vector3(home.x, Mathf.Max(home.y, y + 0.01f), home.z));
             gm.Player.Yaw = homeYaw;
-            gm.ShowToast("Welcome home");
         }
 
         void AddWaypoint(int x, int y, int z)
@@ -506,8 +505,6 @@ namespace Autonomia
                 Vector2 w = ScreenToWorld(map, e.mousePosition);
                 GUI.Label(new Rect(8f * s, map.height - 28f * s, 400f * s, 24f * s), $"X {w.x:0}   Z {w.y:0}", UiKit.Left);
             }
-            GUI.Label(new Rect(map.width - 420f * s, map.height - 28f * s, 410f * s, 24f * s), "Drag to move   Wheel to zoom   Click to mark a spot",
-                new GUIStyle(UiKit.Dimmed) { alignment = TextAnchor.MiddleRight, fontSize = Mathf.RoundToInt(13 * s) });
             GUI.EndGroup();
         }
 
