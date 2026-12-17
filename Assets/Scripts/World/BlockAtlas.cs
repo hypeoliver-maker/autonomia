@@ -38,6 +38,8 @@ namespace Autonomia
             var sand = new Color(0.86f, 0.80f, 0.56f);
             var clay = new Color(0.60f, 0.63f, 0.70f);
             var snow = new Color(0.94f, 0.96f, 1.00f);
+            var softStone = new Color(0.62f, 0.58f, 0.50f);  // warm, sandy grey: the top layer
+            var hardStone = new Color(0.27f, 0.27f, 0.31f);  // dark blue-grey: the bottom layer
 
             for (int tile = 0; tile < BlockInfo.TileCount; tile++)
             {
@@ -76,7 +78,10 @@ namespace Autonomia
                             case 4: baseColor = water; spread = 0.12f; break;
                             case 5: baseColor = sand; spread = 0.12f; break;
                             case 6: baseColor = clay; spread = 0.14f; break;
-                            default: baseColor = snow; spread = 0.06f; break;
+                            case 7: baseColor = snow; spread = 0.06f; break;
+                            case 18: baseColor = softStone; spread = 0.22f; break;
+                            case 19: baseColor = hardStone; spread = 0.30f; break;
+                            default: baseColor = stone; break;
                         }
                         float v = 1f - spread / 2f + (float)rng.NextDouble() * spread;
                         tex.SetPixel(tile * Tile + x, y, new Color(baseColor.r * v, baseColor.g * v, baseColor.b * v, 1f));

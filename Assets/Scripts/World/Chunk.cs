@@ -19,6 +19,13 @@ namespace Autonomia
         /// <summary>Highest y that contains a solid block (used to skip empty sky when meshing).</summary>
         public int MaxY;
 
+        /// <summary>
+        /// Lowest y that can have a visible face. Everything below is solid stone surrounded by stone,
+        /// so the mesher skips it. Anything that later digs or carves (mining, caves) must lower this
+        /// for the chunk, and for the neighbouring chunk when it edits a border block.
+        /// </summary>
+        public int MinY;
+
         public GameObject Object;
         public bool HasMesh;
 

@@ -43,7 +43,23 @@ namespace Autonomia.EditorTools
             Check(world.GetBlock(sx, sy, sz) == BlockType.Air && world.GetBlock(sx, sy + 1, sz) == BlockType.Air, "air above spawn (not under water)");
             Check(world.GetBlock(sx, sy - 3, sz) == BlockType.Dirt, "dirt under grass");
             Check(Mathf.Abs(sx - mid) < 100 && Mathf.Abs(sz - mid) < 100, "spawn is near the middle of the world (" + sx + ", " + sz + ")");
-            Check(world.GetBlock(mid, 2, mid) == BlockType.Stone, "stone deep down");
+            Check(world.GetBlock(mid, 2, mid) == BlockType.HardStone, "hard stone at the bottom of the world");
+
+            // Stone layers under spawn: soft near the surface, regular in the middle, hard at the bottom.
+            Check(world.GetBlock(sx, sy - 20, sz) == BlockType.SoftStone, "soft stone 20 blocks under spawn");
+            Check(world.GetBlock(sx, 320, sz) == BlockType.Stone, "regular stone at y 320");
+            Check(world.GetBlock(sx, 100, sz) == BlockType.HardStone, "hard stone at y 100");
+            int softCount = 0, regularCount = 0, hardCount = 0;
+            for (int y = 0; y < sy; y++)
+            {
+                var layerBlock = world.GetBlock(sx, y, sz);
+                if (layerBlock == BlockType.SoftStone) softCount++;
+                else if (layerBlock == BlockType.Stone) regularCount++;
+                else if (layerBlock == BlockType.HardStone) hardCount++;
+            }
+            Check(softCount >= 80 && softCount <= 140 && regularCount >= 230 && regularCount <= 270 && hardCount >= 175 && hardCount <= 205,
+                  "stone layer thickness under spawn (soft " + softCount + ", regular " + regularCount + ", hard " + hardCount + ")");
+            Check(sy > 500, "about 500 blocks of stone below the surface (spawn at y " + sy + ")");
             Check(world.GetBlock(-1, 10, 10) == BlockType.Air && world.GetBlock(WorldSettings.SizeBlocks, 10, 10) == BlockType.Air, "outside the fixed world is air");
 
             // Chunk border: mesh a chunk next to another one and the world edge.
@@ -87,23 +103,23 @@ namespace Autonomia.EditorTools
             // Mountains: the whole map should have some, and they should rise well above the plains.
             var full = new WorldGenerator(12345);
             int top = 0;
-            for (int z = 0; z < WorldSettings.SizeBlocks; z += 4)
-                for (int x = 0; x < WorldSettings.SizeBlocks; x += 4)
+            for (int z = mid - 2500; z < mid + 2500; z += 8)
+                for (int x = mid - 2500; x < mid + 2500; x += 8)
                     top = Mathf.Max(top, full.Height(x, z));
-            Check(top >= 80 && top < WorldSettings.Height - 4, "seed 12345 has mountains (highest point " + top + ")");
+            Check(top >= WorldGenerator.WaterLevel + 40 && top < WorldSettings.Height - 4, "seed 12345 has mountains (highest point " + top + ")");
 
             // Reference fingerprint, measured outside Unity. If this fails, worlds are not the same on
             // every machine or runtime (or the generator was changed on purpose: then update the number).
             long fp = 0;
             for (int i = 0; i < 1000; i++) fp = fp * 31 + full.Height(i, (i * 7) % WorldSettings.SizeBlocks);
-            Check(fp == -5753084096800925415L, "seed 12345 matches the reference terrain fingerprint (" + fp + ")");
+            Check(fp == -1114151898755167511L, "seed 12345 matches the reference terrain fingerprint (" + fp + ")");
 
             // Water: rivers and lakes exist, and no water block has air beside it (that would be a
-            // floating wall of water). Checked on every column of a 300 x 300 area in the middle.
+            // floating wall of water). Checked on every column of an 800 x 800 area in the middle.
             int waterCols = 0, leaks = 0, sand = 0, clay = 0;
-            for (int z = 350; z < 650; z++)
+            for (int z = mid - 400; z < mid + 400; z++)
             {
-                for (int x = 350; x < 650; x++)
+                for (int x = mid - 400; x < mid + 400; x++)
                 {
                     var col = full.Sample(x, z);
                     if (col.Water < 0) continue;
@@ -117,12 +133,13 @@ namespace Autonomia.EditorTools
                     }
                 }
             }
-            Check(waterCols > 2000, "seed 12345 has rivers and lakes near spawn (" + waterCols + " water columns)");
+            Check(waterCols > 5000, "seed 12345 has rivers and lakes near spawn (" + waterCols + " water columns)");
             Check(leaks == 0, "no water hangs in the air (" + leaks + " leaking faces)");
 
-            for (int cz = 18; cz < 32; cz++)
+            int cmid = WorldSettings.ChunksPerSide / 2;
+            for (int cz = cmid - 7; cz < cmid + 7; cz++)
             {
-                for (int cx = 18; cx < 32; cx++)
+                for (int cx = cmid - 7; cx < cmid + 7; cx++)
                 {
                     var ch = world.GetChunk(cx, cz);
                     foreach (byte blk in ch.Blocks)
@@ -136,8 +153,8 @@ namespace Autonomia.EditorTools
 
             // A chunk with water gets a see-through water submesh.
             Chunk wet = null;
-            for (int cz = 18; cz < 32 && wet == null; cz++)
-                for (int cx = 18; cx < 32 && wet == null; cx++)
+            for (int cz = cmid - 7; cz < cmid + 7 && wet == null; cz++)
+                for (int cx = cmid - 7; cx < cmid + 7 && wet == null; cx++)
                 {
                     var ch = world.GetChunk(cx, cz);
                     if (System.Array.IndexOf(ch.Blocks, (byte)BlockType.Water) >= 0) wet = world.EnsureMesh(cx, cz);

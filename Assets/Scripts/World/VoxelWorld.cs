@@ -27,7 +27,7 @@ namespace Autonomia
         Transform viewer;
         int unloadCountdown;
 
-        static int Key(int cx, int cz) => cx * 64 + cz;
+        static int Key(int cx, int cz) => cx * Side + cz;
 
         public int LoadedMeshCount
         {

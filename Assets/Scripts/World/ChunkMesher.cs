@@ -56,7 +56,7 @@ namespace Autonomia
             float tileW = 1f / BlockInfo.TileCount;
 
             int top = Mathf.Min(c.MaxY, Chunk.H - 1);
-            for (int y = 0; y <= top; y++)
+            for (int y = Mathf.Max(0, c.MinY); y <= top; y++)
             {
                 for (int z = 0; z < S; z++)
                 {

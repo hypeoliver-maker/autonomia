@@ -12,15 +12,23 @@ namespace Autonomia
     /// 3. Lakes: anything below the water level fills with water (hollows in the hills, river mouths).
     /// 4. Ponds: small round pools higher up, each with its own water level, on flat-ish ground.
     /// 5. Surface: sand beaches and river beds with clay patches, rocky cliffs, snowy peaks.
+    /// 6. Underground: about 500 blocks of stone in three layers (README tiers 1 to 3): soft stone
+    ///    near the surface, regular stone in the middle (the biggest layer), hard stone at the bottom.
+    ///    The borders between layers wobble a little so they are not perfectly flat.
     /// </summary>
     public sealed class WorldGenerator
     {
         /// <summary>Surface height of rivers and lakes.</summary>
-        public const int WaterLevel = 40;
+        public const int WaterLevel = 540;
 
-        const float BaseHeight = 46f;
+        const float BaseHeight = 546f;
         const int DirtDepth = 3;
-        const float SnowLine = 86f;
+        const float SnowLine = 586f;
+
+        /// <summary>Average y where regular stone ends and soft stone begins (soft stone is ~100 thick under plains).</summary>
+        public const int SoftStoneBottom = 440;
+        /// <summary>Average y where hard stone ends and regular stone begins (regular stone is ~250 thick).</summary>
+        public const int HardStoneTop = 190;
 
         // Rivers: |noise| below RiverWidth is the water channel; the valley reaches out to RiverWidth + valley.
         const float RiverWidth = 0.013f;
@@ -30,10 +38,12 @@ namespace Autonomia
 
         // Noise layer ids. Changing these changes every world, so only ever add new ones.
         const uint LayerRolling = 1, LayerHilliness = 2, LayerMountains = 3, LayerRidges = 4,
-            LayerWarpX = 5, LayerWarpZ = 6, LayerRivers = 7, LayerPonds = 8, LayerClay = 9, LayerSnow = 10;
+            LayerWarpX = 5, LayerWarpZ = 6, LayerRivers = 7, LayerPonds = 8, LayerClay = 9, LayerSnow = 10,
+            LayerStrataSoft = 11, LayerStrataHard = 12, LayerRegion = 13;
 
         public readonly int Seed;
-        readonly uint rollingSeed, hillinessSeed, mountainSeed, ridgeSeed, warpXSeed, warpZSeed, riverSeed, claySeed, snowSeed;
+        readonly uint rollingSeed, hillinessSeed, mountainSeed, ridgeSeed, warpXSeed, warpZSeed, riverSeed, claySeed, snowSeed,
+            strataSoftSeed, strataHardSeed, pondSeed, regionSeed;
 
         struct Pond
         {
@@ -46,7 +56,8 @@ namespace Autonomia
         static float PondRadius(in Pond p, int x, int z) => p.Radius * (1f + 0.5f * Noise.Gradient(x / 7f, z / 7f, p.Shape));
 
         readonly int pondCellsPerSide;
-        readonly Pond[] ponds;
+        readonly Pond[] ponds;      // worked out the first time a square is needed (the world has 15,625 squares)
+        readonly bool[] pondDone;
 
         /// <summary>One column of the world: the top solid block and, if any, the water surface above it.</summary>
         public struct Column
@@ -68,13 +79,25 @@ namespace Autonomia
             riverSeed = Noise.SubSeed(seed, LayerRivers);
             claySeed = Noise.SubSeed(seed, LayerClay);
             snowSeed = Noise.SubSeed(seed, LayerSnow);
+            strataSoftSeed = Noise.SubSeed(seed, LayerStrataSoft);
+            strataHardSeed = Noise.SubSeed(seed, LayerStrataHard);
+            pondSeed = Noise.SubSeed(seed, LayerPonds);
+            regionSeed = Noise.SubSeed(seed, LayerRegion);
 
             pondCellsPerSide = (WorldSettings.SizeBlocks + PondCell - 1) / PondCell;
             ponds = new Pond[pondCellsPerSide * pondCellsPerSide];
-            uint pondSeed = Noise.SubSeed(seed, LayerPonds);
-            for (int cz = 0; cz < pondCellsPerSide; cz++)
-                for (int cx = 0; cx < pondCellsPerSide; cx++)
-                    ponds[cz * pondCellsPerSide + cx] = PlacePond(cx, cz, pondSeed);
+            pondDone = new bool[ponds.Length];
+        }
+
+        Pond GetPond(int cx, int cz)
+        {
+            int i = cz * pondCellsPerSide + cx;
+            if (!pondDone[i])
+            {
+                ponds[i] = PlacePond(cx, cz, pondSeed);
+                pondDone[i] = true;
+            }
+            return ponds[i];
         }
 
         static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
@@ -91,8 +114,18 @@ namespace Autonomia
         /// <summary>0 = flat plains, 1 = full hills.</summary>
         public float Hilliness(int x, int z) => SmoothStep(-0.25f, 0.25f, Noise.Fbm(x / 320f, z / 320f, hillinessSeed, 2));
 
+        /// <summary>
+        /// Very large regions, thousands of blocks across: about -0.5 = lowlands (few mountains, more
+        /// lakes), about +0.5 = highlands (big mountain ranges). Gives the big world distinct areas.
+        /// </summary>
+        public float Region(int x, int z) => Noise.Fbm(x / 2600f, z / 2600f, regionSeed, 2);
+
         /// <summary>0 = no mountains, 1 = in the middle of a mountain range.</summary>
-        public float Mountains(int x, int z) => SmoothStep(0.12f, 0.38f, Noise.Fbm(x / 420f, z / 420f, mountainSeed, 2));
+        public float Mountains(int x, int z)
+        {
+            float shift = 0.9f * Region(x, z); // highlands lower the bar for mountains, lowlands raise it
+            return SmoothStep(0.12f - shift, 0.38f - shift, Noise.Fbm(x / 420f, z / 420f, mountainSeed, 2));
+        }
 
         /// <summary>0 in the middle of a river, growing outwards. Below RiverWidth is water.</summary>
         public float RiverDistance(int x, int z)
@@ -184,7 +217,7 @@ namespace Autonomia
             int pcx = x / PondCell, pcz = z / PondCell;
             if (x >= 0 && z >= 0 && pcx < pondCellsPerSide && pcz < pondCellsPerSide)
             {
-                var p = ponds[pcz * pondCellsPerSide + pcx];
+                var p = GetPond(pcx, pcz);
                 if (p.Active)
                 {
                     int dx = x - p.X, dz = z - p.Z;
@@ -259,7 +292,7 @@ namespace Autonomia
             if (h >= snow) return BlockType.Snow;
             int slope = System.Math.Max(System.Math.Max(System.Math.Abs(h - hE), System.Math.Abs(h - hW)),
                                         System.Math.Max(System.Math.Abs(h - hN), System.Math.Abs(h - hS)));
-            if (slope >= 3 || (h > SnowLine - 14 && slope >= 2)) return BlockType.Stone; // bare rock on cliffs
+            if (slope >= 3 || (h > SnowLine - 14 && slope >= 2)) return BlockType.SoftStone; // bare rock on cliffs
             return BlockType.Grass;
         }
 
@@ -271,7 +304,7 @@ namespace Autonomia
                 case BlockType.Grass: return BlockType.Dirt;
                 case BlockType.Sand: return BlockType.Sand;
                 case BlockType.Clay: return BlockType.Clay;
-                default: return BlockType.Stone;
+                default: return BlockType.SoftStone;
             }
         }
 
@@ -285,6 +318,10 @@ namespace Autonomia
                 for (int x = 0; x < G; x++)
                     cols[z * G + x] = Sample(ox + x, oz + z);
 
+            // Below the lowest ground in and around this chunk everything is stone, so no face can show there.
+            int minGround = int.MaxValue;
+            foreach (var cc in cols) if (cc.Ground < minGround) minGround = cc.Ground;
+
             int maxY = 0;
             for (int z = 0; z < S; z++)
             {
@@ -297,9 +334,15 @@ namespace Autonomia
                     var under = UnderFor(surface);
                     int underDepth = surface == BlockType.Sand || surface == BlockType.Clay ? 2 : DirtDepth;
 
+                    StoneLayers(c.X * S + x, c.Z * S + z, out int hardTop, out int softBottom);
                     for (int y = 0; y <= h; y++)
                     {
-                        BlockType t = y == h ? surface : (y >= h - underDepth ? under : BlockType.Stone);
+                        BlockType t;
+                        if (y == h) t = surface;
+                        else if (y >= h - underDepth) t = under;
+                        else if (y >= softBottom) t = BlockType.SoftStone;
+                        else if (y >= hardTop) t = BlockType.Stone;
+                        else t = BlockType.HardStone;
                         c.Blocks[Chunk.Index(x, y, z)] = (byte)t;
                     }
                     for (int y = h + 1; y <= col.Water; y++)
@@ -310,6 +353,25 @@ namespace Autonomia
                 }
             }
             c.MaxY = maxY;
+            c.MinY = minGround - 1 > 0 ? minGround - 1 : 0;
+        }
+
+        /// <summary>
+        /// Where the stone layers change at this column: hard stone is below hardTop, regular stone
+        /// from hardTop up to softBottom, soft stone above that up to the dirt. Each border wobbles by
+        /// up to about 8 blocks.
+        /// </summary>
+        public void StoneLayers(int x, int z, out int hardTop, out int softBottom)
+        {
+            hardTop = HardStoneTop + Round(8f * Noise.Fbm(x / 70f, z / 70f, strataHardSeed, 2));
+            softBottom = SoftStoneBottom + Round(8f * Noise.Fbm(x / 70f, z / 70f, strataSoftSeed, 2));
+        }
+
+        /// <summary>Which stone is at this depth if nothing else is there (for ores, caves and tools later).</summary>
+        public BlockType StoneAt(int x, int y, int z)
+        {
+            StoneLayers(x, z, out int hardTop, out int softBottom);
+            return y >= softBottom ? BlockType.SoftStone : y >= hardTop ? BlockType.Stone : BlockType.HardStone;
         }
     }
 }

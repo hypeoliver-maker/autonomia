@@ -6,7 +6,7 @@ namespace Autonomia
         Air = 0,
         Grass = 1,
         Dirt = 2,
-        Stone = 3,
+        Stone = 3,          // regular stone: the middle layer (README tier 2)
         Water = 4,
         Sand = 5,
         Clay = 6,
@@ -22,15 +22,18 @@ namespace Autonomia
         CobaltineOre = 15,
         UraniumOre = 16,
         ClayKiln = 17,
+        // Stone layers (README tiers 1 and 3). Regular stone is Stone (3) above.
+        SoftStone = 18,     // the top layer, about 100 blocks thick
+        HardStone = 19,     // the bottom layer, all the way down
     }
 
     public static class BlockInfo
     {
-        public const int TileCount = 18;
+        public const int TileCount = 20;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
-        // 15 cobaltine ore, 16 uranium ore, 17 clay kiln.
+        // 15 cobaltine ore, 16 uranium ore, 17 clay kiln, 18 soft stone, 19 hard stone.
         // face: 0 = top, 1 = bottom, 2 = side.
         public static int Tile(BlockType type, int face)
         {
@@ -53,6 +56,8 @@ namespace Autonomia
                 case BlockType.CobaltineOre: return 15;
                 case BlockType.UraniumOre: return 16;
                 case BlockType.ClayKiln: return 17;
+                case BlockType.SoftStone: return 18;
+                case BlockType.HardStone: return 19;
                 default: return 3;
             }
         }
