@@ -22,6 +22,7 @@ Shader "Autonomia/VoxelWater"
             #include "VoxelLights.cginc"
 
             sampler2D _MainTex;
+            float4 _MainTex_TexelSize;
             float _Alpha;
             float _NightDim; // global, set by DayNightCycle: 0 = day (also the default), 1 = deep night
 
@@ -48,7 +49,7 @@ Shader "Autonomia/VoxelWater"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 o.color = v.color;
-                o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz - _WorldSpaceCameraPos; // camera-relative: precise derivatives
                 // Compute depth haze once per vertex. Exclude bright emissive faces such as lava.
                 o.haze = saturate((o.pos.w - 8.0) / 42.0) * (1.0 - v.color.a) * saturate(2.0 - 2.0 * v.color.r);
                 UNITY_TRANSFER_FOG(o, o.pos);
@@ -60,14 +61,33 @@ Shader "Autonomia/VoxelWater"
                 fixed4 tex = tex2D(_MainTex, i.uv);
                 fixed4 c = tex * i.color;
                 c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.11, 0.14, 0.27), _NightDim * i.color.a); // deep night: dark blue. Vertex alpha = how much sky reaches the face (0 in deep caves and on glowing blocks)
+                float3 n = VoxelFaceNormal(i.wpos);
+                float day = (1.0 - _NightDim) * i.color.a;
+                float alpha = _Alpha * tex.a; // iron pipe windows share this transparent pass
+                // Tile 4 is water. Cool steel and glass can also be blue in this shared pass.
+                float tile = floor(i.uv.x * _MainTex_TexelSize.z * _MainTex_TexelSize.y);
+                bool surface = n.y > 0.5 && tile == 4.0;
+                if (surface)
+                {
+                    // Slow ripples and a soft sun glint on the surface, plus a sky reflection at grazing angles.
+                    float3 w = i.wpos + _WorldSpaceCameraPos;
+                    float t = _Time.y;
+                    float r = sin(w.x * 1.9 + t * 1.2) + sin(w.z * 1.6 - t * 0.9) + sin((w.x + w.z) * 2.7 + t * 1.9);
+                    c.rgb *= 1.0 + r * 0.025;
+                    float glint = pow(saturate(r * 0.30 + 0.2), 5.0) * saturate(_SunDir.y * 2.0) * day;
+                    c.rgb += float3(1.0, 0.95, 0.8) * glint * 0.35;
+                    float fres = pow(1.0 - saturate(dot(n, normalize(-i.wpos))), 3.0);
+                    c.rgb = lerp(c.rgb, unity_FogColor.rgb, fres * 0.4 * day);
+                    alpha = saturate(alpha + fres * 0.2);
+                }
                 if (_PtCount > 0.5)
                 {
                     float dark = saturate(max(1.0 - i.color.a, _NightDim * i.color.a));
-                    c.rgb += tex.rgb * VoxelPointLight(i.wpos, VoxelFaceNormal(i.wpos)) * lerp(0.24, 1.42, dark);
+                    c.rgb = VoxelApplyPointLight(c.rgb, tex.rgb, VoxelPointLight(i.wpos, n), lerp(0.10, 0.9, dark));
                 }
                 UNITY_APPLY_FOG(i.fogCoord, c);
                 c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze);
-                c.a = _Alpha * tex.a; // iron pipe windows share this transparent pass
+                c.a = alpha;
                 return c;
             }
             ENDCG

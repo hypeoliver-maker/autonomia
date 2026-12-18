@@ -1,18 +1,24 @@
-// Point lights for the voxel shaders (torches, lanterns, the lantern helmet).
+// Point lights and sun for the voxel shaders (torches, lanterns, the lantern helmet).
 // Filled every frame by Assets/Scripts/Lighting/LightSystem.cs. With no lights (_PtCount = 0) nothing changes.
+//
+// All positions here are CAMERA-RELATIVE ("rel" = world position minus the camera). The world is thousands of
+// blocks wide, and screen-space derivatives of big world coordinates are noisy: that made the speckle.
 #ifndef AUTONOMIA_VOXEL_LIGHTS
 #define AUTONOMIA_VOXEL_LIGHTS
 
 float4 _PtPos[16]; // xyz = world position, w = radius in blocks
 float4 _PtCol[16]; // rgb = colour times intensity
 float _PtCount;
+float4 _SunDir;    // xyz = direction towards the sun (always set; y < 0 at night)
 
-// Light arriving at a world position with a surface normal. Smooth falloff to zero at the radius,
-// a soft wrap so faces turned away from the flame are dim, not black.
-float3 VoxelPointLight(float3 wpos, float3 n)
+// Light arriving at a camera-relative position with a surface normal. Smooth falloff to zero at the radius,
+// a soft wrap so faces turned away from the flame are dim, not black. Soft-clamped so stacked lights never
+// push a surface past white (that washed the textures out).
+float3 VoxelPointLight(float3 rel, float3 n)
 {
     float3 sum = float3(0, 0, 0);
     int count = (int)_PtCount;
+    float3 wpos = rel + _WorldSpaceCameraPos;
     [loop]
     for (int k = 0; k < 16; k++)
     {
@@ -27,15 +33,28 @@ float3 VoxelPointLight(float3 wpos, float3 n)
         float facing = saturate(ndl * 0.65 + 0.45);
         sum += _PtCol[k].rgb * (a * facing);
     }
-    return sum;
+    return 1.0 - exp(-sum * 0.9);
 }
 
-// Face normal from screen-space derivatives (the meshes have none), flipped to face the camera.
-float3 VoxelFaceNormal(float3 wpos)
+// Face normal from screen-space derivatives (the meshes have none). Snapped to the nearest axis, since
+// every face is flat and square: that removes the per-pixel noise. Flipped to face the camera.
+float3 VoxelFaceNormal(float3 rel)
 {
-    float3 n = normalize(cross(ddy(wpos), ddx(wpos)));
-    if (dot(n, _WorldSpaceCameraPos - wpos) < 0) n = -n;
+    float3 n = cross(ddy(rel), ddx(rel));
+    float3 a = abs(n);
+    if (a.x >= a.y && a.x >= a.z) n = float3(sign(n.x), 0, 0);
+    else if (a.y >= a.z) n = float3(0, sign(n.y), 0);
+    else n = float3(0, 0, sign(n.z));
+    if (dot(n, -rel) < 0) n = -n;
     return n;
+}
+
+// Adds point light to a colour without ever passing white and without losing the texture:
+// a "screen" blend of the texture tinted by the light.
+float3 VoxelApplyPointLight(float3 c, float3 tex, float3 lit, float strength)
+{
+    float3 add = saturate(tex * lit * strength);
+    return 1.0 - (1.0 - c) * (1.0 - add);
 }
 
 #endif

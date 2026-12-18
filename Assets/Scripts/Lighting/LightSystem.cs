@@ -46,8 +46,30 @@ namespace Autonomia
             if (Instance == this) Instance = null;
         }
 
+        DayNightCycle dayNight;
+        float nextFind;
+
+        /// <summary>Tells the shaders where the sun is (same maths as DayNightCycle's sky pivot).</summary>
+        void UpdateSun()
+        {
+            if (dayNight == null && Time.unscaledTime >= nextFind)
+            {
+                dayNight = FindFirstObjectByType<DayNightCycle>();
+                nextFind = Time.unscaledTime + 2f;
+            }
+            Vector3 dir = new Vector3(0.3f, 0.8f, 0.5f);
+            if (dayNight != null)
+            {
+                float a = (dayNight.timeOfDay - 0.25f) * Mathf.PI * 2f;
+                float h = Mathf.Sin(a), z = Mathf.Cos(a);
+                dir = Quaternion.Euler(0f, dayNight.pathTilt, 0f) * new Vector3(0f, h, z);
+            }
+            Shader.SetGlobalVector("_SunDir", new Vector4(dir.x, dir.y, dir.z, 0f));
+        }
+
         void Update()
         {
+            UpdateSun();
             var gm = GameManager.Instance;
             if (gm == null || gm.Player == null || gm.Player.CameraPivot == null || !gm.InGame)
             {
