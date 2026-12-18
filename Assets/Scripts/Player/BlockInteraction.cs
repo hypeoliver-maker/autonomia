@@ -211,7 +211,7 @@ namespace Autonomia
             breakTime += Time.deltaTime;
             BreakProgress = Mathf.Clamp01(breakTime / Mathf.Max(breakNeeded, 0.0001f));
             if (SwingTimer <= 0f) SwingTimer = 0.25f;
-            if (breakTime < breakNeeded) { if (!player.DevMode) Sfx.Mining(type, cell, BreakProgress); return; }
+            if (breakTime < breakNeeded) { if (!player.DevMode && !ToolView.Showing) Sfx.Mining(type, cell, BreakProgress); return; }   // a held pickaxe or axe plays it on impact
 
             if (fellLogs != null) FellTree(world, fellLogs, held);
             else BreakBlock(world, cell, type, held);

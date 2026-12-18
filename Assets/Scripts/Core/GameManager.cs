@@ -83,6 +83,7 @@ namespace Autonomia
 
             playerObj.AddComponent<BlockInteraction>();
             playerObj.AddComponent<DrillView>();
+            playerObj.AddComponent<ToolView>();     // two-handed pickaxe and axes, with a heavy swing
             playerObj.AddComponent<BreakEffects>();   // first-person hand, cracks and chips while breaking
 
             hud = gameObject.AddComponent<GameHud>();

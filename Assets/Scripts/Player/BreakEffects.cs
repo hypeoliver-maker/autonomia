@@ -271,7 +271,7 @@ namespace Autonomia
         void UpdateHand(bool playing, float progress, float dt)
         {
             if (hand == null) return;
-            hand.gameObject.SetActive(playing && !DrillView.Showing);
+            hand.gameObject.SetActive(playing && !DrillView.Showing && !ToolView.Showing);
             if (!hand.gameObject.activeSelf) return;
 
             // What's in the hand: a small cube in the item's colour (a tool is drawn longer).
