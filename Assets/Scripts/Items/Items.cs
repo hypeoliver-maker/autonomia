@@ -270,7 +270,7 @@ namespace Autonomia
             if (IsBlock(id))
             {
                 var b = (BlockType)id;
-                if (BlockInfo.IsOre(b)) return b.ToString().Substring(0, 2);
+                if (BlockInfo.IsOre(b)) return BlockInfo.BaseOre(b).ToString().Substring(0, 2) + (BlockInfo.IsRichOre(b) ? "+" : "");
                 switch (b)
                 {
                     case BlockType.CraftingTable: return "CT";

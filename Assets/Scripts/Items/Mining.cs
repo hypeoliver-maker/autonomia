@@ -12,22 +12,14 @@ namespace Autonomia
     /// </summary>
     public static class Mining
     {
-        /// <summary>World seed, for ore grades (set when a world starts).</summary>
+        /// <summary>World seed (set when a world starts). Used by things that need a per-world random number.</summary>
         public static int Seed;
 
-        public const int Poor = 1, Normal = 2, Rich = 3;
-
         /// <summary>
-        /// Ore grade at a block: poor, normal (most common) or rich. Neighbouring blocks usually share a
-        /// grade, so a vein tends to be all rich or all poor. Also used to tint ore in the world.
+        /// How many pieces an ore block drops: 1, or OreSettings.RichMultiplier for the one rich block a vein
+        /// may hold (replaces the old poor / normal / rich grades by noise).
         /// </summary>
-        public static int OreGrade(int x, int y, int z)
-        {
-            float v = Noise.Gradient3(x / 4.5f, y / 4.5f, z / 4.5f, Noise.SubSeed(Seed, 300));
-            return v < -0.22f ? Poor : v > 0.26f ? Rich : Normal;
-        }
-
-        public static string GradeName(int grade) => grade == Poor ? "Poor" : grade == Rich ? "Rich" : "Normal";
+        public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
 
         static bool NeedsPickaxe(BlockType b) =>
             b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b);
@@ -76,6 +68,7 @@ namespace Autonomia
         public static bool BreakTime(BlockType b, ushort held, out float seconds, out string why)
         {
             why = null;
+            b = BlockInfo.BaseOre(b); // rich ore breaks like its normal ore
             seconds = BaseSeconds(b);
             if (b == BlockType.Air || BlockInfo.IsLiquid(b)) { seconds = 0f; why = ""; return false; }
 
@@ -119,6 +112,8 @@ namespace Autonomia
         /// <summary>What breaking this block gives.</summary>
         public static void Drops(BlockType b, int x, int y, int z, List<ItemStack> drops)
         {
+            int yield = OreYield(b);
+            b = BlockInfo.BaseOre(b);
             switch (b)
             {
                 case BlockType.Air:
@@ -128,11 +123,11 @@ namespace Autonomia
                 case BlockType.FlintPebble: drops.Add(ItemStack.Of(ItemId.Flint)); return;
                 case BlockType.IronPebble: drops.Add(ItemStack.Of(ItemId.IronPebble)); return;
                 case BlockType.TreeTapBlock: drops.Add(ItemStack.Of(ItemId.TreeTap)); return;
-                case BlockType.CoalOre: drops.Add(ItemStack.Of(ItemId.Coal, OreGrade(x, y, z))); return;
-                case BlockType.IronOre: drops.Add(ItemStack.Of(ItemId.IronOreChunk, OreGrade(x, y, z))); return;
-                case BlockType.CopperOre: drops.Add(ItemStack.Of(ItemId.CopperOreChunk, OreGrade(x, y, z))); return;
-                case BlockType.TinOre: drops.Add(ItemStack.Of(ItemId.TinOreChunk, OreGrade(x, y, z))); return;
-                case BlockType.CobaltineOre: drops.Add(ItemStack.Of(ItemId.Cobaltine, OreGrade(x, y, z))); return;
+                case BlockType.CoalOre: drops.Add(ItemStack.Of(ItemId.Coal, yield)); return;
+                case BlockType.IronOre: drops.Add(ItemStack.Of(ItemId.IronOreChunk, yield)); return;
+                case BlockType.CopperOre: drops.Add(ItemStack.Of(ItemId.CopperOreChunk, yield)); return;
+                case BlockType.TinOre: drops.Add(ItemStack.Of(ItemId.TinOreChunk, yield)); return;
+                case BlockType.CobaltineOre: drops.Add(ItemStack.Of(ItemId.Cobaltine, yield)); return;
             }
             if (BlockInfo.IsLeaves(b))
             {

@@ -1,0 +1,71 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb68e0e9ecb043d4a8e70d625c52b413, type: 3}
+  m_Name: OreSettings
+  m_EditorClassIdentifier: Assembly-CSharp::Autonomia.OreSettings
+  RichChance: 0.15
+  RichMultiplier: 3
+  CaveWallChance: 0.025
+  CaveVeinMin: 2
+  CaveVeinMax: 5
+  SpacingJitter: 8
+  Ores:
+  - Note: 'Copper: many small veins'
+    Ore: 10
+    Layer: 0
+    TriesPerChunk: 5
+    MinSize: 6
+    MaxSize: 10
+    MinY: 350
+    MaxY: 530
+    MinSpacing: 0
+    NoiseId: 220
+  - Note: 'Tin: many small veins, lower'
+    Ore: 11
+    Layer: 0
+    TriesPerChunk: 5
+    MinSize: 6
+    MaxSize: 10
+    MinY: 336
+    MaxY: 440
+    MinSpacing: 0
+    NoiseId: 221
+  - Note: 'Iron: few big veins'
+    Ore: 9
+    Layer: 0
+    TriesPerChunk: 1
+    MinSize: 32
+    MaxSize: 48
+    MinY: 340
+    MaxY: 520
+    MinSpacing: 24
+    NoiseId: 222
+  - Note: 'Coal: few big veins, higher'
+    Ore: 8
+    Layer: 0
+    TriesPerChunk: 1
+    MinSize: 32
+    MaxSize: 48
+    MinY: 400
+    MaxY: 535
+    MinSpacing: 24
+    NoiseId: 223
+  - Note: 'Cobaltine: rare, deep'
+    Ore: 15
+    Layer: 0
+    TriesPerChunk: 0.12
+    MinSize: 1
+    MaxSize: 3
+    MinY: 336
+    MaxY: 362
+    MinSpacing: 0
+    NoiseId: 224

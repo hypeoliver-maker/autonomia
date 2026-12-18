@@ -64,6 +64,7 @@ namespace Autonomia
         static readonly Color SoftCave = new Color(0.25f, 0.225f, 0.20f);
         static readonly Color RegularCave = new Color(0.145f, 0.18f, 0.23f);
         static readonly Color HardCave = new Color(0.13f, 0.11f, 0.18f);
+        static readonly Color RichGlint = new Color(1.35f, 1.12f, 0.70f);
 
         /// <summary>How far under the ground (as generated) the open space at (nx, ny, nz) is.</summary>
         static int DepthAt(Chunk c, int nx, int ny, int nz) => c.GroundAt(Mathf.Clamp(nx, -1, S), Mathf.Clamp(nz, -1, S)) - ny;
@@ -72,14 +73,15 @@ namespace Autonomia
         {
             if (BlockInfo.Glows(type)) return new Color32(255, 255, 255, 0);
             float shade = Shade[f];
-            // Ore grade shows in the world: poor ore is dull, rich ore bright.
-            if (BlockInfo.IsOre(type))
-            {
-                int grade = Mining.OreGrade(c.X * S + x, y, c.Z * S + z);
-                shade *= grade == Mining.Poor ? 0.7f : grade == Mining.Rich ? 1.25f : 1f;
-            }
+            // Rich ore (one block in some veins): a warm golden glint that stays bright even in a dark cave.
+            bool rich = BlockInfo.IsRichOre(type);
             if (depth < 1)
             {
+                if (rich)
+                {
+                    Color g = RichGlint * shade;
+                    return new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(g.r * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(g.g * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(g.b * 255f), 0, 255), 255);
+                }
                 byte sh = (byte)Mathf.Clamp(Mathf.RoundToInt(shade * 255f), 0, 255);
                 return new Color32(sh, sh, sh, 255);
             }
@@ -91,7 +93,8 @@ namespace Autonomia
                 tint = new Color(0.135f, 0.165f, 0.18f);
                 under = Mathf.Max(under, 0.92f);
             }
-            Color lit = Color.Lerp(Color.white, tint, under) * shade;
+            Color lit = Color.Lerp(Color.white, tint, rich ? under * 0.45f : under) * shade;
+            if (rich) lit *= RichGlint;
             byte sky = (byte)Mathf.RoundToInt((1f - under) * 255f);
             return new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(lit.r * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(lit.g * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(lit.b * 255f), 0, 255), sky);
         }

@@ -11,7 +11,7 @@ namespace Autonomia
     ///   that go on and on (each level is the network of lines where a 2D noise crosses zero, so the
     ///   corridors join up into a maze), joined by twisting 3D tunnels that climb between the levels.
     ///   Corridors swell and narrow along the way. Every so often there is a big room; many hold a
-    ///   pool of water with ore in the floor around it. Entrances lead down from the surface.
+    ///   pool of water. Entrances lead down from the surface. (Ore in cave walls: Nature/OreGenerator.cs.)
     /// - Regular stone (tier 2): very big, roomy caverns joined by wide tunnels that drop steeply and
     ///   run a long way. Lava lakes fill the lowest parts.
     /// - Hard stone (tier 3): very long, very narrow, cramped crawlways (1 to 2 wide, 2 tall) on four
@@ -203,7 +203,7 @@ namespace Autonomia
             // 3. Entrances from the surface down into the soft stone maze.
             CarveEntrances(c, ground);
 
-            // 4. Big rooms in the soft stone, with pools and ore.
+            // 4. Big rooms in the soft stone, many with a pool.
             CarveChambers(c, ground, softBottom);
         }
 
@@ -377,35 +377,15 @@ namespace Autonomia
                                     continue;
                                 }
                                 // The wall around the room: solid below the water line so the pool can't
-                                // leak into a tunnel, with ore in the floor.
+                                // leak into a tunnel. (Its ore comes from the normal ore passes, like any cave wall.)
                                 var b = (BlockType)c.Blocks[idx];
                                 bool open = b == BlockType.Air || b == BlockType.Water;
                                 if (ch.Pool && y <= ch.WaterTop + 1 && open) c.Blocks[idx] = (byte)BlockType.SoftStone;
-                                if (y < ch.Y - ch.Ry * 0.35f && d < 1.4f)
-                                {
-                                    var cur = (BlockType)c.Blocks[idx];
-                                    if (cur == BlockType.SoftStone) c.Blocks[idx] = (byte)FloorOre(bx + x, y, bz + z);
-                                }
                             }
                         }
                     }
                 }
             }
-        }
-
-        /// <summary>Ore in a big room's floor: mostly the early metals, and once in a while cobaltine.</summary>
-        BlockType FloorOre(int x, int y, int z)
-        {
-            uint h = Noise.Mix(chamberSeed ^ Noise.Mix((uint)x * 0x27d4eb2du ^ (uint)y * 0x165667b1u ^ (uint)z * 0x9E3779B1u));
-            if ((h & 0xFF) >= 46) return BlockType.SoftStone; // about 18% of the floor is ore
-            // Same rules as the veins (OreGenerator): no zinc yet; tin and cobaltine only near the bottom.
-            uint k = (h >> 8) % 100u;
-            bool deep = y < 390;
-            if (k < 35) return deep ? BlockType.IronOre : BlockType.CoalOre;
-            if (k < 70) return BlockType.IronOre;
-            if (k < 92) return BlockType.CopperOre;
-            if (k < 98) return deep ? BlockType.TinOre : BlockType.CopperOre;
-            return y < 365 ? BlockType.CobaltineOre : BlockType.IronOre; // the soft stone's "holy shit, I found it"
         }
 
         // ---- entrances ------------------------------------------------------------------------

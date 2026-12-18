@@ -59,6 +59,17 @@ namespace Autonomia
         SaplingRubber = 46,
         ItemPump = 47,
         RuinBrick = 48,
+        // Rich ore (Nature/OreGenerator.cs): at most one per vein, drops several times a normal ore block.
+        // Always exactly 41 above the normal ore (RichCoalOre = CoalOre + 41), see BlockInfo.RichOf.
+        RichCoalOre = 49,
+        RichIronOre = 50,
+        RichCopperOre = 51,
+        RichTinOre = 52,
+        RichZincOre = 53,
+        RichNickelOre = 54,
+        RichGoldOre = 55,
+        RichCobaltineOre = 56,
+        RichUraniumOre = 57,
     }
 
     public static class BlockInfo
@@ -74,6 +85,7 @@ namespace Autonomia
         // face: 0 = top, 1 = bottom, 2 = side.
         public static int Tile(BlockType type, int face)
         {
+            if (IsRichOre(type)) type = BaseOre(type); // same picture, the mesher tints it
             switch (type)
             {
                 case BlockType.Grass: return face == 0 ? 0 : face == 1 ? 2 : 1;
@@ -154,7 +166,19 @@ namespace Autonomia
 
         public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog;
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
-        public static bool IsOre(BlockType type) => type >= BlockType.CoalOre && type <= BlockType.UraniumOre;
+        /// <summary>Any ore block, normal or rich.</summary>
+        public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type);
+
+        /// <summary>The one-per-vein rich ore blocks.</summary>
+        public static bool IsRichOre(BlockType type) => type >= BlockType.RichCoalOre && type <= BlockType.RichUraniumOre;
+
+        const int RichOffset = BlockType.RichCoalOre - BlockType.CoalOre;
+
+        /// <summary>Rich iron ore -> iron ore. Anything else is returned as it is.</summary>
+        public static BlockType BaseOre(BlockType type) => IsRichOre(type) ? (BlockType)(type - RichOffset) : type;
+
+        /// <summary>Iron ore -> rich iron ore. Not an ore: returned as it is.</summary>
+        public static BlockType RichOf(BlockType type) => type >= BlockType.CoalOre && type <= BlockType.UraniumOre ? (BlockType)(type + RichOffset) : type;
 
         public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava;
 

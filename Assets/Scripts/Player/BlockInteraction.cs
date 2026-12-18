@@ -239,11 +239,7 @@ namespace Autonomia
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
             Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
-            if (BlockInfo.IsOre(type) && !player.DevMode)
-            {
-                int grade = Mining.OreGrade(cell.x, cell.y, cell.z);
-                if (grade != Mining.Normal) Message(Mining.GradeName(grade) + " " + ItemInfo.Name((ushort)type).ToLower());
-            }
+            if (BlockInfo.IsRichOre(type) && !player.DevMode) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= ItemInfo.MiningCostWh(held) * DrillModes.PowerFactor(DrillModes.Current);
             else if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) ToolBroke(held);

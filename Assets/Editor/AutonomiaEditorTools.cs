@@ -134,14 +134,17 @@ namespace Autonomia.EditorTools
             Mining.BreakTime(BlockType.Log, (ushort)ItemId.FlintAxe, out float axe, out _);
             Check(hand >= 5f && axe < hand / 3f, "punching wood is slow (" + hand + " s), a flint axe is quick (" + axe + " s)");
             Check(Mining.BreakTime(BlockType.HardStone, (ushort)ItemId.QuantumDrill, out float drill, out _) && drill < 0.1f, "the quantum drill breaks anything almost at once");
-            int[] seen = new int[4];
-            for (int i = 0; i < 2000; i++) seen[Mining.OreGrade(i * 3, 400, i * 7)]++;
-            Check(seen[1] > 0 && seen[3] > 0 && seen[2] > seen[1] && seen[2] > seen[3],
-                  "ore grades: normal is most common (poor " + seen[1] + ", normal " + seen[2] + ", rich " + seen[3] + ")");
             var drops = new System.Collections.Generic.List<ItemStack>();
             Mining.Drops(BlockType.IronOre, 10, 400, 10, drops);
-            Check(drops.Count == 1 && drops[0].id == (ushort)ItemId.IronOreChunk && drops[0].count == Mining.OreGrade(10, 400, 10),
-                  "iron ore gives 1-3 pieces by grade");
+            Check(drops.Count == 1 && drops[0].id == (ushort)ItemId.IronOreChunk && drops[0].count == 1, "iron ore gives 1 piece");
+            drops.Clear();
+            Mining.Drops(BlockType.RichIronOre, 10, 400, 10, drops);
+            Check(drops.Count == 1 && drops[0].id == (ushort)ItemId.IronOreChunk && drops[0].count == OreSettings.Current.RichMultiplier && OreSettings.Current.RichMultiplier == 3,
+                  "rich iron ore gives 3 pieces");
+            Check(BlockInfo.RichOf(BlockType.CobaltineOre) == BlockType.RichCobaltineOre && BlockInfo.BaseOre(BlockType.RichCoalOre) == BlockType.CoalOre &&
+                  BlockInfo.IsOre(BlockType.RichTinOre) && !BlockInfo.IsRichOre(BlockType.TinOre), "rich ore maps to its normal ore");
+            Check(Mining.BreakTime(BlockType.RichCopperOre, (ushort)ItemId.IronPickaxe, out float tr, out _) && Mathf.Approximately(tr, t1), "rich ore breaks like normal ore");
+            Check(OreSettings.Current != null && OreSettings.Current.Ores.Count >= 5, "ore settings load (" + OreSettings.Current.name + ")");
 
             // Inventory: the recipe book lives in slot 0 and never moves.
             var inv = new Inventory();
@@ -156,7 +159,7 @@ namespace Autonomia.EditorTools
             var gen = world.Generator;
             int cm = WorldSettings.ChunksPerSide / 2, Sz = WorldSettings.ChunkSize;
             int[] oreCount = new int[64];
-            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0;
+            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0, richCount = 0;
             for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
                 for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
                 {
@@ -172,9 +175,11 @@ namespace Autonomia.EditorTools
                                 else if (b == BlockType.IronPebble) ironPebbles++;
                                 else if (b == BlockType.RubberLog) rubber++;
                                 if (!BlockInfo.IsOre(b)) continue;
+                                if (BlockInfo.IsRichOre(b)) richCount++;
+                                b = BlockInfo.BaseOre(b);
                                 oreCount[(int)b]++;
                                 if (y < ch.SoftBottom[ci]) oreOutsideSoft++;
-                                if ((b == BlockType.TinOre || b == BlockType.CobaltineOre) && y > 395) deepOnlyWrong++;
+                                if ((b == BlockType.TinOre && y > 452) || (b == BlockType.CobaltineOre && y > 372)) deepOnlyWrong++;
                             }
                         }
                 }
@@ -184,7 +189,9 @@ namespace Autonomia.EditorTools
             Check(oreCount[(int)BlockType.ZincOre] == 0 && oreCount[(int)BlockType.NickelOre] == 0 && oreCount[(int)BlockType.GoldOre] == 0 && oreCount[(int)BlockType.UraniumOre] == 0,
                   "no zinc, nickel, gold or uranium yet");
             Check(oreOutsideSoft == 0, "all ore is in the soft stone layer (" + oreOutsideSoft + " outside)");
-            Check(deepOnlyWrong == 0, "tin and cobaltine only near the bottom of the soft stone");
+            Check(deepOnlyWrong == 0, "tin and cobaltine only in the lower soft stone");
+            int allOre = oreCount[(int)BlockType.CoalOre] + oreCount[(int)BlockType.IronOre] + oreCount[(int)BlockType.CopperOre] + oreCount[(int)BlockType.TinOre] + oreCount[(int)BlockType.CobaltineOre];
+            Check(richCount > 0 && richCount * 20 < allOre, "rich ore is there but rare (" + richCount + " of " + allOre + " ore blocks)");
             Check(flint > 20 && ironPebbles < flint / 10, "flint on the ground (" + flint + "), iron pebbles very rare (" + ironPebbles + ")");
             Check(rubber > 0, "rubber trees grow (" + rubber + " rubber log blocks)");
 
