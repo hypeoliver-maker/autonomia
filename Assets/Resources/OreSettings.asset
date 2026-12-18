@@ -14,58 +14,66 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Autonomia.OreSettings
   RichChance: 0.15
   RichMultiplier: 3
-  CaveWallChance: 0.025
-  CaveVeinMin: 2
-  CaveVeinMax: 5
-  SpacingJitter: 8
+  CaveWallChance: 0.0123
+  PlaceTries: 8
   Ores:
-  - Note: 'Copper: many small veins'
+  - Note: 'Copper: small veins'
     Ore: 10
     Layer: 0
-    TriesPerChunk: 5
-    MinSize: 6
-    MaxSize: 10
+    Shape: 0
+    VeinsPerChunk: 9.58
+    MinSize: 3
+    MaxSize: 6
+    AverageSize: 4.5
+    RibbonLength: 6
     MinY: 350
     MaxY: 530
-    MinSpacing: 0
     NoiseId: 220
-  - Note: 'Tin: many small veins, lower'
+  - Note: 'Tin: small veins, lower'
     Ore: 11
     Layer: 0
-    TriesPerChunk: 5
-    MinSize: 6
-    MaxSize: 10
+    Shape: 0
+    VeinsPerChunk: 9.25
+    MinSize: 3
+    MaxSize: 6
+    AverageSize: 4.5
+    RibbonLength: 6
     MinY: 336
     MaxY: 440
-    MinSpacing: 0
     NoiseId: 221
-  - Note: 'Iron: few big veins'
+  - Note: 'Iron: ribbons into the wall'
     Ore: 9
     Layer: 0
-    TriesPerChunk: 1
-    MinSize: 32
-    MaxSize: 48
+    Shape: 2
+    VeinsPerChunk: 5.3
+    MinSize: 5
+    MaxSize: 12
+    AverageSize: 8
+    RibbonLength: 6
     MinY: 340
     MaxY: 520
-    MinSpacing: 24
     NoiseId: 222
-  - Note: 'Coal: few big veins, higher'
+  - Note: 'Coal: round blobs, higher'
     Ore: 8
     Layer: 0
-    TriesPerChunk: 1
-    MinSize: 32
-    MaxSize: 48
+    Shape: 1
+    VeinsPerChunk: 3.1
+    MinSize: 7
+    MaxSize: 16
+    AverageSize: 11
+    RibbonLength: 6
     MinY: 400
     MaxY: 535
-    MinSpacing: 24
     NoiseId: 223
   - Note: 'Cobaltine: rare, deep'
     Ore: 15
     Layer: 0
-    TriesPerChunk: 0.12
+    Shape: 0
+    VeinsPerChunk: 0.12
     MinSize: 1
     MaxSize: 3
+    AverageSize: 2
+    RibbonLength: 6
     MinY: 336
     MaxY: 362
-    MinSpacing: 0
     NoiseId: 224

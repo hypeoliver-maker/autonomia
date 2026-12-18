@@ -9,12 +9,13 @@ namespace Autonomia.EditorTools
     /// Ore balance check. Menu: Autonomia > Ore report (100 chunks). Headless:
     /// Unity.exe -batchmode -quit -projectPath ... -executeMethod Autonomia.EditorTools.OreReport.Run
     /// Generates chunks with the current OreSettings and prints, per ore: blocks per chunk from the veins,
-    /// from the cave bonus, the total, and how many touch cave air (visible). Also checks the spacing of
-    /// the big veins and compares ore in cave walls with ore in fresh stone (what a branch miner digs).
+    /// from the cave bonus, the total, and how many touch cave air (visible). Also prints every ore's veins
+    /// (count, smallest, largest, average size, ore per chunk) over a 15 x 20 block of chunks next to the
+    /// numbers from before the Dec 2026 vein rework, and compares ore in cave walls with ore in fresh stone.
     /// </summary>
     public static class OreReport
     {
-        const int Seed = 12345, Samples = 100, Block = 10; // 100 scattered chunks + one 10 x 10 block for spacing
+        const int Seed = 12345, Samples = 100, BlockW = 15, BlockD = 20; // 100 scattered chunks + one 15 x 20 block (300 chunks) for vein sizes
 
         [MenuItem("Autonomia/Ore report (100 chunks)")]
         public static void Menu()
@@ -49,6 +50,7 @@ namespace Autonomia.EditorTools
             int S = Chunk.S, H = Chunk.H;
             var stats = new OreGenerator.Stats();
             OreGenerator.Counter = stats;
+            OreGenerator.Stats veinStats = null;
             var visible = new double[256];
             double wallSoft = 0, wallSoftOre = 0, freshSoft = 0, freshSoftOre = 0;
             int caveChunks = 0; double caveChunkVisible = 0;
@@ -83,14 +85,12 @@ namespace Autonomia.EditorTools
                     if (chunkAir > 200) { caveChunks++; caveChunkVisible += chunkVisible; }
                 }
 
-                // Spacing check: a solid block of chunks, so neighbouring big veins are all seen.
-                var spacingStats = new OreGenerator.Stats();
-                OreGenerator.Counter = spacingStats;
-                for (int z = 0; z < Block; z++)
-                    for (int x = 0; x < Block; x++)
+                // Vein sizes: a solid block of chunks; every vein lies inside one chunk, so each is counted whole.
+                veinStats = new OreGenerator.Stats();
+                OreGenerator.Counter = veinStats;
+                for (int z = 0; z < BlockD; z++)
+                    for (int x = 0; x < BlockW; x++)
                         gen.Fill(new Chunk(300 + x, 300 + z));
-                stats.SpacedStarts.Clear();
-                foreach (var kv in spacingStats.SpacedStarts) stats.SpacedStarts[kv.Key] = kv.Value;
             }
             finally { OreGenerator.Counter = null; }
 
@@ -114,24 +114,30 @@ namespace Autonomia.EditorTools
             int veins = stats.Veins + stats.CaveVeins;
             sb.AppendLine(string.Format("ORE_REPORT veins: {0} normal + {1} cave bonus; {2:P1} hold a rich block (setting {3:P0})",
                 stats.Veins, stats.CaveVeins, veins > 0 ? (double)stats.RichVeins / veins : 0, cfg.RichChance));
-            sb.AppendLine("ORE_REPORT (planned = tries x average size. Veins come out below plan where caves and layer borders cut them.)");
+            sb.AppendLine(string.Format("ORE_REPORT (planned = veins x average size. {0} veins were skipped: no spot gave them their minimum size.)", stats.Skipped));
 
-            foreach (var e in cfg.Ores)
+            // Veins per ore over the solid block of chunks, with the numbers from before the rework.
+            sb.AppendLine("ORE_REPORT veins over " + BlockW * BlockD + " chunks (both passes):");
+            sb.AppendLine("ORE_REPORT ore           limits   veins/chunk  smallest  largest  average  ore/chunk");
+            int blockChunks = BlockW * BlockD;
+            foreach (var t in Bases)
             {
-                if (e == null || e.MinSpacing <= 0) continue;
-                float chance = OreGenerator.CellChance(e, cfg, out int cell);
-                int min = int.MaxValue;
-                if (stats.SpacedStarts.TryGetValue(e.Ore, out var starts))
-                {
-                    var list = new List<Vector3Int>(starts);
-                    for (int i = 0; i < list.Count; i++)
-                        for (int j = i + 1; j < list.Count; j++)
-                            min = Mathf.Min(min, Mathf.RoundToInt(Vector3Int.Distance(list[i], list[j])));
-                }
-                sb.AppendLine(string.Format("ORE_REPORT spacing {0}: {1} big veins in {2}x{2} chunks, closest two {3} blocks apart (min {4}); cell {5}, chance per cell {6:F2}{7}",
-                    e.Ore, starts?.Count ?? 0, Block, min == int.MaxValue ? "-" : min.ToString(), e.MinSpacing, cell, chance,
-                    chance > 1f ? "  WARNING: budget can't be reached with this spacing and band" : ""));
+                int lo = 0, hi = 0;
+                foreach (var e in cfg.Ores) if (e != null && e.Ore == t) { lo = e.MinSize; hi = e.MaxSize; }
+                veinStats.Sizes.TryGetValue(t, out var vs);
+                var rich = BlockInfo.RichOf(t);
+                double perChunk = (veinStats.Vein[(byte)t] + veinStats.Vein[(byte)rich] + veinStats.Cave[(byte)t] + veinStats.Cave[(byte)rich]) / blockChunks;
+                bool ok = vs == null || hi == 0 || (vs.Min >= lo && vs.Max <= hi);
+                sb.AppendLine(string.Format("ORE_REPORT {0,-12} {1,7} {2,11:F2} {3,9} {4,8} {5,8:F1} {6,10:F1}{7}", t, lo + "-" + hi,
+                    vs != null ? vs.Count / (double)blockChunks : 0, vs != null ? vs.Min : 0, vs != null ? vs.Max : 0, vs != null ? vs.Average : 0, perChunk,
+                    ok ? "" : "   WARNING: a vein is outside its limits"));
             }
+            sb.AppendLine("ORE_REPORT before the Dec 2026 vein rework (1200 chunks, seeds 12345/-5/777; ore clusters as a player sees them):");
+            sb.AppendLine("ORE_REPORT   CoalOre       4.19 veins/chunk, smallest 1, largest 49, average 10.8, 46.6 ore/chunk (old veins 32-48, plus 2-5 cave specks)");
+            sb.AppendLine("ORE_REPORT   IronOre       5.12 veins/chunk, smallest 1, largest 52, average 10.1, 53.3 ore/chunk (old veins 32-48, plus 2-5 cave specks)");
+            sb.AppendLine("ORE_REPORT   CopperOre     9.22 veins/chunk, smallest 1, largest 19, average  5.5, 51.0 ore/chunk (old veins 6-10, plus 2-5 cave specks)");
+            sb.AppendLine("ORE_REPORT   TinOre        7.32 veins/chunk, smallest 1, largest 20, average  6.2, 46.0 ore/chunk (old veins 6-10, plus 2-5 cave specks)");
+            sb.AppendLine("ORE_REPORT   CobaltineOre  0.13 veins/chunk, smallest 1, largest  3, average  2.0,  0.3 ore/chunk");
 
             double wallRate = wallSoft > 0 ? 1000.0 * wallSoftOre / wallSoft : 0, freshRate = freshSoft > 0 ? 1000.0 * freshSoftOre / freshSoft : 0;
             sb.AppendLine(string.Format("ORE_REPORT soft stone: {0:F1} ore per 1000 cave-wall blocks vs {1:F1} per 1000 blocks of fresh stone (branch mining) = {2:F2}x",

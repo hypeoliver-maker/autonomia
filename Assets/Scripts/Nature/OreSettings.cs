@@ -1,20 +1,31 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Autonomia
 {
-    /// <summary>Which stone layer an ore lives in. Veins only replace that layer's stone, so they stop at its border.</summary>
+    /// <summary>Which stone layer an ore lives in. Veins only grow through that layer's stone, so they stop at its border.</summary>
     public enum StoneLayer { Soft, Regular, Hard }
+
+    /// <summary>
+    /// The shape a vein grows in.
+    /// Blob: a roughly round lump (coal). Ribbon: a long 1-2 block thick band that runs straight into the
+    /// wall, RibbonLength blocks deep (iron). Lump: a small random cluster (copper, tin, cobaltine).
+    /// </summary>
+    public enum VeinShape { Lump, Blob, Ribbon }
 
     /// <summary>
     /// Every number that decides how much ore the world has, in one asset: Assets/Resources/OreSettings.asset.
     /// Select it in the Project window and change the numbers in the Inspector; no code changes needed.
     /// New worlds (and parts of a world you haven't visited yet) use the new numbers.
     ///
-    /// The budget model: each ore has "tries per chunk" (veins per 16 x 16 column of the world), a vein size
-    /// and a height band. Ore per chunk is about tries x average size. Check the real result with the menu
-    /// Autonomia > Ore report (100 chunks).
+    /// The budget model: each ore has veins per chunk, a vein size (min, max, average) and a height band.
+    /// Ore per chunk is about veins x average size, plus the cave bonus. MinSize is a hard rule: a vein that
+    /// would come out smaller (cut by a cave, the chunk edge or the layer border) is re-rolled somewhere else
+    /// or skipped, never placed small.
+    /// If you change a vein size, change VeinsPerChunk by the opposite ratio to keep the same amount of ore.
+    /// Check the real result with the menu Autonomia > Ore report.
     /// If the asset is missing, the defaults below are used.
     /// </summary>
     [CreateAssetMenu(fileName = "OreSettings", menuName = "Autonomia/Ore settings")]
@@ -26,13 +37,18 @@ namespace Autonomia
             [Tooltip("Just a label for you.")] public string Note;
             public BlockType Ore = BlockType.IronOre;
             public StoneLayer Layer = StoneLayer.Soft;
-            [Tooltip("Veins per chunk (16 x 16 column) on average. 0.5 = one vein in every second chunk.")]
-            public float TriesPerChunk = 1f;
-            public int MinSize = 6, MaxSize = 10;
+            public VeinShape Shape = VeinShape.Lump;
+            [Tooltip("Veins per chunk on average. 0.5 = one vein in every second chunk.")]
+            [FormerlySerializedAs("TriesPerChunk")] public float VeinsPerChunk = 1f;
+            [Tooltip("Hard minimum: no vein of this ore is ever smaller.")]
+            public int MinSize = 3;
+            public int MaxSize = 6;
+            [Tooltip("The average vein size to aim for (between min and max). Sizes are rolled to average this.")]
+            public float AverageSize = 4.5f;
+            [Tooltip("Ribbon only: how many blocks deep the ribbon runs into the wall.")]
+            public int RibbonLength = 6;
             [Tooltip("Vein starts only appear between these heights (absolute y). Soft stone runs from about 330 to the dirt at about 540.")]
             public int MinY = 340, MaxY = 530;
-            [Tooltip("0 = veins may sit anywhere. Above 0: no two veins of this ore start closer than this many blocks (for the big 'chunky' veins).")]
-            public int MinSpacing;
             [Tooltip("Random number stream for this ore. Give every ore its own number and never reuse one, or two ores share positions.")]
             public uint NoiseId = 220;
         }
@@ -44,13 +60,12 @@ namespace Autonomia
         public int RichMultiplier = 3;
 
         [Header("Cave bonus (ore you can see in cave walls)")]
-        [Tooltip("Chance per bare cave-wall block to start a small vein of that layer's ore. 0.025 = 2.5%.")]
-        [Range(0f, 0.2f)] public float CaveWallChance = 0.025f;
-        public int CaveVeinMin = 2, CaveVeinMax = 5;
+        [Tooltip("Chance per bare cave-wall block to start a vein of that layer's ore (same size and shape rules as the ore's normal veins). 0.025 = 2.5%.")]
+        [Range(0f, 0.2f)] public float CaveWallChance = 0.0123f;
 
-        [Header("Big veins")]
-        [Tooltip("How much a spaced vein may wander inside its grid cell. Bigger = less regular but fewer veins fit.")]
-        public int SpacingJitter = 8;
+        [Header("Placement")]
+        [Tooltip("How many spots a vein tries before it is skipped, when it would come out below its minimum size.")]
+        public int PlaceTries = 8;
 
         [Header("Ores per layer")]
         public List<OreEntry> Ores = new List<OreEntry>();
@@ -83,17 +98,19 @@ namespace Autonomia
         }
 
         /// <summary>
-        /// Starting values (Oliver, Dec 2026): copper and tin like Minecraft iron (many small veins), iron and
-        /// coal "chunky" (few big veins, kept apart), about 40 ore per chunk each. Cobaltine stays a rare find.
+        /// Oliver, Dec 2026: fewer specks, real clusters. Coal round blobs of 7-16 (about 11), iron ribbons of
+        /// 5-12 (about 8) running up to 6 deep into the wall, copper and tin small veins of 3-6 (about 4.5).
+        /// Veins per chunk are set so each ore's total per chunk matches the earlier settings
+        /// (coal ~47, iron ~53, copper ~51, tin ~46 blocks per chunk). Cobaltine stays a rare find.
         /// Regular and hard stone have no ores yet: add entries with Layer = Regular / Hard when they are defined.
         /// </summary>
         public static List<OreEntry> DefaultOres() => new List<OreEntry>
         {
-            new OreEntry { Note = "Copper: many small veins",     Ore = BlockType.CopperOre,    Layer = StoneLayer.Soft, TriesPerChunk = 5f,    MinSize = 6,  MaxSize = 10, MinY = 350, MaxY = 530, MinSpacing = 0,  NoiseId = 220 },
-            new OreEntry { Note = "Tin: many small veins, lower", Ore = BlockType.TinOre,       Layer = StoneLayer.Soft, TriesPerChunk = 5f,    MinSize = 6,  MaxSize = 10, MinY = 336, MaxY = 440, MinSpacing = 0,  NoiseId = 221 },
-            new OreEntry { Note = "Iron: few big veins",          Ore = BlockType.IronOre,      Layer = StoneLayer.Soft, TriesPerChunk = 1f,    MinSize = 32, MaxSize = 48, MinY = 340, MaxY = 520, MinSpacing = 24, NoiseId = 222 },
-            new OreEntry { Note = "Coal: few big veins, higher",  Ore = BlockType.CoalOre,      Layer = StoneLayer.Soft, TriesPerChunk = 1f,    MinSize = 32, MaxSize = 48, MinY = 400, MaxY = 535, MinSpacing = 24, NoiseId = 223 },
-            new OreEntry { Note = "Cobaltine: rare, deep",        Ore = BlockType.CobaltineOre, Layer = StoneLayer.Soft, TriesPerChunk = 0.12f, MinSize = 1,  MaxSize = 3,  MinY = 336, MaxY = 362, MinSpacing = 0,  NoiseId = 224 },
+            new OreEntry { Note = "Copper: small veins",          Ore = BlockType.CopperOre,    Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 9.58f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 350, MaxY = 530, NoiseId = 220 },
+            new OreEntry { Note = "Tin: small veins, lower",      Ore = BlockType.TinOre,       Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 9.25f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 336, MaxY = 440, NoiseId = 221 },
+            new OreEntry { Note = "Iron: ribbons into the wall",  Ore = BlockType.IronOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Ribbon, VeinsPerChunk = 5.3f, MinSize = 5, MaxSize = 12, AverageSize = 8f,   RibbonLength = 6, MinY = 340, MaxY = 520, NoiseId = 222 },
+            new OreEntry { Note = "Coal: round blobs, higher",    Ore = BlockType.CoalOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Blob,   VeinsPerChunk = 3.1f, MinSize = 7, MaxSize = 16, AverageSize = 11f,  MinY = 400, MaxY = 535, NoiseId = 223 },
+            new OreEntry { Note = "Cobaltine: rare, deep",        Ore = BlockType.CobaltineOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 0.12f, MinSize = 1, MaxSize = 3, AverageSize = 2f,   MinY = 336, MaxY = 362, NoiseId = 224 },
         };
 
         /// <summary>The stone block each layer is made of (the only block its ores replace).</summary>
