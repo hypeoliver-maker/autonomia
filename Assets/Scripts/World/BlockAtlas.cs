@@ -456,10 +456,28 @@ namespace Autonomia
 
             // ---- loose stones (flint and iron pebbles, Vintage Story style) ----------------------------
 
-            // Flint: a dark blue-grey knapped core with glassy conchoidal ripples and pale chalky cortex in patches.
+            // Flint (Oliver's reference of knapped blades): smooth glassy grey-brown with long, straight flake scars
+            // and now and then a patch of chalky white cortex. Pale on purpose: each flake on the ground darkens it
+            // by its own amount (ChunkMesher.AddFlintShard), from pale grey-brown to nearly black.
+            void Flake()
+            {
+                Color core = Ink(0x86817a), light = Ink(0x9b968c), scar = Ink(0x68635c), skin = Ink(0xe2ddd0);
+                int Band(int x, int y) => Mathf.FloorToInt(Field(x, y, 16, 4, 221) * 3.2f);
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        int band = Band(x, y);
+                        Color c = Color.Lerp(core, light, band / 3f + Field(x, y, 8, 8, 207) * 0.25f);
+                        if (band != Band(x, (y + Size - 1) % Size)) c = scar;   // the ridge between two flake scars
+                        if (Field(x, y, 8, 8, 209) > 0.84f) c = Color.Lerp(skin, Shade(skin, 0.88f), Hash(x, y, 5));
+                        Dot(x, y, c);
+                    }
+            }
+
             // Iron pebble: a dense rust-brown lump, darker pitted spots and bright orange rust specks.
             void Nodule(bool iron)
             {
+                if (!iron) { Flake(); return; }
                 Color core = Ink(iron ? 0x5e4234 : 0x45484f), light = Ink(iron ? 0x7d5038 : 0x61656e);
                 Color skin = Ink(iron ? 0x9a5a34 : 0xa49d8e), dark = Ink(iron ? 0x35251e : 0x2c2e33);
                 for (int y = 0; y < Size; y++)
