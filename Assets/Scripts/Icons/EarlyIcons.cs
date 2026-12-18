@@ -36,11 +36,11 @@ namespace Autonomia
             switch (name)
             {
                 case "Berries": Berries(g, l); break;
-                case "FlintKnifeHead": Blade(g, l, 3f, 12.5f, 12.5f, 3f, 2.6f); break;
+                case "FlintKnifeHead": Blade(g, l, 3.5f, 12.5f, 12f, 4f, 2.6f); break;
                 case "FlintKnife":
-                    Line(g, 2f, 13.5f, 6.5f, 9f, 1.2f, l.accent2);                 // wooden handle
-                    Line(g, 5.6f, 10f, 6.6f, 9f, 1.4f, Color.Lerp(l.accent2, Color.black, 0.35f)); // binding
-                    Blade(g, l, 6.5f, 9f, 13.5f, 2f, 2.1f);
+                    Line(g, 2.5f, 13.5f, 6.5f, 9.5f, 1.2f, l.accent2);                 // wooden handle
+                    Line(g, 5.6f, 10.4f, 6.6f, 9.4f, 1.4f, Color.Lerp(l.accent2, Color.black, 0.35f)); // binding
+                    Blade(g, l, 6.5f, 9.5f, 12.5f, 3.5f, 2.1f);
                     break;
                 case "FlintSaw": Saw(g, l); break;
                 case "WoodDoor": Door(g, l); break;
@@ -83,7 +83,8 @@ namespace Autonomia
                 for (int x = 0; x < 16; x++)
                 {
                     float d = SegDist(x + 0.5f, y + 0.5f, ax, ay, bx, by, out float t);
-                    float w = width * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.18f, 1f, t)), 0.8f);
+                    // (sin(pi) is a hair below zero in floats, and Pow of a negative is NaN: clamp it)
+                    float w = width * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Lerp(0.18f, 1f, t))), 0.8f);
                     if (d > w) continue;
                     float sideOf = (x + 0.5f - ax) * nx + (y + 0.5f - ay) * ny;
                     Color c = l.main;
