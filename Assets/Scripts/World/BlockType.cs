@@ -106,6 +106,7 @@ namespace Autonomia
         WoodRoofEast = 85,       // ... rising toward +x
         WoodRoofSouth = 86,      // ... rising toward -z
         WoodRoofWest = 87,       // ... rising toward -x
+        RubyOre = 89,            // a rare red gem in the soft stone (veins of 1-2): drops a ruby, no smelting (88 is taken)
     }
 
     public static class BlockInfo
@@ -120,7 +121,8 @@ namespace Autonomia
         public const int StoneTileStart = QuarryTile + 1, StoneTiles = 11;
         /// <summary>The ripe berry bush (leaves with red berries, BlockAtlas.Painter.Berries), after the stone tiles.</summary>
         public const int BerryBushTile = StoneTileStart + StoneTiles;
-        public const int TileCount = BerryBushTile + 1;
+        public const int RubyOreTile = BerryBushTile + 1;
+        public const int TileCount = RubyOreTile + 1;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -199,6 +201,7 @@ namespace Autonomia
                 case BlockType.PolishedMarble:
                 case BlockType.MarbleBricks: return StoneTileStart + (type - BlockType.Marble);
                 case BlockType.BerryBush: return BerryBushTile;
+                case BlockType.RubyOre: return RubyOreTile;
                 case BlockType.BerryBushPicked: return 22;   // plain leaves
                 case BlockType.LooseStick: return 20;        // log bark
                 default: return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
@@ -265,7 +268,7 @@ namespace Autonomia
         public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog;
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
         /// <summary>Any ore block, normal or rich.</summary>
-        public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type);
+        public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type) || type == BlockType.RubyOre;
 
         /// <summary>The one-per-vein rich ore blocks.</summary>
         public static bool IsRichOre(BlockType type) => type >= BlockType.RichCoalOre && type <= BlockType.RichUraniumOre;

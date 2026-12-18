@@ -102,15 +102,20 @@ namespace Autonomia
         /// 5-12 (about 8) running up to 6 deep into the wall, copper and tin small veins of 3-6 (about 4.5).
         /// Veins per chunk are set so each ore's total per chunk matches the earlier settings
         /// (coal ~47, iron ~53, copper ~51, tin ~46 blocks per chunk). Cobaltine stays a rare find.
+        /// Oliver, 19 Dec 2026: same vein sizes, fewer veins (iron -25%, copper -15%, coal -40%). Tin +5%, and a third
+        /// of it now sits in the upper soft stone (440-525) where you actually dig, not only deep down. Ruby: a rare
+        /// gem in veins of 1-2, in the lower half of the soft stone.
         /// Regular and hard stone have no ores yet: add entries with Layer = Regular / Hard when they are defined.
         /// </summary>
         public static List<OreEntry> DefaultOres() => new List<OreEntry>
         {
-            new OreEntry { Note = "Copper: small veins",          Ore = BlockType.CopperOre,    Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 9.58f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 350, MaxY = 530, NoiseId = 220 },
-            new OreEntry { Note = "Tin: small veins, lower",      Ore = BlockType.TinOre,       Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 9.25f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 336, MaxY = 440, NoiseId = 221 },
-            new OreEntry { Note = "Iron: ribbons into the wall",  Ore = BlockType.IronOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Ribbon, VeinsPerChunk = 5.3f, MinSize = 5, MaxSize = 12, AverageSize = 8f,   RibbonLength = 6, MinY = 340, MaxY = 520, NoiseId = 222 },
-            new OreEntry { Note = "Coal: round blobs, higher",    Ore = BlockType.CoalOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Blob,   VeinsPerChunk = 3.1f, MinSize = 7, MaxSize = 16, AverageSize = 11f,  MinY = 400, MaxY = 535, NoiseId = 223 },
+            new OreEntry { Note = "Copper: small veins",          Ore = BlockType.CopperOre,    Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 8.14f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 350, MaxY = 530, NoiseId = 220 },
+            new OreEntry { Note = "Tin: small veins, lower",      Ore = BlockType.TinOre,       Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 6.5f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 336, MaxY = 440, NoiseId = 221 },
+            new OreEntry { Note = "Iron: ribbons into the wall",  Ore = BlockType.IronOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Ribbon, VeinsPerChunk = 3.98f, MinSize = 5, MaxSize = 12, AverageSize = 8f,   RibbonLength = 6, MinY = 340, MaxY = 520, NoiseId = 222 },
+            new OreEntry { Note = "Coal: round blobs, higher",    Ore = BlockType.CoalOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Blob,   VeinsPerChunk = 1.86f, MinSize = 7, MaxSize = 16, AverageSize = 11f,  MinY = 400, MaxY = 535, NoiseId = 223 },
             new OreEntry { Note = "Cobaltine: rare, deep",        Ore = BlockType.CobaltineOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 0.12f, MinSize = 1, MaxSize = 3, AverageSize = 2f,   MinY = 336, MaxY = 362, NoiseId = 224 },
+            new OreEntry { Note = "Tin: upper soft stone",        Ore = BlockType.TinOre,       Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 3.21f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 440, MaxY = 525, NoiseId = 226 },
+            new OreEntry { Note = "Ruby: rare gem, 1-2 a vein",   Ore = BlockType.RubyOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 0.3f,  MinSize = 1, MaxSize = 2, AverageSize = 1.5f, MinY = 336, MaxY = 430, NoiseId = 225 },
         };
 
         /// <summary>The stone block each layer is made of (the only block its ores replace).</summary>

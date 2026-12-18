@@ -86,6 +86,10 @@ namespace Autonomia
             Shaped(0, I(ItemId.IronPickaxe), 1, new[] { "III", ".S.", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.IronSword), 1, new[] { "I", "I", "S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.IronAxe), 1, new[] { "II", "IS", ".S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
+            // Ruby tools: like iron, a little faster (Mining.RubyPickSpeed), from the gems in ruby ore.
+            Shaped(0, I(ItemId.RubyPickaxe), 1, new[] { "RRR", ".S.", ".S." }, 'R', I(ItemId.Ruby), 'S', I(ItemId.Stick));
+            Shaped(0, I(ItemId.RubySword), 1, new[] { "R", "R", "S" }, 'R', I(ItemId.Ruby), 'S', I(ItemId.Stick));
+            Shaped(0, I(ItemId.RubyAxe), 1, new[] { "RR", "RS", ".S" }, 'R', I(ItemId.Ruby), 'S', I(ItemId.Stick));
 
             // ---- tier 1: metalworking ----
             Shaped(1, I(ItemId.Hammer), 1, new[] { "III", "ISI", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
@@ -211,7 +215,7 @@ namespace Autonomia
             do
             {
                 int room = 0, max = ItemInfo.MaxStackOf(recipe.Output);
-                for (int i = 1; i < Inventory.Size && room < recipe.Count; i++)
+                for (int i = 0; i < Inventory.Size && room < recipe.Count; i++)
                 {
                     var st = inventory.Slots[i];
                     if (st.IsEmpty) room += max;
@@ -247,7 +251,7 @@ namespace Autonomia
             {
                 ushort id = Ingredient(recipe, i, size);
                 if (id == 0) continue;
-                if (!Take(old, 0, id, ref next[i]) && !Take(bag.Slots, 1, id, ref next[i])) return false;
+                if (!Take(old, 0, id, ref next[i]) && !Take(bag.Slots, 0, id, ref next[i])) return false;
             }
             foreach (var st in old) if (bag.Add(st) != 0) return false;
             if (Match(next, size) != recipe) return false;

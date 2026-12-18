@@ -25,14 +25,15 @@ namespace Autonomia
     }
 
     /// <summary>
-    /// 36 slots, Minecraft style: slots 0-8 are the hotbar, 9-35 the main inventory. Slot 0 always
-    /// holds the recipe book: it cannot be moved, dropped or replaced.
+    /// 36 slots, Minecraft style: slots 0-8 are the hotbar, 9-35 the main inventory. All of them are free:
+    /// the recipe book used to sit in slot 0, now the recipes are in the item book beside the inventory.
     /// </summary>
     public sealed class Inventory
     {
         public const int HotbarSize = 9;
         public const int Size = 36;
-        public const int BookSlot = 0;
+        /// <summary>No slot is reserved any more (the recipe book is gone). Kept so old checks against it compile.</summary>
+        public const int BookSlot = -1;
 
         public readonly ItemStack[] Slots = new ItemStack[Size];
         public int Selected;
@@ -55,7 +56,7 @@ namespace Autonomia
         /// <summary>Uses up one item of the selected slot (placing a block, eating).</summary>
         public void TakeSelected()
         {
-            if (Selected == BookSlot || Slots[Selected].IsEmpty) return;
+            if (Slots[Selected].IsEmpty) return;
             Slots[Selected].count--;
             if (Slots[Selected].count <= 0) Slots[Selected] = default;
         }
@@ -72,22 +73,19 @@ namespace Autonomia
             return false;
         }
 
-        public void Clear() { for (int i = 0; i < Size; i++) Slots[i] = default; Selected = 0; EnsureBook(); }
+        public void Clear() { for (int i = 0; i < Size; i++) Slots[i] = default; Selected = 0; }
 
-        /// <summary>A new survival player starts with nothing but the recipe book.</summary>
+        /// <summary>A new survival player starts with nothing.</summary>
         public void GiveStarterItems() => Clear();
 
-        /// <summary>Puts the recipe book in slot 0 (moving anything that was there elsewhere).</summary>
-        public void EnsureBook()
+        /// <summary>Takes the old recipe book out of saves that still have one (its recipes are in the item book now).</summary>
+        public void RemoveOldBook()
         {
-            var first = Slots[BookSlot];
-            Slots[BookSlot] = ItemStack.Of(ItemId.RecipeBook);
-            if (!first.IsEmpty && first.id != (ushort)ItemId.RecipeBook) Add(first);
-            for (int i = 1; i < Size; i++)
+            for (int i = 0; i < Size; i++)
                 if (Slots[i].id == (ushort)ItemId.RecipeBook) Slots[i] = default;
         }
 
-        /// <summary>Converts slots from old saves (which stored only a block id) and puts the book in place.</summary>
+        /// <summary>Converts slots from old saves (which stored only a block id) and takes out the old recipe book.</summary>
         public void Migrate()
         {
             for (int i = 0; i < Size; i++)
@@ -97,7 +95,7 @@ namespace Autonomia
                 st.block = 0;
                 Slots[i] = st.IsEmpty ? default : st;
             }
-            EnsureBook();
+            RemoveOldBook();
         }
 
         public int Add(BlockType type, int amount) => Add(ItemStack.Of(type, amount));
@@ -110,14 +108,14 @@ namespace Autonomia
             int amount = st.count, max = ItemInfo.MaxStackOf(st.id);
             if (max > 1)
             {
-                for (int i = 1; i < Size && amount > 0; i++)
+                for (int i = 0; i < Size && amount > 0; i++)
                 {
                     if (Slots[i].IsEmpty || Slots[i].id != st.id || Slots[i].wear != st.wear || Slots[i].count >= max) continue;
                     int n = Mathf.Min(amount, max - Slots[i].count);
                     Slots[i].count += n; amount -= n;
                 }
             }
-            for (int i = 1; i < Size && amount > 0; i++)
+            for (int i = 0; i < Size && amount > 0; i++)
             {
                 if (!Slots[i].IsEmpty) continue;
                 int n = Mathf.Min(amount, max);
@@ -133,10 +131,9 @@ namespace Autonomia
             return n;
         }
 
-        /// <summary>Click-to-swap used by the inventory screen; merges equal stacks. Slot 0 (the book) never moves.</summary>
+        /// <summary>Click-to-swap used by the inventory screen; merges equal stacks.</summary>
         public void Swap(ref ItemStack held, int slot)
         {
-            if (slot == BookSlot) return;
             SlotClick(Slots, slot, ref held, 0);
         }
 
@@ -209,10 +206,9 @@ namespace Autonomia
 
         public void QuickMove(ItemStack[] source, int index, BlockEntity machine)
         {
-            if (source == Slots && index == BookSlot) return;
             var target = source == Slots && machine != null ? machine.Slots : Slots;
             if (target == null) return;
-            int start = target == Slots ? 1 : 0, end = target.Length;
+            int start = 0, end = target.Length;
             if (source == target)
             {
                 if (index < HotbarSize) start = HotbarSize;

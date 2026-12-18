@@ -19,6 +19,9 @@ namespace Autonomia
         /// How many pieces an ore block drops: 1, or OreSettings.RichMultiplier for the one rich block a vein
         /// may hold (replaces the old poor / normal / rich grades by noise).
         /// </summary>
+        /// <summary>How much faster than by hand a pickaxe digs what needs one (iron, and the slightly quicker ruby).</summary>
+        public const float IronPickSpeed = 1.2f, RubyPickSpeed = 1.45f;
+
         public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
 
         static bool NeedsPickaxe(BlockType b) =>
@@ -101,10 +104,11 @@ namespace Autonomia
             if (NeedsPickaxe(b))
             {
                 if (tool != ToolKind.Pickaxe || tier < 1) { why = "Too hard: needs an iron pickaxe"; return false; }
-                seconds /= 1.5f;
+                // Oliver, 19 Dec 2026: the iron pickaxe 20% slower than before (it was 1.5); ruby is a little faster than iron.
+                seconds /= held == (ushort)ItemId.RubyPickaxe ? RubyPickSpeed : IronPickSpeed;
                 return true;
             }
-            if (IsWood(b) && tool == ToolKind.Axe) seconds /= tier >= 1 ? 7f : 4f;
+            if (IsWood(b) && tool == ToolKind.Axe) seconds /= held == (ushort)ItemId.RubyAxe ? 8.5f : tier >= 1 ? 7f : 4f;
             if (IsMachine(b) && tool == ToolKind.Pickaxe) seconds /= 2f;
             return true;
         }
@@ -149,6 +153,7 @@ namespace Autonomia
                 case BlockType.CopperOre: drops.Add(ItemStack.Of(ItemId.CopperOreChunk, yield)); return;
                 case BlockType.TinOre: drops.Add(ItemStack.Of(ItemId.TinOreChunk, yield)); return;
                 case BlockType.CobaltineOre: drops.Add(ItemStack.Of(ItemId.Cobaltine, yield)); return;
+                case BlockType.RubyOre: drops.Add(ItemStack.Of(ItemId.Ruby)); return;   // a gem: no smelting
             }
             if (BlockInfo.IsLeaves(b))
             {

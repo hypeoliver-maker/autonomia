@@ -430,7 +430,7 @@ namespace Autonomia
             SwingTimer = 0.25f;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
             best.Hurt(Combat.WeaponDamage(held), knock);
-            if (!player.DevMode && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
+            if (!player.DevMode && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 ToolBroke(held);
             return true;
         }

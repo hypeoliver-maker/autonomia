@@ -21,7 +21,7 @@ MonoBehaviour:
     Ore: 10
     Layer: 0
     Shape: 0
-    VeinsPerChunk: 9.58
+    VeinsPerChunk: 8.14
     MinSize: 3
     MaxSize: 6
     AverageSize: 4.5
@@ -33,7 +33,7 @@ MonoBehaviour:
     Ore: 11
     Layer: 0
     Shape: 0
-    VeinsPerChunk: 9.25
+    VeinsPerChunk: 6.5
     MinSize: 3
     MaxSize: 6
     AverageSize: 4.5
@@ -45,7 +45,7 @@ MonoBehaviour:
     Ore: 9
     Layer: 0
     Shape: 2
-    VeinsPerChunk: 5.3
+    VeinsPerChunk: 3.98
     MinSize: 5
     MaxSize: 12
     AverageSize: 8
@@ -57,7 +57,7 @@ MonoBehaviour:
     Ore: 8
     Layer: 0
     Shape: 1
-    VeinsPerChunk: 3.1
+    VeinsPerChunk: 1.86
     MinSize: 7
     MaxSize: 16
     AverageSize: 11
@@ -77,3 +77,27 @@ MonoBehaviour:
     MinY: 336
     MaxY: 362
     NoiseId: 224
+  - Note: 'Tin: upper soft stone'
+    Ore: 11
+    Layer: 0
+    Shape: 0
+    VeinsPerChunk: 3.21
+    MinSize: 3
+    MaxSize: 6
+    AverageSize: 4.5
+    RibbonLength: 6
+    MinY: 440
+    MaxY: 525
+    NoiseId: 226
+  - Note: 'Ruby: rare gem, 1-2 a vein'
+    Ore: 89
+    Layer: 0
+    Shape: 0
+    VeinsPerChunk: 0.3
+    MinSize: 1
+    MaxSize: 2
+    AverageSize: 1.5
+    RibbonLength: 6
+    MinY: 336
+    MaxY: 430
+    NoiseId: 225

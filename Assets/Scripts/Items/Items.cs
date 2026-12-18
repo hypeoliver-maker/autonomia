@@ -58,6 +58,10 @@ namespace Autonomia
         FlintKnifeHead,    // two flint knapped together (or one flint, worked with a flint knife)
         FlintKnife,        // cuts planks into sticks, knaps flint; a weak first weapon
         FlintSaw,          // saws logs into planks: needed for most wooden things
+        Ruby,              // a red gem from ruby ore (no smelting): makes tools a little faster than iron
+        RubyPickaxe,
+        RubyAxe,
+        RubySword,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -112,6 +116,9 @@ namespace Autonomia
                 case ItemId.FlintKnifeHead: return "Flint knife head";
                 case ItemId.FlintKnife: return "Flint knife";
                 case ItemId.FlintSaw: return "Flint saw";
+                case ItemId.RubyPickaxe: return "Ruby pickaxe";
+                case ItemId.RubyAxe: return "Ruby axe";
+                case ItemId.RubySword: return "Ruby sword";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -152,6 +159,7 @@ namespace Autonomia
                 case BlockType.WoodFence: return "Wooden fence";
                 case BlockType.WoodGate: case BlockType.WoodGateOpen: return "Wooden gate";
                 case BlockType.WoodRoof: case BlockType.WoodRoofEast: case BlockType.WoodRoofSouth: case BlockType.WoodRoofWest: return "Wooden roof";
+                case BlockType.RubyOre: return "Ruby ore";
                 default:
                 {
                     // CoalOre -> "Coal ore", PineNeedles -> "Pine needles"
@@ -221,6 +229,8 @@ namespace Autonomia
                 case ItemId.FlintKnifeHead: return new Color(0.24f, 0.25f, 0.30f);
                 case ItemId.FlintKnife: return new Color(0.30f, 0.30f, 0.35f);
                 case ItemId.FlintSaw: return new Color(0.34f, 0.34f, 0.38f);
+                case ItemId.Ruby: return new Color(0.80f, 0.08f, 0.18f);
+                case ItemId.RubyPickaxe: case ItemId.RubyAxe: case ItemId.RubySword: return new Color(0.72f, 0.14f, 0.20f);
                 default: return Color.magenta;
             }
         }
@@ -318,6 +328,10 @@ namespace Autonomia
                 case ItemId.FlintKnifeHead: return "KH";
                 case ItemId.FlintKnife: return "Kn";
                 case ItemId.FlintSaw: return "Sa";
+                case ItemId.Ruby: return "Ru";
+                case ItemId.RubyPickaxe: return "RP";
+                case ItemId.RubyAxe: return "RA";
+                case ItemId.RubySword: return "RS";
             }
             if (IsBlock(id))
             {
@@ -350,7 +364,7 @@ namespace Autonomia
         // ---- tools ------------------------------------------------------------------------------
 
         public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap ||
-            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.Chisel || IsCraftingTool(id);
+            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword || id == (ushort)ItemId.Chisel || IsCraftingTool(id);
 
         /// <summary>Tools that sit in the crafting grid and wear a little each craft instead of being used up.</summary>
         public static bool IsCraftingTool(ushort id) =>
@@ -361,9 +375,11 @@ namespace Autonomia
             switch ((ItemId)id)
             {
                 case ItemId.FlintAxe:
+                case ItemId.RubyAxe:
                 case ItemId.IronAxe: return ToolKind.Axe;
                 case ItemId.BasicDrill:
                 case ItemId.IndustrialDrill:
+                case ItemId.RubyPickaxe:
                 case ItemId.IronPickaxe: return ToolKind.Pickaxe;
                 case ItemId.QuantumDrill: return ToolKind.Drill;
                 default: return ToolKind.None;
@@ -377,6 +393,8 @@ namespace Autonomia
             {
                 case ItemId.IronAxe:
                 case ItemId.BasicDrill:
+                case ItemId.RubyAxe:
+                case ItemId.RubyPickaxe:
                 case ItemId.IronPickaxe: return 1;
                 case ItemId.IndustrialDrill: return 2;
                 case ItemId.QuantumDrill: return 9;
@@ -397,6 +415,9 @@ namespace Autonomia
                 case ItemId.IronAxe: return 300;
                 case ItemId.IronPickaxe: return 300;
                 case ItemId.IronSword: return 250;
+                case ItemId.RubyAxe: return 420;
+                case ItemId.RubyPickaxe: return 420;
+                case ItemId.RubySword: return 350;
                 case ItemId.Hammer: return 90;
                 case ItemId.Chisel: return 160;
                 case ItemId.TreeTap: return 40;

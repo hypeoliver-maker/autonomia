@@ -16,7 +16,8 @@ namespace Autonomia
         public static bool Showing { get; private set; }
 
         public static bool IsSwingTool(ushort id) =>
-            id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.IronAxe || id == (ushort)ItemId.FlintAxe;
+            id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.IronAxe || id == (ushort)ItemId.FlintAxe ||
+            id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe;
 
         // Tool space: the haft runs up +y from the right hand (at the origin), the head's working side faces +z.
         public static readonly Vector3 GripRight = Vector3.zero, GripLeft = new Vector3(0f, 0.20f, 0f);
@@ -90,6 +91,8 @@ namespace Autonomia
         static readonly Color Leather = new Color(0.24f, 0.15f, 0.09f);
         static readonly Color Iron = new Color(0.55f, 0.57f, 0.61f), IronDark = new Color(0.29f, 0.30f, 0.33f), Edge = new Color(0.82f, 0.84f, 0.87f);
         static readonly Color Flint = new Color(0.27f, 0.28f, 0.31f), FlintLight = new Color(0.43f, 0.44f, 0.48f), Cord = new Color(0.66f, 0.55f, 0.36f);
+        // Ruby tools: the iron models and swings, in deep red with pink highlights.
+        static readonly Color RubyMetal = new Color(0.62f, 0.07f, 0.15f), RubyDark = new Color(0.34f, 0.03f, 0.08f), RubyEdge = new Color(0.95f, 0.42f, 0.50f);
 
         /// <summary>A bar from a to b with a w × h cross-section (h measured toward 'up').</summary>
         static void Seg(ModelBuilder m, Vector3 a, Vector3 b, float w, float h, Color col, float overlap = 0.006f)
@@ -120,39 +123,41 @@ namespace Autonomia
         public static Mesh BuildTool(ushort id)
         {
             var m = new ModelBuilder();
-            if (id == (ushort)ItemId.IronPickaxe)
+            bool ruby = id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe;
+            Color iron = ruby ? RubyMetal : Iron, ironDark = ruby ? RubyDark : IronDark, edge = ruby ? RubyEdge : Edge;
+            if (id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe)
             {
                 const float top = 0.62f;
                 Haft(m, top, Wood, WoodDark);
-                m.Box(new Vector3(0f, 0.60f, 0f), new Vector3(0.060f, 0.088f, 0.072f), IronDark);                  // the eye
-                m.Box(new Vector3(0f, 0.648f, 0f), new Vector3(0.022f, 0.012f, 0.034f), Edge);                     // wedge
+                m.Box(new Vector3(0f, 0.60f, 0f), new Vector3(0.060f, 0.088f, 0.072f), ironDark);                  // the eye
+                m.Box(new Vector3(0f, 0.648f, 0f), new Vector3(0.022f, 0.012f, 0.034f), edge);                     // wedge
                 // the pick: a long point curving down to the front, a shorter flat chisel to the back
                 Vector3[] front = { new Vector3(0f, 0.603f, 0.03f), new Vector3(0f, 0.607f, 0.10f), new Vector3(0f, 0.594f, 0.17f), new Vector3(0f, 0.567f, 0.23f), new Vector3(0f, 0.528f, 0.276f) };
                 float[] fw = { 0.052f, 0.045f, 0.036f, 0.026f }, fh = { 0.054f, 0.046f, 0.036f, 0.024f };
-                for (int i = 0; i < 4; i++) Seg(m, front[i], front[i + 1], fw[i], fh[i], i == 3 ? Edge : Iron);
-                for (int i = 0; i < 3; i++) Seg(m, front[i] + new Vector3(0f, fh[i] * 0.5f, 0f), front[i + 1] + new Vector3(0f, fh[i + 1] * 0.5f, 0f), fw[i] * 0.6f, 0.006f, Edge, 0f);
+                for (int i = 0; i < 4; i++) Seg(m, front[i], front[i + 1], fw[i], fh[i], i == 3 ? edge : iron);
+                for (int i = 0; i < 3; i++) Seg(m, front[i] + new Vector3(0f, fh[i] * 0.5f, 0f), front[i + 1] + new Vector3(0f, fh[i + 1] * 0.5f, 0f), fw[i] * 0.6f, 0.006f, edge, 0f);
                 Vector3[] back = { new Vector3(0f, 0.603f, -0.03f), new Vector3(0f, 0.606f, -0.09f), new Vector3(0f, 0.594f, -0.15f), new Vector3(0f, 0.572f, -0.20f) };
                 float[] bw = { 0.052f, 0.050f, 0.046f }, bh = { 0.052f, 0.040f, 0.026f };
-                for (int i = 0; i < 3; i++) Seg(m, back[i], back[i + 1], bw[i], bh[i], i == 2 ? Edge : Iron);
-                m.Box(new Vector3(0f, 0.58f, 0f), new Vector3(0.064f, 0.012f, 0.076f), IronDark);                  // collar under the eye
+                for (int i = 0; i < 3; i++) Seg(m, back[i], back[i + 1], bw[i], bh[i], i == 2 ? edge : iron);
+                m.Box(new Vector3(0f, 0.58f, 0f), new Vector3(0.064f, 0.012f, 0.076f), ironDark);                  // collar under the eye
             }
-            else if (id == (ushort)ItemId.IronAxe)
+            else if (id == (ushort)ItemId.IronAxe || id == (ushort)ItemId.RubyAxe)
             {
                 const float top = 0.58f;
                 Haft(m, top, Wood, WoodDark);
                 const float y = 0.53f;
-                m.Box(new Vector3(0f, y, 0f), new Vector3(0.058f, 0.112f, 0.076f), IronDark);                      // the eye
-                m.Box(new Vector3(0f, y, -0.056f), new Vector3(0.054f, 0.084f, 0.042f), Iron);                     // poll
-                m.Box(new Vector3(0f, y, -0.079f), new Vector3(0.048f, 0.074f, 0.008f), IronDark);
+                m.Box(new Vector3(0f, y, 0f), new Vector3(0.058f, 0.112f, 0.076f), ironDark);                      // the eye
+                m.Box(new Vector3(0f, y, -0.056f), new Vector3(0.054f, 0.084f, 0.042f), iron);                     // poll
+                m.Box(new Vector3(0f, y, -0.079f), new Vector3(0.048f, 0.074f, 0.008f), ironDark);
                 // the bit flares out toward the edge and grows a beard downward
                 for (int i = 0; i < 10; i++)
                 {
                     float t = i / 9f, z = 0.045f + 0.155f * t, w = 0.050f - 0.034f * t, h = 0.096f + 0.15f * t, cy = y - 0.05f * t;
-                    m.Box(new Vector3(0f, cy, z), new Vector3(w, h, 0.024f), i < 2 ? Iron * 0.85f : Iron);
+                    m.Box(new Vector3(0f, cy, z), new Vector3(w, h, 0.024f), i < 2 ? iron * 0.85f : iron);
                 }
-                m.Box(new Vector3(0f, y - 0.050f, 0.207f), new Vector3(0.011f, 0.250f, 0.016f), Edge);             // ground edge
-                m.Box(new Vector3(0f, y + 0.058f, 0.11f), new Vector3(0.030f, 0.008f, 0.15f), Edge * 0.9f);         // top bevel
-                m.Box(new Vector3(0f, top + 0.003f, 0f), new Vector3(0.022f, 0.012f, 0.034f), Edge);               // wedge
+                m.Box(new Vector3(0f, y - 0.050f, 0.207f), new Vector3(0.011f, 0.250f, 0.016f), edge);             // ground edge
+                m.Box(new Vector3(0f, y + 0.058f, 0.11f), new Vector3(0.030f, 0.008f, 0.15f), edge * 0.9f);         // top bevel
+                m.Box(new Vector3(0f, top + 0.003f, 0f), new Vector3(0.022f, 0.012f, 0.034f), edge);               // wedge
             }
             else // flint axe: a knapped stone head lashed to a rough haft
             {
@@ -239,7 +244,7 @@ namespace Autonomia
         /// <summary>Where the tool is for pose s (-1 wound up, 0 at rest, 1 at impact), in camera space.</summary>
         public static void PoseOf(ushort id, float s, out Vector3 pos, out Quaternion rot)
         {
-            var poses = id == (ushort)ItemId.IronPickaxe ? PickPoses : AxePoses;
+            var poses = id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe ? PickPoses : AxePoses;
             Pose a, b; float t;
             if (s < 0f) { a = poses[0]; b = poses[1]; t = s + 1f; }
             else { a = poses[1]; b = poses[2]; t = s; }
@@ -270,7 +275,7 @@ namespace Autonomia
 
         void StepSwing(float dt)
         {
-            float slow = builtFor == (ushort)ItemId.IronPickaxe ? 1f : 1.06f;   // axes are a touch slower to bring round
+            float slow = builtFor == (ushort)ItemId.IronPickaxe || builtFor == (ushort)ItemId.RubyPickaxe ? 1f : 1.06f;   // axes are a touch slower to bring round
             stageT += dt;
             switch (stage)
             {

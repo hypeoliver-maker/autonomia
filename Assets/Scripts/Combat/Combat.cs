@@ -17,11 +17,14 @@ namespace Autonomia
         {
             switch ((ItemId)held)
             {
+                case ItemId.RubySword: return 14;
                 case ItemId.IronSword: return 12;
+                case ItemId.RubyAxe: return 11;
                 case ItemId.IronAxe: return 10;
                 case ItemId.FlintAxe: return 6;
                 case ItemId.FlintKnife: return 5;   // the first weapon: quick to make, better than a fist
                 case ItemId.IronPickaxe: return 6;
+                case ItemId.RubyPickaxe: return 7;
                 case ItemId.QuantumDrill: return 40;
                 default: return 2;
             }

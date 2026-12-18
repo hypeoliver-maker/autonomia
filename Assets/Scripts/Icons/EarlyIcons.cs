@@ -11,6 +11,7 @@ namespace Autonomia
         static readonly Color FlintC = C(0.30f, 0.31f, 0.36f), FlintEdge = C(0.78f, 0.76f, 0.70f);
         static readonly Color Plank = C(0.66f, 0.50f, 0.30f), PlankDark = C(0.48f, 0.35f, 0.20f);
         static readonly Color BerryC = C(0.76f, 0.11f, 0.20f);
+        static readonly Color RubyC = C(0.78f, 0.07f, 0.18f), RubyLight = C(1.00f, 0.45f, 0.52f);
 
         static bool EarlyLook(string name, out Look look)
         {
@@ -24,6 +25,11 @@ namespace Autonomia
                 case "WoodFence":
                 case "WoodGate":
                 case "WoodRoof": look = new Look(null, Plank, PlankDark, C(0.20f, 0.20f, 0.22f)); return true;
+                case "Ruby": look = new Look(null, RubyC, RubyLight, C(0.45f, 0.03f, 0.10f)); return true;
+                // the iron tool pictures, in ruby red
+                case "RubyPickaxe": look = new Look(Pickaxe, RubyC, RubyLight, Wood); return true;
+                case "RubyAxe": look = new Look(Axe, RubyC, RubyLight, Wood); return true;
+                case "RubySword": look = new Look(Sword, RubyC, C(0.62f, 0.46f, 0.18f), Wood); return true;
             }
             look = default;
             return false;
@@ -47,6 +53,7 @@ namespace Autonomia
                 case "WoodFence": Fence(g, l, false); break;
                 case "WoodGate": Fence(g, l, true); break;
                 case "WoodRoof": Roof(g, l); break;
+                case "Ruby": Gem(g, l); break;
                 default: return false;
             }
             AutoOutline(g);
@@ -173,6 +180,22 @@ namespace Autonomia
                     g[x, y] = y == topY ? Color.Lerp(l.main, Color.white, 0.2f) : shingle ? l.accent : l.main;
                 }
             }
+        }
+
+        /// <summary>A cut gem: a wide crown with bright facets on top, tapering to a dark point below.</summary>
+        static void Gem(Color[,] g, Look l)
+        {
+            for (int y = 3; y <= 13; y++)
+            {
+                int half = y <= 6 ? 3 + (y - 3) : 6 - (y - 6) * 6 / 7;   // crown widens, pavilion narrows
+                for (int x = 8 - half; x < 8 + half; x++)
+                {
+                    Color c = y <= 6 ? ((x + y) % 3 == 0 ? l.accent : l.main) : (x < 8 ? l.main : l.accent2);
+                    if (y == 6) c = Color.Lerp(l.main, Color.white, 0.25f);   // the girdle line
+                    g[x, y] = c;
+                }
+            }
+            g[6, 4] = Color.white; g[7, 4] = l.accent;   // glint
         }
 
         /// <summary>Every empty pixel next to a drawn one becomes the dark outline.</summary>

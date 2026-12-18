@@ -294,8 +294,8 @@ namespace Autonomia
             if (c.Water >= 0 || c.Shore || h <= WaterLevel + 1)
             {
                 // River and lake beds, beaches and pond rims: sand. Clay only under water (Oliver: a bit
-                // harder to find, and only underwater), in scattered patches on the bed.
-                if (c.Water >= 0 && Noise.Fbm(x / 24f, z / 24f, claySeed, 2) > 0.30f) return BlockType.Clay;
+                // harder to find, and only underwater), in small spots on the bed of at most 8 blocks.
+                if (c.Water >= 0 && ClaySpot(x, z)) return BlockType.Clay;
                 return BlockType.Sand;
             }
             float snow = SnowLine + 5f * Noise.Fbm(x / 40f, z / 40f, snowSeed, 2);
@@ -306,6 +306,32 @@ namespace Autonomia
             return BlockType.Grass;
         }
 
+        // Clay spots: one per ClayCell x ClayCell square at most, 4 to 8 blocks around a centre that keeps 2 blocks
+        // from the square's edge, so two spots never touch and a spot is never more than ClayMax blocks.
+        const int ClayCell = 10, ClayMax = 8;
+        static readonly int[] ClayDx = { 0, 1, 0, -1, 0, 1, -1, 1, -1 }, ClayDz = { 0, 0, 1, 0, -1, 1, 1, -1, -1 };
+
+        /// <summary>Is (x, z) part of a clay spot? (Only used under water: see SurfaceAt.)</summary>
+        bool ClaySpot(int x, int z)
+        {
+            int cx = x >= 0 ? x / ClayCell : (x + 1) / ClayCell - 1, cz = z >= 0 ? z / ClayCell : (z + 1) / ClayCell - 1;
+            uint h = Noise.Mix(claySeed ^ Noise.Mix((uint)cx * 0x8da6b343u ^ (uint)cz * 0xd8163841u));
+            if ((h & 0xFF) >= 150) return false;                          // about 6 squares in 10 have a spot
+            int mx = cx * ClayCell + 2 + (int)((h >> 8) % (uint)(ClayCell - 4));
+            int mz = cz * ClayCell + 2 + (int)((h >> 12) % (uint)(ClayCell - 4));
+            int dx = x - mx, dz = z - mz;
+            if (dx < -1 || dx > 1 || dz < -1 || dz > 1) return false;
+            int size = 4 + (int)((h >> 16) % (uint)(ClayMax - 3));         // 4..8 blocks
+            int skip = 1 + (int)((h >> 20) % 8u);                           // which corner/side blocks are left out
+            for (int k = 0, n = 0; k < 9 && n < size; k++)
+            {
+                int j = k == 0 ? 0 : 1 + (k - 1 + skip) % 8;
+                if (ClayDx[j] == dx && ClayDz[j] == dz) return true;
+                n++;
+            }
+            return false;
+        }
+
         /// <summary>The block that goes under the surface block, down to DirtDepth.</summary>
         static BlockType UnderFor(BlockType surface)
         {
@@ -313,7 +339,7 @@ namespace Autonomia
             {
                 case BlockType.Grass: return BlockType.Dirt;
                 case BlockType.Sand: return BlockType.Sand;
-                case BlockType.Clay: return BlockType.Clay;
+                case BlockType.Clay: return BlockType.Sand;   // a clay spot is one block deep (at most 8 blocks in all)
                 default: return BlockType.SoftStone;
             }
         }

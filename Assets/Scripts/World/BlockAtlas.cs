@@ -211,6 +211,27 @@ namespace Autonomia
                 }
             }
 
+            /// <summary>Ruby ore: stone with a few cut-looking red crystals, each with a dark socket and a bright glint.</summary>
+            void Ruby()
+            {
+                Rock(3);
+                var rng = new System.Random(889);
+                Color socket = Ink(0x3a2a2c), deep = Ink(0x6e0a1c), red = Ink(0xc4122e), bright = Ink(0xff4d63), glint = Ink(0xffd8de);
+                for (int i = 0; i < 4; i++)
+                {
+                    int cx = 8 + (i % 2) * 16 + rng.Next(-3, 4), cy = 8 + (i / 2) * 16 + rng.Next(-3, 4), r = rng.Next(3, 6);
+                    for (int y = -r - 1; y <= r + 1; y++)
+                        for (int x = -r - 1; x <= r + 1; x++)
+                        {
+                            int d = Mathf.Abs(x) + Mathf.Abs(y);
+                            if (d > r + 1) continue;
+                            Color c = d == r + 1 ? socket : x + y < -1 ? bright : x + y > 1 ? deep : red;
+                            if (d <= r && x == -r / 2 && y == -r / 2) c = glint;
+                            Dot(cx + x, cy + y, c);
+                        }
+                }
+            }
+
             void Earth(int tile)
             {
                 bool sand = tile == 5, clay = tile == 6, snow = tile == 7;
@@ -692,6 +713,7 @@ namespace Autonomia
                     case 44: Torch(); break;
                     case 47: Masonry(); break;
                     case BlockInfo.BerryBushTile: Berries(); break;
+                    case BlockInfo.RubyOreTile: Ruby(); break;
                     default:
                         if (tile >= BlockInfo.StoneTileStart) Carved(tile - BlockInfo.StoneTileStart);
                         else if (tile >= 8 && tile <= 16) Ore(tile);
@@ -814,6 +836,7 @@ namespace Autonomia
             for (int i = 0; i < BlockInfo.TransportTiles; i++) PaintTransport(BlockInfo.TransportTileStart + i, pixels);
             for (int i = 0; i < BlockInfo.StoneTiles; i++) painter.Paint(BlockInfo.StoneTileStart + i, pixels);
             painter.Paint(BlockInfo.BerryBushTile, pixels);
+            painter.Paint(BlockInfo.RubyOreTile, pixels);
 
             int size = detailed ? Size : Tile;
             int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(Size, 2)) : 1;

@@ -188,20 +188,40 @@ namespace Autonomia.EditorTools
             Check(Mining.BreakTime(BlockType.RichCopperOre, (ushort)ItemId.IronPickaxe, out float tr, out _) && Mathf.Approximately(tr, t1), "rich ore breaks like normal ore");
             Check(OreSettings.Current != null && OreSettings.Current.Ores.Count >= 5, "ore settings load (" + OreSettings.Current.name + ")");
 
-            // Inventory: the recipe book lives in slot 0 and never moves.
+            // Inventory: no recipe book any more (its recipes are in the item book); slot 0 is an ordinary slot.
             var inv = new Inventory();
             inv.GiveStarterItems();
-            ItemStack held = ItemStack.Of(BlockType.Dirt, 5);
-            inv.Swap(ref held, 0);
+            bool emptyStart = true;
+            foreach (var st in inv.Slots) if (!st.IsEmpty) emptyStart = false;
             inv.Add(BlockType.Dirt, 10);
-            Check(inv.Slots[0].id == (ushort)ItemId.RecipeBook && held.count == 5 && inv.Slots[1].id == (ushort)BlockType.Dirt,
-                  "the recipe book stays in slot 0");
+            ItemStack held = ItemStack.Of(BlockType.Sand, 5);
+            inv.Swap(ref held, 0);
+            Check(emptyStart && inv.Slots[0].id == (ushort)BlockType.Sand && held.id == (ushort)BlockType.Dirt && held.count == 10,
+                  "a new player starts empty, and slot 0 is an ordinary slot (no recipe book)");
+            inv.Slots[5] = ItemStack.Of(ItemId.RecipeBook);
+            inv.Migrate();
+            Check(inv.Slots[5].IsEmpty, "an old save's recipe book is taken out");
+
+            // Ruby and the pickaxes: iron 20% slower than before, ruby a little faster than iron.
+            bool ironOk = Mining.BreakTime(BlockType.SoftStone, (ushort)ItemId.IronPickaxe, out float ironT, out _);
+            bool rubyOk = Mining.BreakTime(BlockType.SoftStone, (ushort)ItemId.RubyPickaxe, out float rubyT, out _);
+            Check(ironOk && rubyOk && Mathf.Abs(ironT - 1.5f / 1.2f) < 0.01f && rubyT < ironT && rubyT > ironT * 0.7f,
+                  "iron pickaxe 20% slower than it was (" + ironT.ToString("0.00") + " s on soft stone), ruby a little faster (" + rubyT.ToString("0.00") + " s)");
+            {
+                var d = new System.Collections.Generic.List<ItemStack>();
+                Mining.Drops(BlockType.RubyOre, 1, 400, 1, d);
+                Check(d.Count == 1 && d[0].id == (ushort)ItemId.Ruby && d[0].count == 1 && Recipes.SmeltFor((ushort)ItemId.Ruby) == null &&
+                      !Mining.BreakTime(BlockType.RubyOre, 0, out _, out _), "ruby ore needs a pickaxe and drops one ruby (no smelting)");
+                Check(Recipes.Match(Grid(3, ItemId.Ruby, ItemId.Ruby, ItemId.Ruby, null, ItemId.Stick, null, null, ItemId.Stick, null), 3)?.Output == (ushort)ItemId.RubyPickaxe &&
+                      Recipes.Match(Grid(3, null, ItemId.Ruby, null, null, ItemId.Ruby, null, null, ItemId.Stick, null), 3)?.Output == (ushort)ItemId.RubySword &&
+                      Combat.WeaponDamage((ushort)ItemId.RubySword) > Combat.WeaponDamage((ushort)ItemId.IronSword), "ruby pickaxe and sword recipes; the ruby sword beats iron");
+            }
 
             // World: ores, pebbles and rubber trees in a 220 x 220 area around the middle.
             var gen = world.Generator;
             int cm = WorldSettings.ChunksPerSide / 2, Sz = WorldSettings.ChunkSize;
-            int[] oreCount = new int[64];
-            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0, richCount = 0, bushes = 0, sticks = 0;
+            int[] oreCount = new int[256];
+            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0, richCount = 0, bushes = 0, sticks = 0, upperTin = 0, ruby = 0;
             for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
                 for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
                 {
@@ -213,6 +233,8 @@ namespace Autonomia.EditorTools
                             for (int y = 1; y < WorldSettings.Height - 1; y++)
                             {
                                 var b = (BlockType)ch.Blocks[Chunk.Index(x, y, z)];
+                                if (b == BlockType.BerryBush) bushes++;
+                                else if (b == BlockType.LooseStick) sticks++;
                                 if (b == BlockType.FlintPebble) flint++;
                                 else if (b == BlockType.IronPebble) ironPebbles++;
                                 else if (b == BlockType.RubberLog) rubber++;
@@ -220,10 +242,10 @@ namespace Autonomia.EditorTools
                                 if (BlockInfo.IsRichOre(b)) richCount++;
                                 b = BlockInfo.BaseOre(b);
                                 oreCount[(int)b]++;
-                                if (b == BlockType.BerryBush) bushes++;
-                                else if (b == BlockType.LooseStick) sticks++;
                                 if (y < ch.SoftBottom[ci]) oreOutsideSoft++;
-                                if ((b == BlockType.TinOre && y > 452) || (b == BlockType.CobaltineOre && y > 372)) deepOnlyWrong++;
+                                if (b == BlockType.CobaltineOre && y > 372) deepOnlyWrong++;
+                                if (b == BlockType.TinOre && y >= 440) upperTin++;
+                                if (b == BlockType.RubyOre) ruby++;
                             }
                         }
                 }
@@ -233,26 +255,29 @@ namespace Autonomia.EditorTools
             Check(oreCount[(int)BlockType.ZincOre] == 0 && oreCount[(int)BlockType.NickelOre] == 0 && oreCount[(int)BlockType.GoldOre] == 0 && oreCount[(int)BlockType.UraniumOre] == 0,
                   "no zinc, nickel, gold or uranium yet");
             Check(oreOutsideSoft == 0, "all ore is in the soft stone layer (" + oreOutsideSoft + " outside)");
-            Check(deepOnlyWrong == 0, "tin and cobaltine only in the lower soft stone");
+            Check(deepOnlyWrong == 0, "cobaltine only in the lower soft stone");
+            Check(upperTin > 0 && oreCount[(int)BlockType.TinOre] > upperTin, "tin deep down and in the upper soft stone too (" + upperTin + " of " + oreCount[(int)BlockType.TinOre] + " tin blocks above y 440)");
             int allOre = oreCount[(int)BlockType.CoalOre] + oreCount[(int)BlockType.IronOre] + oreCount[(int)BlockType.CopperOre] + oreCount[(int)BlockType.TinOre] + oreCount[(int)BlockType.CobaltineOre];
             Check(richCount > 0 && richCount * 20 < allOre, "rich ore is there but rare (" + richCount + " of " + allOre + " ore blocks)");
+            Check(ruby > 0 && ruby * 20 < allOre, "ruby is there but rare (" + ruby + " blocks)");
             Check(flint > 20 && ironPebbles < flint / 10, "flint on the ground (" + flint + "), iron pebbles very rare (" + ironPebbles + ")");
             Check(rubber > 0, "rubber trees grow (" + rubber + " rubber log blocks)");
+            Check(bushes > 0 && sticks > 0 && sticks < flint * 2, "berry bushes (" + bushes + ") and a few sticks (" + sticks + ") on the ground");
 
             // Clay only under water; rubber trees in groups; small trees among the big ones.
             int dryClay = 0, clayBeds = 0, smallTrunks = 0, bigTrunks = 0;
+            var clayCols = new System.Collections.Generic.HashSet<Vector2Int>();
             var rubberFeet = new System.Collections.Generic.List<Vector2Int>();
             for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
                 for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
                 {
-            Check(bushes > 0 && sticks > 0 && sticks < flint * 2, "berry bushes (" + bushes + ") and a few sticks (" + sticks + ") on the ground");
                     var ch = world.GetChunk(ccx, ccz);
                     for (int z = 0; z < Sz; z++)
                         for (int x = 0; x < Sz; x++)
                         {
                             int wx = ccx * Sz + x, wz = ccz * Sz + z;
                             var col = gen.Sample(wx, wz);
-                            if (ch.Blocks[Chunk.Index(x, col.Ground, z)] == (byte)BlockType.Clay) { if (col.Water < 0) dryClay++; else clayBeds++; }
+                            if (ch.Blocks[Chunk.Index(x, col.Ground, z)] == (byte)BlockType.Clay) { if (col.Water < 0) dryClay++; else clayBeds++; clayCols.Add(new Vector2Int(wx, wz)); }
                             int y = col.Ground + 1;
                             var foot = (BlockType)ch.Blocks[Chunk.Index(x, y, z)];
                             if (!BlockInfo.IsLog(foot)) continue;
@@ -265,6 +290,28 @@ namespace Autonomia.EditorTools
                         }
                 }
             Check(dryClay == 0 && clayBeds > 0, "clay only under water (" + clayBeds + " clay bed blocks, " + dryClay + " on dry land)");
+            {
+                // Oliver: no more than 8 clay at one spot. Spots are one block deep, so count joined columns.
+                int biggest = 0;
+                var seen = new System.Collections.Generic.HashSet<Vector2Int>();
+                foreach (var start in clayCols)
+                {
+                    if (!seen.Add(start)) continue;
+                    var todo = new System.Collections.Generic.Stack<Vector2Int>();
+                    todo.Push(start);
+                    int n = 0;
+                    while (todo.Count > 0)
+                    {
+                        var q = todo.Pop(); n++;
+                        foreach (var dd in new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down })
+                            if (clayCols.Contains(q + dd) && seen.Add(q + dd)) todo.Push(q + dd);
+                    }
+                    biggest = Mathf.Max(biggest, n);
+                }
+                int deep = 0;
+                foreach (var q in clayCols) if (world.GetBlock(q.x, gen.Sample(q.x, q.y).Ground - 1, q.y) == BlockType.Clay) deep++;
+                Check(biggest > 0 && biggest <= 8 && deep == 0, "clay comes in small spots of at most 8 blocks (biggest " + biggest + ", " + clayCols.Count + " clay blocks)");
+            }
             Check(smallTrunks > 0 && bigTrunks > 0, "small and big trees (" + smallTrunks + " small trunks, " + bigTrunks + " big trunk blocks)");
             int lonely = 0;
             foreach (var a in rubberFeet)
@@ -384,13 +431,6 @@ namespace Autonomia.EditorTools
             Check(world.GetBlock(gx, gy + 1, gz) == BlockType.RubberLog && world.GetBlock(gx, gy + 3, gz) == BlockType.RubberLog, "a rubber sapling grows into a rubber tree after 7 minutes");
             Check(!BlockInfo.IsSolid(BlockType.TreeTapBlock) && BlockInfo.IsTargetable(BlockType.TreeTapBlock), "a placed tree tap can be clicked but walked through");
             Check(ItemInfo.Name((ushort)BlockType.Grinder) == "Grinder", "the grinder block exists");
-            Object.DestroyImmediate(mgo);
-        }
-
-        static bool HasSurfaceWater(VoxelWorld world, int cx, int cz)
-        {
-            for (int z = 0; z < WorldSettings.ChunkSize; z++)
-                for (int x = 0; x < WorldSettings.ChunkSize; x++)
             // A picked berry bush grows its berries back after a game day.
             world.SetBlock(gx + 6, gy + 1, gz, BlockType.BerryBushPicked);
             Check(machines.Get(new Vector3Int(gx + 6, gy + 1, gz)) != null, "a picked berry bush is tracked so it can grow back");
@@ -398,6 +438,13 @@ namespace Autonomia.EditorTools
             bool stillPicked = world.GetBlock(gx + 6, gy + 1, gz) == BlockType.BerryBushPicked;
             for (int i = 0; i < 200; i++) machines.Step(0.1f);
             Check(stillPicked && world.GetBlock(gx + 6, gy + 1, gz) == BlockType.BerryBush, "a picked berry bush grows its berries back after a day");
+            Object.DestroyImmediate(mgo);
+        }
+
+        static bool HasSurfaceWater(VoxelWorld world, int cx, int cz)
+        {
+            for (int z = 0; z < WorldSettings.ChunkSize; z++)
+                for (int x = 0; x < WorldSettings.ChunkSize; x++)
                     if (world.Generator.Sample(cx * WorldSettings.ChunkSize + x, cz * WorldSettings.ChunkSize + z).Water >= 0) return true;
             return false;
         }

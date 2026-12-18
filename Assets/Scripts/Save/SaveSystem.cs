@@ -27,6 +27,8 @@ namespace Autonomia
         public MapWaypoint[] waypoints;
         public bool hasHome;
         public float homeX, homeY, homeZ, homeYaw;
+        public List<int> goblinCamps;      // underground goblin camps you have thinned out: key, goblins dead, play second of the last kill (Combat/GoblinSpawner)
+        public float goblinClock;          // seconds of play, for refilling those camps slowly
     }
 
     /// <summary>One world on disk: a folder under worlds/ holding world.json.</summary>
