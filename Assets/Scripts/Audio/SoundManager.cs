@@ -278,7 +278,8 @@ namespace Autonomia
                 case BlockType.BlastFurnace: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Furnace : -1;
                 case BlockType.Generator: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
                 case BlockType.ElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
-                case BlockType.ItemPump: return e.Route != null && e.Slots != null && e.Slots.Length > 0 && !e.Slots[0].IsEmpty ? (int)SoundLib.LoopKind.Pump : -1;
+                case BlockType.ItemPump:
+                case BlockType.FluidPump: return e.Running ? (int)SoundLib.LoopKind.Pump : -1;
                 default: return -1;
             }
         }
@@ -375,6 +376,9 @@ namespace Autonomia
                 case BlockType.CopperWire:
                 case BlockType.InsulatedCopperWire:
                 case BlockType.TransportPipe:
+                case BlockType.FluidPipe:
+                case BlockType.FluidTank:
+                case BlockType.FluidPump:
                 case BlockType.Lantern: return SfxMat.Metal;
                 default: return SfxMat.Stone;
             }

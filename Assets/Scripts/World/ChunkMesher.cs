@@ -158,7 +158,7 @@ namespace Autonomia
                     Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(vMin + pv, vMax - pv, QuadUv[k].y)));
                     Colors.Add(col);
                 }
-                var tris = type == BlockType.TransportPipe ? WaterTris : Tris;
+                var tris = BlockInfo.IsPipe(type) ? WaterTris : Tris;
                 tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
                 tris.Add(start); tris.Add(start + 2); tris.Add(start + 3);
             }
@@ -211,13 +211,15 @@ namespace Autonomia
         {
             if (self == BlockType.TransportPipe)
                 return other == BlockType.TransportPipe || other == BlockType.ItemPump || PipeRouting.Compatible(other);
-            return BlockInfo.IsCable(other) && other != BlockType.TransportPipe || Machines.IsPowerBlock(other);
+            if (self == BlockType.FluidPipe)
+                return other == BlockType.FluidPipe || other == BlockType.FluidPump || other == BlockType.FluidTank;
+            return BlockInfo.IsCable(other) && !BlockInfo.IsPipe(other) || Machines.IsPowerBlock(other);
         }
 
         /// <summary>A thin cable: a small core plus an arm toward every neighbour it joins (like Tekkit's cables).</summary>
         static void AddCable(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
-            if (type != BlockType.TransportPipe) { AddWire(c, world, type, x, y, z, tileW, pad); return; }
+            if (!BlockInfo.IsPipe(type)) { AddWire(c, world, type, x, y, z, tileW, pad); return; }
             float lo = 0.3f, hi = 1f - lo, inset = 0f;
             bool pipe = true;
             int joins = 0;
@@ -350,7 +352,7 @@ namespace Autonomia
                         if (type == BlockType.Fire) { AddBox(type, x, y, z, 0.08f, 0f, 0.08f, 0.92f, 0.85f, 0.92f, tileW, pad); continue; }
                         if (BlockInfo.IsSmallBox(type)) { AddBox(type, x, y, z, 0.32f, 0.3f, 0.32f, 0.68f, 0.72f, 0.68f, tileW, pad); continue; }
                         bool water = type == BlockType.Water;
-                        bool glass = type == BlockType.Glass;
+                        bool glass = type == BlockType.Glass || type == BlockType.FluidTank;   // tanks: glass in a frame, stacked tanks join up
                         // Liquid surfaces: a source sits a little low under open air (water), a flowing block
                         // lower the further it is from its source (Liquids/LiquidSystem.cs), a falling one full.
                         float topY = 1f;
@@ -368,7 +370,7 @@ namespace Autonomia
                         for (int f = 0; f < 6; f++)
                         {
                             var n = Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]);
-                            bool hide = water ? n != BlockType.Air : (BlockInfo.IsOpaque(n) || (glass && n == BlockType.Glass));
+                            bool hide = water ? n != BlockType.Air : (BlockInfo.IsOpaque(n) || (glass && n == type));
                             // A lowered (flowing) lava or oil block next door does not cover this face all the way up.
                             if (hide && f != 0 && (n == BlockType.Lava || n == BlockType.Oil) && n != type
                                 && LiquidSystem.IsLowered(wx + Dir[f, 0], y + Dir[f, 1], wz + Dir[f, 2])) hide = false;

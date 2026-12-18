@@ -90,11 +90,17 @@ namespace Autonomia
             Shaped(1, I(ItemId.IndustrialDrill), 1, new[] { "CCC", ".D.", ".A." },
                 'C', I(ItemId.Cobaltine), 'D', I(ItemId.BasicDrill), 'A', I(ItemId.AdvancedCircuit));
 
-            Shaped(1, B(BlockType.TransportPipe), 1, new[] { "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
+            // Pipes (Machines/ItemTransport.cs, FluidTransport.cs): cheap, so long runs are easy to build.
+            Shaped(1, B(BlockType.TransportPipe), 4, new[] { "IGI" }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass));
+            Shaped(1, B(BlockType.FluidPipe), 4, new[] { "CGC" }, 'C', I(ItemId.CopperIngot), 'G', B(BlockType.Glass));
+            Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
-            Shaped(1, B(BlockType.ItemPump), 1, new[] { ".E.", "GMP", ".W." },
-                'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
-                'P', B(BlockType.TransportPipe), 'W', B(BlockType.CopperWire));
+            // Pumps: 2 gears, a circuit, a machine casing and 2 iron plates; the fluid pump adds a fluid pipe.
+            Shaped(1, B(BlockType.ItemPump), 1, new[] { "PEP", "GMG" },
+                'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing));
+            Shaped(1, B(BlockType.FluidPump), 1, new[] { "PEP", "GMG", ".F." },
+                'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
+                'F', B(BlockType.FluidPipe));
 
             // ---- tier 1: power ----
             Shaped(1, B(BlockType.CopperWire), 6, new[] { "CCC" }, 'C', I(ItemId.CopperIngot));

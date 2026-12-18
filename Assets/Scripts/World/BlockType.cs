@@ -74,12 +74,20 @@ namespace Autonomia
         Oil = 58,            // black crude oil: a slow liquid, burns when it touches fire or lava
         Fire = 59,           // burning oil: not solid, burns out after a few seconds and sets oil next to it alight
         OilStone = 60,       // regular stone stained with oil seeping out of a pool nearby
+        // Fluid logistics (Machines/FluidTransport.cs).
+        FluidPipe = 61,      // copper-framed glass pipe: carries water and oil between fluid pumps and tanks
+        FluidTank = 62,      // glass tank that stores one fluid and shows how full it is; stacked tanks drain downward
+        FluidPump = 63,      // powered pump: pulls fluid out of a tank or a liquid source block next to it into fluid pipes
     }
 
     public static class BlockInfo
     {
         public const int BaseTileCount = 51; // 48 oil, 49 fire, 50 oil-stained stone
-        public const int TileCount = BaseTileCount + MachinePanels.ExtraTiles;
+        /// <summary>Pipe and tank tiles painted by BlockAtlas.PaintTransport, after the machine panels.</summary>
+        public const int TransportTileStart = BaseTileCount + MachinePanels.ExtraTiles, TransportTiles = 4;
+        public const int FluidPipeTile = TransportTileStart, TankSideTile = TransportTileStart + 1,
+                         TankTopTile = TransportTileStart + 2, FluidPumpTile = TransportTileStart + 3;
+        public const int TileCount = TransportTileStart + TransportTiles;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -129,6 +137,9 @@ namespace Autonomia
                 case BlockType.Oil: return 48;
                 case BlockType.Fire: return 49;
                 case BlockType.OilStone: return 50;
+                case BlockType.FluidPipe: return FluidPipeTile;
+                case BlockType.FluidTank: return face < 2 ? TankTopTile : TankSideTile;
+                case BlockType.FluidPump: return face == 2 ? FluidPumpTile : MachinePanels.Face(6, face);
                 case BlockType.Planks: return 33;
                 case BlockType.CraftingTable: return face == 0 ? 34 : face == 1 ? 33 : 35;
                 case BlockType.Crate: return MachinePanels.Face(7, face);
@@ -152,10 +163,13 @@ namespace Autonomia
         public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
-        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.TransportPipe;
+        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || IsPipe(type);
+
+        /// <summary>See-through item and fluid pipes (drawn in the transparent pass).</summary>
+        public static bool IsPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.FluidPipe;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone, walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble;

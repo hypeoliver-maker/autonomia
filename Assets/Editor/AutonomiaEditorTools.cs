@@ -559,6 +559,7 @@ namespace Autonomia.EditorTools
             Check(waterShader != null && waterShader.isSupported, "VoxelWater shader loads and is supported");
 
             GameplayChecks(world, Check);
+            TransportTests.Run(world, Check);   // item pipes, pumps, fluid pipes and tanks (Editor/TransportTests.cs)
 
             Object.DestroyImmediate(go);
             Debug.Log(ok ? "[Autonomia] SELFTEST PASSED" : "[Autonomia] SELFTEST FAILED");

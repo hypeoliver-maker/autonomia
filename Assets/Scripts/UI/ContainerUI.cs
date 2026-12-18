@@ -287,9 +287,9 @@ namespace Autonomia
                     break;
 
                 case BlockType.ItemPump:
-                    Slot(new Rect(cx - 4f * slot, y + 12f * s, slot, slot), m.Slots, 0, ref held, s, Nothing);
-                    GUI.Label(new Rect(cx - 2.7f * slot, y, 7f * slot, 2.5f * slot),
-                        $"<b>{Machines.PumpW:0} W</b>", text);
+                case BlockType.FluidPump:
+                case BlockType.FluidTank:
+                    TransportUI.Draw(m, new Rect(top.x, y, top.width, top.yMax - y), s, text);   // Machines/TransportUI.cs
                     break;
                 case BlockType.BatteryBox:
                     Slot(new Rect(cx - 4.4f * slot, y + 12f * s, slot, slot), m.Slots, 0, ref held, s, ItemInfo.IsPoweredTool);

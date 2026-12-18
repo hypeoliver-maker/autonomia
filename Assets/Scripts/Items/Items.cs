@@ -110,7 +110,10 @@ namespace Autonomia
             {
                 case BlockType.RuinBrick: return "Ruin brick";
                 case BlockType.ItemPump: return "Item pump";
-                case BlockType.TransportPipe: return "Iron pipe";
+                case BlockType.TransportPipe: return "Item pipe";
+                case BlockType.FluidPipe: return "Fluid pipe";
+                case BlockType.FluidTank: return "Tank";
+                case BlockType.FluidPump: return "Fluid pump";
                 case BlockType.SoftStone: return "Soft stone";
                 case BlockType.HardStone: return "Hard stone";
                 case BlockType.Stone: return "Stone";
@@ -220,6 +223,9 @@ namespace Autonomia
                 case BlockType.RuinBrick: return new Color(0.4f, 0.42f, 0.43f);
                 case BlockType.ItemPump: return new Color(0.35f, 0.42f, 0.44f);
                 case BlockType.TransportPipe: return new Color(0.47f, 0.53f, 0.55f);
+                case BlockType.FluidPipe: return new Color(0.62f, 0.42f, 0.24f);
+                case BlockType.FluidTank: return new Color(0.55f, 0.70f, 0.72f);
+                case BlockType.FluidPump: return new Color(0.42f, 0.50f, 0.50f);
                 case BlockType.Generator: return new Color(0.40f, 0.40f, 0.44f);
                 case BlockType.ElectricFurnace: return new Color(0.55f, 0.55f, 0.60f);
                 case BlockType.SolarPanel: return new Color(0.10f, 0.18f, 0.45f);

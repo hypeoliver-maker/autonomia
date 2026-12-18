@@ -3,135 +3,266 @@ using UnityEngine;
 
 namespace Autonomia
 {
+    /// <summary>The next item an item pump will send: where it comes from and the route it will take.</summary>
+    internal sealed class PumpJob
+    {
+        public BlockEntity Source;
+        public int Slot;
+        public ItemStack Item;      // one item (count 1)
+        public Vector3Int[] Route;  // pump, pipe cells..., destination
+    }
+
+    /// <summary>
+    /// Item pipes (tier 1). An item pump sits next to a crate or machine and, with power, sends one item
+    /// out of it every Interval seconds (the player picks 0.5 to 60 s) into the iron pipes it touches.
+    /// The item then travels on its own at PipeSpeed blocks a second to the nearest block with room.
+    ///
+    /// Cheap by design: an item in a pipe is one small object in a list, moved 10 times a second by
+    /// adding to a number; the route is searched once when it leaves the pump (and again only if its
+    /// destination is gone or full when it arrives). Every block counts the items already heading to it,
+    /// so pumps never send more than fits. Pipes themselves are part of the chunk meshes, and all items
+    /// in flight are drawn as one mesh (TransportView).
+    /// </summary>
     public sealed partial class Machines
     {
-        public const float PumpW = 400f;
-        const float BlocksPerSecond = 2.5f;
+        sealed class PipeItem
+        {
+            public ItemStack Stack;
+            public Vector3Int[] Path;
+            public int Seg;      // index of the cell it last passed
+            public float T;      // 0..1 along the step from Path[Seg] to Path[Seg + 1]
+        }
+
+        /// <summary>The rates the pump panel offers: seconds between two items.</summary>
+        public static readonly float[] PumpIntervals = { 0.5f, 1f, 2f, 5f, 10f, 20f, 30f, 60f };
+        public const float DefaultPumpInterval = 2f;
+        public const float PipeSpeed = 3f;      // blocks per second
+        public const int MaxInFlight = 4096;    // pumps wait while this many items are in pipes
+
+        /// <summary>Watts an item pump uses at a rate: a little to idle the motor, the rest per item a second.</summary>
+        public static float ItemPumpW(float interval) => 5f + 60f / Mathf.Max(0.1f, interval);
+
+        public static float PumpInterval(BlockEntity e) => e.Interval > 0f ? e.Interval : DefaultPumpInterval;
+
         readonly HashSet<Vector3Int> pipes = new HashSet<Vector3Int>();
-        readonly Dictionary<BlockEntity, SpriteRenderer> cargo = new Dictionary<BlockEntity, SpriteRenderer>();
-        readonly Dictionary<ushort, Sprite> sprites = new Dictionary<ushort, Sprite>();
+        readonly List<PipeItem> moving = new List<PipeItem>();
+        readonly List<(Vector3Int at, ItemStack stack)> stranded = new List<(Vector3Int, ItemStack)>();
+        readonly Dictionary<Vector3Int, int> incoming = new Dictionary<Vector3Int, int>();
+        readonly List<ushort> triedIds = new List<ushort>();
         PipeRouting routing;
+        int transportVersion;   // goes up whenever a pipe, pump, tank or pipe-joined block is placed or removed
+
+        PipeRouting Routing => routing ??= new PipeRouting(Sides, entities, pipes, incoming);
+
+        /// <summary>Items in item pipes right now.</summary>
+        public int ItemsInPipes => moving.Count;
 
         void ClearTransport()
         {
             pipes.Clear();
-            foreach (var visual in cargo.Values)
-                if (visual != null) Destroy(visual.gameObject);
-            cargo.Clear();
+            moving.Clear();
+            stranded.Clear();
+            incoming.Clear();
+            ClearFluids();
+            transportVersion++;
         }
 
+        // An entity block was removed: forget what its pump was about to do.
         void RemoveCargoVisual(BlockEntity e)
         {
-            if (cargo.Remove(e, out var visual) && visual != null) Destroy(visual.gameObject);
+            e.Job = null;
+            reach.Remove(e);
         }
 
-        void HideCargo(BlockEntity e)
+        void TransportBlockChanged(Vector3Int p, BlockType before, BlockType after)
         {
-            if (!cargo.TryGetValue(e, out var visual)) return;
-            if (visual != null) visual.enabled = false;
+            if (before == BlockType.TransportPipe) pipes.Remove(p);
+            if (after == BlockType.TransportPipe) pipes.Add(p);
+            if (before == BlockType.FluidPipe) fluidPipes.Remove(p);
+            if (after == BlockType.FluidPipe) fluidPipes.Add(p);
+            if (Joins(before) || Joins(after)) { transportVersion++; fluidViewDirty = true; }
+
+            static bool Joins(BlockType t) => BlockInfo.IsPipe(t) || t == BlockType.ItemPump || t == BlockType.FluidPump ||
+                                              t == BlockType.FluidTank || PipeRouting.Compatible(t);
         }
 
-        // Recheck the whole path on edits or after loading. Never hold a reference to a destination slot.
-        bool ValidRoute(BlockEntity pump, ushort id)
+        void Reserve(Vector3Int dest) => incoming[dest] = (incoming.TryGetValue(dest, out int n) ? n : 0) + 1;
+
+        void Release(Vector3Int dest)
         {
-            var path = pump.Route;
-            if (path == null || path.Length < 3 || path[0] != pump.Pos) return false;
-            for (int i = 1; i < path.Length - 1; i++)
-                if (!pipes.Contains(path[i])) return false;
-            return entities.TryGetValue(path[path.Length - 1], out var dest) && PipeRouting.Input(dest, id) >= 0;
+            if (!incoming.TryGetValue(dest, out int n)) return;
+            if (n <= 1) incoming.Remove(dest); else incoming[dest] = n - 1;
         }
 
-        bool PreparePump(BlockEntity pump, float dt)
+        // ---- the pump ------------------------------------------------------------------------------
+
+        /// <summary>Watts a pump asks for this tick: 0 while it has nothing to move (or nowhere to put it).</summary>
+        float PumpDemand(BlockEntity e, float dt)
         {
-            if ((pump.Retry -= dt) > 0) return false;
-            routing ??= new PipeRouting(Sides, entities, pipes);
-            var stack = pump.Slots[0];
-            if (stack.IsEmpty)
+            if (e.Type == BlockType.FluidPump) return FluidPumpDemand(e, dt);
+            float interval = PumpInterval(e);
+            var job = e.Job;
+            if (job != null && (job.Source.Slots == null || job.Source.Slots[job.Slot].id != job.Item.id ||
+                                !entities.TryGetValue(job.Source.Pos, out var still) || still != job.Source))
+                e.Job = job = null;
+            if (job == null)
             {
-                pump.Progress = 0f;
-                HideCargo(pump);
-                if (routing.FindSource(pump.Pos, out _, out _, out pump.Route)) return true;
+                if ((e.Retry -= dt) > 0f) return 0f;
+                e.Job = job = FindJob(e);
+                if (job == null) { e.Retry = 1f; return 0f; }
             }
-            else
+            return ItemPumpW(interval);
+        }
+
+        void RunPump(BlockEntity e, float work)
+        {
+            if (e.Type == BlockType.FluidPump) { RunFluidPump(e, work); return; }
+            e.Running = work > 0f;
+            if (work <= 0f) return;   // no power, no pumping
+            float interval = PumpInterval(e);
+            e.Progress = Mathf.Min(e.Progress + work, interval);
+            if (e.Progress < interval || moving.Count >= MaxInFlight) return;
+            // The source or the way may have changed since the job was picked: check, else look again now.
+            if (e.Job == null || !Routing.StillGood(e.Job.Route, e.Job.Item)) e.Job = FindJob(e);
+            if (e.Job == null) { e.Retry = 1f; return; }
+            Dispatch(e.Job);
+            e.Job = null;
+            e.Retry = 0f;
+            e.Progress = 0f;
+        }
+
+        /// <summary>The first item in a neighbouring block's output that has somewhere to go.</summary>
+        PumpJob FindJob(BlockEntity pump)
+        {
+            triedIds.Clear();
+            foreach (var side in Sides)
             {
-                if (ValidRoute(pump, stack.id)) return true;
-                pump.Progress = 0f;
-                HideCargo(pump);
-                pump.Route = routing.Find(pump.Pos, stack.id);
-                if (pump.Route != null) return true;
+                if (!entities.TryGetValue(pump.Pos + side, out var src) || src.Slots == null) continue;
+                int first = PipeRouting.OutputStart(src.Type);
+                if (first < 0) continue;
+                for (int i = first; i < src.Slots.Length; i++)
+                {
+                    var st = src.Slots[i];
+                    if (st.IsEmpty || triedIds.Contains(st.id)) continue;
+                    triedIds.Add(st.id);
+                    var one = st;
+                    one.count = 1;
+                    var route = Routing.Find(pump.Pos, one, true);
+                    if (route != null) return new PumpJob { Source = src, Slot = i, Item = one, Route = route };
+                    if (triedIds.Count >= 6) return null;   // bound the work of one look
+                }
             }
-            pump.Retry = 0.5f;
+            return null;
+        }
+
+        void Dispatch(PumpJob job)
+        {
+            ref var slot = ref job.Source.Slots[job.Slot];
+            if (slot.IsEmpty || slot.id != job.Item.id) return;
+            var one = slot;
+            one.count = 1;
+            if (--slot.count <= 0) slot = default;
+            Reserve(job.Route[job.Route.Length - 1]);
+            moving.Add(new PipeItem { Stack = one, Path = job.Route });
+        }
+
+        // ---- items in the pipes --------------------------------------------------------------------
+
+        void TickTransport(float dt)
+        {
+            if (stranded.Count > 0) RouteStranded();
+            float step = PipeSpeed * dt;
+            for (int i = moving.Count - 1; i >= 0; i--)
+            {
+                var it = moving[i];
+                it.T += step;
+                bool gone = false;
+                while (it.T >= 1f && !gone)
+                {
+                    it.T -= 1f;
+                    it.Seg++;
+                    int last = it.Path.Length - 1;
+                    if (it.Seg >= last) gone = Arrive(it);
+                    else if (!pipes.Contains(it.Path[it.Seg]))
+                    {
+                        // The pipe under it was broken: the item falls out there.
+                        Release(it.Path[last]);
+                        Drop(it.Stack, it.Path[it.Seg]);
+                        gone = true;
+                    }
+                }
+                if (gone) { moving[i] = moving[moving.Count - 1]; moving.RemoveAt(moving.Count - 1); }
+            }
+            TickTanks(dt);
+        }
+
+        /// <summary>Hands the item to its destination; if that can't take it any more, sends it on. True when it left the pipes.</summary>
+        bool Arrive(PipeItem it)
+        {
+            var end = it.Path[it.Path.Length - 1];
+            Release(end);
+            if (entities.TryGetValue(end, out var dest) && PipeRouting.Insert(dest, it.Stack)) return true;
+            var from = it.Path[it.Path.Length - 2];
+            var route = pipes.Contains(from) ? Routing.Find(from, it.Stack, false) : null;
+            if (route == null) { Drop(it.Stack, from); return true; }
+            Reserve(route[route.Length - 1]);
+            it.Path = route;
+            it.Seg = 0;
+            it.T = 0f;
             return false;
         }
 
-        void MoveCargo(BlockEntity pump, float dt)
+        // Items read from a save (or an old pump's cargo) start again from where they were.
+        void RouteStranded()
         {
-            ref var item = ref pump.Slots[0];
-            if (item.IsEmpty)
+            foreach (var (at, stack) in stranded)
             {
-                // Earlier pumps may have taken the last item or filled the destination this tick.
-                if (!routing.FindSource(pump.Pos, out var source, out int i, out pump.Route)) return;
-                item = source.Slots[i];
-                item.count = 1;
-                if (--source.Slots[i].count == 0) source.Slots[i] = default;
+                var route = Routing.Find(at, stack, !pipes.Contains(at));
+                if (route == null) { Drop(stack, at); continue; }
+                Reserve(route[route.Length - 1]);
+                moving.Add(new PipeItem { Stack = stack, Path = route });
             }
-
-            var path = pump.Route;
-            pump.Progress += BlocksPerSecond * dt;
-            if (pump.Progress < path.Length - 1) return;
-            if (entities.TryGetValue(path[path.Length - 1], out var dest))
-            {
-                int i = PipeRouting.Input(dest, item.id);
-                if (i >= 0)
-                {
-                    if (dest.Slots[i].IsEmpty) dest.Slots[i] = item;
-                    else dest.Slots[i].count++;
-                    item = default;
-                }
-            }
-            pump.Route = null;
-            pump.Progress = 0;
-            HideCargo(pump);
+            stranded.Clear();
         }
 
-        void LateUpdate()
+        static void Drop(ItemStack stack, Vector3Int cell)
         {
-            if (!Application.isPlaying) return;
-            var gm = GameManager.Instance;
-            if (gm == null || !gm.InGame) return;
-            var eye = gm.Player.CameraPivot;
-            foreach (var net in networks)
-            foreach (var pump in net.Members)
-            {
-                if (pump.Type != BlockType.ItemPump) continue;
-                var path = pump.Route;
-                if (path == null || path.Length < 3 || pump.Slots.Length == 0 || pump.Slots[0].IsEmpty) { HideCargo(pump); continue; }
-                int i = Mathf.Clamp((int)pump.Progress, 0, path.Length - 2);
-                var pos = Vector3.Lerp(path[i], path[i + 1], pump.Progress - i) + Vector3.one * 0.5f;
-                if ((pos - eye.position).sqrMagnitude > 64f * 64f) { HideCargo(pump); continue; }
-                ushort id = pump.Slots[0].id;
-                if (!sprites.TryGetValue(id, out var sprite))
-                {
-                    if (!ItemIcons.TryGet(id, out var uv)) continue;
-                    var tex = ItemIcons.Atlas;
-                    var rect = new Rect(uv.x * tex.width, uv.y * tex.height, ItemIcons.Cell, ItemIcons.Cell);
-                    sprites[id] = sprite = Sprite.Create(tex, rect, Vector2.one * 0.5f, ItemIcons.Cell / 0.31f);
-                }
-                if (!cargo.TryGetValue(pump, out var visual))
-                {
-                    visual = new GameObject("Pipe cargo").AddComponent<SpriteRenderer>();
-                    visual.transform.SetParent(transform, false);
-                    cargo.Add(pump, visual);
-                }
-                visual.enabled = true;
-                visual.sprite = sprite;
-                visual.transform.SetPositionAndRotation(pos, eye.rotation);
-            }
+            if (Application.isPlaying) DroppedItems.Spawn(stack, cell + Vector3.one * 0.5f);
         }
 
-        void OnDestroy()
+        // ---- saving --------------------------------------------------------------------------------
+
+        // Pipes and items in them are saved as extra entries: type TransportPipe (an item in the slots
+        // means an item in that pipe), type FluidPipe.
+        void ExportTransport(List<EntitySave> list)
         {
-            foreach (var sprite in sprites.Values) if (sprite != null) Destroy(sprite);
+            foreach (var p in pipes) list.Add(new EntitySave { x = p.x, y = p.y, z = p.z, type = (byte)BlockType.TransportPipe });
+            foreach (var p in fluidPipes) list.Add(new EntitySave { x = p.x, y = p.y, z = p.z, type = (byte)BlockType.FluidPipe });
+            foreach (var it in moving)
+            {
+                int i = Mathf.Clamp(it.Seg, 0, it.Path.Length - 2);
+                if (!pipes.Contains(it.Path[i]) && it.Path.Length > 2) i = 1;
+                var p = it.Path[i];
+                list.Add(new EntitySave { x = p.x, y = p.y, z = p.z, type = (byte)BlockType.TransportPipe, slots = new[] { it.Stack } });
+            }
+            foreach (var (p, stack) in stranded)
+                list.Add(new EntitySave { x = p.x, y = p.y, z = p.z, type = (byte)BlockType.TransportPipe, slots = new[] { stack } });
+        }
+
+        /// <summary>Reads a pipe entry; true if the entry was one (nothing else to do with it).</summary>
+        bool ImportTransport(EntitySave s)
+        {
+            var p = new Vector3Int(s.x, s.y, s.z);
+            var t = (BlockType)s.type;
+            bool cargo = s.slots != null && s.slots.Length > 0 && !s.slots[0].IsEmpty;
+            if (t == BlockType.TransportPipe)
+            {
+                if (cargo) stranded.Add((p, s.slots[0])); else pipes.Add(p);
+                return true;
+            }
+            if (t == BlockType.FluidPipe) { fluidPipes.Add(p); return true; }
+            if (t == BlockType.ItemPump && cargo) stranded.Add((p, s.slots[0]));   // the first pump kept its cargo in a slot
+            return false;
         }
     }
 }

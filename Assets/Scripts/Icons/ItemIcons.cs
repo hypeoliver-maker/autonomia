@@ -162,6 +162,21 @@ namespace Autonomia
             "10.odo", "11.o",
         };
 
+        // A short framed glass pipe with something inside (item and fluid pipes).
+        static readonly string[] PipeShape =
+        {
+            "", "", "", "",
+            ".14o", ".o12ao", ".oa4da5dao", ".oa4da2d2edao", ".oa4da2d2edao", ".oa4da5dao", ".o12bo", ".14o",
+        };
+
+        // A tall framed glass tank, half full.
+        static readonly string[] TankShape =
+        {
+            "",
+            "3.10o", "3.o8ao", "3.oa6dao", "3.oa6dao", "3.oaw5dao", "3.oa6dao", "3.oa6eao",
+            "3.oa6eao", "3.oa6eao", "3.oa6eao", "3.oa6eao", "3.oa6eao", "3.o8bo", "3.10o",
+        };
+
         // ---- palettes ---------------------------------------------------------------------------
 
         static Color C(float r, float g, float b) => new Color(r, g, b, 1f);
@@ -212,6 +227,9 @@ namespace Autonomia
                 case (ushort)ItemId.QuantumDrill: look = new Look(Drill, C(0.50f, 0.25f, 0.75f), Steel, C(0.30f, 0.95f, 0.95f)); return true;
                 case (ushort)BlockType.CopperWire: look = new Look(CableCoil, CopperC, Steel, Color.white); return true;
                 case (ushort)BlockType.InsulatedCopperWire: look = new Look(CableCoil, C(0.13f, 0.13f, 0.14f), C(0.86f, 0.50f, 0.18f), Color.white); return true;
+                case (ushort)BlockType.TransportPipe: look = new Look(PipeShape, C(0.36f, 0.40f, 0.44f), C(0.66f, 0.80f, 0.84f), CopperC); return true;
+                case (ushort)BlockType.FluidPipe: look = new Look(PipeShape, C(0.62f, 0.40f, 0.20f), C(0.80f, 0.76f, 0.62f), C(0.25f, 0.52f, 0.78f)); return true;
+                case (ushort)BlockType.FluidTank: look = new Look(TankShape, C(0.24f, 0.26f, 0.29f), C(0.70f, 0.84f, 0.86f), C(0.10f, 0.09f, 0.12f)); return true;
                 case (ushort)ItemId.TinWire: look = new Look(Wire, TinC, Color.white, Color.white); return true;
                 case (ushort)ItemId.TinWireCoil: look = new Look(Coil, TinC, CopperC, Color.white); return true;
                 case (ushort)ItemId.CopperCoil: look = new Look(Coil, CopperC, C(0.55f, 0.56f, 0.60f), Color.white); return true;

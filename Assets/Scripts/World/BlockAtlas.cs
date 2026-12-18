@@ -495,6 +495,74 @@ namespace Autonomia
             }
         }
 
+        // ---- Fluid pipe, tank and fluid pump (32 px, lower left origin). Glass pixels keep a low alpha:
+        // pipes and tanks are drawn in the transparent chunk pass, which multiplies by the texture alpha.
+        static readonly Color Bronze = new Color(0.55f, 0.34f, 0.17f), BronzeDark = new Color(0.20f, 0.12f, 0.07f);
+        static readonly Color Gunmetal = new Color(0.17f, 0.19f, 0.21f), Brass = new Color(0.86f, 0.62f, 0.27f);
+
+        static Color GlassPane(int x, int y, Color tint, float alpha)
+        {
+            bool streak = (x + y == 22 || x + y == 23 || x + y == 27) && x > 6 && x < 20;
+            return streak ? new Color(0.86f, 0.93f, 0.92f, alpha + 0.32f) : new Color(tint.r, tint.g, tint.b, alpha);
+        }
+
+        static Color TransportPixel(int tile, int x, int y)
+        {
+            int u = Mathf.Min(x, 31 - x), v = Mathf.Min(y, 31 - y), edge = Mathf.Min(u, v);
+            if (tile == BlockInfo.FluidPipeTile)
+            {
+                // A narrow bronze frame round every face, warm glass in between.
+                if (edge == 0) return BronzeDark;
+                if (edge <= 2) return (x + y) % 7 == 0 ? Brass : Shade(Bronze, edge == 1 ? 0.8f : 1.1f);
+                return GlassPane(x, y, new Color(0.62f, 0.52f, 0.36f), 0.12f);
+            }
+            if (tile == BlockInfo.TankSideTile || tile == BlockInfo.TankTopTile)
+            {
+                // Heavy gunmetal frame with brass rivets; the side has a gauge of ticks to read the level by.
+                if (edge == 0) return new Color(0.06f, 0.07f, 0.08f);
+                if (edge <= 3)
+                {
+                    bool rivet = edge == 2 && (u == 2 && v % 8 == 4 || v == 2 && u % 8 == 4);
+                    return rivet ? Brass : Shade(Gunmetal, edge == 1 ? 1.45f : edge == 3 ? 0.75f : 1.1f);
+                }
+                if (tile == BlockInfo.TankSideTile && x >= 4 && x <= 6 && y >= 4 && y <= 27)
+                    return y % 4 == 0 ? new Color(0.92f, 0.88f, 0.70f) : x == 4 && y % 8 == 0 ? Brass : new Color(0.3f, 0.3f, 0.3f, 0.35f);
+                return GlassPane(x, y, new Color(0.55f, 0.70f, 0.72f), 0.10f);
+            }
+            // Fluid pump front: a steel plate, a round sight glass over a dark impeller, a brass valve wheel.
+            Color c = Shade(SteelLight, 0.82f);
+            if (edge == 0) return SteelDark;
+            if (edge == 1) return SteelLight;
+            if (edge == 2) return Steel;
+            c = Shade(c, 0.92f + Hash(x / 3, y / 3, tile) * 0.12f);
+            float dx = x - 13.5f, dy = y - 13.5f, d = Mathf.Sqrt(dx * dx + dy * dy);
+            if (d < 10f)
+            {
+                if (d > 8.6f) return SteelDark;
+                if (d > 7.4f) return dx + dy > 0 ? Steel : SteelLight;
+                float angle = Mathf.Atan2(dy, dx) * 3f / Mathf.PI;
+                bool blade = Mathf.Abs(angle - Mathf.Round(angle)) < 0.18f && d > 1.8f;
+                Color fluid = new Color(0.12f, 0.24f, 0.28f);
+                return blade ? new Color(0.35f, 0.42f, 0.44f) : d < 1.8f ? Brass : Shade(fluid, 0.8f + 0.4f * (dy + 8f) / 16f);
+            }
+            float wx = x - 25f, wy = y - 25f, wd = Mathf.Sqrt(wx * wx + wy * wy);
+            if (wd < 4.6f && (wd > 3.4f || Mathf.Abs(wx) < 0.6f || Mathf.Abs(wy) < 0.6f)) return wd > 4.1f ? BronzeDark : Brass;
+            if (y >= 3 && y <= 6 && x >= 22 && x <= 28) return y == 6 ? SteelLight : Steel;    // outlet flange
+            if (u == 4 && v == 4) return Brass;                           // bolts
+            return c;
+        }
+
+        static void PaintTransport(int tile, Color32[] pixels)
+        {
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                {
+                    var c = TransportPixel(tile, x, y);
+                    if (c.a >= 0.99f) c = Shade(c, 1f + (Hash(x, y, tile) - .5f) * .06f);
+                    pixels[y * Size * BlockInfo.TileCount + tile * Size + x] = c;
+                }
+        }
+
         // Every level ends on exact tile boundaries. Stop at one texel per tile
         // so the GPU can never average adjacent materials into the same sample.
         static Color32[] Half(Color32[] src, int size)
@@ -517,6 +585,7 @@ namespace Autonomia
             for (int tile = 0; tile < BlockInfo.BaseTileCount; tile++)
                 if (!MachinePanels.IsFront(tile)) painter.Paint(tile, pixels);
             MachinePanels.PaintInto(pixels);
+            for (int i = 0; i < BlockInfo.TransportTiles; i++) PaintTransport(BlockInfo.TransportTileStart + i, pixels);
 
             int size = detailed ? Size : Tile;
             int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(Size, 2)) : 1;
