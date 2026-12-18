@@ -154,9 +154,9 @@ namespace Autonomia
             }
             else if (BlockInfo.IsPebble(type))
             {
-                uint h = Noise.Mix((uint)(cell.x%Chunk.S*73856093) ^ (uint)(cell.y*19349663) ^ (uint)(cell.z%Chunk.S*83492791));
-                scale = new Vector3(.38f,.14f,.38f);
-                offset = new Vector3(.2f+(h&255)*.35f/255,0,.2f+((h>>8)&255)*.35f/255);
+                ChunkMesher.PebbleLump(type, cell.x%Chunk.S, cell.y, cell.z%Chunk.S, out float ox, out float oz, out float w, out float d, out float ht);
+                scale = new Vector3(w, ht*1.45f, d);
+                offset = new Vector3(ox, 0, oz);
             }
             else if (type == BlockType.TreeTapBlock)
             {

@@ -77,6 +77,7 @@ namespace Autonomia
 
             // ---- tier 1: metalworking ----
             Shaped(1, I(ItemId.Hammer), 1, new[] { "III", "ISI", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
+            Shaped(1, I(ItemId.Chisel), 1, new[] { "P", "S" }, 'P', I(ItemId.IronPlate), 'S', I(ItemId.Stick));
             Shapeless(1, I(ItemId.IronPlate), 1, I(ItemId.Hammer), I(ItemId.IronIngot));
             Shapeless(1, I(ItemId.CopperPlate), 1, I(ItemId.Hammer), I(ItemId.CopperIngot));
             Shapeless(1, I(ItemId.TinPlate), 1, I(ItemId.Hammer), I(ItemId.TinIngot));

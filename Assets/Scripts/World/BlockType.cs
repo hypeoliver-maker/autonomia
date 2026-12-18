@@ -79,6 +79,17 @@ namespace Autonomia
         FluidTank = 62,      // glass tank that stores one fluid and shows how full it is; stacked tanks drain downward
         FluidPump = 63,      // powered pump: pulls fluid out of a tank or a liquid source block next to it into fluid pipes
         Quarry = 64,
+        // Building stone from the soft stone layer (World/StoneDeposits.cs). A chisel (BlockInteraction) turns
+        // each raw stone into its cut forms in place; see BlockInfo.NextCarving. Keep each family together.
+        Marble = 65,             // white veined stone in big lumps in soft stone
+        PolishedMarble = 66,
+        MarbleBricks = 67,
+        MarblePillar = 68,
+        ChiseledMarble = 69,
+        Sandstone = 70,          // under sand (beaches, river beds) and in lumps in soft stone
+        SmoothSandstone = 71,
+        SandstoneBricks = 72,
+        ChiseledSandstone = 73,
     }
 
     public static class BlockInfo
@@ -89,7 +100,9 @@ namespace Autonomia
         public const int FluidPipeTile = TransportTileStart, TankSideTile = TransportTileStart + 1,
                          TankTopTile = TransportTileStart + 2, FluidPumpTile = TransportTileStart + 3;
         public const int QuarryTile = TransportTileStart + TransportTiles;
-        public const int TileCount = QuarryTile + 1;
+        /// <summary>Marble and sandstone tiles (BlockAtlas.Painter.Carved), after the quarry controller.</summary>
+        public const int StoneTileStart = QuarryTile + 1, StoneTiles = 11;
+        public const int TileCount = StoneTileStart + StoneTiles;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -158,6 +171,15 @@ namespace Autonomia
                 case BlockType.SaplingOak: return 22;       // drawn as a small leafy box (leaf tiles)
                 case BlockType.SaplingPine: return 24;
                 case BlockType.SaplingRubber: return 23;
+                case BlockType.MarblePillar: return StoneTileStart + (face < 2 ? 4 : 3);
+                case BlockType.ChiseledMarble: return StoneTileStart + 5;
+                case BlockType.Sandstone: return StoneTileStart + (face < 2 ? 7 : 6);
+                case BlockType.SmoothSandstone: return StoneTileStart + 8;
+                case BlockType.SandstoneBricks: return StoneTileStart + 9;
+                case BlockType.ChiseledSandstone: return StoneTileStart + (face < 2 ? 8 : 10);
+                case BlockType.Marble:
+                case BlockType.PolishedMarble:
+                case BlockType.MarbleBricks: return StoneTileStart + (type - BlockType.Marble);
                 default: return 3;
             }
         }
@@ -209,5 +231,18 @@ namespace Autonomia
 
         /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
         public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type);
+
+        /// <summary>Marble, sandstone and everything cut from them.</summary>
+        public static bool IsBuildingStone(BlockType type) => type >= BlockType.Marble && type <= BlockType.ChiseledSandstone;
+
+        /// <summary>What a chisel turns this block into (cycling through its family), or Air if it cannot be carved.</summary>
+        public static BlockType NextCarving(BlockType type)
+        {
+            if (type >= BlockType.Marble && type <= BlockType.ChiseledMarble)
+                return type == BlockType.ChiseledMarble ? BlockType.Marble : type + 1;
+            if (type >= BlockType.Sandstone && type <= BlockType.ChiseledSandstone)
+                return type == BlockType.ChiseledSandstone ? BlockType.Sandstone : type + 1;
+            return BlockType.Air;
+        }
     }
 }

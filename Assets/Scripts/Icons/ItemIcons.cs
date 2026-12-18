@@ -49,6 +49,28 @@ namespace Autonomia
             "6.4o", "4.2o2a2c2o", "3.o5ac2ao", "2.o2ad7ao", "2.o6ad3ao", "2.ob8abo", "3.o8bo", "4.8o",
         };
 
+        // A knapped flint shard: dark glassy facets, chalky cortex down the left side (like Vintage Story's).
+        static readonly string[] FlintShard =
+        {
+            "", "",
+            "10.3o", "8.2ocao", "6.2oc3ao", "5.oc2ab2ao", "4.oc3ab3ao", "3.odc4ab2ao", "3.o2dc3ab3ao",
+            "2.o3d5ab2ao", "2.o3d6a2bo", "2.o2d4a4bo", "3.o2da5bo", "4.2o3b2o", "6.3o",
+        };
+
+        // A lumpy rust-brown iron pebble with bright rust specks.
+        static readonly string[] IronLump =
+        {
+            "", "", "", "", "",
+            "5.5o", "4.oc2adao", "3.oc5abo", "2.oc2ad4abo", "2.o7a2bo", "2.o2ad4a2bo", "3.ob5a2bo", "4.o2b4abo", "5.7o",
+        };
+
+        // A chisel: a steel blade with a bright cutting edge on a short wooden handle.
+        static readonly string[] ChiselShape =
+        {
+            "", "",
+            "11.3o", "10.ow2do", "9.ow2do", "8.o2dfo", "7.o2fo", "6.o2ao", "5.oabo", "4.o2ao", "3.oabo", "2.o2ao", "1.oabo", "1.3o",
+        };
+
         static readonly string[] Chunk =
         {
             "", "",
@@ -200,9 +222,10 @@ namespace Autonomia
             {
                 case (ushort)ItemId.RecipeBook: look = new Look(Book, C(0.42f, 0.20f, 0.11f), C(0.80f, 0.62f, 0.25f), C(0.90f, 0.86f, 0.74f)); return true;
                 case (ushort)ItemId.Flint:
-                case (ushort)BlockType.FlintPebble: look = new Look(Pebble, C(0.24f, 0.24f, 0.28f), C(0.50f, 0.50f, 0.56f), Color.white); return true;
+                case (ushort)BlockType.FlintPebble: look = new Look(FlintShard, C(0.24f, 0.25f, 0.30f), C(0.80f, 0.77f, 0.69f), Color.white); return true;
                 case (ushort)ItemId.IronPebble:
-                case (ushort)BlockType.IronPebble: look = new Look(Pebble, C(0.47f, 0.31f, 0.24f), C(0.88f, 0.48f, 0.20f), Color.white); return true;
+                case (ushort)BlockType.IronPebble: look = new Look(IronLump, C(0.45f, 0.29f, 0.22f), C(0.88f, 0.48f, 0.20f), Color.white); return true;
+                case (ushort)ItemId.Chisel: look = new Look(ChiselShape, Wood, Steel, Color.white); return true;
                 case (ushort)ItemId.Stick: look = new Look(Stick, Wood, Wood, Wood); return true;
                 case (ushort)ItemId.FlintAxe: look = new Look(Axe, C(0.32f, 0.32f, 0.37f), Color.white, Wood); return true;
                 case (ushort)ItemId.IronAxe: look = new Look(Axe, Steel, Color.white, Wood); return true;

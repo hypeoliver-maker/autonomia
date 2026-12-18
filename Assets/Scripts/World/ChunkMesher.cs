@@ -124,13 +124,54 @@ namespace Autonomia
         /// <summary>Builds the mesh with only the surface (no caves). Used when nobody is looking.</summary>
         public static Mesh Build(Chunk c, VoxelWorld world) => Build(c, world, Chunk.H, Chunk.H);
 
-        /// <summary>A small flat stone lying on the block below (flint, iron pebble).</summary>
+        /// <summary>
+        /// A loose stone lying on the block below (flint, iron pebble), like Vintage Story's: a chunky lump with a
+        /// smaller knob on top and a chip or two beside it. Each one has its own size, spot and texture patch, so
+        /// a field of them does not look like a grid. The texture is sampled at block scale (no squashed picture).
+        /// </summary>
+        static uint PebbleHash(int x, int y, int z) => Noise.Mix((uint)(x * 73856093) ^ (uint)(y * 19349663) ^ (uint)(z * 83492791));
+
+        /// <summary>
+        /// The main lump of a loose stone: corner (ox, oz) and size w × ht × d inside its cell. x and z are the
+        /// cell's coordinates inside its chunk (BreakEffects fits the cracks to this).
+        /// </summary>
+        public static void PebbleLump(BlockType type, int x, int y, int z, out float ox, out float oz, out float w, out float d, out float ht)
+        {
+            uint h = PebbleHash(x, y, z);
+            float R(int shift) => ((h >> shift) & 0xF) / 15f;
+            bool iron = type == BlockType.IronPebble;
+            w = (iron ? 0.24f : 0.30f) + R(0) * 0.10f; d = (iron ? 0.22f : 0.26f) + R(4) * 0.10f;
+            ht = (iron ? 0.15f : 0.13f) + R(8) * 0.06f;
+            ox = 0.12f + R(12) * (0.76f - w); oz = 0.12f + R(16) * (0.76f - d);
+        }
+
         static void AddPebble(BlockType type, int x, int y, int z, float tileW, float pad)
         {
-            // Each pebble sits at its own spot in the cell so a field of them does not look like a grid.
-            uint h = Noise.Mix((uint)(x * 73856093) ^ (uint)(y * 19349663) ^ (uint)(z * 83492791));
-            float ox = 0.2f + (h & 0xFF) / 255f * 0.35f, oz = 0.2f + ((h >> 8) & 0xFF) / 255f * 0.35f;
-            AddBox(type, x, y, z, ox, 0f, oz, ox + 0.38f, 0.14f, oz + 0.38f, tileW, pad);
+            uint h = PebbleHash(x, y, z);
+            float R(int shift) => ((h >> shift) & 0xF) / 15f;   // 0..1 from four bits of the hash
+            PebbleLump(type, x, y, z, out float ox, out float oz, out float w, out float d, out float ht);
+            Lump(type, x, y, z, ox, 0f, oz, ox + w, ht, oz + d, R(20), tileW, pad);
+            // a smaller knob on top, off to one side
+            float kw = w * 0.78f, kd = d * 0.74f, kx = ox + R(24) * (w - kw), kz = oz + R(28) * (d - kd);
+            Lump(type, x, y, z, kx, ht, kz, kx + kw, ht + ht * 0.3f, kz + kd, R(2), tileW, pad);
+            // a chip or two lying nearby
+            int chips = 1 + (int)((h >> 30) & 1);
+            for (int i = 0; i < chips; i++)
+            {
+                float s = 0.07f + R(6 + i * 9) * 0.05f;
+                float cx = R(10 + i * 7) < 0.5f ? ox - s - 0.03f : ox + w + 0.03f;
+                float cz = oz + R(14 + i * 5) * d;
+                cx = Mathf.Clamp(cx, 0.02f, 0.98f - s); cz = Mathf.Clamp(cz, 0.02f, 0.98f - s);
+                Lump(type, x, y, z, cx, 0f, cz, cx + s, s * 0.8f, cz + s, R(18 + i * 3), tileW, pad);
+            }
+        }
+
+        static void Lump(BlockType type, int x, int y, int z, float x0, float y0, float z0, float x1, float y1, float z1, float patch, float tileW, float pad)
+        {
+            // one patch of the tile, as big as the lump is (so every face shows the stone at block scale)
+            float su = Mathf.Max(x1 - x0, z1 - z0), sv = Mathf.Max(y1 - y0, z1 - z0);
+            float u = patch * (1f - su), v = 0.05f + (1f - patch) * (0.9f - sv);
+            AddBox(type, x, y, z, x0, y0, z0, x1, y1, z1, tileW, pad, 0f, 0, u, u + su, v, v + sv);
         }
 
         /// <summary>A small box inside the block cell (from x0,y0,z0 to x1,y1,z1, all 0..1).</summary>

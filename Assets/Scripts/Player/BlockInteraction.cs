@@ -464,6 +464,18 @@ namespace Autonomia
                 CollectPebble(world, cell, type);
                 return true;
             }
+            if (held == (ushort)ItemId.Chisel && BlockInfo.NextCarving(type) != BlockType.Air)
+            {
+                // Chisel: cut marble or sandstone into its next form, right where it is.
+                if (!world.SetBlock(cell.x, cell.y, cell.z, BlockInfo.NextCarving(type))) return true;
+                Vector3 face = cell + Vector3.one * 0.5f + (Vector3)(before - cell) * 0.52f;
+                var fx = GetComponent<BreakEffects>();
+                if (fx != null) for (int i = 0; i < 5; i++) fx.SpawnChip(face + Random.insideUnitSphere * 0.2f, (Vector3)(before - cell) * 1.5f + Random.insideUnitSphere * 1.2f + Vector3.up, type);
+                Sfx.Mining(type, cell, 0.5f);
+                SwingTimer = 0.25f;
+                if (!player.DevMode && gm.Inventory.WearSelected(1)) ToolBroke(held);
+                return true;
+            }
             if (BlockInfo.IsLight(type) || BlockInfo.IsSapling(type)) return false;   // nothing to open: right click keeps placing what you hold
             if (type == BlockType.CraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
             if (type == BlockType.TreeTapBlock && Machines.Instance != null)

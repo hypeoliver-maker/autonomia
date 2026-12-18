@@ -384,6 +384,7 @@ namespace Autonomia
             // (all numbers in Resources/OreSettings.asset), then trees on the grass.
             OreGenerator.Stamp(c, Seed);
             OreGenerator.StampCaveBonus(c, Seed);
+            StoneDeposits.Stamp(c, Seed);   // marble and sandstone in the soft stone (World/StoneDeposits.cs)
             TreePlacer.Stamp(c, this);
 
             ScatterPebbles(c, cols, G);

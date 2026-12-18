@@ -454,10 +454,201 @@ namespace Autonomia
                     }
             }
 
+            // ---- loose stones (flint and iron pebbles, Vintage Story style) ----------------------------
+
+            // Flint: a dark blue-grey knapped core with glassy conchoidal ripples and pale chalky cortex in patches.
+            // Iron pebble: a dense rust-brown lump, darker pitted spots and bright orange rust specks.
+            void Nodule(bool iron)
+            {
+                Color core = Ink(iron ? 0x5e4234 : 0x45484f), light = Ink(iron ? 0x7d5038 : 0x61656e);
+                Color skin = Ink(iron ? 0x9a5a34 : 0xa49d8e), dark = Ink(iron ? 0x35251e : 0x2c2e33);
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        float f = Field(x, y, 8, 8, iron ? 211 : 207);
+                        Color c = Color.Lerp(core, light, Mathf.Floor(f * 4) / 4f);
+                        if (!iron)
+                        {
+                            // ripples round a few strike points, like knapped flint
+                            float rip = Mathf.Sin((Mathf.Sqrt((x - 9) * (x - 9) + (y - 22) * (y - 22)) + Field(x, y, 4, 4, 3) * 3f) * 1.3f);
+                            if (rip > 0.82f) c = Shade(c, 1.12f);
+                            else if (rip < -0.9f) c = Shade(c, 0.82f);
+                        }
+                        float cortex = Field(x, y, 8, 4, iron ? 215 : 209);
+                        if (cortex > (iron ? 0.74f : 0.78f)) c = Color.Lerp(skin, Shade(skin, 0.85f), Hash(x / 2, y / 2, 5));
+                        if (Field(x, y, 2, 2, iron ? 217 : 213) > 0.9f) c = dark;
+                        if (iron && Hash(x, y, 219) > 0.96f) c = Ink(0xc07438);
+                        Dot(x, y, c);
+                    }
+            }
+
+            // ---- marble and sandstone (BlockInfo.StoneTileStart + 0..10) -----------------------------
+
+            static readonly Color MarbleC = Ink(0xe4e1da), MarbleVein = Ink(0x8f939a), SandC = Ink(0xd9c38f), SandDark = Ink(0xb39a68);
+
+            void Cloudy(Color c, float amount, int seed)
+            {
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        float f = Field(x, y, 8, 8, seed) * .6f + Field(x, y, 4, 4, seed + 1) * .4f;
+                        Dot(x, y, Shade(c, 1f - amount + amount * 2f * Mathf.Floor(f * 5) / 5f));
+                    }
+            }
+
+            // Thin grey veins wandering diagonally; they wrap over the tile edges so they run on from block to block.
+            void Veins(float strength, int count, int seed)
+            {
+                var rng = new System.Random(seed);
+                for (int i = 0; i < count; i++)
+                {
+                    int x = rng.Next(Size), y = rng.Next(Size), dir = rng.Next(2) == 0 ? 1 : -1;
+                    int len = rng.Next(18, 40);
+                    float s = i == 0 ? strength : strength * .55f;
+                    for (int j = 0; j < len; j++)
+                    {
+                        Color c = art[At(x, y)];
+                        Dot(x, y, Color.Lerp(c, MarbleVein, s));
+                        if (i == 0 && j % 3 != 0) Dot(x + 1, y, Color.Lerp(art[At(x + 1, y)], MarbleVein, s * .45f));
+                        x += 1; if (rng.Next(3) != 0) y += dir;
+                        if (rng.Next(9) == 0) dir = -dir;
+                    }
+                }
+            }
+
+            // Courses of bricks with recessed joints, each brick a slightly different shade.
+            void Bricks(Color face, Color joint, int courseH, int brickW, int seed)
+            {
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        int course = y / courseH, v = y % courseH;
+                        int u = (x + (course % 2) * brickW / 2) % brickW;
+                        int brick = (x + (course % 2) * brickW / 2) / brickW;
+                        Color c = art[At(x, y)];
+                        c = Shade(c, .93f + Hash(brick, course, seed) * .12f);
+                        if (v == 0 || u == 0) c = joint;
+                        else if (v == courseH - 1 || u == 1) c = Shade(c, 1.12f);   // lit upper and left lips
+                        else if (v == 1 || u == brickW - 1) c = Shade(c, .86f);
+                        Dot(x, y, c);
+                    }
+            }
+
+            void Frame(int inset, float lit, float shade)
+            {
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        int e = Mathf.Min(Mathf.Min(x, 31 - x), Mathf.Min(y, 31 - y));
+                        if (e != inset) continue;
+                        bool upperLeft = x - inset < 1 || 31 - y - inset < 1;
+                        Dot(x, y, Shade(art[At(x, y)], upperLeft ? lit : shade));
+                    }
+            }
+
+            void Carved(int k)
+            {
+                bool sand = k >= 6;
+                Color baseC = sand ? SandC : MarbleC;
+                switch (k)
+                {
+                    case 0: // raw marble: cloudy white with grey veins
+                        Cloudy(MarbleC, .05f, 301); Veins(.75f, 3, 302);
+                        break;
+                    case 1: // polished marble: brighter, faint veins, a fine bevelled edge
+                        Cloudy(Shade(MarbleC, 1.04f), .025f, 303); Veins(.35f, 2, 304);
+                        Frame(0, .78f, .78f); Frame(1, 1.08f, .88f);
+                        break;
+                    case 2: // marble bricks
+                        Cloudy(MarbleC, .03f, 305); Veins(.3f, 2, 306);
+                        Bricks(MarbleC, Ink(0xa8aaa9), 8, 16, 307);
+                        break;
+                    case 3: // pillar side: vertical flutes between a capital and a base band
+                        Cloudy(MarbleC, .02f, 308);
+                        for (int y = 0; y < Size; y++)
+                            for (int x = 0; x < Size; x++)
+                            {
+                                Color c = art[At(x, y)];
+                                if (y <= 2 || y >= 29) c = Shade(c, y == 2 || y == 29 ? .8f : y == 0 || y == 31 ? .9f : 1.06f);
+                                else { int u = x % 6; c = Shade(c, u == 0 ? .78f : u == 1 ? .9f : u == 4 ? 1.07f : 1f); }
+                                Dot(x, y, c);
+                            }
+                        break;
+                    case 4: // pillar top: rings round the middle
+                        Cloudy(MarbleC, .02f, 309);
+                        for (int y = 0; y < Size; y++)
+                            for (int x = 0; x < Size; x++)
+                            {
+                                float d = Mathf.Sqrt((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f));
+                                int r = Mathf.RoundToInt(d);
+                                if (r == 13 || r == 8) Dot(x, y, Shade(art[At(x, y)], .8f));
+                                else if (r == 12 || r == 7) Dot(x, y, Shade(art[At(x, y)], 1.07f));
+                            }
+                        Frame(0, .85f, .85f);
+                        break;
+                    case 5: // chiseled marble: a framed panel with a carved diamond
+                    case 10: // chiseled sandstone: the same idea with a carved sun (a ring and rays)
+                        if (sand) Cloudy(SandC, .03f, 310); else Cloudy(MarbleC, .02f, 311);
+                        Frame(0, .78f, .78f); Frame(2, 1.1f, .82f); Frame(3, .84f, 1.08f);
+                        for (int y = 5; y < 27; y++)
+                            for (int x = 5; x < 27; x++)
+                            {
+                                int dx = Mathf.Abs(x * 2 - 31), dy = Mathf.Abs(y * 2 - 31);
+                                Color c = art[At(x, y)];
+                                if (!sand)
+                                {
+                                    int d = (dx + dy) / 2;
+                                    if (d == 14 || d == 7) c = Shade(c, x + y < 31 ? .8f : 1.1f);
+                                    else if (d < 3) c = Shade(c, .86f);
+                                }
+                                else
+                                {
+                                    float px = x - 15.5f, py = y - 15.5f, d = Mathf.Sqrt(px * px + py * py);
+                                    float ang = Mathf.Atan2(py, px) * 8f / Mathf.PI;          // 16 rays
+                                    bool ray = d > 7.5f && d < 10.5f && Mathf.Abs(ang - Mathf.Round(ang)) < 0.2f && Mathf.RoundToInt(ang) % 2 == 0;
+                                    if (Mathf.Abs(d - 5.5f) < 0.6f) c = Shade(c, py + px < 0 ? .76f : 1.1f);
+                                    else if (d < 2.2f) c = Shade(c, .82f);
+                                    else if (ray) c = Shade(c, .8f);
+                                }
+                                Dot(x, y, c);
+                            }
+                        break;
+                    case 6: // sandstone side: layered strata, a harder band along the top
+                        for (int y = 0; y < Size; y++)
+                            for (int x = 0; x < Size; x++)
+                            {
+                                int bend = Mathf.RoundToInt((Field(x, y, 8, 8, 312) - .5f) * 3);
+                                float layer = Field(x, y + bend, 8, 4, 313);
+                                Color c = Shade(SandC, .9f + Mathf.Floor(layer * 4) * .05f);
+                                if (y >= 27) c = Shade(SandC, y == 27 ? .82f : 1.04f);
+                                if (Hash(x, y, 314) > .9f) c = Shade(c, .9f);
+                                Dot(x, y, c);
+                            }
+                        break;
+                    case 7: // sandstone top: packed grains
+                    case 8: // smooth sandstone
+                        for (int y = 0; y < Size; y++)
+                            for (int x = 0; x < Size; x++)
+                            {
+                                float g = Field(x, y, 4, 4, 315 + k);
+                                Color c = Shade(SandC, .94f + Mathf.Floor(g * 3) * (k == 7 ? .04f : .02f));
+                                if (k == 7 && Hash(x, y, 317) > .88f) c = Color.Lerp(c, SandDark, .5f);
+                                Dot(x, y, c);
+                            }
+                        if (k == 8) Frame(0, .86f, .86f);
+                        break;
+                    case 9: // sandstone bricks
+                        Cloudy(SandC, .03f, 318);
+                        Bricks(SandC, SandDark, 8, 16, 319);
+                        break;
+                }
+            }
+
             public void Paint(int tile, Color32[] pixels)
             {
                 switch (tile)
                 {
+                    case 39: case 40: Nodule(tile == 40); break;
                     case 0: case 1: Turf(tile == 1); break;
                     case 2: case 5: case 6: case 7: Earth(tile); break;
                     case 3: case 18: case 19: Rock(tile); break;
@@ -469,7 +660,8 @@ namespace Autonomia
                     case 44: Torch(); break;
                     case 47: Masonry(); break;
                     default:
-                        if (tile >= 8 && tile <= 16) Ore(tile);
+                        if (tile >= BlockInfo.StoneTileStart) Carved(tile - BlockInfo.StoneTileStart);
+                        else if (tile >= 8 && tile <= 16) Ore(tile);
                         else Special(tile);
                         break;
                 }
@@ -587,6 +779,7 @@ namespace Autonomia
             MachinePanels.PaintInto(pixels);
             QuarryRig.PaintController(pixels);
             for (int i = 0; i < BlockInfo.TransportTiles; i++) PaintTransport(BlockInfo.TransportTileStart + i, pixels);
+            for (int i = 0; i < BlockInfo.StoneTiles; i++) painter.Paint(BlockInfo.StoneTileStart + i, pixels);
 
             int size = detailed ? Size : Tile;
             int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(Size, 2)) : 1;

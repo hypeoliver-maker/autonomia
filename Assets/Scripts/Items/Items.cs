@@ -51,6 +51,7 @@ namespace Autonomia
         AdvancedCircuit,
         BasicDrill,
         IndustrialDrill,
+        Chisel,            // iron plate on a stick: right click marble or sandstone to cut it into its other forms
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -178,6 +179,7 @@ namespace Autonomia
                 case ItemId.BasicDrill: return new Color(0.89f, 0.58f, 0.15f);
                 case ItemId.IndustrialDrill: return new Color(0.24f, 0.42f, 0.81f);
                 case ItemId.Hammer: return new Color(0.45f, 0.40f, 0.34f);
+                case ItemId.Chisel: return new Color(0.70f, 0.71f, 0.74f);
                 case ItemId.IronPlate: return new Color(0.64f, 0.65f, 0.69f);
                 case ItemId.CopperPlate: return new Color(0.84f, 0.43f, 0.23f);
                 case ItemId.TinPlate: return new Color(0.70f, 0.84f, 0.92f);
@@ -238,6 +240,10 @@ namespace Autonomia
                 case BlockType.Grinder: return new Color(0.52f, 0.54f, 0.58f);
                 case BlockType.Torch: return new Color(1.00f, 0.62f, 0.15f);
                 case BlockType.Lantern: return new Color(0.95f, 0.75f, 0.30f);
+                case BlockType.Marble: case BlockType.PolishedMarble: case BlockType.MarbleBricks:
+                case BlockType.MarblePillar: case BlockType.ChiseledMarble: return new Color(0.89f, 0.88f, 0.86f);
+                case BlockType.Sandstone: case BlockType.SmoothSandstone: case BlockType.SandstoneBricks:
+                case BlockType.ChiseledSandstone: return new Color(0.85f, 0.76f, 0.56f);
                 case BlockType.Leaves:
                 case BlockType.LeavesLight:
                 case BlockType.PineNeedles: return new Color(0.2f, 0.46f, 0.17f);
@@ -265,6 +271,7 @@ namespace Autonomia
                 case ItemId.CopperIngot: return "Cu";
                 case ItemId.TinIngot: return "Sn";
                 case ItemId.Hammer: return "Hm";
+                case ItemId.Chisel: return "Ch";
                 case ItemId.IronPlate: return "FeP";
                 case ItemId.CopperPlate: return "CuP";
                 case ItemId.TinPlate: return "SnP";
@@ -312,7 +319,7 @@ namespace Autonomia
         // ---- tools ------------------------------------------------------------------------------
 
         public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap ||
-            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.Hammer;
+            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.Hammer || id == (ushort)ItemId.Chisel;
 
         public static ToolKind Tool(ushort id)
         {
@@ -356,6 +363,7 @@ namespace Autonomia
                 case ItemId.IronPickaxe: return 300;
                 case ItemId.IronSword: return 250;
                 case ItemId.Hammer: return 90;
+                case ItemId.Chisel: return 160;
                 case ItemId.TreeTap: return 40;
                 default: return 0;
             }

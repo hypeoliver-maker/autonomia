@@ -22,7 +22,8 @@ namespace Autonomia
         public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
 
         static bool NeedsPickaxe(BlockType b) =>
-            b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b);
+            b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b) ||
+            BlockInfo.IsBuildingStone(b);
 
         static bool IsWood(BlockType b) =>
             BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || b == BlockType.Crate;
@@ -56,6 +57,10 @@ namespace Autonomia
                 case BlockType.ClayKiln: return 1.5f;
                 case BlockType.RuinBrick:
                 case BlockType.SoftStone: return 1.5f;
+                case BlockType.Marble: case BlockType.PolishedMarble: case BlockType.MarbleBricks:
+                case BlockType.MarblePillar: case BlockType.ChiseledMarble: return 2f;
+                case BlockType.Sandstone: case BlockType.SmoothSandstone: case BlockType.SandstoneBricks:
+                case BlockType.ChiseledSandstone: return 1.2f;
                 case BlockType.Stone: return 8f;
                 case BlockType.HardStone: return 20f;
                 default: return IsMachine(b) ? 2f : 1f;
