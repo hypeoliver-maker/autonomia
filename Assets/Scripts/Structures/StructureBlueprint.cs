@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    public enum StructureKind { GoblinHut, GoblinHouse, GoblinPrison, GoblinBunker }
+    public enum StructureKind { GoblinHut, GoblinHouse, GoblinPrison, GoblinBunker, GoblinFort, ShipCrash, AbandonedMineshaft, GoblinMineshaft, GoblinHideout }
 
     /// <summary>Which rock layer a structure belongs to (README tiers). Nothing places structures yet.</summary>
     public enum StructureLayer { Surface, SoftStone, RegularStone, HardStone }
@@ -13,6 +13,8 @@ namespace Autonomia
         GoblinSpawn,  // a goblin starts here (feet position, the block is open air)
         LootCrate,    // sits on a Crate block: Loot says what is inside
         Entrance,     // where a way in from the surface has to connect (buried structures only)
+        Chicken,      // a chicken starts here (feet position), used for the fort's cage
+        StairLane,    // buried dungeons: the stairs to the surface start at Entrance and run toward this block
     }
 
     public sealed class StructureMarker
@@ -21,6 +23,8 @@ namespace Autonomia
         public Vector3Int Pos;
         public string Tag;
         public ItemStack[] Loot;   // only for LootCrate
+        public GoblinKind Guard;   // GoblinSpawn: which goblin
+        public float Leash = 2f;   // GoblinSpawn: how far it wanders from its spot while it hasn't seen you
     }
 
     public struct StructureBlock
@@ -45,6 +49,11 @@ namespace Autonomia
         public StructureLayer Layer { get; internal set; }
         public string Name { get; internal set; }
         public int Seed { get; internal set; }
+        /// <summary>Which layout of its kind this is (each dungeon kind has a few), and its name.</summary>
+        public int Variant { get; internal set; }
+        public string VariantName { get; internal set; }
+        /// <summary>The blueprint y that sits at ground level when placed (0 for most surface structures).</summary>
+        public int GroundY { get; internal set; }
 
         /// <summary>How to put it in the world, for whoever writes the placer later.</summary>
         public string PlacementNote { get; internal set; }
@@ -91,6 +100,21 @@ namespace Autonomia
             markers.Add(new StructureMarker { Kind = kind, Pos = new Vector3Int(x, y, z), Tag = tag, Loot = loot });
         }
 
+        /// <summary>A goblin guard: which kind, and how far it roams from its spot (2 = stands guard).</summary>
+        internal void AddGuard(int x, int y, int z, GoblinKind kind, float leash = 2f, string tag = "guard")
+        {
+            markers.Add(new StructureMarker { Kind = MarkerKind.GoblinSpawn, Pos = new Vector3Int(x, y, z), Tag = tag, Guard = kind, Leash = leash });
+        }
+
+        /// <summary>Fills a box with hollow insides: walls, floor and ceiling of 'b', Air inside.</summary>
+        internal void Room(int x0, int y0, int z0, int x1, int y1, int z1, BlockType b)
+        {
+            Box(x0, y0, z0, x1, y1, z1, b);
+            Box(x0 + 1, y0 + 1, z0 + 1, x1 - 1, y1 - 1, z1 - 1, BlockType.Air);
+        }
+
+        internal bool Has(int x, int y, int z) => map.ContainsKey(new Vector3Int(x, y, z));
+
         /// <summary>Call once when the generator is done: fixes the size and the block list.</summary>
         internal StructureBlueprint Finish()
         {
@@ -136,7 +160,7 @@ namespace Autonomia
             quarterTurns = ((quarterTurns % 4) + 4) % 4;
             var r = new StructureBlueprint
             {
-                Kind = Kind, Layer = Layer, Name = Name, Seed = Seed, PlacementNote = PlacementNote,
+                Kind = Kind, Layer = Layer, Name = Name, Seed = Seed, PlacementNote = PlacementNote, Variant = Variant, VariantName = VariantName, GroundY = GroundY,
                 ChunksPerStructure = ChunksPerStructure,
             };
             var newMap = new Dictionary<Vector3Int, BlockType>(map.Count);
@@ -144,7 +168,7 @@ namespace Autonomia
             int w = Size.x, d = Size.z;
             foreach (var kv in map) newMap[Turn(kv.Key, quarterTurns, w, d)] = kv.Value;
             foreach (var m in markers)
-                newMarks.Add(new StructureMarker { Kind = m.Kind, Tag = m.Tag, Loot = m.Loot, Pos = Turn(m.Pos, quarterTurns, w, d) });
+                newMarks.Add(new StructureMarker { Kind = m.Kind, Tag = m.Tag, Loot = m.Loot, Guard = m.Guard, Leash = m.Leash, Pos = Turn(m.Pos, quarterTurns, w, d) });
             r.Rebuild(newMap, newMarks);
             return r;
         }

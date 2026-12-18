@@ -10,6 +10,8 @@ namespace Autonomia
         readonly HashSet<int> placed, defeated;
         readonly Dictionary<int, List<Vector3Int>> guards = new Dictionary<int, List<Vector3Int>>();
         internal readonly Dictionary<int, List<Vector3Int>> Lamps = new Dictionary<int, List<Vector3Int>>();
+        /// <summary>The bigger dungeons (forts, ship crashes, mineshafts, hideouts): see DungeonSites.</summary>
+        public readonly DungeonSites Dungeons;
         const int S = Chunk.S;
 
         public WorldSites(SaveData save)
@@ -17,6 +19,7 @@ namespace Autonomia
             data = save;
             placed = new HashSet<int>(data.sites ??= new List<int>());
             defeated = new HashSet<int>(data.defeatedGuards ??= new List<int>());
+            Dungeons = new DungeonSites(save, this);
         }
 
         static uint Candidate(int seed, int x, int z, int span, uint layer)
@@ -83,12 +86,13 @@ namespace Autonomia
             return false;
         }
 
-        public void Unload(int key) { guards.Remove(key); Lamps.Remove(key); }
+        public void Unload(int key) { guards.Remove(key); Lamps.Remove(key); Dungeons.Unload(key); }
 
         // Only use untouched generated terrain. Player edits are always applied afterwards.
         public void Stamp(Chunk c, int key, bool edited)
         {
             bool known = placed.Contains(key);
+            if (!known && Dungeons.Stamp(c, key, edited)) return;
             if (edited && !known) return;
             bool buried;
             uint h = known ? OriginalSeed(data.seed,c.X,c.Z,out buried) : SiteSeed(data.seed,c.X,c.Z,out buried);
@@ -214,7 +218,7 @@ namespace Autonomia
                 guard.Post = feet;
                 guard.OnDefeat = () => { if (defeated.Add(id)) data.defeatedGuards.Add(id); };
             }
-            return near;
+            return Dungeons.Encounter(world, player) | near;
         }
     }
 }

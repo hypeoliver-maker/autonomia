@@ -207,6 +207,17 @@ namespace Autonomia
         public void SetDevMode(bool on) => Player.SetDevMode(on);
 
         /// <summary>Dev mode: F7 prints oil pool numbers, F8 / F9 / F10 put a water / oil / lava source where you look.</summary>
+        /// <summary>Dev mode F5: lists the nearest goblin fort, ship crash, mineshafts and hideout (log, dungeons.txt and a toast).</summary>
+        void DungeonFinder()
+        {
+            var p = Player.transform.position;
+            string text = DungeonPlacer.FindNearby(World.Generator, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z), 60);
+            Debug.Log(text);
+            try { System.IO.File.WriteAllText(System.IO.Path.Combine(Application.persistentDataPath, "dungeons.txt"), text); } catch (System.Exception) { }
+            var lines = text.Split('\n');
+            ShowToast(lines.Length > 1 ? lines[1].Trim() : text);
+        }
+
         void LiquidDebugKeys()
         {
             if (Input.GetKeyDown(KeyCode.F7) && World.Generator != null)
@@ -305,6 +316,7 @@ namespace Autonomia
                 if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
                 if (Input.GetKeyDown(KeyCode.F2) && Player.DevMode) GiveDevKit();
                 if (Player.DevMode) LiquidDebugKeys();   // F7 oil numbers, F8 water, F9 oil, F10 lava at the cursor
+                if (Player.DevMode && Input.GetKeyDown(KeyCode.F5) && World.Generator != null) DungeonFinder();   // F5 nearest dungeons
                 bool typing = MapSystem.TextFocused || (InventoryOpen && ItemBook.TextFocused);   // a text box has the keyboard
                 if (Input.GetKeyDown(KeyCode.E) && !typing) SetInventoryOpen(!InventoryOpen);
                 if (Input.GetKeyDown(KeyCode.M) && !typing)   // the map (Assets/Scripts/Map/)

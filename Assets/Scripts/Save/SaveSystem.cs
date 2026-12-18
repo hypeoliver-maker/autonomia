@@ -17,6 +17,7 @@ namespace Autonomia
         public bool dev;
         public ItemStack[] items;
         public List<int> sites, defeatedGuards;
+        public List<int> dungeonSites;     // chunks holding a fort, ship crash, mineshaft or hideout (Structures/DungeonSites)
         public List<ItemStack> pendingReturns; // cursor and grid items that did not fit when the panel closed
         public long[] edits;               // mined / placed blocks (see VoxelWorld.ExportEdits)
         public EntitySave[] machines;      // crates, kilns, machines: contents, fuel, charge (see Machines.Export)

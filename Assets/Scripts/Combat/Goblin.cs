@@ -22,6 +22,8 @@ namespace Autonomia
         public int Health { get; private set; }
         public int GuardId = -1;
         public Vector3 Post;
+        /// <summary>A guard wanders this far from its Post while it hasn't seen you (2 = stands guard, 10 = roams).</summary>
+        public float Leash = 2f;
         public System.Action OnDefeat;
         public int MaxHealth { get; private set; }
 
@@ -223,7 +225,7 @@ namespace Autonomia
                 {
                     Vector3 home = Post - me;
                     home.y = 0f;
-                    if (home.sqrMagnitude > 4f) wish = home.normalized;
+                    if (home.sqrMagnitude > Leash * Leash) wish = home.normalized;
                 }
                 speed *= 0.4f;
             }

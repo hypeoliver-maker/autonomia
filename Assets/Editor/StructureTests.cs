@@ -54,9 +54,24 @@ namespace Autonomia.EditorTools
                     if (kind == StructureKind.GoblinHouse && goblins < 3) Check(false, tag + ": the house has at least 3 goblins");
                     if (kind == StructureKind.GoblinBunker && goblins != 2) Check(false, tag + ": the bunker has exactly 2 goblins");
                     if (kind == StructureKind.GoblinPrison && goblins != 0) Check(false, tag + ": the prison has no goblins (none were asked for there)");
+                    if (kind == StructureKind.GoblinFort && goblins < 7) Check(false, tag + ": the fort is heavily guarded (7+ goblins, has " + goblins + ")");
+                    if (kind == StructureKind.ShipCrash && goblins != 0) Check(false, tag + ": the ship crash has no goblins");
+                    if (kind == StructureKind.AbandonedMineshaft && goblins != 0) Check(false, tag + ": the abandoned mineshaft has no goblin crew");
+                    if (kind == StructureKind.GoblinHideout && goblins < 2) Check(false, tag + ": the hideout has goblins");
+                    if (kind == StructureKind.GoblinMineshaft)
+                    {
+                        int bombers = 0;
+                        foreach (var m in bp.Markers) if (m.Kind == MarkerKind.GoblinSpawn && m.Guard == GoblinKind.Bomber && m.Leash >= 8f) bombers++;
+                        if (bombers < 2) Check(false, tag + ": the goblin mineshaft has roaming bombers (has " + bombers + ")");
+                    }
+                    if (kind == StructureKind.GoblinFort)
+                    {
+                        int chickens = 0; foreach (var m in bp.Markers) if (m.Kind == MarkerKind.Chicken) chickens++;
+                        if (chickens < 2) Check(false, tag + ": the fort has caged chickens");
+                    }
 
                     // Crates: a Crate block sits under every loot marker, max 9 stacks, and each stack is a real item.
-                    int crates = 0, circuits = 0;
+                    int crates = 0, circuits = 0, quantum = 0, relics = 0;
                     foreach (var m in bp.Markers)
                     {
                         if (m.Kind != MarkerKind.LootCrate) continue;
@@ -68,11 +83,15 @@ namespace Autonomia.EditorTools
                         {
                             if (s.IsEmpty) Check(false, tag + ": no empty stacks");
                             if (s.id == (ushort)ItemId.ElectronicCircuit) circuits++;
+                            if (s.id == (ushort)ItemId.QuantumCircuit) quantum++;
+                            if (s.id == (ushort)ItemId.GoblinRelic) relics++;
                         }
                     }
                     if (bp.CountOf(BlockType.Crate) != crates) Check(false, tag + ": every Crate block has a loot marker");
                     if (kind != StructureKind.GoblinHut && circuits == 0) Check(false, tag + ": has a circuit board to loot");
                     if (kind == StructureKind.GoblinPrison && crates < 4) Check(false, tag + ": prison has at least 4 crates (has " + crates + ")");
+                    if (kind == StructureKind.ShipCrash && quantum != 1) Check(false, tag + ": the ship's cargo holds exactly one quantum circuit");
+                    if (kind == StructureKind.GoblinFort && relics != 1) Check(false, tag + ": the fort's treasure holds the special item");
 
                     // Reaching everything.
                     bool buried = bp.Layer != StructureLayer.Surface;
@@ -86,7 +105,8 @@ namespace Autonomia.EditorTools
                     var reach = Flood(bp, start, buried);
                     foreach (var m in bp.Markers)
                     {
-                        if (m.Kind == MarkerKind.Entrance || m.Kind == MarkerKind.LootCrate) continue;
+                        // Caged chickens are behind glass on purpose.
+                        if (m.Kind == MarkerKind.Entrance || m.Kind == MarkerKind.LootCrate || m.Kind == MarkerKind.Chicken || m.Kind == MarkerKind.StairLane) continue;
                         if (!reach.Contains(m.Pos)) Check(false, tag + ": marker '" + m.Tag + "' can be reached from " + (buried ? "the entrance" : "outside"));
                     }
                     // Every crate must have a reachable block next to it, so it can be opened.
@@ -127,7 +147,8 @@ namespace Autonomia.EditorTools
             foreach (var kind in StructureCatalog.All)
             {
                 int n = StructureCatalog.Generate(kind, 1).ChunksPerStructure;
-                Check(n >= 50 && n <= 500, kind + " rarity: one per " + n + " chunks");
+                int most = kind == StructureKind.ShipCrash ? 5000 : 500;   // the ship crash is meant to be rare
+                Check(n >= 50 && n <= most, kind + " rarity: one per " + n + " chunks");
             }
 
             // Loot over many crates: circuit boards come up, nothing outside the table does.

@@ -52,6 +52,8 @@ namespace Autonomia
         BasicDrill,
         IndustrialDrill,
         Chisel,            // iron plate on a stick: right click marble or sandstone to cut it into its other forms
+        QuantumCircuit,    // found only in the crate of a crashed ship: a part for later recipes
+        GoblinRelic,       // the special find in a goblin fort's treasure room (what it does is not decided yet)
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -83,6 +85,8 @@ namespace Autonomia
                 case ItemId.TinIngot: return "Tin ingot";
                 case ItemId.IronGear: return "Iron gear";
                 case ItemId.AdvancedCircuit: return "Advanced circuit";
+                case ItemId.QuantumCircuit: return "Quantum circuit";
+                case ItemId.GoblinRelic: return "Goblin war relic";
                 case ItemId.BasicDrill: return "Basic drill";
                 case ItemId.IndustrialDrill: return "Industrial drill";
                 case ItemId.IronPlate: return "Iron plate";
@@ -176,6 +180,8 @@ namespace Autonomia
                 case ItemId.TinIngot: return new Color(0.80f, 0.82f, 0.86f);
                 case ItemId.IronGear: return new Color(0.52f, 0.56f, 0.62f);
                 case ItemId.AdvancedCircuit: return new Color(0.12f, 0.52f, 0.58f);
+                case ItemId.QuantumCircuit: return new Color(0.55f, 0.25f, 0.90f);
+                case ItemId.GoblinRelic: return new Color(0.85f, 0.68f, 0.18f);
                 case ItemId.BasicDrill: return new Color(0.89f, 0.58f, 0.15f);
                 case ItemId.IndustrialDrill: return new Color(0.24f, 0.42f, 0.81f);
                 case ItemId.Hammer: return new Color(0.45f, 0.40f, 0.34f);
@@ -272,6 +278,8 @@ namespace Autonomia
                 case ItemId.TinIngot: return "Sn";
                 case ItemId.Hammer: return "Hm";
                 case ItemId.Chisel: return "Ch";
+                case ItemId.QuantumCircuit: return "QC";
+                case ItemId.GoblinRelic: return "GR";
                 case ItemId.IronPlate: return "FeP";
                 case ItemId.CopperPlate: return "CuP";
                 case ItemId.TinPlate: return "SnP";
