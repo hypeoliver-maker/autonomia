@@ -112,7 +112,7 @@ namespace Autonomia
             {
                 for (int i = 1; i < Size && amount > 0; i++)
                 {
-                    if (Slots[i].IsEmpty || Slots[i].id != st.id || Slots[i].count >= max) continue;
+                    if (Slots[i].IsEmpty || Slots[i].id != st.id || Slots[i].wear != st.wear || Slots[i].count >= max) continue;
                     int n = Mathf.Min(amount, max - Slots[i].count);
                     Slots[i].count += n; amount -= n;
                 }
@@ -146,6 +146,7 @@ namespace Autonomia
         /// </summary>
         public static void SlotClick(ItemStack[] slots, int i, ref ItemStack held, int button)
         {
+            if (button != 0 && button != 1) return;
             var s = slots[i];
             if (button == 1)
             {
@@ -156,7 +157,7 @@ namespace Autonomia
                     s.count -= half;
                     slots[i] = s.count <= 0 ? default : s;
                 }
-                else if (!held.IsEmpty && (s.IsEmpty || (s.id == held.id && s.count < ItemInfo.MaxStackOf(s.id))))
+                else if (!held.IsEmpty && (s.IsEmpty || (s.id == held.id && s.wear == held.wear && s.count < ItemInfo.MaxStackOf(s.id))))
                 {
                     if (s.IsEmpty) s = new ItemStack { id = held.id, count = 0, wear = held.wear };
                     s.count++; held.count--;
@@ -165,7 +166,7 @@ namespace Autonomia
                 }
                 return;
             }
-            if (!held.IsEmpty && !s.IsEmpty && held.id == s.id && ItemInfo.MaxStackOf(s.id) > 1)
+            if (!held.IsEmpty && !s.IsEmpty && held.id == s.id && held.wear == s.wear && ItemInfo.MaxStackOf(s.id) > 1)
             {
                 int n = Mathf.Min(held.count, ItemInfo.MaxStackOf(s.id) - s.count);
                 s.count += n; held.count -= n;
@@ -175,6 +176,56 @@ namespace Autonomia
             }
             slots[i] = held;
             held = s;
+        }
+
+        // Every input route (click, drag, hotkey, quick move) uses the same machine filters.
+        public static bool Accepts(BlockEntity machine, int index, ushort id)
+        {
+            if (machine == null || machine.Type == BlockType.Crate) return true;
+            switch (machine.Type)
+            {
+                case BlockType.ClayKiln:
+                    if (index == 1) return ItemInfo.FuelSeconds(id) > 0;
+                    return index == 0 && Recipes.SmeltFor(id)?.ElectricOnly == false;
+                case BlockType.Generator: return index == 0 && ItemInfo.FuelSeconds(id) > 0;
+                case BlockType.ElectricFurnace: return index == 0 && Recipes.SmeltFor(id) != null;
+                case BlockType.BatteryBox: return index == 0 && ItemInfo.IsPoweredTool(id);
+                default: return false;
+            }
+        }
+
+        public static int Move(ref ItemStack from, ref ItemStack to, int limit)
+        {
+            if (from.IsEmpty || (!to.IsEmpty && (to.id != from.id || to.wear != from.wear))) return 0;
+            int space = ItemInfo.MaxStackOf(from.id) - (to.IsEmpty ? 0 : to.count);
+            int n = Mathf.Min(limit, Mathf.Min(from.count, space));
+            if (n <= 0) return 0;
+            if (to.IsEmpty) { to = from; to.count = 0; }
+            to.count += n;
+            from.count -= n;
+            if (from.count == 0) from = default;
+            return n;
+        }
+
+        public void QuickMove(ItemStack[] source, int index, BlockEntity machine)
+        {
+            if (source == Slots && index == BookSlot) return;
+            var target = source == Slots && machine != null ? machine.Slots : Slots;
+            if (target == null) return;
+            int start = target == Slots ? 1 : 0, end = target.Length;
+            if (source == target)
+            {
+                if (index < HotbarSize) start = HotbarSize;
+                else end = HotbarSize;
+            }
+            ref var stack = ref source[index];
+            for (int pass = 0; pass < 2 && !stack.IsEmpty; pass++)
+            for (int i = start; i < end && !stack.IsEmpty; i++)
+            {
+                if (target[i].IsEmpty != (pass == 1)) continue;
+                if (target != Slots && !Accepts(machine, i, stack.id)) continue;
+                Move(ref stack, ref target[i], stack.count);
+            }
         }
 
         public void Scroll(int dir) => Selected = ((Selected + dir) % HotbarSize + HotbarSize) % HotbarSize;

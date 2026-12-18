@@ -112,6 +112,7 @@ namespace Autonomia
 
         void Update()
         {
+            if (surveyLine != null) surveyLine.enabled = false;
             if (SwingTimer > 0f) SwingTimer -= Time.deltaTime;
             cooldown -= Time.deltaTime;
             if (!Input.GetMouseButton(1)) pebbleClick = false;
@@ -148,6 +149,8 @@ namespace Autonomia
             highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
             breakNormal = before - cell;
             UpdateModeHighlights(world, cell);
+            if (gm.Inventory.SelectedBlock == BlockType.Quarry)
+                PreviewQuarry(world, BlockInfo.IsPebble(world.GetBlock(cell.x,cell.y,cell.z)) ? cell : before);
 
             if (Input.GetMouseButton(0)) HoldBreak(world, cell);
             else ResetBreak();
@@ -235,8 +238,17 @@ namespace Autonomia
         void BreakBlock(VoxelWorld world, Vector3Int cell, BlockType type, ushort held)
         {
             var drops = new List<ItemStack>();
-            if (Machines.IsEntityBlock(type) && Machines.Instance != null) drops.AddRange(Machines.Instance.TakeContents(cell));
+            // Only release quarry cargo once removal succeeds, even in developer mode.
+            var controller = type == BlockType.Quarry ? Machines.Instance.Get(cell) : null;
+            if (controller == null && Machines.IsEntityBlock(type) && Machines.Instance != null)
+                drops.AddRange(Machines.Instance.TakeContents(cell));
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
+            if (controller != null)
+            {
+                foreach (var stack in controller.Slots)
+                    if (!stack.IsEmpty) drops.Add(stack);
+                if (player.DevMode) DroppedItems.SpawnAll(drops,cell + Vector3.one * .5f);
+            }
             Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
             if (BlockInfo.IsRichOre(type) && !player.DevMode) Message(ItemInfo.Name((ushort)type) + "!");
@@ -483,9 +495,18 @@ namespace Autonomia
                 // Place the tap on the side of a rubber log.
                 if (type != BlockType.RubberLog || RubberTrees.HasTap(world, cell)) return true;
                 var at = world.GetBlock(before.x, before.y, before.z);
-                if (before == cell || (at != BlockType.Air && !BlockInfo.IsPebble(at))) return true;
-                if (world.SetBlock(before.x, before.y, before.z, BlockType.TreeTapBlock) && !player.DevMode)
-                    gm.Inventory.TakeSelected();
+                var support = cell - before;
+                if (support.y != 0 || support.sqrMagnitude != 1 || Machines.Instance == null ||
+                    (at != BlockType.Air && !BlockInfo.IsPebble(at))) return true;
+                // SetBlock creates the entity. Defer meshing until its clicked face is recorded.
+                world.BeginBatch();
+                try
+                {
+                    if (!world.SetBlock(before.x, before.y, before.z, BlockType.TreeTapBlock)) return true;
+                    Machines.Instance.Get(before).TapSupport = support;
+                    if (!player.DevMode) gm.Inventory.TakeSelected();
+                }
+                finally { world.EndBatch(); }
                 SwingTimer = 0.25f;
                 return true;
             }
@@ -513,6 +534,32 @@ namespace Autonomia
             return false;
         }
 
+        LineRenderer surveyLine;
+        Vector3Int QuarryForward => Quarry.Facing(Quaternion.Euler(0,player.Yaw,0)*Vector3.forward);
+
+        void PreviewQuarry(VoxelWorld world, Vector3Int at)
+        {
+            if (surveyLine == null)
+            {
+                surveyLine = new GameObject("Quarry survey").AddComponent<LineRenderer>();
+                surveyLine.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+                surveyLine.widthMultiplier = .085f;
+                surveyLine.positionCount = 4;
+                surveyLine.loop = true;
+            }
+            var direction = QuarryForward;
+            bool valid = Quarry.ValidSite(at,direction) && Quarry.Loaded(world,at,direction) &&
+                !OverlapsPlayer(at) && world.GetBlock(at.x,at.y,at.z)==BlockType.Air;
+            var area = Quarry.Bounds(at,direction);
+            float y = at.y + .16f;
+            surveyLine.SetPosition(0,new Vector3(area.xMin,y,area.yMin));
+            surveyLine.SetPosition(1,new Vector3(area.xMax,y,area.yMin));
+            surveyLine.SetPosition(2,new Vector3(area.xMax,y,area.yMax));
+            surveyLine.SetPosition(3,new Vector3(area.xMin,y,area.yMax));
+            surveyLine.startColor = surveyLine.endColor = valid ? new Color(.2f,1f,.68f,.78f) : new Color(1f,.22f,.13f,.8f);
+            surveyLine.enabled = true;
+        }
+
         void Place(VoxelWorld world, Vector3Int hit, Vector3Int at)
         {
             var type = gm.Inventory.SelectedBlock;
@@ -531,7 +578,20 @@ namespace Autonomia
             if (BlockInfo.IsLight(type) && !BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z))) return;
             // Drag-placing across a pebble must not overwrite it or bypass the pickup check.
             if (BlockInfo.IsPebble(existing) && !player.DevMode) return;
+            Quarry survey = null;
+            if (type == BlockType.Quarry)
+            {
+                if (!Input.GetMouseButtonDown(1)) return;
+                var forward = QuarryForward;
+                if (existing != BlockType.Air || !Quarry.ValidSite(at,forward) || !Quarry.Loaded(world,at,forward))
+                {
+                    Message("Quarry needs a clear, loaded 16 x 16 site");
+                    return;
+                }
+                survey = Quarry.Survey(world,at,forward);
+            }
             if (!world.SetBlock(at.x, at.y, at.z, type)) return;
+            if (survey != null) Machines.Instance.Get(at).Quarry = survey;
             Sfx.Place(type, at + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode) gm.Inventory.TakeSelected();
             cooldown = PlaceRepeat;
@@ -571,6 +631,7 @@ namespace Autonomia
 
         void OnDestroy()
         {
+            if (surveyLine != null) { Destroy(surveyLine.sharedMaterial); Destroy(surveyLine.gameObject); }
             if (highlight != null) Destroy(highlight);
             foreach (var go in extraHighlights) if (go != null) Destroy(go);
         }

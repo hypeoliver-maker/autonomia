@@ -8,7 +8,7 @@ Shader "Autonomia/BreakCrack"
     }
     SubShader
     {
-        Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
+        Tags { "Queue"="Transparent+1" "RenderType"="Transparent" "IgnoreProjector"="True" }
         Blend SrcAlpha OneMinusSrcAlpha
         ZWrite Off
         Offset -1, -1
@@ -20,6 +20,7 @@ Shader "Autonomia/BreakCrack"
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
+            float _Progress;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -34,7 +35,11 @@ Shader "Autonomia/BreakCrack"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                return tex2D(_MainTex, i.uv);
+                fixed4 mask = tex2D(_MainTex, i.uv);
+                float reveal = smoothstep(mask.r, mask.r + 0.055, _Progress + 0.055);
+                float shade = lerp(0.035, 0.88, mask.g);
+                float strength = lerp(0.72 + 0.19 * _Progress, 0.21, mask.g);
+                return fixed4(shade, shade, shade, mask.a * reveal * strength);
             }
             ENDCG
         }

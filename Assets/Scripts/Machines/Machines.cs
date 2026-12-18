@@ -8,6 +8,7 @@ namespace Autonomia
     public sealed class BlockEntity
     {
         public Vector3Int Pos;
+        public Quarry Quarry;
         public Vector3Int TapSupport; // unit offset from the tap to its clicked log, zero for legacy saves
         public BlockType Type;
         public ItemStack[] Slots;
@@ -28,6 +29,8 @@ namespace Autonomia
     public sealed class Network
     {
         public readonly List<BlockEntity> Members = new List<BlockEntity>();
+        internal int FirstQuarry;
+        internal float QuarryTime;
         public float CapacityW;       // the weakest wire limits how much power the network can move
         public float SupplyW, DemandW, DeliveredW, StoredWh, StorageWh;
     }
@@ -43,6 +46,7 @@ namespace Autonomia
         public Vector3Int tapSupport;
         public float interval, fluidAmount;
         public byte fluid;
+        public string quarryJson; // only the controller carries a survey
     }
 
     /// <summary>
@@ -70,7 +74,7 @@ namespace Autonomia
         void Awake() => Instance = this;
 
         public static bool IsEntityBlock(BlockType t) =>
-            t == BlockType.ItemPump || t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
+            t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
             t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
             BlockInfo.IsSapling(t) ||   // a sapling is an entity so its growth time is counted and saved
             t == BlockType.FluidTank || t == BlockType.FluidPump;
@@ -79,7 +83,7 @@ namespace Autonomia
         public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
 
         public static bool IsPowerBlock(BlockType t) =>
-            t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
+            t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
             t == BlockType.ElectricFurnace || t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.FluidPump;
 
         static int SlotCount(BlockType t)
@@ -88,6 +92,7 @@ namespace Autonomia
             {
                 case BlockType.Crate: return 9;
                 case BlockType.ClayKiln: return 3;        // input, fuel, output
+                case BlockType.Quarry: return 27;
                 case BlockType.BatteryBox: return 1;      // rechargeable tool
                 case BlockType.Generator: return 1;       // fuel
                 case BlockType.ElectricFurnace: return 2; // input, output
@@ -115,6 +120,7 @@ namespace Autonomia
 
         public void Clear()
         {
+            foreach (var e in entities.Values) e.Quarry?.RemoveRig();
             ClearTransport();
             RubberUse.Clear();
             entities.Clear();
@@ -151,7 +157,11 @@ namespace Autonomia
         {
             var p = new Vector3Int(x, y, z);
             TransportBlockChanged(p, before, after);
-            if (IsEntityBlock(before) && before != after && entities.Remove(p, out var removed)) RemoveCargoVisual(removed);
+            if (IsEntityBlock(before) && before != after && entities.Remove(p, out var removed))
+            {
+                removed.Quarry?.RemoveRig();
+                RemoveCargoVisual(removed);
+            }
             if (IsEntityBlock(after)) Get(p);
             if (IsPowerBlock(before) || IsPowerBlock(after)) networksDirty = true;
         }
@@ -177,6 +187,7 @@ namespace Autonomia
                     x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport,
                     slots = (ItemStack[])e.Slots.Clone(), route = e.Route, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
                     interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount,
+                    quarryJson = e.Quarry == null ? null : JsonUtility.ToJson(e.Quarry),
                 });
             ExportTransport(list);
             // How often each rubber tree was tapped is saved as extra entries of type RubberLog (progress = the count).
@@ -202,6 +213,11 @@ namespace Autonomia
                     Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                     Interval = s.interval, Fluid = (BlockType)s.fluid, FluidAmount = s.fluidAmount,
                 };
+                if (t == BlockType.Quarry)
+                {
+                    e.Quarry = Quarry.Restore(s.quarryJson,e.Pos);
+                    e.Energy = Mathf.Clamp(e.Energy,0,Quarry.BufferWh);
+                }
                 entities[e.Pos] = e;
             }
         }
@@ -231,7 +247,8 @@ namespace Autonomia
             taps.Clear();
             foreach (var e in entities.Values)
             {
-                if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
+                if (e.Type == BlockType.Quarry && e.Quarry != null) TickQuarryOutput(e,dt);
+                else if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
                 else if (e.Type == BlockType.TreeTapBlock) taps.Add(e);
                 else if (BlockInfo.IsSapling(e.Type))
                 {
@@ -402,7 +419,7 @@ namespace Autonomia
             }
 
             // Generators only burn when something wants the power (a furnace, or a battery with room).
-            float requested = demand;
+            float requested = demand + QuarryDemand(n);
             bool wanted = requested > solar || stored < storage - 0.01f;
             float gen = 0f;
             foreach (var g in generators)
@@ -418,6 +435,7 @@ namespace Autonomia
 
             float supply = gen + solar;
             float cap = n.CapacityW;
+            demand += AllocateQuarries(n, batteries, supply, demand, dt);
             float delivered;
             if (supply >= demand)
             {

@@ -27,7 +27,7 @@ namespace Autonomia
             return h;
         }
 
-        public static uint SiteSeed(int seed, int x, int z, out bool buried)
+        static uint OriginalSeed(int seed, int x, int z, out bool buried)
         {
             uint h = Candidate(seed, x, z, 11, 681);
             buried = h != 0;
@@ -41,13 +41,58 @@ namespace Autonomia
             return h;
         }
 
+        // Thin the existing candidates, retaining their exact positions, layouts and guard IDs.
+        // Compare only seeded neighbours, never the order in which chunks were visited.
+        const int HutGap = 9, DungeonGap = 14, MixedGap = 7;
+
+        static uint Rank(uint h) => Noise.Mix(h ^ 0x791b032du);
+
+        public static uint SiteSeed(int seed, int x, int z, out bool buried)
+        {
+            uint h = OriginalSeed(seed,x,z,out buried);
+            if (h == 0) return 0;
+            uint rank = Rank(h);
+            if (rank > uint.MaxValue / 3) return 0;
+            int gap = buried ? DungeonGap : HutGap;
+            for (int dx = 1-gap; dx < gap; dx++)
+            for (int dz = 1-gap; dz < gap; dz++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                int nx = x+dx, nz = z+dz;
+                if ((uint)nx >= WorldSettings.ChunksPerSide || (uint)nz >= WorldSettings.ChunksPerSide) continue;
+                uint other = OriginalSeed(seed,nx,nz,out bool below);
+                if (other == 0 || below != buried && Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dz)) >= MixedGap) continue;
+                uint priority = Rank(other);
+                if (priority < rank || priority == rank && (dx < 0 || dx == 0 && dz < 0)) return 0;
+            }
+            return h;
+        }
+
+        bool NearSavedSite(int x, int z, bool buried)
+        {
+            int gap = buried ? DungeonGap : HutGap;
+            for (int dx = 1-gap; dx < gap; dx++)
+            for (int dz = 1-gap; dz < gap; dz++)
+            {
+                int nx = x+dx, nz = z+dz;
+                if ((uint)nx >= WorldSettings.ChunksPerSide || (uint)nz >= WorldSettings.ChunksPerSide ||
+                    !placed.Contains(nx * WorldSettings.ChunksPerSide + nz)) continue;
+                OriginalSeed(data.seed,nx,nz,out bool below);
+                if (below == buried || Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dz)) < MixedGap) return true;
+            }
+            return false;
+        }
+
         public void Unload(int key) { guards.Remove(key); Lamps.Remove(key); }
 
         // Only use untouched generated terrain. Player edits are always applied afterwards.
         public void Stamp(Chunk c, int key, bool edited)
         {
-            uint h = SiteSeed(data.seed, c.X, c.Z, out bool buried);
-            if (h == 0 || (edited && !placed.Contains(key))) return;
+            bool known = placed.Contains(key);
+            if (edited && !known) return;
+            bool buried;
+            uint h = known ? OriginalSeed(data.seed,c.X,c.Z,out buried) : SiteSeed(data.seed,c.X,c.Z,out buried);
+            if (h == 0 || !known && NearSavedSite(c.X,c.Z,buried)) return;
             int mid = WorldSettings.ChunksPerSide / 2;
             if (Mathf.Abs(c.X - mid) <= 2 && Mathf.Abs(c.Z - mid) <= 2) return;
             bool prison = buried && (h & 0x10000) != 0;
@@ -91,10 +136,21 @@ namespace Autonomia
                 if (buried && p.y == 4 && type == BlockType.Air) type = BlockType.RuinBrick;
                 Set(ox + p.x, floor + p.y, oz + p.z, type);
             }
+            bool bonus = buried;
             foreach (var m in bp.Markers)
             {
                 if (m.Kind == MarkerKind.GoblinSpawn) markers.Add(origin + m.Pos);
-                if (first && m.Kind == MarkerKind.LootCrate) machines.SeedCrate(origin + m.Pos, m.Loot);
+                if (first && m.Kind == MarkerKind.LootCrate)
+                {
+                    var loot = m.Loot;
+                    if (bonus && loot.Length < 9)
+                    {
+                        System.Array.Resize(ref loot, loot.Length + 1);
+                        loot[loot.Length-1] = ItemStack.Of(ItemId.IronPlate, prison ? 4 : 3);
+                        bonus = false;
+                    }
+                    machines.SeedCrate(origin + m.Pos, loot);
+                }
             }
             if (buried)
             {

@@ -78,6 +78,7 @@ namespace Autonomia
         FluidPipe = 61,      // copper-framed glass pipe: carries water and oil between fluid pumps and tanks
         FluidTank = 62,      // glass tank that stores one fluid and shows how full it is; stacked tanks drain downward
         FluidPump = 63,      // powered pump: pulls fluid out of a tank or a liquid source block next to it into fluid pipes
+        Quarry = 64,
     }
 
     public static class BlockInfo
@@ -87,7 +88,8 @@ namespace Autonomia
         public const int TransportTileStart = BaseTileCount + MachinePanels.ExtraTiles, TransportTiles = 4;
         public const int FluidPipeTile = TransportTileStart, TankSideTile = TransportTileStart + 1,
                          TankTopTile = TransportTileStart + 2, FluidPumpTile = TransportTileStart + 3;
-        public const int TileCount = TransportTileStart + TransportTiles;
+        public const int QuarryTile = TransportTileStart + TransportTiles;
+        public const int TileCount = QuarryTile + 1;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -132,6 +134,7 @@ namespace Autonomia
                 case BlockType.CopperWire: return 30;
                 case BlockType.InsulatedCopperWire: return 31;
                 case BlockType.TransportPipe: return 32;
+                case BlockType.Quarry: return face == 2 ? QuarryTile : MachinePanels.Face(5, face);
                 case BlockType.ItemPump: return MachinePanels.Face(6, face);
                 case BlockType.RuinBrick: return 47;
                 case BlockType.Oil: return 48;

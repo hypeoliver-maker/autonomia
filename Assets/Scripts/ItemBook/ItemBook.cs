@@ -5,9 +5,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// The item book: a list of every block and item, shown to the right of the inventory (E) in dev mode,
-    /// like the creative item list in Minecraft but drawn as an old book with leather covers, parchment
-    /// pages and tabs. Click an entry to take it: left click 1, right click 10, shift a full stack.
+    /// Shared catalogue. Survival can inspect and fill recipes. Only developers can take items.
     /// </summary>
     public static class ItemBook
     {
@@ -30,8 +28,10 @@ namespace Autonomia
         static GUIStyle title, ink, inkSmall, field, tabStyle;
         static Texture2D fieldBg;
 
-        /// <summary>The book is part of dev mode (creative): in survival the inventory looks as before.</summary>
-        public static bool Available(GameManager gm) => gm.Player != null && gm.Player.DevMode;
+        static ushort inspecting;
+        static int variant;
+        public static bool Available(GameManager gm) => gm.Player != null &&
+            (gm.Player.DevMode || gm.Screen == UiScreen.Inventory || gm.Screen == UiScreen.CraftingTable);
 
         public static float Width(float s) => 470f * s;
 
@@ -63,7 +63,7 @@ namespace Autonomia
             switch ((BlockType)id)
             {
                 case BlockType.ClayKiln: case BlockType.Generator: case BlockType.ElectricFurnace: case BlockType.BlastFurnace:
-                case BlockType.SolarPanel: case BlockType.BatteryBox: case BlockType.Grinder: case BlockType.ItemPump:
+                case BlockType.Quarry: case BlockType.SolarPanel: case BlockType.BatteryBox: case BlockType.Grinder: case BlockType.ItemPump:
                 case BlockType.CopperWire: case BlockType.InsulatedCopperWire: case BlockType.TransportPipe:
                 case BlockType.CraftingTable: case BlockType.Crate: case BlockType.Torch: case BlockType.Lantern:
                     return true;
@@ -144,7 +144,78 @@ namespace Autonomia
             return false;
         }
 
-        public static void Draw(Rect rect, GameManager gm, float s)
+        static void Detail(GameManager gm, ItemStack[] grid, Rect area, float s)
+        {
+            float x = area.x, y = area.y, w = area.width;
+            ushort id = inspecting;
+            if (BookButton(new Rect(x, y, 65*s, 25*s), "< Items", false)) { inspecting = 0; return; }
+            GUI.Label(new Rect(x+66*s, y, w-66*s, 25*s), ItemInfo.Name(id), ink);
+            int total = 0;
+            Recipe recipe = null;
+            SmeltRecipe smelt = null;
+            foreach (var r in Recipes.All)
+                if (r.Output == id && total++ == variant) recipe = r;
+            foreach (var r in Recipes.Smelting)
+                if (r.Output == id && total++ == variant) smelt = r;
+            if (total == 0)
+            {
+                ContainerUI.DrawSlot(new Rect(x+w/2-30*s,y+56*s,60*s,60*s), ItemStack.Of(id), false, s);
+                GUI.Label(new Rect(x,y+128*s,w,24*s), "No crafting or smelting recipe", ink);
+                return;
+            }
+            if (total > 1 && BookButton(new Rect(x+w-110*s,y+31*s,110*s,23*s), $"Recipe {variant+1}/{total}  >", false))
+                variant = (variant+1)%total;
+            bool table = recipe != null && !recipe.FitsInInventory;
+            string station = smelt != null ? (smelt.ElectricOnly ? "Electric furnace" : "Kiln or electric furnace")
+                : table ? "Crafting table" : "Hand crafting";
+            GUI.Label(new Rect(x,y+31*s,w-112*s,23*s), station, inkSmall);
+            float slot = 43*s;
+            bool missing = false;
+            int line = 0;
+            for (int i=0; i<9; i++)
+            {
+                ushort part = smelt == null ? Recipes.Ingredient(recipe,i,3) : i == 4 ? smelt.Input : (ushort)0;
+                var cell = new Rect(x+6*s+i%3*slot, y+62*s+i/3*slot, slot-3*s, slot-3*s);
+                int have = 0, need = 1;
+                if (part != 0)
+                {
+                    have = gm.Inventory.CountOf(part);
+                    if (grid != null) foreach (var st in grid) if (st.id == part) have += st.count;
+                    if (recipe != null) for (int j=0; j<i; j++) if (Recipes.Ingredient(recipe,j,3)==part) need++;
+                }
+                if (part != 0 && need == 1)
+                {
+                    int required = 1;
+                    if (recipe != null) for (int j=i+1; j<9; j++)
+                        if (Recipes.Ingredient(recipe,j,3)==part) required++;
+                    var label = new Rect(x+241*s,y+(57+line*25)*s,w-241*s,25*s);
+                    inkSmall.normal.textColor = have < required ? new Color(.65f,.14f,.07f) : Ink;
+                    GUI.Label(label, $"{Mathf.Min(have,required)}/{required}  {ItemInfo.Name(part)}", inkSmall);
+                    inkSmall.normal.textColor = InkSoft;
+                    line++;
+                }
+                bool shortfall = part != 0 && have < need;
+                missing |= shortfall;
+                if (shortfall) UiKit.Fill(new Rect(cell.x-2*s,cell.y-2*s,slot+s,slot+s), new Color(.82f,.19f,.09f));
+                ContainerUI.DrawSlot(cell, ItemStack.Of(part), false, s);
+                if (part != 0 && Event.current.type == EventType.MouseDown && cell.Contains(Event.current.mousePosition))
+                {
+                    inspecting = part; variant = 0; Event.current.Use();
+                }
+            }
+            GUI.Label(new Rect(x+141*s,y+100*s,38*s,36*s), ">", title);
+            ContainerUI.DrawSlot(new Rect(x+184*s,y+97*s,52*s,52*s), ItemStack.Of(id,recipe?.Count ?? smelt.Count), false, s);
+            GUI.Label(new Rect(x,y+197*s,w,23*s), missing ? "Red outlines mark missing ingredients" : "Ingredients available", inkSmall);
+            bool fits = grid != null && (!table || grid.Length == 9);
+            string action = smelt != null ? station : !fits ? "Use a crafting table" : "Fill crafting grid";
+            if (BookButton(new Rect(x+50*s,y+226*s,w-100*s,31*s), action, false, !missing && fits && recipe != null))
+            {
+                if (!Recipes.Fill(recipe, grid, grid.Length == 4 ? 2 : 3, gm.Inventory))
+                    gm.ShowToast("Make room for the previous ingredients");
+            }
+        }
+
+        public static void Draw(Rect rect, GameManager gm, float s, ItemStack[] grid)
         {
             Styles(s);
             Refresh();
@@ -183,12 +254,13 @@ namespace Autonomia
             float tx = px, ty = ry + 10f * s, th = 24f * s, gap = 3f * s;
             float tw = (pw - gap * (Tabs.Length - 1)) / Tabs.Length;
             for (int t = 0; t < Tabs.Length; t++)
-                if (BookButton(new Rect(tx + t * (tw + gap), ty, tw, th), Tabs[t], tab == t)) tab = t;
+                if (BookButton(new Rect(tx + t * (tw + gap), ty, tw, th), Tabs[t], tab == t)) { tab = t; inspecting = 0; }
 
             // search
             searchRect = new Rect(px, ty + th + 8f * s, pw, 26f * s);
             GUI.SetNextControlName("itembooksearch");
-            search = GUI.TextField(searchRect, search, 20, field);
+            string query = GUI.TextField(searchRect, search, 40, field);
+            if (query != search) { search = query; inspecting = 0; }
             TextFocused = GUI.GetNameOfFocusedControl() == "itembooksearch";
             if (search.Length == 0 && !TextFocused)
                 GUI.Label(searchRect, "Search by name...", new GUIStyle(inkSmall) { alignment = TextAnchor.MiddleLeft, padding = new RectOffset(9, 0, 0, 0), fontSize = Mathf.RoundToInt(13 * s) });
@@ -196,6 +268,16 @@ namespace Autonomia
 
             // item grid
             float gy = searchRect.yMax + 10f * s;
+            if (inspecting != 0)
+            {
+                Detail(gm, grid, new Rect(px,gy,pw,pg.yMax-gy),s);
+                return;
+            }
+            if (e.type == EventType.ScrollWheel && rect.Contains(e.mousePosition))
+            {
+                page += e.delta.y > 0 ? 1 : -1;
+                e.Use();
+            }
             float footerH = 52f * s;
             float availH = pg.yMax - footerH - gy;
             int cols = Mathf.Clamp(Mathf.FloorToInt(pw / (48f * s)), 4, 10);
@@ -216,6 +298,10 @@ namespace Autonomia
                 ContainerUI.DrawSlot(sr, ItemStack.Of(id, 1), false, s);
                 if (e.type == EventType.MouseDown && sr.Contains(e.mousePosition))
                 {
+                    if (!gm.Player.DevMode || e.control)
+                    {
+                        inspecting = id; variant = 0; e.Use(); return;
+                    }
                     int max = ItemInfo.MaxStackOf(id);
                     int n = e.shift ? max : (e.button == 1 ? Mathf.Min(10, max) : 1);
                     int left = gm.Inventory.Add(ItemStack.Of(id, n));
@@ -233,7 +319,7 @@ namespace Autonomia
             if (BookButton(new Rect(px, fy, bw, bh), "< Prev", false, page > 0)) page--;
             GUI.Label(new Rect(px + bw, fy, pw - 2f * bw, bh), $"Page {page + 1} of {pageCount}   ({shown.Count} entries)", ink);
             if (BookButton(new Rect(px + pw - bw, fy, bw, bh), "Next >", false, page < pageCount - 1)) page++;
-            GUI.Label(new Rect(px, fy + bh + 2f * s, pw, 18f * s), "Click: take 1    Right click: 10    Shift: a full stack", inkSmall);
+            GUI.Label(new Rect(px, fy + bh + 2f * s, pw, 18f * s), gm.Player.DevMode ? "Take 1   •   Right 10   •   Shift stack   •   Ctrl recipe" : "Click to inspect   •   Scroll to turn pages", inkSmall);
 
             // a folded corner
             for (int i = 0; i < 10; i++)

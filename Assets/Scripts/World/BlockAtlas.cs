@@ -585,6 +585,7 @@ namespace Autonomia
             for (int tile = 0; tile < BlockInfo.BaseTileCount; tile++)
                 if (!MachinePanels.IsFront(tile)) painter.Paint(tile, pixels);
             MachinePanels.PaintInto(pixels);
+            QuarryRig.PaintController(pixels);
             for (int i = 0; i < BlockInfo.TransportTiles; i++) PaintTransport(BlockInfo.TransportTileStart + i, pixels);
 
             int size = detailed ? Size : Tile;

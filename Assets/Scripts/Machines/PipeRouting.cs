@@ -31,7 +31,7 @@ namespace Autonomia
         }
 
         /// <summary>Blocks an item pipe connects to (besides pipes and the item pump).</summary>
-        public static bool Compatible(BlockType type) => type == BlockType.Crate || type == BlockType.ClayKiln ||
+        public static bool Compatible(BlockType type) => type == BlockType.Quarry || type == BlockType.Crate || type == BlockType.ClayKiln ||
             type == BlockType.ElectricFurnace || type == BlockType.Generator;
 
         /// <summary>First slot a pump may take items from (finished output only), or -1 if it gives nothing.</summary>
@@ -40,6 +40,7 @@ namespace Autonomia
             switch (type)
             {
                 case BlockType.Crate: return 0;
+                case BlockType.Quarry: return 0;
                 case BlockType.ClayKiln: return 2;
                 case BlockType.ElectricFurnace: return 1;
                 default: return -1;

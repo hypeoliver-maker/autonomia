@@ -109,6 +109,7 @@ namespace Autonomia
             switch (b)
             {
                 case BlockType.RuinBrick: return "Ruin brick";
+                case BlockType.Quarry: return "Tier 2 Quarry";
                 case BlockType.ItemPump: return "Item pump";
                 case BlockType.TransportPipe: return "Item pipe";
                 case BlockType.FluidPipe: return "Fluid pipe";
@@ -221,6 +222,7 @@ namespace Autonomia
                 case BlockType.Crate: return new Color(0.58f, 0.42f, 0.24f);
                 case BlockType.ClayKiln: return new Color(0.72f, 0.38f, 0.22f);
                 case BlockType.RuinBrick: return new Color(0.4f, 0.42f, 0.43f);
+                case BlockType.Quarry: return new Color(0.75f, 0.41f, 0.18f);
                 case BlockType.ItemPump: return new Color(0.35f, 0.42f, 0.44f);
                 case BlockType.TransportPipe: return new Color(0.47f, 0.53f, 0.55f);
                 case BlockType.FluidPipe: return new Color(0.62f, 0.42f, 0.24f);

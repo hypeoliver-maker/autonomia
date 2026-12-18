@@ -95,6 +95,10 @@ namespace Autonomia
             Shaped(1, B(BlockType.FluidPipe), 4, new[] { "CGC" }, 'C', I(ItemId.CopperIngot), 'G', B(BlockType.Glass));
             Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
+            Shaped(2, B(BlockType.Quarry), 1, new[] { "GAG", "MDM", "CBC" },
+                'G', I(ItemId.IronGear), 'A', I(ItemId.AdvancedCircuit), 'M', I(ItemId.MachineCasing),
+                'D', I(ItemId.IndustrialDrill), 'C', I(ItemId.DenseCopperCoil), 'B', B(BlockType.BatteryBox));
+
             // Pumps: 2 gears, a circuit, a machine casing and 2 iron plates; the fluid pump adds a fluid pipe.
             Shaped(1, B(BlockType.ItemPump), 1, new[] { "PEP", "GMG" },
                 'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing));
@@ -183,6 +187,67 @@ namespace Autonomia
             else held.count += recipe.Count;
             if (held.id == I(ItemId.IndustrialDrill)) held.ChargeWh = charge;
             return true;
+        }
+
+        // Keep the original recipe locked in case depletion leaves another valid pattern.
+        public static int CraftAll(ItemStack[] grid, int size, Inventory inventory)
+        {
+            var recipe = Match(grid, size);
+            if (recipe == null) return 0;
+            int crafts = 0;
+            do
+            {
+                int room = 0, max = ItemInfo.MaxStackOf(recipe.Output);
+                for (int i = 1; i < Inventory.Size && room < recipe.Count; i++)
+                {
+                    var st = inventory.Slots[i];
+                    if (st.IsEmpty) room += max;
+                    else if (st.id == recipe.Output && st.wear == 0) room += max - st.count;
+                }
+                ItemStack result = default;
+                if (room < recipe.Count || !TryCraft(grid, size, ref result)) break;
+                inventory.Add(result);
+                crafts++;
+            } while (Match(grid, size) == recipe);
+            return crafts;
+        }
+
+        public static ushort Ingredient(Recipe recipe, int index, int size)
+        {
+            if (recipe.Pattern == null)
+                return index < recipe.Ingredients.Length ? recipe.Ingredients[index] : (ushort)0;
+            int x = index % size, y = index / size;
+            if (x >= recipe.Width || y >= recipe.Height) return 0;
+            return recipe.Key.TryGetValue(recipe.Pattern[y][x], out ushort id) ? id : (ushort)0;
+        }
+
+        // Assemble one recipe on copies first. Old grid items can supply ingredients or
+        // use newly freed inventory slots. No partial changes if the leftovers cannot fit.
+        public static bool Fill(Recipe recipe, ItemStack[] grid, int size, Inventory inventory)
+        {
+            if (grid == null || grid.Length != size * size || (size == 2 && !recipe.FitsInInventory)) return false;
+            var bag = new Inventory();
+            inventory.Slots.CopyTo(bag.Slots, 0);
+            var old = (ItemStack[])grid.Clone();
+            var next = new ItemStack[grid.Length];
+            for (int i = 0; i < grid.Length; i++)
+            {
+                ushort id = Ingredient(recipe, i, size);
+                if (id == 0) continue;
+                if (!Take(old, 0, id, ref next[i]) && !Take(bag.Slots, 1, id, ref next[i])) return false;
+            }
+            foreach (var st in old) if (bag.Add(st) != 0) return false;
+            if (Match(next, size) != recipe) return false;
+            next.CopyTo(grid, 0);
+            bag.Slots.CopyTo(inventory.Slots, 0);
+            return true;
+
+            bool Take(ItemStack[] slots, int start, ushort id, ref ItemStack destination)
+            {
+                for (int i = start; i < slots.Length; i++)
+                    if (slots[i].id == id && Inventory.Move(ref slots[i], ref destination, 1) == 1) return true;
+                return false;
+            }
         }
 
         static bool MatchShaped(Recipe r, ItemStack[] grid, int size)

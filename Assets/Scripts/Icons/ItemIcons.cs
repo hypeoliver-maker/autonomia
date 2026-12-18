@@ -209,7 +209,7 @@ namespace Autonomia
                 case (ushort)ItemId.IronPickaxe: look = new Look(Pickaxe, Steel, Color.white, Wood); return true;
                 case (ushort)ItemId.IronSword: look = new Look(Sword, Steel, C(0.62f, 0.46f, 0.18f), Wood); return true;
                 case (ushort)ItemId.TreeTap:
-                case (ushort)BlockType.TreeTapBlock: look = new Look(Tap, C(0.66f, 0.50f, 0.30f), C(0.90f, 0.82f, 0.42f), Color.white); return true;
+                case (ushort)BlockType.TreeTapBlock: look = new Look(Tap, C(0.74f, 0.30f, 0.18f), C(0.60f, 0.63f, 0.66f), Color.white); return true;
                 case (ushort)ItemId.Rubber: look = new Look(Slab, C(0.15f, 0.15f, 0.16f), Color.white, Color.white); return true;
                 case (ushort)ItemId.Charcoal: look = new Look(Chunk, C(0.17f, 0.14f, 0.12f), C(0.32f, 0.27f, 0.22f), Color.white); return true;
                 case (ushort)ItemId.Coal: look = new Look(Chunk, C(0.11f, 0.11f, 0.12f), C(0.38f, 0.38f, 0.44f), Color.white); return true;

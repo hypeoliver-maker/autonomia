@@ -6,20 +6,20 @@ namespace Autonomia
     /// <summary>
     /// What you see while breaking a block (a bit like Minecraft, a bit different):
     /// - your hand (and what it holds) in the bottom right of the view, swinging while you dig;
-    /// - cracks spreading over the block in 8 stages;
+    /// - a continuous fracture mask spreading over the target;
     /// - chips of the block flying off while you dig, and a burst of them when it breaks.
     /// Reads BlockInteraction (BreakProgress, BreakingCell, SwingTimer); changes nothing in the world.
     /// </summary>
     public sealed class BreakEffects : MonoBehaviour
     {
-        const int Stages = 8;
+        static readonly int ProgressId = Shader.PropertyToID("_Progress");
 
         BlockInteraction blocks;
         GameManager gm;
 
         GameObject crack;
         Material crackMat;
-        readonly Texture2D[] crackTex = new Texture2D[Stages];
+        Texture2D crackTex;
 
         Transform hand, heldItem;
         MeshFilter heldFilter;
@@ -47,7 +47,7 @@ namespace Autonomia
             // Cracks: a cube a hair bigger than a block.
             var shader = Resources.Load<Shader>("BreakCrack");
             crackMat = new Material(shader != null ? shader : Shader.Find("Sprites/Default"));
-            for (int i = 0; i < Stages; i++) crackTex[i] = MakeCracks(i);
+            crackMat.mainTexture = crackTex = MakeCracks();
             crack = new GameObject("BreakCracks");
             crack.AddComponent<MeshFilter>().sharedMesh = CrackCube();
             crack.AddComponent<MeshRenderer>().sharedMaterial = crackMat;
@@ -77,7 +77,7 @@ namespace Autonomia
 
         // ---- cracks -------------------------------------------------------------------------------
 
-        static Mesh CrackCube()
+        internal static Mesh CrackCube()
         {
             const float lo = -0.003f, hi = 1.003f;
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var tris = new List<int>();
@@ -102,31 +102,77 @@ namespace Autonomia
             return m;
         }
 
-        /// <summary>Crack stage 0..7: more and longer dark cracks spreading from the middle each stage.</summary>
-        static Texture2D MakeCracks(int stage)
+        // Red stores arrival time, green identifies the chipped lip. Branches grow
+        // from their parent's arrival time, so progress can never erase older cracks.
+        internal static Texture2D MakeCracks()
         {
-            const int N = 16;
-            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color[N * N];
-            for (int i = 0; i < px.Length; i++) px[i] = Color.clear;
-            var rng = new System.Random(4242); // same cracks every time, each stage adds to the last
-            int lines = 2 + stage * 2;
-            for (int l = 0; l < lines; l++)
+            const int n = 48;
+            var pixels = new Color32[n*n];
+            var rng = new System.Random(4242);
+            void Mark(int x, int y, float at, bool rim)
             {
-                int len = 3 + stage + rng.Next(0, 3);
-                float x = 7.5f + (float)(rng.NextDouble() - 0.5) * 3f, y = 7.5f + (float)(rng.NextDouble() - 0.5) * 3f;
-                double a = rng.NextDouble() * System.Math.PI * 2.0;
-                for (int s = 0; s < len; s++)
+                if (x < 0 || y < 0 || x >= n || y >= n) return;
+                ref var p = ref pixels[y*n+x];
+                byte time = (byte)Mathf.RoundToInt(Mathf.Clamp01(at)*255);
+                if (p.a != 0 && (p.g == 0 && rim || (p.g != 0) == rim && p.r <= time)) return;
+                p = new Color32(time, rim ? (byte)255 : (byte)0, 0, 255);
+            }
+            void Grow(Vector2 point, float angle, float start, int length, bool main)
+            {
+                float heading = angle;
+                for (int i=0; i<length; i++)
                 {
-                    int ix = Mathf.Clamp((int)x, 0, N - 1), iy = Mathf.Clamp((int)y, 0, N - 1);
-                    px[iy * N + ix] = new Color(0.05f, 0.04f, 0.03f, 0.55f + 0.05f * stage);
-                    a += (rng.NextDouble() - 0.5) * 1.1;
-                    x += (float)System.Math.Cos(a); y += (float)System.Math.Sin(a);
+                    float t = start + i * (main ? .023f : .03f);
+                    if (t > .97f) break;
+                    int x = Mathf.RoundToInt(point.x), y = Mathf.RoundToInt(point.y);
+                    if (x < 0 || y < 0 || x >= n || y >= n) break;
+                    Mark(x,y,t,false);
+                    Mark(x,y+1,t,true);
+                    if (main && i < 13) Mark(x+1,y,.65f+t*.3f,false);
+                    if (main && (i == 6 || i == 14 || i == 20))
+                        Grow(point, angle+(i==14 ? -.94f : 1.07f), t+.09f, rng.Next(8,19), false);
+                    if (i%3 == 0) heading = angle + (float)(rng.NextDouble()-.5)*1.45f;
+                    point += new Vector2(Mathf.Cos(heading), Mathf.Sin(heading));
                 }
             }
-            tex.SetPixels(px);
-            tex.Apply(false, true);
+            for (int i=0; i<7; i++)
+                Grow(new Vector2(23,24), .18f+i*Mathf.PI*2/7, (i*3%7)*.043f, 42, true);
+            var tex = new Texture2D(n,n,TextureFormat.RGBA32,false,true)
+                { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(pixels);
+            tex.Apply(false,true);
             return tex;
+        }
+
+        void AlignCracks(Vector3Int cell, BlockType type)
+        {
+            Vector3 scale = Vector3.one, offset = Vector3.zero;
+            if (BlockInfo.IsCable(type))
+            {
+                scale *= type == BlockType.TransportPipe ? .4f : type == BlockType.CopperWire ? .25f : .375f;
+                offset = (Vector3.one-scale)*.5f;
+            }
+            else if (BlockInfo.IsPebble(type))
+            {
+                uint h = Noise.Mix((uint)(cell.x%Chunk.S*73856093) ^ (uint)(cell.y*19349663) ^ (uint)(cell.z%Chunk.S*83492791));
+                scale = new Vector3(.38f,.14f,.38f);
+                offset = new Vector3(.2f+(h&255)*.35f/255,0,.2f+((h>>8)&255)*.35f/255);
+            }
+            else if (type == BlockType.TreeTapBlock)
+            {
+                var mount = Machines.Instance?.TapOffset(cell) ?? Vector3Int.zero;
+                // Keep damage on the bucket, whose walls run .10 to .60 from the log.
+                scale = new Vector3(.5f,.44f,.5f);
+                offset = new Vector3(.25f,.02f,.25f) + (Vector3)mount*.15f;
+            }
+            else if (BlockInfo.IsSmallBox(type))
+            {
+                scale = type == BlockType.Torch ? new Vector3(.14f,.62f,.14f) :
+                        type == BlockType.Lantern ? new Vector3(.4f,.5f,.4f) : new Vector3(.36f,.42f,.36f);
+                offset = new Vector3((1-scale.x)/2, BlockInfo.IsLight(type) ? 0 : .3f, (1-scale.z)/2);
+            }
+            crack.transform.localScale = scale;
+            crack.transform.position = cell + offset;
         }
 
         // ---- chips ------------------------------------------------------------------------------
@@ -143,7 +189,7 @@ namespace Autonomia
             return m;
         }
 
-        void SpawnChip(Vector3 at, Vector3 vel, BlockType type)
+        internal void SpawnChip(Vector3 at, Vector3 vel, BlockType type)
         {
             var go = new GameObject("Chip");
             go.AddComponent<MeshFilter>().sharedMesh = ChipMesh(type);
@@ -200,13 +246,13 @@ namespace Autonomia
             if (playing && progress > 0f && world != null)
             {
                 var type = world.GetBlock(cell.x, cell.y, cell.z);
-                crack.SetActive(true);
-                crack.transform.position = new Vector3(cell.x, cell.y, cell.z);
-                crackMat.mainTexture = crackTex[Mathf.Clamp((int)(progress * Stages), 0, Stages - 1)];
+                if (!crack.activeSelf || cell != lastCell || type != lastType) AlignCracks(cell,type);
+                crack.SetActive(type != BlockType.Air);
+                crackMat.SetFloat(ProgressId, progress);
                 chipTimer -= dt;
                 if (chipTimer <= 0f && cam != null && !BlockInfo.IsPebble(type))
                 {
-                    chipTimer = 0.11f;
+                    chipTimer = 0.19f;
                     Vector3 centre = cell + Vector3.one * 0.5f;
                     Vector3 toEye = (cam.transform.position - centre).normalized;
                     Vector3 face = centre + toEye * 0.55f;
@@ -259,7 +305,9 @@ namespace Autonomia
 
         void OnDestroy()
         {
-            if (crack != null) Destroy(crack);
+            if (crack != null) { Destroy(crack.GetComponent<MeshFilter>().sharedMesh); Destroy(crack); }
+            if (crackMat != null) Destroy(crackMat);
+            if (crackTex != null) Destroy(crackTex);
             foreach (var c in chips) if (c.T != null) Destroy(c.T.gameObject);
         }
     }

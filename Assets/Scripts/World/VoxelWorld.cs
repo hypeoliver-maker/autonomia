@@ -110,6 +110,17 @@ namespace Autonomia
 
         public bool IsLoaded(int cx, int cz) => chunks.ContainsKey(Key(cx, cz));
 
+        // Power network lookups can briefly cache chunks far outside the streamed area.
+        // Match the unload radius so those reads cannot act as chunk loaders.
+        internal bool IsStreamed(int cx, int cz)
+        {
+            if (!IsLoaded(cx,cz)) return false;
+            if (viewer == null) return true;
+            int radius = WorldSettings.RenderDistanceChunks + 2;
+            return Mathf.Abs(cx - Mathf.FloorToInt(viewer.position.x) / S) <= radius &&
+                   Mathf.Abs(cz - Mathf.FloorToInt(viewer.position.z) / S) <= radius;
+        }
+
         /// <summary>Redraws the block at (x, y, z) without changing it (a liquid level changed).</summary>
         public void MarkChanged(int x, int y, int z)
         {

@@ -16,7 +16,7 @@ namespace Autonomia
         static bool ready;
         static Texture2D btnNormal, btnHover, btnActive, btnOff, btnSel;
         static GUIStyle button, buttonSel, buttonOff, title, heading, left, center, dim;
-        static AudioClip click;
+
 
         public static GUIStyle Title => title;
         public static GUIStyle Heading => heading;
@@ -61,11 +61,6 @@ namespace Autonomia
                 foreach (var st in new[] { title, heading, left, center }) st.normal.textColor = Color.white;
                 dim.normal.textColor = TextDim;
 
-                int rate = 22050, n = rate / 30;
-                var d = new float[n];
-                for (int i = 0; i < n; i++) d[i] = Mathf.Sin(2f * Mathf.PI * 880f * i / rate) * (1f - (float)i / n) * 0.35f;
-                click = AudioClip.Create("click", n, 1, rate, false);
-                click.SetData(d, 0);
             }
             title.fontSize = Mathf.RoundToInt(64 * S);
             heading.fontSize = Mathf.RoundToInt(28 * S);
@@ -77,12 +72,7 @@ namespace Autonomia
             GUI.skin.textField.alignment = TextAnchor.MiddleLeft;
         }
 
-        public static void PlayClick()
-        {
-            if (click == null) return;
-            var cam = Camera.main;
-            AudioSource.PlayClipAtPoint(click, cam != null ? cam.transform.position : Vector3.zero, GameSettings.SfxVolume);
-        }
+        public static void PlayClick() => Sfx.Click();
 
         public static void Fill(Rect r, Color c)
         {

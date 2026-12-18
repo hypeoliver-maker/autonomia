@@ -20,8 +20,11 @@ namespace Autonomia
         GameManager gm;
         AudioSource[] pool;
         int next;
-        readonly AudioClip[][] matClips = new AudioClip[10 * 4][];
-        readonly int[] matLast = new int[10 * 4];
+        const int MaterialCount = (int)SfxMat.Ore + 1;
+        readonly AudioClip[][] matClips = new AudioClip[MaterialCount * 4][];
+        readonly float[] nextContact = new float[4];
+        float nextPickup;
+        readonly int[] matLast = new int[MaterialCount * 4];
         readonly AudioClip[][] idClips = new AudioClip[24][];
         readonly int[] idLast = new int[24];
         int warmIndex;
@@ -40,7 +43,7 @@ namespace Autonomia
 
         // mining
         Vector3Int lastMineCell = new Vector3Int(int.MinValue, 0, 0);
-        float lastMineTime;
+        float lastMineTime = -1f, nextMineTime;
 
         void Awake()
         {
@@ -112,7 +115,7 @@ namespace Autonomia
         /// <summary>Makes a few clips per frame at the start, so nothing hitches the first time it is needed.</summary>
         void Prewarm()
         {
-            int matTotal = 10 * 4 * Variants, idTotal = 21 * Variants;
+            int matTotal = matClips.Length * Variants, idTotal = 21 * Variants;
             for (int n = 0; n < 4 && warmIndex < matTotal + idTotal; n++, warmIndex++)
             {
                 if (warmIndex < matTotal)
@@ -132,7 +135,13 @@ namespace Autonomia
 
         void Play(AudioClip clip, Vector3 pos, float volume, float pitch, bool spatial)
         {
-            if (clip == null || pool == null) return;
+            if (clip == null || pool == null || GameSettings.SfxVolume <= 0f) return;
+            int attempts = pool.Length;
+            while (pool[next].isPlaying)
+            {
+                if (--attempts == 0) return;
+                next = (next + 1) % pool.Length;
+            }
             var s = pool[next];
             next = (next + 1) % pool.Length;
             s.transform.position = pos;
@@ -145,23 +154,37 @@ namespace Autonomia
 
         Vector3 Ear => Camera.main != null ? Camera.main.transform.position : transform.position;
 
-        public void PlayMat(SfxMat m, SfxKind k, Vector3 pos, float volume, float pitch = 1f) =>
-            Play(Pick(m, k), pos, volume, pitch * Random.Range(0.95f, 1.05f), true);
+        public void PlayMat(SfxMat m, SfxKind k, Vector3 pos, float volume, float pitch = 1f)
+        {
+            // Coalesce the many blocks removed in one drill stroke or tree fall.
+            float now = Time.unscaledTime;
+            if (now < nextContact[(int)k]) return;
+            nextContact[(int)k] = now + (k == SfxKind.Step ? .21f : k == SfxKind.Break ? .105f : .085f);
+            Play(Pick(m, k), pos, volume * Random.Range(.87f,1f), pitch * Random.Range(.956f,1.034f), true);
+        }
 
-        public void PlayId(SfxId id, float volume, float pitch = 1f) =>
-            Play(Pick(id), Ear, volume, pitch * Random.Range(0.96f, 1.04f), false);
+        public void PlayId(SfxId id, float volume, float pitch = 1f)
+        {
+            if (id == SfxId.Pickup)
+            {
+                if (Time.unscaledTime < nextPickup) return;
+                nextPickup = Time.unscaledTime + .12f;
+            }
+            Play(Pick(id), Ear, volume * Random.Range(.93f,1f), pitch * Random.Range(.97f,1.03f), false);
+        }
 
         public void PlayIdAt(SfxId id, Vector3 pos, float volume, float pitch = 1f) =>
             Play(Pick(id), pos, volume, pitch * Random.Range(0.96f, 1.04f), true);
 
-        /// <summary>Called every frame while a block is being broken: a hit every quarter second, higher as it nears breaking.</summary>
+        /// <summary>Called every frame while a block is being broken: leave the final impact to the break event.</summary>
         public void Mining(BlockType type, Vector3Int cell, float progress)
         {
             float now = Time.time;
-            if (cell == lastMineCell && now - lastMineTime < 0.26f) return;
+            if (progress >= .9f || now - lastMineTime < .13f || cell == lastMineCell && now < nextMineTime) return;
             lastMineCell = cell;
             lastMineTime = now;
-            PlayMat(Sfx.MaterialOf(type), SfxKind.Hit, cell + Vector3.one * 0.5f, 0.75f, 0.9f + 0.3f * Mathf.Clamp01(progress));
+            nextMineTime = now + Random.Range(.31f,.37f);
+            PlayMat(Sfx.MaterialOf(type), SfxKind.Hit, cell + Vector3.one * .5f, .62f, .96f + .06f*progress);
         }
 
         // ---------------------------------------------------------------- per frame
@@ -257,12 +280,14 @@ namespace Autonomia
             }
             else if (onGround)
             {
+                if (horizontal / dt < .35f) { stepDist = 0f; return; }
                 stepDist += horizontal;
-                if (stepDist >= 2.05f)
+                float stride = Mathf.Clamp(1.48f + .095f * horizontal / dt, 1.55f, 2.22f);
+                if (stepDist >= stride)
                 {
-                    stepDist -= 2.05f;
+                    stepDist %= stride;
                     footAlt = !footAlt;
-                    PlayMat(Sfx.MaterialOf(below), SfxKind.Step, p, 0.45f, footAlt ? 1f : 0.93f);
+                    PlayMat(Sfx.MaterialOf(below), SfxKind.Step, p, .48f, footAlt ? 1f : .966f);
                 }
             }
             else stepDist = Mathf.Min(stepDist, 1f);
@@ -278,6 +303,7 @@ namespace Autonomia
                 case BlockType.BlastFurnace: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Furnace : -1;
                 case BlockType.Generator: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
                 case BlockType.ElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
+                case BlockType.Quarry: return e.Quarry != null && e.Quarry.Moving ? (int)SoundLib.LoopKind.Drill : -1;
                 case BlockType.ItemPump:
                 case BlockType.FluidPump: return e.Running ? (int)SoundLib.LoopKind.Pump : -1;
                 default: return -1;
@@ -344,11 +370,13 @@ namespace Autonomia
     {
         public static SfxMat MaterialOf(BlockType t)
         {
+            if (BlockInfo.IsOre(t)) return SfxMat.Ore;
             switch (t)
             {
+                case BlockType.SoftStone: return SfxMat.SoftStone;
                 case BlockType.Grass: return SfxMat.Grass;
-                case BlockType.Dirt:
-                case BlockType.Clay: return SfxMat.Dirt;
+                case BlockType.Dirt: return SfxMat.Dirt;
+                case BlockType.Clay: return SfxMat.Clay;
                 case BlockType.Sand: return SfxMat.Sand;
                 case BlockType.Snow: return SfxMat.Snow;
                 case BlockType.Glass: return SfxMat.Glass;
@@ -372,6 +400,7 @@ namespace Autonomia
                 case BlockType.SolarPanel:
                 case BlockType.BatteryBox:
                 case BlockType.Grinder:
+                case BlockType.Quarry:
                 case BlockType.ItemPump:
                 case BlockType.CopperWire:
                 case BlockType.InsulatedCopperWire:
@@ -390,7 +419,7 @@ namespace Autonomia
         public static void Break(BlockType t, Vector3 pos) => M?.PlayMat(MaterialOf(t), SfxKind.Break, pos, 1f);
         public static void Place(BlockType t, Vector3 pos) => M?.PlayMat(MaterialOf(t), SfxKind.Place, pos, 0.85f, 0.92f);
         public static void TreeFall(Vector3 pos) => M?.PlayIdAt(SfxId.TreeFall, pos, 1f);
-        public static void Pickup() => M?.PlayId(SfxId.Pickup, 0.55f, Random.Range(0.9f, 1.25f));
+        public static void Pickup() => M?.PlayId(SfxId.Pickup, 0.55f, Random.Range(.97f, 1.03f));
         public static void Click() => M?.PlayId(SfxId.Click, 0.4f);
         public static void HotbarTick() => M?.PlayId(SfxId.HotbarTick, 0.35f);
         public static void InvOpen() => M?.PlayId(SfxId.InvOpen, 0.6f);

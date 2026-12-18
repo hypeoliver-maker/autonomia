@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    public enum SfxMat { Stone, Wood, Dirt, Grass, Sand, Snow, Glass, Metal, Leaves, Water }
+    public enum SfxMat { Stone, Wood, Dirt, Grass, Sand, Snow, Glass, Metal, Leaves, Water, SoftStone, Clay, Ore }
     public enum SfxKind { Step, Hit, Break, Place }
 
     /// <summary>One-off sounds that are not tied to a material.</summary>
@@ -134,139 +134,65 @@ namespace Autonomia
 
         public static AudioClip Make(SfxMat mat, SfxKind kind, int variant)
         {
-            var w = new Wave(kind == SfxKind.Break ? 0.7f : 0.34f, Seed((int)mat, (int)kind, variant));
+            bool broken = kind == SfxKind.Break, foot = kind == SfxKind.Step;
+            var w = new Wave(broken ? .48f : .23f, Seed((int)mat, (int)kind, variant));
             switch (mat)
             {
-                case SfxMat.Stone: Stone(w, kind); break;
-                case SfxMat.Wood: Wood(w, kind); break;
-                case SfxMat.Dirt: Dirt(w, kind); break;
-                case SfxMat.Grass: Grass(w, kind); break;
-                case SfxMat.Sand: Sand(w, kind); break;
                 case SfxMat.Snow: Snow(w, kind); break;
-                case SfxMat.Glass: Glass(w, kind); break;
-                case SfxMat.Metal: Metal(w, kind); break;
                 case SfxMat.Leaves: Leaves(w, kind); break;
-                default: Water(w, kind); break;
+                case SfxMat.Water: Water(w, kind); break;
+                // Body weight, friction band, fragment count and short hollow resonance.
+                case SfxMat.Wood: Contact(w,kind,145,1450,5,355); break;
+                case SfxMat.Dirt: Contact(w,kind,93,920,7,0); break;
+                case SfxMat.Grass: Contact(w,kind,88,2250,12,0); break;
+                case SfxMat.Sand: Contact(w,kind,68,1780,19,0); break;
+                case SfxMat.Clay: Contact(w,kind,108,590,4,0); break;
+                case SfxMat.SoftStone: Contact(w,kind,125,1240,11,220); break;
+                case SfxMat.Ore: Contact(w,kind,162,2100,7,610); break;
+                case SfxMat.Metal: Contact(w,kind,198,1580,3,480); break;
+                case SfxMat.Glass: Contact(w,kind,215,2820,12,950); break;
+                default: Contact(w,kind,137,1900,8,290); break;
             }
-            return w.Finish(mat + "_" + kind + "_" + variant, kind == SfxKind.Step ? 0.55f : 0.9f);
+            float peak = foot ? .39f : broken ? .71f : kind == SfxKind.Place ? .54f : .48f;
+            return w.Finish(mat + "_" + kind + "_" + variant, peak, .68f);
         }
 
-        static void Stone(Wave w, SfxKind k)
+        // A damped contact followed by surface friction. A step rolls onto the toe,
+        // a strike stops short and a fracture scatters increasingly quiet debris.
+        static void Contact(Wave w, SfxKind kind, float body, float band, int grit, float hollow)
         {
-            switch (k)
+            bool foot = kind == SfxKind.Step, broken = kind == SfxKind.Break;
+            bool loose = hollow == 0;
+            float weight = w.Rnd(.92f,1.08f) * (foot ? .78f : kind == SfxKind.Place ? .85f : 1f);
+            float cutoff = band*w.Rnd(.86f,1.1f)*(foot ? .74f : 1f);
+            float tail = broken ? .36f : .19f;
+            float contact = w.Rnd(.004f,.012f);
+            w.NoiseBurst(0,tail,.64f,body*3,45,broken ? 17 : 30);
+            w.Thump(contact,body*weight,body*.55f*weight,loose ? .085f : .21f,foot ? 44 : 52);
+            w.NoiseBurst(contact,tail,loose ? .58f : .36f,cutoff,body,loose ? 23 : 52);
+            if (!loose)
             {
-                case SfxKind.Step:
-                    w.Thump(0, w.Rnd(110, 140), 65, 0.6f, 55);
-                    w.NoiseBurst(0, 0.06f, 0.6f, w.Rnd(2800, 3600), 500, 70);
-                    w.Click(0, 0.35f);
-                    break;
-                case SfxKind.Hit:
-                case SfxKind.Place:
-                    w.Thump(0, w.Rnd(150, 190), 70, 1.0f, 30);
-                    w.NoiseBurst(0, 0.1f, 0.8f, w.Rnd(3500, 5000), 300, 42);
-                    w.Tone(0, w.Rnd(900, 1300), 0.22f, 60);
-                    w.Tone(0, w.Rnd(1900, 2600), 0.1f, 90);
-                    w.Click(0, 0.8f);
-                    if (k == SfxKind.Place) w.Thump(0.004f, 95, 55, 0.7f, 25);
-                    break;
-                default:
-                    w.Thump(0, w.Rnd(110, 140), 48, 1.1f, 15);
-                    w.NoiseBurst(0, 0.28f, 0.9f, w.Rnd(4000, 5200), 250, 13);
-                    w.Click(0, 1f, 1800f);
-                    int grains = 6 + (int)w.Rnd(0, 4);
-                    for (int i = 0; i < grains; i++)
-                    {
-                        float t = w.Rnd(0.02f, 0.32f);
-                        w.NoiseBurst(t, 0.035f, w.Rnd(0.25f, 0.6f), w.Rnd(2500, 6000), 800, 65);
-                        w.Tone(t, w.Rnd(1200, 3200), 0.1f, 130);
-                    }
-                    break;
+                w.Tone(contact,hollow*weight,foot ? .035f : .10f,broken ? 35 : 59);
+                w.NoiseBurst(contact+.003f,.075f,.38f,cutoff*1.35f,cutoff*.48f,78);
             }
-        }
-
-        static void Wood(Wave w, SfxKind k)
-        {
-            switch (k)
+            if (foot)
             {
-                case SfxKind.Step:
-                    w.Thump(0, w.Rnd(160, 200), 110, 0.5f, 55);
-                    w.Tone(0, w.Rnd(380, 450), 0.3f, 52);
-                    w.NoiseBurst(0, 0.025f, 0.4f, 2500, 700, 120);
-                    break;
-                case SfxKind.Hit:
-                case SfxKind.Place:
-                    w.Thump(0, w.Rnd(200, 240), 115, 0.7f, 34);
-                    w.Tone(0, w.Rnd(360, 430), 0.55f, 36);     // the hollow knock
-                    w.Tone(0, w.Rnd(720, 840), 0.3f, 52);
-                    w.Tone(0, w.Rnd(1250, 1500), 0.12f, 80);
-                    w.NoiseBurst(0, 0.03f, 0.55f, 2600, 600, 110);
-                    w.Click(0, 0.7f, 1800f);
-                    break;
-                default:
-                    w.NoiseBurst(0, 0.08f, 1f, 7000, 1100, 38);    // the crack
-                    w.Thump(0, w.Rnd(170, 210), 85, 0.9f, 20);
-                    w.Tone(0.004f, w.Rnd(320, 380), 0.5f, 22);
-                    w.Tone(0.004f, w.Rnd(690, 790), 0.3f, 30);
-                    for (int i = 0; i < 6; i++)                    // splinters
-                    {
-                        float t = w.Rnd(0.03f, 0.3f);
-                        w.NoiseBurst(t, 0.02f, w.Rnd(0.2f, 0.5f), w.Rnd(3000, 6500), 1500, 140);
-                        w.Tone(t, w.Rnd(500, 1500), 0.12f, 110);
-                    }
-                    break;
+                float toe = w.Rnd(.052f,.092f);
+                w.NoiseBurst(toe,.125f,.34f,cutoff,120,28);
+                w.NoiseBurst(toe+.01f,.09f,.23f,body*3,35,39);
             }
-        }
-
-        static void Dirt(Wave w, SfxKind k)
-        {
-            switch (k)
+            if (kind == SfxKind.Place)
+                w.NoiseBurst(.039f,.13f,.36f,650,55,33);
+            int particles = broken ? grit+3 : loose ? grit/2 : 2;
+            for (int i=0;i<particles;i++)
             {
-                case SfxKind.Step:
-                    w.NoiseBurst(0, 0.1f, 0.7f, w.Rnd(900, 1300), 80, 42);
-                    w.Thump(0, 95, 60, 0.45f, 60);
-                    break;
-                case SfxKind.Hit:
-                case SfxKind.Place:
-                    w.Thump(0, w.Rnd(100, 130), 58, 1.0f, 26);
-                    w.NoiseBurst(0, 0.12f, 0.8f, w.Rnd(1000, 1600), 80, 30);
-                    w.Click(0, 0.25f, 800f);
-                    break;
-                default:
-                    w.Thump(0, 100, 45, 1f, 14);
-                    w.NoiseBurst(0, 0.32f, 0.9f, 1800, 90, 10);
-                    for (int i = 0; i < 6; i++) w.NoiseBurst(w.Rnd(0.03f, 0.3f), 0.04f, w.Rnd(0.2f, 0.45f), w.Rnd(900, 1800), 100, 60);
-                    break;
+                float t = (i+w.Rnd(.2f,1f))/particles;
+                float at = contact+t*(broken ? .308f : foot ? .118f : .069f);
+                float gain = (1f-.76f*t)*w.Rnd(.18f,.42f);
+                w.NoiseBurst(at,.088f,gain,cutoff*w.Rnd(.62f,1.45f),body*1.7f,w.Rnd(36,85));
+                if (broken && !loose)
+                    w.Thump(at,body*w.Rnd(1.4f,2.4f),body,gain*.32f,61);
             }
-        }
-
-        static void Grass(Wave w, SfxKind k)
-        {
-            switch (k)
-            {
-                case SfxKind.Step:
-                    w.NoiseBurst(0, 0.14f, 0.7f, w.Rnd(6000, 7500), 2000, 28);
-                    w.Thump(0, 90, 65, 0.22f, 60);
-                    break;
-                case SfxKind.Hit:
-                case SfxKind.Place:
-                    w.Thump(0, w.Rnd(100, 120), 60, 0.55f, 30);
-                    w.NoiseBurst(0, 0.16f, 0.8f, 6500, 1800, 24);
-                    w.NoiseBurst(0, 0.1f, 0.5f, 1200, 80, 40);
-                    break;
-                default:
-                    w.Thump(0, 100, 50, 0.7f, 18);
-                    w.NoiseBurst(0, 0.35f, 0.9f, 6500, 1500, 11);
-                    for (int i = 0; i < 5; i++) w.NoiseBurst(w.Rnd(0.03f, 0.3f), 0.05f, w.Rnd(0.2f, 0.4f), 7000, 2500, 50);
-                    break;
-            }
-        }
-
-        static void Sand(Wave w, SfxKind k)
-        {
-            float len = k == SfxKind.Break ? 0.4f : 0.16f;
-            w.NoiseBurst(0, len, 0.8f, w.Rnd(4500, 5600), 1200, k == SfxKind.Break ? 9f : 22f);
-            w.Thump(0, 85, 58, k == SfxKind.Step ? 0.25f : 0.7f, 30);
-            if (k == SfxKind.Break) for (int i = 0; i < 5; i++) w.NoiseBurst(w.Rnd(0.03f, 0.3f), 0.04f, 0.3f, 5500, 1500, 60);
         }
 
         static void Snow(Wave w, SfxKind k)
@@ -275,70 +201,17 @@ namespace Autonomia
             for (int i = 0; i < n; i++)
             {
                 float t = i * (k == SfxKind.Break ? 0.035f : 0.022f) + w.Rnd(0f, 0.01f);
-                w.NoiseBurst(t, 0.05f, w.Rnd(0.5f, 0.9f), w.Rnd(7500, 10000), 3200, 55);
+                w.NoiseBurst(t, 0.05f, w.Rnd(0.5f, 0.9f), w.Rnd(2100, 3250), 630, 55);
             }
             w.Thump(0, 90, 60, k == SfxKind.Step ? 0.2f : 0.55f, 35);
-        }
-
-        static void Glass(Wave w, SfxKind k)
-        {
-            float f = w.Rnd(2300, 2900);
-            switch (k)
-            {
-                case SfxKind.Step:
-                    w.Tone(0, f * 1.2f, 0.35f, 60);
-                    w.Click(0, 0.5f, 4000f);
-                    break;
-                case SfxKind.Hit:
-                case SfxKind.Place:
-                    w.Tone(0, f, 0.55f, 26);
-                    w.Tone(0, f * 1.55f, 0.35f, 38);
-                    w.Tone(0, f * 2.25f, 0.2f, 55);
-                    w.Click(0, 0.8f, 4000f);
-                    w.Thump(0, 220, 150, 0.2f, 60);
-                    break;
-                default:
-                    for (int i = 0; i < 18; i++)
-                    {
-                        float t = w.Rnd(0f, 0.45f) * w.Rnd(0.3f, 1f);
-                        float g = w.Rnd(0.2f, 0.7f);
-                        w.NoiseBurst(t, 0.025f, g, 11000, 2500, 150);
-                        w.Tone(t, w.Rnd(2500, 7200), g * 0.4f, w.Rnd(45, 120));
-                    }
-                    w.Click(0, 1f, 3000f);
-                    w.Tone(0, f, 0.4f, 18);
-                    break;
-            }
-        }
-
-        static void Metal(Wave w, SfxKind k)
-        {
-            float f = w.Rnd(480, 560);
-            float soft = k == SfxKind.Step ? 0.45f : 1f;
-            w.Tone(0, f, 0.5f * soft, 14);
-            w.Tone(0, f * 2.34f, 0.4f * soft, 18);
-            w.Tone(0, f * 3.9f, 0.3f * soft, 26);
-            w.Tone(0, f * 5.5f, 0.18f * soft, 34);
-            w.Thump(0, 200, 95, 0.55f * soft, 45);
-            w.Click(0, 0.8f * soft, 3000f);
-            if (k == SfxKind.Break)
-            {
-                for (int i = 0; i < 5; i++)
-                {
-                    float t = w.Rnd(0.05f, 0.4f);
-                    w.Tone(t, w.Rnd(700, 3000), 0.18f, w.Rnd(14, 30));
-                    w.Click(t, 0.3f);
-                }
-                w.Thump(0, 130, 50, 0.9f, 14);
-            }
         }
 
         static void Leaves(Wave w, SfxKind k)
         {
             float len = k == SfxKind.Break ? 0.45f : 0.2f;
-            w.NoiseBurst(0, len, 0.7f, w.Rnd(7000, 8500), 2500, k == SfxKind.Break ? 8f : 16f);
+            w.NoiseBurst(0, len, 0.7f, w.Rnd(2250, 3380), 580, k == SfxKind.Break ? 8f : 16f);
             int n = k == SfxKind.Break ? 9 : 3;
-            for (int i = 0; i < n; i++) w.NoiseBurst(w.Rnd(0f, len), 0.025f, w.Rnd(0.2f, 0.6f), 9000, 3500, 90);
+            for (int i = 0; i < n; i++) w.NoiseBurst(w.Rnd(0f, len), 0.025f, w.Rnd(0.2f, 0.6f), 3460, 850, 75);
             w.Thump(0, 85, 60, 0.15f, 60);
         }
 
@@ -363,21 +236,14 @@ namespace Autonomia
             switch (id)
             {
                 case SfxId.Pickup:
-                    {
-                        // a bright rising "pop": it should feel like a small reward
-                        float f = w.Rnd(620, 700);
-                        w.Glide(0, f, f * 1.9f, 0.075f, 0.8f, 28);
-                        w.Tone(0.012f, f * 3f, 0.18f, 60);
-                        w.Click(0, 0.5f, 3500f);
-                        break;
-                    }
-                case SfxId.Click:
-                    w.Tone(0, 1900, 0.4f, 90);
-                    w.Click(0, 0.6f, 3000f);
+                    w.NoiseBurst(0,.15f,.52f,1280,85,29);
+                    w.Thump(.012f,w.Rnd(185,225),119,.27f,44);
+                    w.NoiseBurst(.041f,.12f,.29f,1750,280,42);
                     break;
+                case SfxId.Click:
                 case SfxId.HotbarTick:
-                    w.Tone(0, 1500, 0.3f, 120);
-                    w.Click(0, 0.4f, 3500f);
+                    w.NoiseBurst(0,.071f,.51f,id == SfxId.Click ? 1350 : 920,135,84);
+                    w.Thump(.002f,w.Rnd(235,280),125,.16f,87);
                     break;
                 case SfxId.InvOpen:
                     w.NoiseBurst(0, 0.14f, 0.5f, 4200, 500, 20);     // a pack opening: cloth and a wooden tap
@@ -392,9 +258,9 @@ namespace Autonomia
                     for (int i = 0; i < 3; i++)
                     {
                         float t = i * 0.13f;
-                        w.NoiseBurst(t, 0.07f, 0.9f, w.Rnd(2200, 3000), 500, 38);
+                        w.NoiseBurst(t, 0.07f, 0.9f, w.Rnd(1620, 2270), 380, 38);
                         w.Thump(t, 140, 90, 0.5f, 45);
-                        w.Click(t, 0.6f, 2000f);
+                        w.NoiseBurst(t, .031f, .29f, 2450, 780, 90);
                     }
                     break;
                 case SfxId.Drink:
@@ -411,21 +277,12 @@ namespace Autonomia
                     w.NoiseBurst(0, 0.4f, 0.4f, 1800, 200, 8);
                     break;
                 case SfxId.ToolBreak:
-                    w.Click(0, 1f, 1500f);
-                    w.NoiseBurst(0, 0.1f, 0.9f, 7000, 1200, 40);
-                    w.Tone(0.01f, 1650, 0.4f, 16);
-                    w.Tone(0.01f, 2800, 0.25f, 24);
-                    w.Thump(0, 200, 90, 0.7f, 30);
+                    Contact(w,SfxKind.Break,175,2060,7,510);
                     break;
                 case SfxId.Craft:
-                    {
-                        // two soft bell notes, the second a fifth up
-                        float f = 523.25f;
-                        w.Tone(0, f, 0.5f, 7); w.Tone(0, f * 2f, 0.15f, 10);
-                        w.Tone(0.09f, f * 1.5f, 0.5f, 6.5f); w.Tone(0.09f, f * 3f, 0.14f, 9);
-                        w.Click(0, 0.3f, 3000f);
-                        break;
-                    }
+                    Contact(w,SfxKind.Place,152,1120,3,310);
+                    w.NoiseBurst(.085f,.115f,.37f,1650,180,34);
+                    break;
                 case SfxId.Land:
                     w.Thump(0, 120, 55, 1f, 24);
                     w.NoiseBurst(0, 0.1f, 0.7f, 1500, 100, 35);
@@ -486,7 +343,7 @@ namespace Autonomia
                     w.NoiseBurst(0, 0.12f, 0.2f, 5000, 1500, 30);
                     break;
             }
-            return w.Finish(id + "_" + variant);
+            return w.Finish(id + "_" + variant, .69f, .82f);
         }
 
         // ------------------------------------------------------------------ machine loops
