@@ -49,7 +49,7 @@ namespace Autonomia
             "6.4o", "4.2o2a2c2o", "3.o5ac2ao", "2.o2ad7ao", "2.o6ad3ao", "2.ob8abo", "3.o8bo", "4.8o",
         };
 
-        // A knapped flint shard (Oliver: pointy and sharp): a long blade with a needle tip at the top right, a
+        // A knapped flint blade (Oliver: thin and sharp): a long grey-brown blade with a needle tip at the top right, a
         // bright ridge down the middle, a dark facet on the far side and chalky cortex on the blunt butt.
         static readonly string[] FlintShard =
         {
@@ -223,7 +223,7 @@ namespace Autonomia
             {
                 case (ushort)ItemId.RecipeBook: look = new Look(Book, C(0.42f, 0.20f, 0.11f), C(0.80f, 0.62f, 0.25f), C(0.90f, 0.86f, 0.74f)); return true;
                 case (ushort)ItemId.Flint:
-                case (ushort)BlockType.FlintPebble: look = new Look(FlintShard, C(0.24f, 0.25f, 0.30f), C(0.80f, 0.77f, 0.69f), Color.white); return true;
+                case (ushort)BlockType.FlintPebble: look = new Look(FlintShard, C(0.45f, 0.42f, 0.41f), C(0.88f, 0.86f, 0.80f), Color.white); return true;
                 case (ushort)ItemId.IronPebble:
                 case (ushort)BlockType.IronPebble: look = new Look(IronLump, C(0.45f, 0.29f, 0.22f), C(0.88f, 0.48f, 0.20f), Color.white); return true;
                 case (ushort)ItemId.Chisel: look = new Look(ChiselShape, Wood, Steel, Color.white); return true;
