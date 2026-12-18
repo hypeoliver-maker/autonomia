@@ -17,6 +17,8 @@ namespace Autonomia
         public StructureKind Kind;
         public string Variant;
         public Vector3Int Origin;
+        /// <summary>Where you get in: the gate of a surface dungeon, or a spot where a cave breaks into an underground one.</summary>
+        public Vector3Int Entrance;
         public readonly List<StructureMarker> Guards = new List<StructureMarker>();     // Pos in world coordinates
         public readonly List<Vector3Int> Chickens = new List<Vector3Int>();
         public readonly List<Vector3Int> Lamps = new List<Vector3Int>();
@@ -124,8 +126,7 @@ namespace Autonomia
                     var bp = Blueprint(pick);
                     if (!TryStamp(c, bp, out var site)) continue;
                     found++;
-                    var at = site.Origin + new Vector3Int(bp.Size.x / 2, bp.GroundY, bp.Size.z / 2);
-                    foreach (var m in bp.Markers) if (m.Kind == MarkerKind.Entrance) at = site.Origin + m.Pos;
+                    var at = site.Entrance;
                     float d = Vector2.Distance(new Vector2(bx, bz), new Vector2(at.x, at.z));
                     if (!best.TryGetValue(pick.Kind, out var old) || d < old.dist)
                         best[pick.Kind] = (d, pick.Kind + " (" + bp.VariantName + ") at " + at.x + " " + at.y + " " + at.z + ", " + Mathf.RoundToInt(d) + " blocks away");
@@ -145,9 +146,8 @@ namespace Autonomia
 
         /// <summary>
         /// Checks that the dungeon fits here and writes its blocks into the chunk. Surface dungeons need
-        /// flat (within 2 blocks), dry, open ground with no trees. Buried ones must lie in soft stone with
-        /// rock above them, away from water, lava and oil; only the top of the entrance stair may pass
-        /// through dirt.
+        /// flat, dry, open ground with no trees. Underground ones lie deep in soft stone with no way up to
+        /// the surface, at a height where a cave breaks into them (see BuriedFloor).
         /// </summary>
         public static bool TryStamp(Chunk c, StructureBlueprint bp, out PlacedDungeon placed)
         {
@@ -159,19 +159,21 @@ namespace Autonomia
             bool buried = bp.Layer != StructureLayer.Surface;
 
             int floorY;
+            var entrance = new Vector3Int(size.x / 2, bp.GroundY, size.z / 2);
+            foreach (var m in bp.Markers) if (m.Kind == MarkerKind.Entrance) entrance = m.Pos;
             if (buried)
             {
-                var entrance = Vector3Int.zero;
-                foreach (var m in bp.Markers) if (m.Kind == MarkerKind.Entrance) entrance = m.Pos;
-                floorY = c.GroundAt(ox + entrance.x, oz + entrance.z) - bp.GroundY;
+                if (!BuriedFloor(c, bp, ox, oz, entrance, out floorY, out entrance)) return false;
             }
-            else floorY = MedianGround(c, ox, oz, size) - bp.GroundY;   // the level that needs the least digging and filling
-            if (floorY < 4 || floorY + size.y >= Chunk.H - 2) { LastReject = "out of the world's height"; return false; }
+            else
+            {
+                floorY = MedianGround(c, ox, oz, size) - bp.GroundY;   // the level that needs the least digging and filling
+                if (floorY < 4 || floorY + size.y >= Chunk.H - 2) { LastReject = "out of the world's height"; return false; }
+                if (!SurfaceFits(c, bp, ox, oz, floorY + bp.GroundY)) return false;
+                entrance = new Vector3Int(size.x / 2, bp.GroundY + 1, size.z / 2);     // the middle
+            }
 
             BlockType At(int x, int y, int z) => (BlockType)c.Blocks[Chunk.Index(x, y, z)];
-
-            if (!buried && !SurfaceFits(c, bp, ox, oz, floorY + bp.GroundY)) return false;
-            if (buried && !BuriedFits(c, bp, ox, oz, floorY)) return false;
 
             // Lowest listed y per column, for the foundation under surface dungeons.
             var lowest = buried ? null : new int[S * S];
@@ -193,6 +195,7 @@ namespace Autonomia
                     }
 
             placed = new PlacedDungeon { Kind = bp.Kind, Variant = bp.VariantName, Origin = new Vector3Int(c.X * S + ox, floorY, c.Z * S + oz) };
+            placed.Entrance = placed.Origin + entrance;
             foreach (var blk in bp.Blocks)
                 if (blk.Block == BlockType.Torch || blk.Block == BlockType.Lantern) placed.Lamps.Add(placed.Origin + blk.Pos);
             foreach (var m in bp.Markers)
@@ -246,43 +249,90 @@ namespace Autonomia
             return true;
         }
 
+        static bool Liquid(BlockType t) => t == BlockType.Water || t == BlockType.Lava || t == BlockType.Oil;
+
         /// <summary>
-        /// Buried: deep parts lie in soft stone (caves, ore and building stone are fine) above the layer's
-        /// bottom; parts within 6 blocks of the surface (the top of the stairs) may cut through dirt but not
-        /// trees; every dug room keeps at least one block of ground over it except at the stair top; and
-        /// nothing touches water, lava or oil.
+        /// Underground dungeons (Oliver: only found in caves and underground). Picks the floor height:
+        ///  - every block lies in soft stone (cave air, ore and building stone are fine) above the layer's
+        ///    bottom, with at least UndergroundCover blocks of rock between it and the ground, so nothing
+        ///    shows on the surface and there is no way down except through the caves (or by digging);
+        ///  - nothing touches water, lava or oil;
+        ///  - a cave breaks into its rooms in at least MinCaveOpenings blocks (cave air that the dungeon's
+        ///    own air touches), and no more than MaxCaveShare of its rooms are cave already.
+        /// Of the heights that work, the one with the most openings (up to 30), so a cave clearly leads in.
+        /// 'entrance' comes back as the opening nearest the blueprint's Entrance marker.
         /// </summary>
-        static bool BuriedFits(Chunk c, StructureBlueprint bp, int ox, int oz, int floorY)
+        static bool BuriedFloor(Chunk c, StructureBlueprint bp, int ox, int oz, Vector3Int mark, out int floorY, out Vector3Int entrance)
         {
-            int stairTop = bp.GroundY - 3;
+            floorY = 0; entrance = mark;
+            var size = bp.Size;
+            // The blueprint as a grid: 0 = not listed (the world's block stays), 1 = solid, 2 = air.
+            var grid = new byte[size.x * size.y * size.z];
+            int lo = 1, hi = Chunk.H - size.y - 2, airCells = 0;
             foreach (var blk in bp.Blocks)
             {
-                int x = ox + blk.Pos.x, y = floorY + blk.Pos.y, z = oz + blk.Pos.z;
-                int col = x + z * S, ground = c.GroundAt(x, z);
-                var t = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
-                if (t == BlockType.Water || t == BlockType.Lava || t == BlockType.Oil) { LastReject = "liquid in the way"; return false; }
-                if (blk.Block == BlockType.Air && blk.Pos.y < stairTop && y > ground - 2) { LastReject = "too close to the surface"; return false; }
-                if (y >= ground - 6)
+                int x = ox + blk.Pos.x, z = oz + blk.Pos.z, col = x + z * S;
+                lo = Mathf.Max(lo, c.SoftBottom[col] + 2 - blk.Pos.y);
+                hi = Mathf.Min(hi, c.GroundAt(x, z) - DungeonSettings.UndergroundCover - blk.Pos.y);
+                bool air = blk.Block == BlockType.Air;
+                grid[blk.Pos.x + size.x * (blk.Pos.z + size.z * blk.Pos.y)] = air ? (byte)2 : (byte)1;
+                if (air) airCells++;
+            }
+            if (lo > hi) { LastReject = "soft stone too thin here"; return false; }
+
+            bool Listed(int bx, int by, int bz) =>
+                bx >= 0 && by >= 0 && bz >= 0 && bx < size.x && by < size.y && bz < size.z && grid[bx + size.x * (bz + size.z * by)] != 0;
+
+            // Counts the openings at floor height fy; -1 if the dungeon can't go there.
+            string reject = "no cave breaks into it";
+            int Openings(int fy, bool pickEntrance, ref Vector3Int nearest)
+            {
+                int open = 0, overlap = 0, best = int.MaxValue;
+                foreach (var blk in bp.Blocks)
                 {
-                    if (t == BlockType.Log || t == BlockType.RubberLog || t == BlockType.Leaves || t == BlockType.LeavesLight || t == BlockType.PineNeedles)
-                    { LastReject = "a tree in the way"; return false; }
-                }
-                else
-                {
-                    if (y < c.SoftBottom[col] + 2) { LastReject = "reaches below the soft stone"; return false; }
+                    int x = ox + blk.Pos.x, y = fy + blk.Pos.y, z = oz + blk.Pos.z;
+                    var t = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
+                    if (Liquid(t)) { reject = "liquid in the way"; return -1; }
                     bool soft = t == BlockType.SoftStone || t == BlockType.Air || BlockInfo.IsOre(t)
                                 || (t >= BlockType.Marble && t <= BlockType.ChiseledSandstone);
-                    if (!soft) { LastReject = "not in soft stone (" + t + ")"; return false; }
-                }
-                if (blk.Block == BlockType.Air)
+                    if (!soft) { reject = "not in soft stone (" + t + ")"; return -1; }
+                    if (blk.Block != BlockType.Air) continue;
+                    if (t == BlockType.Air) overlap++;
+                    bool opening = false;
                     for (int d = 0; d < 6; d++)
                     {
-                        int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0), nz = z + (d == 4 ? 1 : d == 5 ? -1 : 0);
+                        int dx = d == 0 ? 1 : d == 1 ? -1 : 0, dy = d == 2 ? 1 : d == 3 ? -1 : 0, dz = d == 4 ? 1 : d == 5 ? -1 : 0;
+                        int nx = x + dx, nz = z + dz;
                         if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
-                        var n = (BlockType)c.Blocks[Chunk.Index(nx, ny, nz)];
-                        if (n == BlockType.Water || n == BlockType.Lava || n == BlockType.Oil) { LastReject = "next to water, lava or oil"; return false; }
+                        var n = (BlockType)c.Blocks[Chunk.Index(nx, y + dy, nz)];
+                        if (Liquid(n)) { reject = "next to water, lava or oil"; return -1; }
+                        if (n == BlockType.Air && !Listed(blk.Pos.x + dx, blk.Pos.y + dy, blk.Pos.z + dz)) opening = true;
                     }
+                    if (!opening) continue;
+                    open++;
+                    if (pickEntrance)
+                    {
+                        int dist = (blk.Pos - mark).sqrMagnitude;
+                        if (dist < best) { best = dist; nearest = blk.Pos; }
+                    }
+                }
+                if (open < DungeonSettings.MinCaveOpenings) { if (reject == null) reject = "no cave breaks into it"; return -1; }
+                if (overlap > DungeonSettings.MaxCaveShare * airCells) { reject = "a cave has swallowed it"; return -1; }
+                return open;
             }
+
+            int bestY = int.MinValue, bestScore = -1;
+            var unused = Vector3Int.zero;
+            for (int fy = lo; fy <= hi; fy++)
+            {
+                reject = null;
+                int open = Openings(fy, false, ref unused);
+                int score = Mathf.Min(open, 30);
+                if (score > bestScore) { bestScore = score; bestY = fy; }
+            }
+            if (bestScore < 0) { LastReject = reject ?? "no cave breaks into it"; return false; }
+            floorY = bestY;
+            Openings(floorY, true, ref entrance);
             return true;
         }
     }

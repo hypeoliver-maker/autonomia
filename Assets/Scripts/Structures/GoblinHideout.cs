@@ -1,20 +1,20 @@
 namespace Autonomia
 {
     /// <summary>
-    /// A small goblin hideout dug into soft stone: a narrow stair from a hidden hole in the ground (a few
-    /// leaf bushes around it) down to a hall, and one or two rooms behind it. 3 goblins, 2-3 crates.
+    /// A small goblin hideout dug deep into soft stone: a narrow tunnel the goblins dug in from the caves,
+    /// a hall, and one or two rooms behind it. 3 goblins, 2-3 crates. There is no way up to the surface:
+    /// the placer puts it where a cave breaks into it, so you find it by exploring the caves.
     ///
     /// Four layouts (Variant):
     ///   0 Den      hall, bunk room and a storeroom
     ///   1 Burrow   a winding passage to a den at the back
     ///   2 Vault    ruin-brick hall and a locked vault (plank door) with two crates
     ///   3 Lookout  a tall room with a plank balcony where a crossbowman keeps watch
-    /// Footprint 13 x 15. y 0 = floor, y 10 = ground at the stair top (GroundY).
+    /// Footprint 13 x 14. y 0 = floor.
     /// </summary>
     public static class GoblinHideout
     {
         public const int Variants = 4;
-        public const int Top = 10;
         static readonly string[] Names = { "Den", "Burrow", "Vault", "Lookout" };
 
         public static StructureBlueprint Generate(int seed) => Generate(seed, (int)((uint)seed % Variants));
@@ -30,26 +30,18 @@ namespace Autonomia
                 Seed = seed,
                 Variant = variant,
                 VariantName = Names[variant],
-                GroundY = Top,
+                GroundY = 0,
                 ChunksPerStructure = DungeonSettings.ChunksPer(StructureKind.GoblinHideout),
-                PlacementNote = "Buried in soft stone: blueprint y " + Top + " (the stair top) sits at ground level.",
+                PlacementNote = "Deep in soft stone with rock all round it and no way up to the surface; placed where a cave breaks into it.",
             };
             var rng = new System.Random(unchecked(seed * 3301 + 7));
             var wall = variant == 2 ? BlockType.RuinBrick : BlockType.SoftStone;
 
             if (variant == 2) b.Box(0, 0, 0, 10, 4, 4, BlockType.RuinBrick);            // brick-lined hall
             Dig(b, 1, 0, 9, 3, 3, wall);                                                   // the hall
-            // Stair up to the surface along +z at x 1..2, hidden by bushes at the top.
-            for (int z = 4; z <= 13; z++)
-            {
-                int f = z - 3;
-                b.Box(1, f, z, 2, f, z, BlockType.Planks);
-                b.Box(1, f + 1, z, 2, f + 3, z, BlockType.Air);
-            }
-            b.Box(1, Top + 1, 14, 2, Top + 3, 14, BlockType.Air);
-            foreach (var (x, y, z) in new[] { (0, Top + 1, 13), (3, Top + 1, 13), (0, Top + 1, 14), (3, Top + 1, 14), (0, Top + 2, 14), (3, Top + 2, 13) })
-                b.Set(x, y, z, BlockType.Leaves);
-            b.AddMarker(MarkerKind.Entrance, 1, Top + 1, 13, "hidden hole in the ground");
+            // The tunnel the goblins dug in from the caves, along +z at x 1..2 (no way up to the surface).
+            Dig(b, 1, 4, 2, 13, 3, BlockType.SoftStone);
+            b.AddMarker(MarkerKind.Entrance, 1, 1, 13, "end of the tunnel dug in from the caves");
             b.Set(9, 1, 0, BlockType.Torch);
 
             switch (variant)

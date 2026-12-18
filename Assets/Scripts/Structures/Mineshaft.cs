@@ -8,16 +8,17 @@ namespace Autonomia
     ///  - Goblin (working): every support standing, torches, crates of fresh ore, and a crew of goblins:
     ///    bombers that roam the tunnels plus warriors and a crossbowman on guard.
     ///
-    /// Shape: an entrance stair from the surface (log headframe on top) down to level A, a ramp down to
-    /// level B 8 blocks lower. Tunnels are 3 wide and 3 high with log posts and plank beams every 4 blocks.
-    /// Exposed ore shows in the walls. Four layouts (Variant):
+    /// Shape: level A with a long entry tunnel, a ramp down to level B 8 blocks lower. Tunnels are 3 wide
+    /// and 3 high with log posts and plank beams every 4 blocks. Exposed ore shows in the walls. There is
+    /// no way up to the surface: the placer puts the mine deep underground where a cave breaks into it, so
+    /// you only find it by exploring the caves (or by digging into it). Four layouts (Variant):
     ///   0 Crossroads  1 Comb (parallel side tunnels)  2 Storeroom (a big room on A, a loop on B)  3 Ore cavern
-    /// Footprint 18 x 18. y 0 = level B floor, y 8 = level A floor, y 20 = ground at the stair top (GroundY).
+    /// Footprint 18 x 18. y 0 = level B floor, y 8 = level A floor (GroundY).
     /// </summary>
     public static class Mineshaft
     {
         public const int Variants = 4;
-        public const int Size = 18, FloorA = 8, FloorB = 0, Top = 20;
+        public const int Size = 18, FloorA = 8, FloorB = 0;
         static readonly string[] Names = { "Crossroads", "Comb", "Storeroom", "Ore cavern" };
 
         struct Support { public bool AlongX; public int A, C, Floor; }
@@ -36,22 +37,19 @@ namespace Autonomia
                 Seed = seed,
                 Variant = variant,
                 VariantName = Names[variant],
-                GroundY = Top,
+                GroundY = FloorA,
                 ChunksPerStructure = DungeonSettings.ChunksPer(kind),
-                PlacementNote = "Buried in soft stone: blueprint y " + Top + " (the stair top) sits at ground level. Rock not listed stays as it is.",
+                PlacementNote = "Deep in soft stone with rock all round it and no way up to the surface; placed where a cave breaks into its tunnels. Rock not listed stays as it is.",
             };
             var rng = new System.Random(unchecked(seed * 4241 + (abandoned ? 17 : 29)));
             var supports = new List<Support>();
             var spots = new List<(int x, int y, int z)>();   // corridor centre cells for rubble, ore and guards
 
-            // Shared frame: corridor A, the stair up, the ramp down, corridor B.
+            // Shared frame: corridor A, the long entry tunnel (where a cave usually breaks in), the ramp
+            // down, corridor B. No way up to the surface: you find a mine by exploring the caves.
             Corridor(b, supports, spots, true, 3, 1, 16, FloorA);
-            Stairs(b, 1, 5, 16, FloorA + 1, +1, BlockType.Planks);
-            b.Box(1, Top + 1, 17, 2, Top + 3, 17, BlockType.Air);                  // step out onto the ground
-            b.Box(0, Top + 1, 16, 0, Top + 3, 16, BlockType.Log);                  // headframe
-            b.Box(3, Top + 1, 16, 3, Top + 3, 16, BlockType.Log);
-            b.Box(0, Top + 4, 16, 3, Top + 4, 16, BlockType.Planks);
-            b.AddMarker(MarkerKind.Entrance, 1, Top + 1, 16, "stairs to the surface");
+            Corridor(b, supports, spots, false, 2, 5, 17, FloorA);
+            b.AddMarker(MarkerKind.Entrance, 2, FloorA + 1, 17, "end of the entry tunnel (toward the caves)");
             Stairs(b, 15, 5, 12, FloorA - 1, -1, BlockType.SoftStone);              // ramp down to level B
             Corridor(b, supports, spots, true, 14, 1, 16, FloorB);
 
