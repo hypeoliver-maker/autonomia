@@ -83,8 +83,8 @@ namespace Autonomia
             {
                 float speed = sprint ? 6.5f : 4.5f;
                 var liquid = LiquidAt(world, transform.position);
-                if (liquid == BlockType.Lava) speed *= 0.3f;
-                else if (liquid == BlockType.Water) speed *= 0.55f;
+                var kind = LiquidSettings.For(liquid);   // Liquids/LiquidSettings.cs: water, oil, lava
+                if (kind != null) speed *= kind.PlayerSpeed;
                 velocity.x = wish.x * speed + push.x;
                 velocity.z = wish.z * speed + push.z;
                 push = Vector3.MoveTowards(push, Vector3.zero, 20f * dt);
@@ -92,7 +92,7 @@ namespace Autonomia
                 {
                     // Swimming: sink slowly, Space swims up.
                     velocity.y = Mathf.Max(velocity.y - 9f * dt, -2.5f);
-                    if (Input.GetKey(KeyCode.Space)) velocity.y = liquid == BlockType.Lava ? 1.5f : 3.2f;
+                    if (Input.GetKey(KeyCode.Space)) velocity.y = liquid == BlockType.Water ? 3.2f : 1.5f; // lava and oil are thick
                     fallStartY = transform.position.y; // water breaks a fall
                 }
                 else
@@ -100,10 +100,12 @@ namespace Autonomia
                     velocity.y = Mathf.Max(velocity.y - 28f * dt, -60f);
                     if (grounded && Input.GetKey(KeyCode.Space)) velocity.y = 8.6f;
                 }
-                if (liquid == BlockType.Lava)
+                float burn = kind != null ? kind.PlayerDamagePerSecond : 0f;
+                if (InFire(world, transform.position)) burn = Mathf.Max(burn, LiquidSettings.FireDamagePerSecond);
+                if (burn > 0f)
                 {
                     lavaTimer -= dt;
-                    if (lavaTimer <= 0f) { lavaTimer = 0.5f; Health.Damage(1); } // a heart per second
+                    if (lavaTimer <= 0f) { lavaTimer = 1f / burn; Health.Damage(1); } // lava: a heart per second
                 }
             }
 
@@ -208,7 +210,15 @@ namespace Autonomia
 
         float lavaTimer;
 
-        /// <summary>Water or lava the body is in (lava wins), or Air.</summary>
+        static bool InFire(VoxelWorld world, Vector3 p)
+        {
+            int x = Mathf.FloorToInt(p.x), z = Mathf.FloorToInt(p.z);
+            for (int y = Mathf.FloorToInt(p.y + 0.1f); y <= Mathf.FloorToInt(p.y + 1.2f); y++)
+                if (world.GetBlock(x, y, z) == BlockType.Fire) return true;
+            return false;
+        }
+
+        /// <summary>Water, oil or lava the body is in (lava wins, then oil), or Air.</summary>
         static BlockType LiquidAt(VoxelWorld world, Vector3 p)
         {
             var result = BlockType.Air;
@@ -217,7 +227,8 @@ namespace Autonomia
             {
                 var b = world.GetBlock(x, y, z);
                 if (b == BlockType.Lava) return BlockType.Lava;
-                if (b == BlockType.Water) result = BlockType.Water;
+                if (b == BlockType.Oil) result = BlockType.Oil;
+                else if (b == BlockType.Water && result == BlockType.Air) result = BlockType.Water;
             }
             return result;
         }

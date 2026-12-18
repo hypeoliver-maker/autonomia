@@ -60,6 +60,7 @@ namespace Autonomia
             Seed = seed;
             Mining.Seed = seed;
             if (Machines.Instance != null) Machines.Instance.Clear();
+            if (LiquidSystem.Instance != null) LiquidSystem.Instance.Clear();
             generator = new WorldGenerator(seed);
             material = mat;
             // Water uses its own see-through shader with the same block atlas.
@@ -81,6 +82,7 @@ namespace Autonomia
                 Sites?.Stamp(c, key, edits.ContainsKey(key));
                 ApplyEdits(c, key);
                 chunks[key] = c;
+                if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnChunkLoaded(cx, cz); // liquid that waited for this chunk flows on
             }
             return c;
         }
@@ -96,8 +98,39 @@ namespace Autonomia
             return (BlockType)c.Blocks[Chunk.Index(x - cx * S, y, z - cz * S)];
         }
 
+        /// <summary>Block at world coordinates if its chunk is loaded (never generates one). Liquids use this.</summary>
+        public bool TryGetBlock(int x, int y, int z, out BlockType b)
+        {
+            b = BlockType.Air;
+            if (y < 0 || y >= WorldSettings.Height || x < 0 || z < 0 || x >= WorldSettings.SizeBlocks || z >= WorldSettings.SizeBlocks) return false;
+            if (!chunks.TryGetValue(Key(x / S, z / S), out var c)) return false;
+            b = (BlockType)c.Blocks[Chunk.Index(x % S, y, z % S)];
+            return true;
+        }
+
+        public bool IsLoaded(int cx, int cz) => chunks.ContainsKey(Key(cx, cz));
+
+        /// <summary>Redraws the block at (x, y, z) without changing it (a liquid level changed).</summary>
+        public void MarkChanged(int x, int y, int z)
+        {
+            int cx = x / S, cz = z / S, lx = x - cx * S, lz = z - cz * S;
+            if (!chunks.TryGetValue(Key(cx, cz), out var c)) return;
+            Rebuild(c);
+            if (lx == 0) TouchNeighbour(cx - 1, cz, y, BlockType.Stone);
+            if (lx == S - 1) TouchNeighbour(cx + 1, cz, y, BlockType.Stone);
+            if (lz == 0) TouchNeighbour(cx, cz - 1, y, BlockType.Stone);
+            if (lz == S - 1) TouchNeighbour(cx, cz + 1, y, BlockType.Stone);
+        }
+
         internal bool HasEdit(Vector3Int p) =>
             edits.TryGetValue(Key(p.x / S, p.z / S), out var own) && own.ContainsKey(Chunk.Index(p.x % S, p.y, p.z % S));
+
+        /// <summary>Drops the remembered edit at (x, y, z) without changing the block: the block is back to
+        /// what the generator makes there (liquid that ran into an open cave and drained away again).</summary>
+        public void ForgetEdit(int x, int y, int z)
+        {
+            if (edits.TryGetValue(Key(x / S, z / S), out var own)) own.Remove(Chunk.Index(x % S, y, z % S));
+        }
 
         // ---- player edits ----
 
@@ -111,7 +144,7 @@ namespace Autonomia
                     int y = kv.Key / (S * S);
                     if (kv.Value != (byte)BlockType.Air) { if (y > c.MaxY) c.MaxY = y; if (y < c.MinY) c.MinY = y; }
                     else if (y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);
-                    if (kv.Value == (byte)BlockType.Air || kv.Value == (byte)BlockType.Water) c.Open[y] = true; // the mesher skips closed slices
+                    if (kv.Value == (byte)BlockType.Air || !BlockInfo.IsOpaque((BlockType)kv.Value) || BlockInfo.IsLiquid((BlockType)kv.Value)) c.Open[y] = true; // the mesher skips closed slices
                 }
             }
             // A hole mined at the edge of a neighbouring chunk exposes faces of this chunk: let the mesher see them.
@@ -145,6 +178,7 @@ namespace Autonomia
             var before = (BlockType)c.Blocks[idx];
             c.Blocks[idx] = (byte)type;
             if (Machines.Instance != null) Machines.Instance.OnBlockChanged(x, y, z, before, type);
+            if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnBlockChanged(x, y, z, before, type); // wakes liquid next to it
 
             int key = Key(cx, cz);
             if (!edits.TryGetValue(key, out var own)) edits[key] = own = new Dictionary<int, byte>();
@@ -152,7 +186,7 @@ namespace Autonomia
 
             if (type != BlockType.Air) { if (y > c.MaxY) c.MaxY = y; if (y < c.MinY) c.MinY = y; }
             else if (y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);
-            if (type == BlockType.Air || type == BlockType.Water) c.Open[y] = true; // the mesher skips closed slices
+            if (type == BlockType.Air || !BlockInfo.IsOpaque(type) || BlockInfo.IsLiquid(type)) c.Open[y] = true; // the mesher skips closed slices
 
             Rebuild(c);
             if (lx == 0) TouchNeighbour(cx - 1, cz, y, type);

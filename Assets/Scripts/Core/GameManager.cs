@@ -48,7 +48,7 @@ namespace Autonomia
             GameSettings.Apply();
 
             var shader = Resources.Load<Shader>("VoxelUnlit");
-            material = new Material(shader) { mainTexture = BlockAtlas.Create() };
+            material = new Material(shader) { mainTexture = BlockAtlas.Create(detailed: true) };
 
             World = new GameObject("World").AddComponent<VoxelWorld>();
 
@@ -90,6 +90,7 @@ namespace Autonomia
             gameObject.AddComponent<CombatHud>();
             if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();   // automatic check of the built game (-smoketest)
             gameObject.AddComponent<Machines>();   // crates, kilns, generators, furnaces, batteries, solar (Assets/Scripts/Machines/)
+            gameObject.AddComponent<LiquidSystem>();  // flowing water, oil and lava, fire (Assets/Scripts/Liquids/)
             gameObject.AddComponent<LightSystem>();   // torches, lanterns, helmet lamp (Assets/Scripts/Lighting/)
             gameObject.AddComponent<WeatherSystem>(); // rain, dry thunderstorm, fog (Assets/Scripts/Weather/)
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
@@ -123,6 +124,7 @@ namespace Autonomia
             World.Init(d.seed, material, d);
             World.ImportEdits(d.edits);
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
+            if (LiquidSystem.Instance != null) LiquidSystem.Instance.Import(d.liquidLevels, d.liquidQueue);
             MapSystem.Instance?.Load(d);
             Inventory.Clear();
             if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
@@ -203,6 +205,28 @@ namespace Autonomia
 
         public void SetDevMode(bool on) => Player.SetDevMode(on);
 
+        /// <summary>Dev mode: F7 prints oil pool numbers, F8 / F9 / F10 put a water / oil / lava source where you look.</summary>
+        void LiquidDebugKeys()
+        {
+            if (Input.GetKeyDown(KeyCode.F7) && World.Generator != null)
+            {
+                var p = Player.transform.position;
+                string stats = World.Generator.Oil.Stats(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z), 2400);
+                Debug.Log(stats);
+                try { System.IO.File.WriteAllText(System.IO.Path.Combine(Application.persistentDataPath, "oil-stats.txt"), stats); } catch (System.Exception) { }
+                var lines = stats.Split('\n');
+                ShowToast(lines.Length > 5 ? lines[4].Trim() + " / " + lines[5].Trim() : stats);
+            }
+            BlockType put = Input.GetKeyDown(KeyCode.F8) ? BlockType.Water : Input.GetKeyDown(KeyCode.F9) ? BlockType.Oil : Input.GetKeyDown(KeyCode.F10) ? BlockType.Lava : BlockType.Air;
+            if (put == BlockType.Air || LiquidSystem.Instance == null) return;
+            var eye = Player.CameraPivot;
+            Vector3Int at;
+            if (BlockInteraction.Raycast(World, eye.position, eye.forward, 8f, out _, out var before)) at = before;
+            else { var q = eye.position + eye.forward * 4f; at = new Vector3Int(Mathf.FloorToInt(q.x), Mathf.FloorToInt(q.y), Mathf.FloorToInt(q.z)); }
+            LiquidSystem.Instance.PlaceSource(at.x, at.y, at.z, put);
+            ShowToast(put + " source placed");
+        }
+
         public void SetPaused(bool paused)
         {
             Paused = paused;
@@ -279,6 +303,7 @@ namespace Autonomia
             {
                 if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
                 if (Input.GetKeyDown(KeyCode.F2) && Player.DevMode) GiveDevKit();
+                if (Player.DevMode) LiquidDebugKeys();   // F7 oil numbers, F8 water, F9 oil, F10 lava at the cursor
                 bool typing = MapSystem.TextFocused || (InventoryOpen && ItemBook.TextFocused);   // a text box has the keyboard
                 if (Input.GetKeyDown(KeyCode.E) && !typing) SetInventoryOpen(!InventoryOpen);
                 if (Input.GetKeyDown(KeyCode.M) && !typing)   // the map (Assets/Scripts/Map/)
@@ -287,9 +312,9 @@ namespace Autonomia
                     else if (!InventoryOpen) OpenScreen(UiScreen.Map, null);
                 }
                 for (int i = 0; i < Inventory.HotbarSize; i++)
-                    if (Input.GetKeyDown(KeyCode.Alpha1 + i) && !typing) Inventory.Selected = i;
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + i) && !typing && !InventoryOpen) Inventory.Selected = i;
                 float wheel = Input.GetAxis("Mouse ScrollWheel");
-                if (Screen == UiScreen.Map) { }   // the wheel zooms the map
+                if (InventoryOpen) { }   // the active panel owns the wheel
                 else if (wheel > 0f) Inventory.Scroll(-1);
                 else if (wheel < 0f) Inventory.Scroll(1);
                 if (Inventory.Selected != lastSelected) { lastSelected = Inventory.Selected; Sfx.HotbarTick(); }

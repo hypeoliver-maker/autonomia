@@ -70,11 +70,16 @@ namespace Autonomia
         RichGoldOre = 55,
         RichCobaltineOre = 56,
         RichUraniumOre = 57,
+        // Liquids and fire (Assets/Scripts/Liquids/, oil pools in World/OilPools.cs).
+        Oil = 58,            // black crude oil: a slow liquid, burns when it touches fire or lava
+        Fire = 59,           // burning oil: not solid, burns out after a few seconds and sets oil next to it alight
+        OilStone = 60,       // regular stone stained with oil seeping out of a pool nearby
     }
 
     public static class BlockInfo
     {
-        public const int TileCount = 48;
+        public const int BaseTileCount = 51; // 48 oil, 49 fire, 50 oil-stained stone
+        public const int TileCount = BaseTileCount + MachinePanels.ExtraTiles;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -82,7 +87,7 @@ namespace Autonomia
         // 20 log side, 21 log end, 22 leaves, 23 light leaves, 24 pine needles, 25 lava,
         // 26 generator, 27 electric furnace, 28 blast furnace, 29 solar panel, 30 copper wire,
         // 31 insulated copper wire, 32 transport pipe.
-        // face: 0 = top, 1 = bottom, 2 = side.
+        // 0 top, 1 bottom, 2 front/back, 3 left/right (machine service panels).
         public static int Tile(BlockType type, int face)
         {
             if (IsRichOre(type)) type = BaseOre(type); // same picture, the mesher tints it
@@ -104,32 +109,35 @@ namespace Autonomia
                 case BlockType.GoldOre: return 14;
                 case BlockType.CobaltineOre: return 15;
                 case BlockType.UraniumOre: return 16;
-                case BlockType.ClayKiln: return 17;
+                case BlockType.ClayKiln: return MachinePanels.Face(8, face);
                 case BlockType.SoftStone: return 18;
                 case BlockType.HardStone: return 19;
-                case BlockType.Log: return face == 2 ? 20 : 21;
+                case BlockType.Log: return face >= 2 ? 20 : 21;
                 case BlockType.Leaves: return 22;
                 case BlockType.LeavesLight: return 23;
                 case BlockType.PineNeedles: return 24;
                 case BlockType.Lava: return 25;
-                case BlockType.Generator: return 26;
-                case BlockType.ElectricFurnace: return 27;
-                case BlockType.BlastFurnace: return 28;
-                case BlockType.SolarPanel: return 29;
+                case BlockType.Generator: return MachinePanels.Face(0, face);
+                case BlockType.ElectricFurnace: return MachinePanels.Face(1, face);
+                case BlockType.BlastFurnace: return MachinePanels.Face(2, face);
+                case BlockType.SolarPanel: return MachinePanels.Face(3, face);
                 case BlockType.CopperWire: return 30;
                 case BlockType.InsulatedCopperWire: return 31;
                 case BlockType.TransportPipe: return 32;
-                case BlockType.ItemPump: return 46;
+                case BlockType.ItemPump: return MachinePanels.Face(6, face);
                 case BlockType.RuinBrick: return 47;
+                case BlockType.Oil: return 48;
+                case BlockType.Fire: return 49;
+                case BlockType.OilStone: return 50;
                 case BlockType.Planks: return 33;
                 case BlockType.CraftingTable: return face == 0 ? 34 : face == 1 ? 33 : 35;
-                case BlockType.Crate: return 36;
-                case BlockType.BatteryBox: return 37;
-                case BlockType.RubberLog: return face == 2 ? 38 : 21;
+                case BlockType.Crate: return MachinePanels.Face(7, face);
+                case BlockType.BatteryBox: return MachinePanels.Face(4, face);
+                case BlockType.RubberLog: return face >= 2 ? 38 : 21;
                 case BlockType.FlintPebble: return 39;
                 case BlockType.IronPebble: return 40;
                 case BlockType.Glass: return 41;
-                case BlockType.Grinder: return 42;
+                case BlockType.Grinder: return MachinePanels.Face(5, face);
                 case BlockType.TreeTapBlock: return 43;
                 case BlockType.Torch: return 44;
                 case BlockType.Lantern: return 45;
@@ -141,13 +149,13 @@ namespace Autonomia
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
         public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.TransportPipe;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone, walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble;
@@ -162,7 +170,7 @@ namespace Autonomia
         public static bool IsLight(BlockType type) => type == BlockType.Torch || type == BlockType.Lantern;
 
         /// <summary>Blocks you can target with the mouse (break, open). Pebbles count; air and liquids do not.</summary>
-        public static bool IsTargetable(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Lava;
+        public static bool IsTargetable(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire;
 
         public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog;
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
@@ -180,9 +188,9 @@ namespace Autonomia
         /// <summary>Iron ore -> rich iron ore. Not an ore: returned as it is.</summary>
         public static BlockType RichOf(BlockType type) => type >= BlockType.CoalOre && type <= BlockType.UraniumOre ? (BlockType)(type + RichOffset) : type;
 
-        public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava;
+        public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava || type == BlockType.Oil;
 
         /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
-        public static bool Glows(BlockType type) => type == BlockType.Lava || IsLight(type);
+        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type);
     }
 }

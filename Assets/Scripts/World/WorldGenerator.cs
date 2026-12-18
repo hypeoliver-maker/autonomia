@@ -58,6 +58,7 @@ namespace Autonomia
 
         /// <summary>The cave carver for this seed (also answers "is there a cave entrance here").</summary>
         public readonly Caves Caves;
+        public readonly OilPools Oil;   // underground oil lakes, springs and seeps (World/OilPools.cs)
 
         readonly int pondCellsPerSide;
         readonly Pond[] ponds;      // worked out the first time a square is needed (the world has 15,625 squares)
@@ -92,6 +93,7 @@ namespace Autonomia
             ponds = new Pond[pondCellsPerSide * pondCellsPerSide];
             pondDone = new bool[ponds.Length];
             Caves = new Caves(this, seed);
+            Oil = new OilPools(this);
         }
 
         Pond GetPond(int cx, int cz)
@@ -375,6 +377,7 @@ namespace Autonomia
             c.MaxY = maxY;
 
             Caves.Carve(c, caveGround, colHard, colSoft);
+            Oil.Stamp(c);   // oil pools: only the parts sealed in by rock
             c.UpdateOpenSlices();
 
             // Nature (Assets/Scripts/Nature/): ore veins in the stone, small bonus veins in bare cave walls
@@ -417,14 +420,14 @@ namespace Autonomia
             }
         }
 
-        public void StoneLayers(int x, int z, out int hardTop, out int softBottom)
-        {
-            hardTop = HardStoneTop + Round(8f * Noise.Fbm(x / 70f, z / 70f, strataHardSeed, 2));
         /// <summary>
         /// Where the stone layers change at this column: hard stone is below hardTop, regular stone
         /// from hardTop up to softBottom, soft stone above that up to the dirt. Each border wobbles by
         /// up to about 8 blocks.
         /// </summary>
+        public void StoneLayers(int x, int z, out int hardTop, out int softBottom)
+        {
+            hardTop = HardStoneTop + Round(8f * Noise.Fbm(x / 70f, z / 70f, strataHardSeed, 2));
             softBottom = SoftStoneBottom + Round(8f * Noise.Fbm(x / 70f, z / 70f, strataSoftSeed, 2));
         }
 

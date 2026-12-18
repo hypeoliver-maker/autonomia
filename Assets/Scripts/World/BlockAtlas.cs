@@ -10,106 +10,26 @@ namespace Autonomia
     {
         const int Tile = 16;
 
-        // Fleck colors for tiles 8..16: coal, iron, copper, tin, zinc, nickel, gold, cobaltine, uranium.
-        static readonly Color[] OreColors =
-        {
-            new Color(0.08f, 0.08f, 0.09f),
-            new Color(0.80f, 0.60f, 0.48f),
-            new Color(0.85f, 0.48f, 0.25f),
-            new Color(0.82f, 0.84f, 0.86f),
-            new Color(0.62f, 0.72f, 0.76f),
-            new Color(0.62f, 0.70f, 0.60f),
-            new Color(0.96f, 0.82f, 0.20f),
-            new Color(0.15f, 0.35f, 0.90f),
-            new Color(0.45f, 0.90f, 0.25f),
-        };
-
         // ---- Industrial look: worn steel, grime, rust, hazard stripes (machines and man-made blocks). ----
         static readonly Color SteelDark = new Color(0.095f, 0.115f, 0.14f);
         static readonly Color Steel = new Color(0.29f, 0.34f, 0.37f);
         static readonly Color SteelLight = new Color(0.59f, 0.64f, 0.65f);
-        static readonly Color Rust = new Color(0.40f, 0.24f, 0.14f);
-        static readonly Color HazardYellow = new Color(0.80f, 0.60f, 0.12f);
         static readonly Color Copper = new Color(0.71f, 0.40f, 0.24f);
 
         /// <summary>Repeatable 0..1 noise for one pixel of one tile.</summary>
-        static float Hash(int x, int y, int salt)
+        internal static float Hash(int x, int y, int salt)
         {
             uint h = (uint)(x * 73856093) ^ (uint)(y * 19349663) ^ (uint)(salt * 83492791);
             h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
             return (h & 0xFFFF) / 65535f;
         }
 
-        /// <summary>
-        /// A riveted steel plate: dark seam round the edge, lit top-left bevel, shaded bottom-right,
-        /// a rivet in each corner, grime that gathers towards the bottom and a few rust specks.
-        /// (Texture y runs upwards: y = 0 is the bottom row.)
-        /// </summary>
-        static Color Plate(int x, int y, int salt, Color body)
-        {
-            if (x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1) return SteelDark;
-            if ((x == 2 || x == Tile - 3) && (y == 2 || y == Tile - 3)) return SteelLight;          // rivet head
-            if ((x == 3 || x == Tile - 2) && (y == 1 || y == Tile - 4)) return SteelDark;           // rivet shadow
-            Color c = body;
-            if (x == 1 || y == Tile - 2) c = Color.Lerp(c, SteelLight, 0.45f);
-            else if (x == Tile - 2 || y == 1) c = Color.Lerp(c, SteelDark, 0.45f);
-            float n = Hash(x, y, salt);
-            c = Color.Lerp(c, SteelDark, Mathf.Clamp01((7f - y) / 7f) * 0.35f + n * 0.12f);
-            // Broken diagonal scuffs catch light on the upper edge of the steel.
-            if ((x + 2 * y + salt) % 13 == 0 && n > 0.6f) c = Color.Lerp(c, SteelLight, 0.42f);
-            if (n > 0.965f) c = Color.Lerp(c, Rust, 0.8f);
-            return c;
-        }
-
-        /// <summary>Diagonal yellow and black warning stripes.</summary>
-        static Color Hazard(int x, int y) => ((x + y) / 2) % 2 == 0 ? HazardYellow : SteelDark;
-
-        /// <summary>Dark steel floor grating, the background of wires and pipes.</summary>
-        static Color Grate(int x, int y) => (x % 4 == 0 || y % 4 == 0) ? SteelDark * 0.7f : SteelDark * 1.6f;
-
-        /// <summary>Machine, wire and pipe tiles 26 to 32: heavy, worn, industrial steel.</summary>
-        static Color MachineColor(int tile, int x, int y, out float spread)
+        // Wires and transparent pipe windows retain their original 16 px UVs.
+        static Color CableColor(int tile, int x, int y, out float spread)
         {
             spread = 0.06f;
             switch (tile)
             {
-                case 26: // generator: dark riveted casing, fire behind a grate, a hazard band above it
-                    if (x >= 4 && x <= 11 && y >= 3 && y <= 8)
-                    {
-                        if (x == 4 || x == 11 || y == 3 || y == 8) return SteelDark;
-                        if (x % 2 == 1) return new Color(0.20f, 0.20f, 0.22f); // grate bars
-                        return Color.Lerp(new Color(1.00f, 0.78f, 0.25f), new Color(0.75f, 0.18f, 0.04f), (y - 4) / 3f);
-                    }
-                    if (y >= 10 && y <= 11 && x >= 3 && x <= 12) return Hazard(x, y);
-                    return Plate(x, y, tile, Steel * 0.85f);
-                case 27: // electric furnace: lighter steel, a window onto a glowing heating coil, vents, power light
-                    if (x >= 3 && x <= 12 && y >= 3 && y <= 9)
-                    {
-                        if (x == 3 || x == 12 || y == 3 || y == 9) return SteelDark;
-                        bool coil = ((y == 5 || y == 7) && x >= 5 && x <= 10) || (x == 10 && y == 6) || (x == 5 && (y == 4 || y == 8));
-                        if (coil) return new Color(1.00f, 0.45f, 0.12f);
-                        return (y == 4 || y == 6 || y == 8) ? new Color(0.28f, 0.10f, 0.04f) : new Color(0.08f, 0.06f, 0.06f);
-                    }
-                    if (y == 12 && x >= 4 && x <= 9 && x % 2 == 0) return SteelDark;           // vent slots
-                    if (y == 12 && (x == 11 || x == 12)) return new Color(0.25f, 0.85f, 0.90f); // power light
-                    return Plate(x, y, tile, Steel * 1.1f);
-                case 28: // blast furnace: sooty black iron plates around a red-hot mouth
-                    if (x >= 4 && x <= 11 && y >= 3 && y <= 8)
-                    {
-                        if (y == 8) return SteelDark; // lintel
-                        return Color.Lerp(new Color(1.00f, 0.55f, 0.12f), new Color(0.70f, 0.10f, 0.03f), (y - 3) / 4f);
-                    }
-                    {
-                        Color b = Plate(x, y, tile, new Color(0.20f, 0.19f, 0.20f));
-                        if (y % 5 == 0) b = SteelDark;                                              // plate seams
-                        if (x >= 4 && x <= 11 && y >= 9 && y <= 11) b = Color.Lerp(b, Color.black, 0.5f); // soot
-                        return b;
-                    }
-                case 29: // solar panel: dark cells in a grey grid inside a steel frame
-                    if (x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1) return SteelDark;
-                    if (x == 1 || y == 1 || x == Tile - 2 || y == Tile - 2) return Steel;
-                    if (x % 4 == 1 || y % 4 == 1) return new Color(0.45f, 0.47f, 0.50f);
-                    return (x - y == 4 && x < 10) ? new Color(0.30f, 0.38f, 0.55f) : new Color(0.06f, 0.10f, 0.22f);
                 // Wires are thin cables (see ChunkMesher.AddWire). Their sides read this tile with x running
                 // along the cable and y across it, so the pattern repeats every 4 or 8 pixels and joins up from
                 // block to block. The cut end of a cable reads a small square at the bottom of the tile.
@@ -155,205 +75,462 @@ namespace Autonomia
             }
         }
 
-        // Tier 0 / tier 1 blocks (tiles 33..43): weathered wood, steel fittings, worn machines.
+        // Legacy swatches for small models and liquid effects.
         static Color GameplayColor(int tile, int x, int y, out float spread)
         {
-            var plank = new Color(0.50f, 0.41f, 0.30f);     // weathered, a bit grey
-            var plankDark = new Color(0.27f, 0.22f, 0.16f);
             spread = 0.10f;
             switch (tile)
             {
-                case 47: // Staggered ashlar with damp joints and chipped edges.
-                    int u = (x + (y / 4 % 2) * 4) % 8;
-                    if (u == 0 || y % 4 == 0 || (u == 1 && Hash(x, y, tile) > 0.78f)) return new Color(0.18f, 0.21f, 0.22f);
-                    return Color.Lerp(new Color(0.35f, 0.40f, 0.41f), new Color(0.49f, 0.46f, 0.39f),
-                        Hash((x + (y / 4 % 2) * 4) / 8, y / 4, tile)) * (y % 4 == 3 ? 1.18f : 1f);
-                case 46: // Pump intake, copper impeller and striped housing.
-                    if (y == 2 || y == 13) return Hazard(x, y);
-                    int dx = x - 8, dy = y - 8;
-                    int radius = dx * dx + dy * dy;
-                    if (radius < 4) return SteelLight;
-                    if (radius < 19) return dx * dy > 0 ? Copper : SteelDark;
-                    if (radius < 26) return SteelLight;
-                    return Plate(x, y, tile, Steel * 0.74f);
-                case 33: // planks: horizontal boards, nailed down
-                    if (y % 4 == 0 || (x + (y / 4) * 5) % 16 == 0) return plankDark;
-                    if ((x == 2 || x == 13) && y % 4 == 2) return SteelDark; // nail heads
-                    return plank;
-                case 34: // crafting table top: a steel work surface with a scribed 3 x 3 grid, wooden rim
-                    spread = 0.06f;
-                    if (x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1) return plankDark;
-                    if (x % 5 == 0 || y % 5 == 0) return SteelDark * 1.3f;
-                    return Color.Lerp(Color.Lerp(Steel, SteelLight, 0.3f), SteelDark, Hash(x, y, tile) * 0.2f);
-                case 35: // crafting table side: planks with a steel tool rack and hanging tools
-                    if (y >= 10 && y <= 11 && x >= 2 && x <= 13) return Steel;
-                    if (y >= 6 && y <= 9 && (x == 4 || x == 8 || x == 11)) return SteelLight;
-                    return y % 4 == 0 ? plankDark : plank;
-                case 36: // crate: boards with bolted steel corner brackets and a steel band
-                    if ((x <= 3 || x >= 12) && (y <= 3 || y >= 12))
-                        return ((x == 2 || x == 13) && (y == 2 || y == 13)) ? SteelLight : Steel;
-                    if (x <= 1 || y <= 1 || x >= 14 || y >= 14) return plankDark;
-                    if (y == 7 || y == 8) return Steel * 0.8f;
-                    return y % 4 == 0 ? Color.Lerp(plank, plankDark, 0.5f) : plank;
-                case 37: // battery box: dark riveted case, copper terminals, charge bar, warning stripes
-                    spread = 0.06f;
-                    if (y >= 12 && y <= 14 && (x == 4 || x == 11)) return Copper;
-                    if (y >= 5 && y <= 9 && x >= 3 && x <= 12)
+                case 48: // crude oil: near black with a faint oily rainbow sheen
+                    spread = 0.05f;
                     {
-                        if (y == 5 || y == 9 || x == 3 || x == 12) return SteelDark;
-                        return x <= 9 ? new Color(0.25f, 0.85f, 0.30f) : new Color(0.08f, 0.20f, 0.10f);
+                        float sheen = Mathf.Sin((x + y * 0.6f) * 0.7f) * 0.5f + 0.5f;
+                        var dark = new Color(0.035f, 0.032f, 0.04f);
+                        if (Hash(x, y, 48) > 0.93f) return new Color(0.16f, 0.12f, 0.20f);
+                        return Color.Lerp(dark, new Color(0.10f, 0.08f, 0.13f), sheen * 0.6f);
                     }
-                    if (y >= 2 && y <= 3 && x >= 2 && x <= 13) return Hazard(x, y);
-                    return Plate(x, y, tile, new Color(0.22f, 0.22f, 0.24f));
-                case 38: // rubber log side: pale bark with dark sap streaks (nature: unchanged)
-                    spread = 0.14f;
-                    return x % 5 == 0 ? new Color(0.30f, 0.27f, 0.18f) : ((x * 3 + y) % 11 == 0 ? new Color(0.85f, 0.78f, 0.40f) : new Color(0.55f, 0.50f, 0.36f));
+                case 49: // fire: yellow at the bottom, orange flames thinning upwards
+                    spread = 0.08f;
+                    {
+                        float flame = (1f - y / 16f) * (0.75f + 0.25f * Mathf.Sin(x * 1.7f + y * 0.9f));
+                        if (flame < 0.25f) return new Color(0.55f, 0.12f, 0.03f);
+                        return Color.Lerp(new Color(1.00f, 0.38f, 0.06f), new Color(1.00f, 0.92f, 0.45f), Mathf.Clamp01((flame - 0.25f) * 1.6f));
+                    }
+                case 50: // oil-stained stone: grey stone with black streaks running down
+                    spread = 0.12f;
+                    if ((x * 5 + 3) % 7 < 2 && Hash(x, y / 3, 50) > 0.35f) return new Color(0.06f, 0.055f, 0.06f);
+                    return Hash(x / 2, y / 2, 51) > 0.8f ? new Color(0.30f, 0.30f, 0.30f) : new Color(0.40f, 0.42f, 0.43f);
                 case 39: // flint: dark glassy grey-black
                     spread = 0.30f;
                     return (x + y) % 5 == 0 ? new Color(0.45f, 0.45f, 0.50f) : new Color(0.16f, 0.16f, 0.19f);
-                case 42: // grinder: riveted steel, a dark mouth full of grinding teeth, warning stripes
-                    spread = 0.06f;
-                    if (y >= 6 && y <= 11 && x >= 3 && x <= 12)
-                    {
-                        if (y == 6 || y == 11 || x == 3 || x == 12) return SteelDark;
-                        return ((x + y) % 3 == 0) ? new Color(0.75f, 0.75f, 0.78f) : new Color(0.08f, 0.08f, 0.09f);
-                    }
-                    if (y >= 2 && y <= 3 && x >= 2 && x <= 13) return Hazard(x, y);
-                    return Plate(x, y, tile, Steel);
-                case 44: // torch: a brown stick topped by a bright flame (the block glows by itself)
-                    spread = 0.06f;
-                    if (y >= 10) return y >= 13 ? new Color(1.00f, 0.95f, 0.60f) : new Color(1.00f, 0.62f, 0.15f);
-                    return y == 9 ? new Color(0.22f, 0.12f, 0.06f) : (x % 5 == 0 ? new Color(0.30f, 0.19f, 0.10f) : new Color(0.46f, 0.31f, 0.17f));
-                case 45: // lantern: dark iron frame around a warm glowing glass
-                    spread = 0.05f;
-                    if (x <= 1 || x >= Tile - 2 || y <= 1 || y >= Tile - 2 || (x == 7 || x == 8)) return SteelDark;
-                    return Color.Lerp(new Color(1.00f, 0.85f, 0.40f), new Color(1.00f, 0.55f, 0.12f), Mathf.Abs(y - 8f) / 7f);
                 case 43: // tree tap: light wood spout with a dark sap drop
                     spread = 0.10f;
-                    return (x >= 6 && x <= 9 && y <= 5) ? new Color(0.85f, 0.78f, 0.40f) : new Color(0.72f, 0.56f, 0.34f);
-                case 41: // glass: a grimy pane in a steel frame, with a glint
-                    spread = 0.04f;
-                    if (x == 0 || y == 0 || x == Tile - 1 || y == Tile - 1) return SteelDark;
-                    if (x == 1 || y == 1 || x == Tile - 2 || y == Tile - 2) return Steel;
-                    if ((x - y == 3 || x - y == 4) && x < 10) return new Color(0.90f, 0.93f, 0.95f);
-                    return Color.Lerp(new Color(0.66f, 0.74f, 0.78f), new Color(0.40f, 0.42f, 0.40f), Mathf.Clamp01((5f - y) / 5f) * 0.5f);
+                    // four 8 x 8 swatches the 3D tap model samples: copper spout (top left), gray bucket (top right), dark rim (bottom left), sap (bottom right)
+                    if (y >= 8) return x < 8 ? (((x + y) & 3) == 0 ? new Color(0.82f, 0.36f, 0.22f) : new Color(0.70f, 0.27f, 0.16f)) : (((x * 3 + y) % 7) == 0 ? new Color(0.70f, 0.72f, 0.74f) : new Color(0.55f, 0.58f, 0.61f));
+                    return x < 8 ? new Color(0.17f, 0.17f, 0.19f) : (((x + y) & 1) == 0 ? new Color(0.78f, 0.55f, 0.20f) : new Color(0.70f, 0.47f, 0.15f));
                 default: // 40 iron pebble: rusty brown with orange specks
                     spread = 0.25f;
                     return (x * 7 + y * 3) % 6 == 0 ? new Color(0.85f, 0.45f, 0.20f) : new Color(0.45f, 0.30f, 0.24f);
             }
         }
 
-        public static Texture2D Create()
+        // Coordinates start at the lower left, like the chunk UVs. Strokes wrap over
+        // all four edges so larger marks can continue across adjacent blocks.
+        internal const int Size = 32;
+        static Color Ink(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+        static Color Shade(Color c, float value) => new Color(c.r * value, c.g * value, c.b * value, c.a);
+
+        // Coal, iron, copper, tin, zinc, nickel, gold, cobaltine and uranium.
+        static readonly int[] Minerals =
         {
-            var tex = new Texture2D(Tile * BlockInfo.TileCount, Tile, TextureFormat.RGBA32, false)
+            0x34383b, 0xc28b6c, 0xd27543, 0xbfc6bf, 0x79a6b0,
+            0x8eab84, 0xe7af41, 0x497dcc, 0x96bf54
+        };
+
+        // Periodic value noise on a coarse grid. Use broad patches and a few
+        // stepped shades rather than an independent brightness roll on each pixel.
+        static float Field(int x, int y, int w, int h, int seed)
+        {
+            int u = (x & 31) / w, v = (y & 31) / h;
+            int right = (u + 1) % (Size / w), up = (v + 1) % (Size / h);
+            float a = (x & (w - 1)) / (float)w, b = (y & (h - 1)) / (float)h;
+            return Mathf.Lerp(Mathf.Lerp(Hash(u, v, seed), Hash(right, v, seed), a),
+                              Mathf.Lerp(Hash(u, up, seed), Hash(right, up, seed), a), b);
+        }
+
+        sealed class Painter
+        {
+            readonly Color[] art = new Color[Size * Size];
+            static int At(int x, int y) => (y & 31) * Size + (x & 31);
+            void Dot(int x, int y, Color c) => art[At(x, y)] = c;
+            void Stroke(int x, int y, int width, Color c)
+            {
+                for (int i = 0; i < width; i++) Dot(x + i, y, c);
+            }
+
+            // Broken horizontal planes with a sunward lip. The same stone bed
+            // under every ore keeps a vein visually connected to the rock.
+            void Rock(int tile)
+            {
+                bool soft = tile == 18, hard = tile == 19;
+                Color bed = Ink(soft ? 0x9e9786 : hard ? 0x484957 : 0x777b79);
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        int bend = Mathf.RoundToInt((Field(x, y, 8, 8, 53) - .5f) * 5);
+                        float layer = Field(x, y + bend, 8, 4, 50 + tile);
+                        float chip = Field(x, y, 4, 2, 78);
+                        float v = Mathf.Floor(layer * 5) * .045f + Mathf.Floor(chip * 4) * .024f;
+                        Dot(x, y, Shade(bed, .87f + v));
+                    }
+                var rng = new System.Random(tile + 124);
+                for (int i = 0; i < 22; i++)
+                {
+                    int x = rng.Next(Size), y = rng.Next(Size), span = rng.Next(3, 10);
+                    float depth = soft ? .9f : hard ? .76f : .84f;
+                    for (int j = 0; j < span; j++)
+                    {
+                        if (j > 0 && rng.Next(4) == 0) y += hard ? 1 : -1;
+                        Color c = art[At(x + j, y)];
+                        Dot(x + j, y, Shade(c, depth));
+                        if (j > 1 && j < span - 1) Dot(x + j, y - 1, Shade(bed, 1.12f));
+                    }
+                }
+            }
+
+            void Ore(int tile)
+            {
+                Rock(3);
+                Color metal = Ink(Minerals[tile - 8]);
+                var rng = new System.Random(39 * tile);
+                // A staggered run of angular inclusions, each with a dark socket,
+                // a broken facet and an upper edge that can still catch torchlight.
+                for (int i = 0; i < 8; i++)
+                {
+                    int cx = 4 + i % 3 * 11 + rng.Next(-3, 4);
+                    int cy = 5 + i / 3 * 11 + rng.Next(-3, 4) + (i % 3 - 1) * 3;
+                    int rx = rng.Next(3, 6), ry = rng.Next(3, 5);
+                    if (tile == 12 || tile == 15) { rx = 3; ry = 5; }
+                    if (tile == 9 || tile == 11) { rx = 5; ry = 3; }
+                    if (i % 3 == 1) { rx--; ry--; }
+                    cx = Mathf.Clamp(cx, rx + 1, Size - rx - 1);
+                    cy = Mathf.Clamp(cy, ry + 1, Size - ry - 2);
+                    int slope = i % 2 == 0 ? 1 : -1;
+                    for (int j = -ry; j <= ry; j++)
+                    {
+                        int half = rx - Mathf.Max(0, Mathf.Abs(j) - 1) * (rx - 1) / (ry - 1);
+                        if (half < 1) continue;
+                        int left = cx - half + j * slope / 2, y = cy + j;
+                        Stroke(left, y, half * 2, Ink(0x505350));
+                        if (j == -ry || j == ry) continue;
+                        Stroke(left + 1, y, half * 2 - 2, Shade(metal, j < 0 ? .69f : 1f));
+                        Stroke(left + 1, y, half - 1, Shade(metal, j < 0 ? .91f : 1.13f));
+                        if (j == ry - 1 || j == ry - 2 && half > 2 && j > 0)
+                            Stroke(left + 1, y, half - 1, Color.Lerp(metal, Ink(0xfff0cf), tile == 8 ? .16f : .55f));
+                    }
+                }
+            }
+
+            void Earth(int tile)
+            {
+                bool sand = tile == 5, clay = tile == 6, snow = tile == 7;
+                Color soil = Ink(sand ? 0xd4ba86 : clay ? 0xad7861 : snow ? 0xdde4e4 : 0x896046);
+                Color grit = Ink(sand ? 0xb09264 : clay ? 0x945844 : snow ? 0xc1d4df : 0x624736);
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        float patch = Field(x, y, 8, 4, 17) + Field(x, y, 4, 2, 119) * .52f;
+                        float value = Mathf.Floor(patch * 4) * .044f;
+                        Dot(x, y, Shade(soil, .89f + value * (snow ? .52f : 1f)));
+                    }
+                var rng = new System.Random(tile + 321);
+                for (int i = 0; i < 28; i++)
+                {
+                    int x = rng.Next(Size), y = rng.Next(Size), w = rng.Next(2, clay ? 10 : 5);
+                    Stroke(x, y, w, Color.Lerp(soil, grit, .72f));
+                    if (i % 2 == 0) Stroke(x + 1, y + 1, w - 1, Shade(soil, 1.13f));
+                    if (!snow && !clay && !sand && i % 5 == 1)
+                        Stroke(x, y + 1, 2, Ink(0xa69074));
+                }
+            }
+
+            void Turf(bool side)
+            {
+                if (side) Earth(2);
+                for (int x = 0; x < Size; x++)
+                {
+                    int border = side ? 20 + (int)(Field(x, 0, 4, 4, 46) * 7 + Hash(x / 2, 0, 109) * 3) : 0;
+                    if (side)
+                    {
+                        Dot(x, border - 2, Ink(0x684930));
+                        Dot(x, border - 1, Ink(0x4c502e));
+                    }
+                    for (int y = border; y < Size; y++)
+                    {
+                        float f = Field(x, y, 8, 8, 6) * .52f + Field(x, y, 4, 4, 92) * .48f;
+                        Color c = Color.Lerp(Ink(0x506838), Ink(0x93a659), Mathf.Floor(f * 6) / 5f);
+                        Dot(x, y, side && y < border + 3 ? Shade(c, .82f) : c);
+                    }
+                }
+                var rng = new System.Random(281);
+                for (int i = 0; i < (side ? 12 : 56); i++)
+                {
+                    int x = rng.Next(Size), y = side ? rng.Next(27, 31) : rng.Next(Size);
+                    Color c = art[At(x, y)];
+                    Stroke(x, y, 2, Shade(c, .85f));
+                    Dot(x + 1, y + 1, Shade(c, 1.18f));
+                    if (i % 3 == 0) Dot(x + 2, y + 2, Color.Lerp(c, Ink(0xd2c879), .51f));
+                }
+            }
+
+            void Leaves(int tile)
+            {
+                bool pine = tile == 24;
+                Color lo = Ink(pine ? 0x1f403a : tile == 22 ? 0x344c2a : 0x50682e);
+                Color hi = Ink(pine ? 0x527f63 : tile == 22 ? 0x769044 : 0xa2b453);
+                for (int i = 0; i < art.Length; i++) art[i] = lo;
+                var rng = new System.Random(283 + tile);
+                for (int i = 0; i < 104; i++)
+                {
+                    int x = rng.Next(Size), y = rng.Next(Size), flip = i % 2 == 0 ? 1 : -1;
+                    Color c = Color.Lerp(lo, hi, .19f + .24f * rng.Next(4));
+                    if (pine)
+                    {
+                        for (int j = 0; j < 6; j++)
+                        {
+                            Dot(x + j * flip, y - j, Shade(c, .8f));
+                            Stroke(x + j * flip, y - j + 1, 2, c);
+                        }
+                    }
+                    else
+                    {
+                        Stroke(x, y - 1, 3, Shade(c, .74f));
+                        Stroke(x - 1, y, 5, c);
+                        Stroke(x, y + 1, 4, c);
+                        Stroke(x + 1, y + 2, 2, Shade(c, 1.12f));
+                    }
+                }
+            }
+
+            void Timber(int tile)
+            {
+                bool bark = tile == 20 || tile == 38, pale = tile == 38;
+                Color wood = Ink(bark ? (pale ? 0xad9968 : 0x80563b) : 0xaa7b50);
+                Color split = Ink(pale ? 0x665437 : 0x503122);
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        if (tile == 21)
+                        {
+                            float a = Mathf.Abs(x - 15.5f), b = Mathf.Abs(y - 15.5f);
+                            float ring = Mathf.Max(a, b) + Mathf.Min(a, b) * .24f + Field(x, y, 8, 8, 51) * 1.7f;
+                            Color end = Ink((int)ring % 4 == 0 ? 0xa57748 : 0xd19f65);
+                            if (x == 14 && y < 12 || y == 19 && x > 22) end = wood;
+                            Dot(x, y, Mathf.Max(a, b) > 13 || ring > 16 ? split : end);
+                            continue;
+                        }
+                        int across = bark ? x : y, along = bark ? y : x;
+                        int band = across / 8;
+                        int bend = bark ? Mathf.RoundToInt((Field(across, along, 8, 8, 92) - .5f) * 4) : 0;
+                        int u = (across + bend) & 7;
+                        float fibre = Field(across + bend, along, 2, 8, 79);
+                        Color c = Shade(wood, .79f + Hash(band, 0, 9) * .16f + .065f * Mathf.Floor(fibre * 4));
+                        if (u == 0) c = split;
+                        else if (u == 1) c = Shade(c, .86f);
+                        else if (u == 7) c = Shade(c, 1.15f);
+                        else if (Field(across + bend, along, 1, 8, 48) > .76f) c = Shade(c, .77f);
+                        if (!bark)
+                        {
+                            int seam = (along + band * 13) & 31;
+                            if (seam == 0) c = split;
+                            if ((seam == 2 || seam == 30) && u == 4) c = Ink(0x5c4836);
+                        }
+                        Dot(x, y, c);
+                    }
+                if (bark)
+                {
+                    for (int i = 0; i < 6; i++)
+                    {
+                        int x = (4 + i * 13) & 31, y = (8 + i * 7) & 31;
+                        Stroke(x, y, 3, split);
+                        Dot(x + 1, y - 1, pale ? Ink(0xdb9239) : split);
+                        Dot(x + 1, y - 2, pale ? Ink(0xffcb65) : Shade(wood, 1.19f));
+                    }
+                }
+            }
+
+            void Masonry()
+            {
+                // Three courses of uneven grey-green ashlar with chipped arrises.
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        int course = y < 10 ? 0 : y < 22 ? 1 : 2;
+                        int v = course == 0 ? y : course == 1 ? y - 10 : y - 22;
+                        int u = (x + course * 7) & 31;
+                        int joint = course == 1 ? 19 : 14;
+                        int brick = u >= joint ? 1 : 0;
+                        int left = brick == 0 ? u : u - joint, right = brick == 0 ? joint - u : 32 - u;
+                        int top = (course == 1 ? 11 : 9) - v;
+                        Color c = Color.Lerp(Ink(0x65706d), Ink(0x928872), Hash(brick, course, 104));
+                        if (v == 0 || left == 0 || (v == 1 || top == 0) && (left == 1 || right == 1))
+                            c = Ink(0x3c4140);
+                        else if (v == 1 || right == 1) c = Shade(c, .73f);
+                        else if (top == 0 || left == 1) c = Shade(c, 1.21f);
+                        else
+                        {
+                            c = Shade(c, .89f + .06f * Mathf.Floor(Field(x, y, 4, 4, 43) * 4));
+                            if (v < 4 && Field(x, y, 4, 2, 45) > .59f) c = Color.Lerp(c, Ink(0x596039), .5f);
+                        }
+                        Dot(x, y, c);
+                    }
+            }
+
+            void Bench(bool top)
+            {
+                Timber(33);
+                for (int y = 3; y <= 28; y++)
+                    for (int x = 3; x <= 28; x++)
+                    {
+                        if (top)
+                        {
+                            bool seam = (x - 4) % 8 == 0 || (y - 4) % 8 == 0;
+                            bool rim = x == 3 || y == 3 || x == 28 || y == 28;
+                            Dot(x, y, Ink(rim ? 0xce8749 : seam ? 0x41494b : ((x - 5) % 8 == 0 || (y - 3) % 8 == 0) ? 0x9da098 : 0x747e7b));
+                        }
+                        else if (y >= 18 && y <= 23)
+                            Dot(x, y, Ink(y == 23 ? 0xc68a50 : y == 18 ? 0x2e3332 : 0x505957));
+                    }
+                if (top) return;
+                for (int i = 0; i < 3; i++)
+                {
+                    int x = 8 + i * 7;
+                    for (int y = 8 + i; y < 24; y++)
+                        Stroke(x, y, 2, Ink(y < 14 ? 0x4b3329 : 0xb8b8a6));
+                    Stroke(x - 1, 24, 4, Ink(0xcfcbb3));
+                    if (i == 0) Stroke(x - 2, 25, 6, Ink(0x777e79));
+                    if (i == 1) { Dot(x - 1, 25, SteelLight); Dot(x + 2, 25, SteelLight); }
+                }
+            }
+
+            void Glazing(bool lantern)
+            {
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        int u = Mathf.Min(x, 31 - x), v = Mathf.Min(y, 31 - y);
+                        int edge = Mathf.Min(u, v);
+                        Color c;
+                        if (edge < 3 || (lantern && (v < 6 || u == 15)))
+                        {
+                            c = Ink(edge == 0 ? 0x1e292c : edge == 1 ? 0x65706d : 0x344144);
+                            if (u == 2 && v == 2 || lantern && v == 4) c = Ink(0xc3874b);
+                        }
+                        else if (lantern)
+                        {
+                            int d = Mathf.Abs(x % 16 - 8) + Mathf.Abs(y - 15);
+                            c = Ink(d < 6 ? 0xffefad : d < 11 ? 0xffc763 : 0xe98b37);
+                        }
+                        else
+                        {
+                            bool streak = (y - x == 9 || y - x == 10 || y - x == 14) && x < 14;
+                            c = Ink(streak ? 0xd4e2d9 : 0x81a8a6);
+                            c.a = streak ? .43f : .17f;
+                        }
+                        Dot(x, y, c);
+                    }
+            }
+
+            void Torch()
+            {
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        int tip = 22 + (int)(Field(x, y, 4, 8, 7) * 7);
+                        int colour = y >= tip ? 0xffefae : y >= 21 ? 0xffaa40 :
+                            y == 20 || y == 16 ? 0xb57541 : y > 16 ? 0x413431 :
+                            Field(x, y, 4, 8, 14) > .53f ? 0x93603c : 0x71442b;
+                        Dot(x, y, Ink(colour));
+                    }
+            }
+
+            void Fluid(bool lava)
+            {
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        float f = Field(x, y, 8, 8, 48) * .7f + Field(x, y, 4, 4, 39) * .3f;
+                        if (lava)
+                        {
+                            float hot = Mathf.Abs(f - .49f);
+                            Dot(x, y, Ink(hot < .032f ? 0xffcf65 : hot < .09f ? 0xf78a37 : hot < .18f ? 0xd85226 : hot < .23f ? 0x963524 : 0x512d2d));
+                        }
+                        else
+                        {
+                            float wave = Field(x, y, 8, 2, 98);
+                            Color c = Color.Lerp(Ink(0x316772), Ink(0x508994), Mathf.Floor(f * 6) / 5f);
+                            Dot(x, y, wave > .83f ? Shade(c, 1.22f) : c);
+                        }
+                    }
+            }
+
+            public void Paint(int tile, Color32[] pixels)
+            {
+                switch (tile)
+                {
+                    case 0: case 1: Turf(tile == 1); break;
+                    case 2: case 5: case 6: case 7: Earth(tile); break;
+                    case 3: case 18: case 19: Rock(tile); break;
+                    case 4: case 25: Fluid(tile == 25); break;
+                    case 20: case 21: case 33: case 38: Timber(tile); break;
+                    case 22: case 23: case 24: Leaves(tile); break;
+                    case 34: case 35: Bench(tile == 34); break;
+                    case 41: case 45: Glazing(tile == 45); break;
+                    case 44: Torch(); break;
+                    case 47: Masonry(); break;
+                    default:
+                        if (tile >= 8 && tile <= 16) Ore(tile);
+                        else Special(tile);
+                        break;
+                }
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                        pixels[y * Size * BlockInfo.TileCount + tile * Size + x] = art[At(x, y)];
+            }
+
+            // Preserve the wire cross sections, tap swatches, transparency and
+            // liquid artwork that have separate sampling rules in the mesher.
+            void Special(int tile)
+            {
+                for (int y = 0; y < Tile; y++)
+                    for (int x = 0; x < Tile; x++)
+                    {
+                        float spread;
+                        Color c = tile >= 30 && tile <= 32 ? CableColor(tile, x, y, out spread) : GameplayColor(tile, x, y, out spread);
+                        if (tile != 32) c.a = 1f;
+                        c = Shade(c, 1f + (Hash(x, y, tile) - .5f) * spread);
+                        Stroke(2 * x, 2 * y, 2, c);
+                        Stroke(2 * x, 2 * y + 1, 2, c);
+                    }
+            }
+        }
+
+        // Every level ends on exact tile boundaries. Stop at one texel per tile
+        // so the GPU can never average adjacent materials into the same sample.
+        static Color32[] Half(Color32[] src, int size)
+        {
+            int width = size * BlockInfo.TileCount, stride = 2 * width;
+            var dst = new Color32[width * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    int i = y * 2 * stride + x * 2;
+                    dst[y * width + x] = ((Color)src[i] + src[i + 1] + src[i + stride] + src[i + stride + 1]) * .25f;
+                }
+            return dst;
+        }
+
+        public static Texture2D Create(bool detailed = false)
+        {
+            var pixels = new Color32[Size * Size * BlockInfo.TileCount];
+            var painter = new Painter();
+            for (int tile = 0; tile < BlockInfo.BaseTileCount; tile++)
+                if (!MachinePanels.IsFront(tile)) painter.Paint(tile, pixels);
+            MachinePanels.PaintInto(pixels);
+
+            int size = detailed ? Size : Tile;
+            int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(Size, 2)) : 1;
+            var tex = new Texture2D(size * BlockInfo.TileCount, size, TextureFormat.RGBA32, levels, false)
             {
                 filterMode = FilterMode.Point,
                 wrapMode = TextureWrapMode.Clamp,
-                name = "BlockAtlas",
+                name = "BlockAtlas"
             };
-
-            var rng = new System.Random(1234);
-            var grass = new Color(0.39f, 0.55f, 0.29f);
-            var dirt = new Color(0.45f, 0.345f, 0.25f);
-            var stone = new Color(0.42f, 0.445f, 0.46f);
-            var water = new Color(0.22f, 0.45f, 0.60f);
-            var sand = new Color(0.81f, 0.745f, 0.585f);
-            var clay = new Color(0.60f, 0.63f, 0.70f);
-            var snow = new Color(0.94f, 0.96f, 1.00f);
-            var softStone = new Color(0.56f, 0.55f, 0.525f);  // warm, concrete-like grey: the top layer
-            var hardStone = new Color(0.24f, 0.24f, 0.27f);  // dark blue-grey: the bottom layer
-
-            for (int tile = 0; tile < BlockInfo.TileCount; tile++)
+            if (!detailed) pixels = Half(pixels, size);
+            for (int level = 0; level < levels; level++)
             {
-                for (int y = 0; y < Tile; y++)
-                {
-                    for (int x = 0; x < Tile; x++)
-                    {
-                        Color baseColor;
-                        float spread = 0.24f;
-                        if (tile >= 8 && tile <= 16)
-                        {
-                            // Ore: stone with a few colored flecks (deterministic per pixel).
-                            float vein = Hash((x + y / 3) / 3, y / 2, tile);
-                            bool fleck = vein > 0.77f && Hash(x, y, tile + 91) > 0.15f;
-                            baseColor = fleck ? OreColors[tile - 8] * (y % 2 == 1 ? 1.18f : 0.90f) : stone;
-                            spread = fleck ? 0.10f : 0.24f;
-                            float ov = 1f - spread / 2f + (float)rng.NextDouble() * spread;
-                            tex.SetPixel(tile * Tile + x, y, new Color(baseColor.r * ov, baseColor.g * ov, baseColor.b * ov, 1f));
-                            continue;
-                        }
-                        if (tile == 17)
-                        {
-                            // Clay kiln: fired terracotta bricks with dark mortar lines.
-                            bool mortar = y % 4 == 0 || (x + (y / 4 % 2) * 4) % 8 == 0;
-                            baseColor = mortar ? new Color(0.30f, 0.17f, 0.12f) : new Color(0.72f, 0.38f, 0.22f);
-                            spread = 0.12f;
-                            float kv = 1f - spread / 2f + (float)rng.NextDouble() * spread;
-                            tex.SetPixel(tile * Tile + x, y, new Color(baseColor.r * kv, baseColor.g * kv, baseColor.b * kv, 1f));
-                            continue;
-                        }
-                        if (tile >= 33)
-                        {
-                            Color gc = GameplayColor(tile, x, y, out float gs);
-                            float gv = 1f - gs / 2f + (float)rng.NextDouble() * gs;
-                            tex.SetPixel(tile * Tile + x, y, new Color(gc.r * gv, gc.g * gv, gc.b * gv, 1f));
-                            continue;
-                        }
-                        if (tile >= 26 && tile <= 32)
-                        {
-                            Color mc = MachineColor(tile, x, y, out float ms);
-                            float mv = 1f - ms / 2f + (float)rng.NextDouble() * ms;
-                            tex.SetPixel(tile * Tile + x, y, new Color(mc.r * mv, mc.g * mv, mc.b * mv, tile == 32 ? mc.a : 1f));
-                            continue;
-                        }
-                        switch (tile)
-                        {
-                            case 0: baseColor = grass; break;
-                            case 1: baseColor = y >= Tile - 3 - (int)(Hash(x / 2, 0, tile) * 3) ? grass : dirt; break; // green strip on top of the side
-                            case 2: baseColor = dirt; break;
-                            case 3: baseColor = stone; break;
-                            case 4: baseColor = water; spread = 0.12f; break;
-                            case 5: baseColor = sand; spread = 0.12f; break;
-                            case 6: baseColor = clay; spread = 0.14f; break;
-                            case 7: baseColor = snow; spread = 0.06f; break;
-                            case 18: baseColor = softStone; spread = 0.22f; break;
-                            case 19: baseColor = hardStone; spread = 0.30f; break;
-                            // Trees: log side (bark stripes), log end (rings), three kinds of leaves.
-                            case 20: baseColor = x % 4 == 0 ? new Color(0.24f, 0.15f, 0.08f) : new Color(0.38f, 0.25f, 0.14f); spread = 0.14f; break;
-                            case 21:
-                                {
-                                    float d = Mathf.Max(Mathf.Abs(x - 7.5f), Mathf.Abs(y - 7.5f));
-                                    baseColor = d > 6.5f ? new Color(0.38f, 0.25f, 0.14f)
-                                        : ((int)d % 3 == 0 ? new Color(0.50f, 0.36f, 0.20f) : new Color(0.66f, 0.50f, 0.30f));
-                                    spread = 0.10f;
-                                    break;
-                                }
-                            case 22: baseColor = new Color(0.255f, 0.43f, 0.21f); spread = 0.50f; break;
-                            case 23: baseColor = new Color(0.39f, 0.57f, 0.27f); spread = 0.40f; break;
-                            case 24: baseColor = new Color(0.155f, 0.325f, 0.245f); spread = 0.45f; break;
-                            case 25: // lava: orange with hot yellow streaks and dark crust spots
-                                baseColor = ((x * 5 + y * 3) % 7 == 0) ? new Color(1.00f, 0.86f, 0.30f)
-                                          : ((x + y * 7) % 13 == 0) ? new Color(0.45f, 0.12f, 0.04f)
-                                          : new Color(0.98f, 0.45f, 0.10f);
-                                spread = 0.18f; break;
-                            default: baseColor = stone; break;
-                        }
-                        // Coarse chips read as strata from a distance, with finer pits at arm's length.
-                        if (tile == 3 || tile == 18 || tile == 19)
-                        {
-                            spread = 0.12f;
-                            baseColor *= 0.89f + 0.22f * Hash((x + y / 3) / 4, y / 2, tile);
-                            if (Hash(x, y, tile + 42) > 0.954f) baseColor *= 0.69f;
-                        }
-                        if (tile == 0 || tile == 2 || tile >= 22 && tile <= 24)
-                        {
-                            spread *= 0.5f;
-                            baseColor *= 0.91f + 0.18f * Hash(x / 2, y / 2, tile);
-                        }
-                        float v = 1f - spread / 2f + (float)rng.NextDouble() * spread;
-                        tex.SetPixel(tile * Tile + x, y, new Color(baseColor.r * v, baseColor.g * v, baseColor.b * v, 1f));
-                    }
-                }
+                if (level > 0) pixels = Half(pixels, size >> level);
+                tex.SetPixels32(pixels, level);
             }
             tex.Apply(false, false);
             return tex;

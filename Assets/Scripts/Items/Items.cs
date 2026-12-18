@@ -114,6 +114,9 @@ namespace Autonomia
                 case BlockType.SoftStone: return "Soft stone";
                 case BlockType.HardStone: return "Hard stone";
                 case BlockType.Stone: return "Stone";
+                case BlockType.Oil: return "Oil";
+                case BlockType.Fire: return "Fire";
+                case BlockType.OilStone: return "Oil-stained stone";
                 case BlockType.ClayKiln: return "Clay kiln";
                 case BlockType.CraftingTable: return "Crafting table";
                 case BlockType.BatteryBox: return "Battery box";
@@ -200,6 +203,9 @@ namespace Autonomia
                 case BlockType.Grass: return new Color(0.35f, 0.65f, 0.2f);
                 case BlockType.Dirt: return new Color(0.5f, 0.33f, 0.18f);
                 case BlockType.Stone: return new Color(0.5f, 0.5f, 0.52f);
+                case BlockType.Oil: return new Color(0.06f, 0.05f, 0.07f);
+                case BlockType.Fire: return new Color(1f, 0.55f, 0.1f);
+                case BlockType.OilStone: return new Color(0.32f, 0.32f, 0.33f);
                 case BlockType.SoftStone: return new Color(0.62f, 0.58f, 0.50f);
                 case BlockType.HardStone: return new Color(0.27f, 0.27f, 0.31f);
                 case BlockType.Sand: return new Color(0.86f, 0.8f, 0.56f);

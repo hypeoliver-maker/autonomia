@@ -69,6 +69,7 @@ namespace Autonomia
         {
             why = null;
             b = BlockInfo.BaseOre(b); // rich ore breaks like its normal ore
+            if (b == BlockType.OilStone) b = BlockType.Stone; // oil-stained stone is just stone to dig
             seconds = BaseSeconds(b);
             if (b == BlockType.Air || BlockInfo.IsLiquid(b)) { seconds = 0f; why = ""; return false; }
 
@@ -105,6 +106,7 @@ namespace Autonomia
             var tool = ItemInfo.Tool(held);
             if (tool == ToolKind.None || tool == ToolKind.Drill) return 0;
             if (tool == ToolKind.Axe) return IsWood(b) ? 1 : 0;
+            if (b == BlockType.OilStone) b = BlockType.Stone;
             if (!NeedsPickaxe(b) && !IsMachine(b)) return 0;
             return b == BlockType.HardStone ? 8 : b == BlockType.Stone ? 4 : 1;
         }
@@ -114,6 +116,7 @@ namespace Autonomia
         {
             int yield = OreYield(b);
             b = BlockInfo.BaseOre(b);
+            if (b == BlockType.OilStone) b = BlockType.Stone;
             switch (b)
             {
                 case BlockType.Air:

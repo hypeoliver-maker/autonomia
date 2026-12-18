@@ -1,0 +1,351 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    // Original 32 px artwork. The atlas is baked once. No new materials or per-frame painting.
+    internal static class MachinePanels
+    {
+        public const int ExtraTiles = 19; // one lid and service panel per design, plus the shared base
+        const int Start = BlockInfo.BaseTileCount;
+        const int N = BlockAtlas.Size;
+        static readonly int[] Fronts = { 26, 27, 28, 29, 37, 42, 46, 36, 17 };
+        public static bool IsFront(int tile) => System.Array.IndexOf(Fronts, tile) >= 0;
+
+        // Preserve the original front indices. The icon renderer also uses faces 0 and 2.
+        public static int Face(int design, int face)
+        {
+            if (face == 0) return Start + design * 2;
+            if (face == 3) return Start + design * 2 + 1;
+            if (face == 1)
+            {
+                if (Fronts[design] == 36) return Start + design * 2;     // plain crate boards
+                if (Fronts[design] == 17) return Start + design * 2 + 1; // kiln brickwork
+                return Start + ExtraTiles - 1;
+            }
+            return Fronts[design];
+        }
+
+        // Supply native panels to the same bake as the landscape and inventory art.
+        public static void PaintInto(Color32[] pixels)
+        {
+            int width = N * BlockInfo.TileCount;
+            var panel = new Panel();
+            for (int i = 0; i < Fronts.Length; i++)
+            {
+                Paint(Face(i, 2), Fronts[i], 2);
+                Paint(Face(i, 0), Fronts[i], 0);
+                Paint(Face(i, 3), Fronts[i], 3);
+            }
+            Paint(Face(0, 1), 26, 1);
+            void Paint(int tile, int design, int face)
+            {
+                panel.Draw(design, face);
+                for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                    pixels[(N - y - 1) * width + tile * N + x] = panel.art[x,y];
+            }
+        }
+
+        // Coordinates start at the upper left. All rectangles have inclusive endpoints.
+        sealed class Panel
+        {
+            internal readonly Color[,] art = new Color[N, N];
+            static Color Hex(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+            static readonly Color Ink = Hex(0x171d22), Black = Hex(0x0b1014), Lip = Hex(0x48525a),
+                Edge = Hex(0x5e6a6b), Steel = Hex(0xa6aca4), Light = Hex(0xd4d3bd), Oxide = Hex(0x995634),
+                Brass = Hex(0xdd9446), Amber = Hex(0xffbe55), Teal = Hex(0x65cfbf), Red = Hex(0xb34732);
+
+            void Rect(int x, int y, int r, int b, Color c)
+            {
+                for (int j = y; j <= b; j++)
+                    for (int i = x; i <= r; i++) art[i, j] = c;
+            }
+
+            void Rim(int x, int y, int r, int b, Color high, Color low)
+            {
+                Rect(x, y, x, b, high); Rect(x, y, r, y, high);
+                Rect(r, y, r, b, low); Rect(x, b, r, b, low);
+            }
+
+            void Port(int x, int y, int r, int b)
+            {
+                Rect(x, y, r, b, Ink);
+                Rim(x, y, r, b, Lip, Light);
+                Rim(x+1, y+1, r-1, b-1, Black, Edge);
+            }
+
+            void Bolt(int x, int y)
+            {
+                Rect(x, y, x+1, y+1, Lip);
+                art[x, y] = Light;
+                art[x+1, y] = Edge;
+            }
+
+            void Lamp(int x, int y, Color tint)
+            {
+                Rect(x, y, x+3, y+3, Ink);
+                Rect(x+1, y+1, x+2, y+2, tint);
+                art[x+1, y+1] = Color.Lerp(tint, Light, 0.6f);
+            }
+
+            void Slots(int x, int y, int width, int rows)
+            {
+                for (int i = 0; i < rows; i++, y += 3)
+                {
+                    Rect(x, y, x+width-1, y, Lip);
+                    Rect(x, y+1, x+width-1, y+1, Ink);
+                    Rect(x, y+2, x+width-1, y+2, Steel);
+                }
+            }
+
+            void Ring(int cx, int cy, int r, Color fill)
+            {
+                for (int y = -r; y <= r; y++)
+                for (int x = -r; x <= r; x++)
+                {
+                    float d = Mathf.Sqrt(x*x + y*y);
+                    if (d > r + 0.25f) continue;
+                    bool lit = x + y < 0;
+                    art[cx+x, cy+y] = d > r - 1 ? (lit ? Light : Lip) :
+                        d > r - 2 ? Edge : d > r - 3 ? (lit ? Black : Steel) : fill;
+                }
+            }
+
+            void Shell(Color tint)
+            {
+                Rect(0, 0, 31, 31, tint);
+                Rim(0, 0, 31, 31, Lip, Ink);
+                Rim(1, 1, 30, 30, Light, Edge);
+                Rim(2, 2, 29, 29, Color.Lerp(tint, Light, 0.38f), Color.Lerp(tint, Lip, 0.42f));
+                // Recessed rails, dark iron feet and short oxidised copper straps.
+                for (int i = 0; i <= 25; i += 25)
+                {
+                    Rect(i+1, 2, i+5, 6, Lip);
+                    Rect(i+1, 25, i+5, 30, Ink);
+                    Rect(i+1, 25, i+5, 28, Lip);
+                    Rect(i+1, 6, i+5, 6, Oxide);
+                    Rect(i+2, 6, i+4, 6, Brass);
+                    Rect(i+2, 25, i+4, 25, Edge);
+                }
+                Bolt(3,3); Bolt(27,3); Bolt(3,27); Bolt(27,27);
+            }
+
+            void Lid(int tile)
+            {
+                if (tile == 29)
+                {
+                    Port(2,2,29,29);
+                    for (int y = 4; y <= 27; y++)
+                    for (int x = 4; x <= 27; x++)
+                        art[x,y] = x % 6 == 3 || y % 8 == 3 ? Edge :
+                            (x+y)%11 < 2 ? Hex(0x476988) : Hex(0x233d61);
+                    return;
+                }
+                if (tile == 28)
+                {
+                    Ring(15,15,12,Lip);
+                    Ring(15,15,8,Black);
+                    for (int x=11; x<=19; x+=4) Rect(x,14,x,17,Oxide);
+                    return;
+                }
+                if (tile == 26 || tile == 42)
+                {
+                    Ring(15,15,11,Black);
+                    for (int j = -5; j <= 5; j += 2)
+                    {
+                        int half = Mathf.RoundToInt(Mathf.Sqrt(49 - j*j));
+                        Rect(15-half, 15+j, 15+half, 15+j, tile == 42 ? Edge : Lip);
+                    }
+                    if (tile == 26) { Rect(14,9,16,21,Ink); Ring(15,15,4,Edge); }
+                    return;
+                }
+                Rim(5,5,26,26,Edge,Light);
+                Rim(6,6,25,25,Light,Edge);
+                if (tile == 37)
+                {
+                    Ring(10,15,5,Red); Ring(21,15,5,Ink);
+                    Rect(9,14,11,16,Brass); Rect(20,14,22,16,Brass);
+                    Rect(9,22,11,22,Lip); Rect(10,21,10,23,Lip); Rect(20,22,22,22,Lip);
+                }
+                else if (tile == 46) Ring(16,16,8,Ink);
+                else
+                {
+                    Rect(10,10,21,21,Edge);
+                    Rim(10,10,21,21,Lip,Light);
+                    Rect(12,12,19,19,Steel);
+                    for (int x=7; x<=22; x+=15)
+                    for (int y=7; y<=22; y+=15) Bolt(x,y);
+                }
+            }
+
+            void Service(int tile)
+            {
+                Rim(4,6,27,25,Lip,Light);
+                Rim(5,7,26,24,Light,Edge);
+                if (tile == 27 || tile == 42)
+                {
+                    Rect(10,9,21,19,Lip);
+                    for (int x=11; x<=19; x+=3)
+                    for (int y=10; y<=16; y+=3)
+                        Rect(x,y,x+1,y+1,Ink);
+                }
+                else Slots(8,10,16,3);
+                Rect(8,21,15,22,Edge);
+                Rect(17,21,20,22, tile == 46 ? Teal : Brass);
+                Bolt(22,21);
+            }
+
+            void Front(int tile)
+            {
+                switch (tile)
+                {
+                    case 26: // Fuel generator, pressure dial and fire grate.
+                        Port(6,4,25,12);
+                        for (int x=8; x<23; x++)
+                        {
+                            Rect(x,7,x,9, x<18 ? Brass : Red);
+                            if (x%3==0) art[x,7] = Ink;
+                        }
+                        Rect(15,6,16,10,Light);
+                        Port(4,14,27,27);
+                        for (int x=7; x<=24; x++)
+                        {
+                            int height = 3 + (x*13 + x*x*3) % 7;
+                            Rect(x,25-height,x,25,Hex(0xe65a23));
+                            Rect(x,25-height/2,x,25,Amber);
+                            Rect(x,25-height/4,x,25,Hex(0xffed96));
+                        }
+                        for (int x=9;x<24;x+=4) Rect(x,16,x,25,Black);
+                        break;
+                    case 28: // Reinforced blast chamber, hazard band and hot crucible.
+                        Port(5,5,26,11);
+                        for (int y=7;y<=9;y++)
+                        for (int x=7;x<=24;x++)
+                            if ((x+y)%6<3) art[x,y]=Brass;
+                        Port(4,13,27,26);
+                        Rect(6,15,25,24,Black);
+                        for (int x=7;x<=24;x++)
+                        {
+                            int h = 2 + Mathf.Abs(16-x)/3;
+                            Rect(x,23-h,x,24,Red);
+                            Rect(x,25-h,x,24,Amber);
+                            art[x,24] = Hex(0xffed96);
+                        }
+                        Rect(6,15,7,23,Oxide); Rect(24,15,25,23,Oxide);
+                        Rect(9,27,22,28,Ink); Rect(11,28,20,28,Edge);
+                        break;
+                    case 27: // Twin refractory chambers and illuminated heating elements.
+                        Port(4,5,27,14); Port(4,16,27,26);
+                        Rect(7,8,24,11,Black);
+                        Rect(7,12,24,12,Lip);
+                        for (int i=0;i<4;i++)
+                        {
+                            int x=7+i*5;
+                            Rect(x,19,x+2,23,Oxide);
+                            Rect(x,20,x+2,22,Hex(0xdf5723));
+                            Rect(x+1,20,x+1,22,Hex(0xffea86));
+                        }
+                        Rect(8,28,16,28,Lip); Rect(21,28,24,28,Teal);
+                        break;
+                    case 37:
+                        Port(5,6,26,17);
+                        for (int x=8; x<=22; x+=4)
+                            Rect(x,9,x+2,14,x<20 ? Teal : Lip);
+                        Slots(6,20,12,2); Lamp(21,21,Brass);
+                        break;
+                    case 46:
+                        Ring(15,15,11,Ink);
+                        for (int i=0;i<4;i++)
+                        for (int j=0;j<5;j++)
+                        {
+                            int a=j+2, b=j/2;
+                            for (int k=0;k<3;k++)
+                            {
+                                int x=i==0?a:i==1?-b:i==2?-a:b;
+                                int y=i==0?b:i==1?a:i==2?-b:-a;
+                                art[15+x,15+y]=k==0 ? Amber : Oxide;
+                                b++;
+                            }
+                        }
+                        Ring(15,15,3,Lip); Lamp(23,23,Teal);
+                        break;
+                    case 29:
+                        Slots(5,6,22,3); Port(6,18,25,25);
+                        Rect(9,21,22,22,Hex(0x537797)); Rect(9,21,13,22,Teal);
+                        break;
+                    case 42:
+                        Port(4,6,27,20);
+                        for(int x=7;x<25;x+=4)
+                        {
+                            Rect(x,8,x+1,12,Steel); Rect(x+1,14,x+2,17,Edge);
+                        }
+                        Slots(7,23,12,1); Lamp(21,23,Red);
+                        break;
+                }
+            }
+
+            void Crate(int face)
+            {
+                Rect(0,0,31,31,Hex(0x744c32));
+                for (int y=2;y<30;y++)
+                for (int x=2;x<30;x++)
+                {
+                    int a = face == 0 ? x : y, b = face == 0 ? y : x;
+                    art[x,y] = a%5 == 0 ? Hex(0x523b2b) :
+                        Color.Lerp(Hex(0x876142),Hex(0xb38957),BlockAtlas.Hash(a,b/7,37));
+                    if (face == 3 && (Mathf.Abs(x-y)<2 || Mathf.Abs(x+y-31)<2)) art[x,y]=Hex(0x62402c);
+                }
+                for (int x=0;x<=26;x+=26)
+                for (int y=0;y<=26;y+=26)
+                {
+                    Rect(x,y,x+5,y+5,Edge);
+                    Rim(x,y,x+5,y+5,Steel,Lip); Bolt(x+2,y+2);
+                }
+                Rim(0,0,31,31,Edge,Ink);
+                if (face == 2) { Rect(12,1,19,9,Lip); Rect(13,1,18,7,Steel); Rect(15,4,16,6,Ink); }
+            }
+
+            void Kiln(int face)
+            {
+                for (int y=0;y<N;y++)
+                for (int x=0;x<N;x++)
+                {
+                    int a=(x+(y/5%2)*6)%12;
+                    art[x,y] = y%5==0 || a==0 ? Hex(0x633f32) :
+                        Color.Lerp(Hex(0x95543b),Hex(0xc18055),BlockAtlas.Hash((x+6*(y/5%2))/12,y/5,17));
+                }
+                if (face == 0) Ring(15,15,9,Black);
+                if (face != 2) return;
+                Port(5,7,26,23);
+                Rect(8,10,23,20,Black); Rect(8,19,23,20,Oxide);
+                Rect(10,19,16,19,Brass); Rect(18,18,21,19,Red);
+            }
+
+            public void Draw(int tile, int face)
+            {
+                if (tile == 36) Crate(face);
+                else if (tile == 17) Kiln(face);
+                else
+                {
+                    Shell(face == 1 ? Edge : tile == 37 ? Hex(0x85969a) :
+                          tile == 28 ? Hex(0x666464) : tile == 46 ? Hex(0x77938b) :
+                          tile == 26 ? Hex(0x858c87) : tile == 42 ? Hex(0x898680) : Steel);
+                    if (face == 0) Lid(tile);
+                    else if (face == 1 || face == 3) Service(tile);
+                    else Front(tile);
+                }
+
+                for (int y=0;y<N;y++)
+                for (int x=0;x<N;x++)
+                {
+                    float grain = BlockAtlas.Hash(x,y,tile);
+                    Color c = art[x,y];
+                    if (c.r > 0.36f && grain > 0.977f && y > 16) c = Color.Lerp(c,Oxide,0.45f);
+                    if (c.r > 0.48f && x>4 && x<26 && (x+y*2+tile)%29==0) c = Color.Lerp(c,Light,0.33f);
+                    float value = 1.04f - y * 0.0045f + (grain-0.5f)*0.055f;
+                    art[x,y] = new Color(c.r*value,c.g*value,c.b*value,1f);
+                }
+            }
+        }
+    }
+}

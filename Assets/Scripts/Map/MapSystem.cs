@@ -362,30 +362,59 @@ namespace Autonomia
                 new GUIStyle(UiKit.Dimmed) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(13 * s) });
         }
 
-        static void DrawMarker(Vector2 c, float r, Color col)
+        static void Px(float x, float y, float w, float h, Color c)
         {
-            UiKit.Fill(new Rect(c.x - r - 1.5f, c.y - r - 1.5f, r * 2f + 3f, r * 2f + 3f), Color.black);
-            UiKit.Fill(new Rect(c.x - r, c.y - r, r * 2f, r * 2f), col);
+            float x0 = Mathf.Round(x), y0 = Mathf.Round(y);
+            UiKit.Fill(new Rect(x0, y0, Mathf.Max(1f, Mathf.Round(x + w) - x0), Mathf.Max(1f, Mathf.Round(y + h) - y0)), c);
         }
 
+        static void DrawMarker(Vector2 c, float r, Color col)
+        {
+            r = Mathf.Max(3f, Mathf.Round(r));
+            Vector2 p = new Vector2(Mathf.Round(c.x), Mathf.Round(c.y));
+            Px(p.x - r - 1f, p.y - r - 1f, r * 2f + 2f, r * 2f + 2f, Color.black);
+            Px(p.x - r, p.y - r, r * 2f, r * 2f, col);
+        }
+
+        /// <summary>A plain white outline of a house (roof triangle on a box), pixel-snapped so it stays crisp at any zoom.</summary>
         static void DrawHome(Vector2 c, float r)
         {
-            UiKit.Fill(new Rect(c.x - r - 1.5f, c.y - r - 1.5f, r * 2f + 3f, r * 2f + 3f), Color.black);
-            UiKit.Fill(new Rect(c.x - r, c.y - r * 0.2f, r * 2f, r * 1.2f), new Color(1f, 0.9f, 0.3f));            // house body
-            UiKit.Fill(new Rect(c.x - r * 0.6f, c.y - r, r * 1.2f, r * 0.8f), new Color(0.95f, 0.45f, 0.2f));      // roof
+            r = Mathf.Max(5f, Mathf.Round(r * 1.3f));
+            Vector2 p = new Vector2(Mathf.Round(c.x), Mathf.Round(c.y));
+            float t = Mathf.Max(2f, Mathf.Round(r * 0.28f));
+            HouseOutline(p, r, t + 2f, Color.black);
+            HouseOutline(p, r, t, Color.white);
+        }
+
+        static void HouseOutline(Vector2 p, float r, float t, Color col)
+        {
+            float o = (t - Mathf.Max(2f, Mathf.Round(r * 0.28f))) / 2f; // extra grow for the dark edge
+            float left = p.x - r * 0.75f - o, right = p.x + r * 0.75f + o, wallTop = p.y - o * 0 , bottom = p.y + r * 0.85f + o;
+            Px(left, wallTop, t, bottom - wallTop, col);                 // left wall
+            Px(right - t, wallTop, t, bottom - wallTop, col);            // right wall
+            Px(left, bottom - t, right - left, t, col);                  // floor
+            float apexY = p.y - r - o, eave = r * 1.1f + o;
+            int rows = Mathf.CeilToInt(wallTop - apexY);
+            for (int i = 0; i <= rows; i++)                              // roof: two stepped diagonals
+            {
+                float f = i / (float)Mathf.Max(1, rows), hw = f * eave, y = apexY + i;
+                Px(p.x - hw - t * 0.5f, y, t, 1f, col);
+                Px(p.x + hw - t * 0.5f, y, t, 1f, col);
+            }
         }
 
         static Texture2D MakeArrow()
         {
-            const int n = 16;
+            const int n = 48;
             var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
                     // arrow pointing up (y = 0 is the bottom row of the texture)
                     float fx = (x + 0.5f) / n * 2f - 1f, fy = (y + 0.5f) / n * 2f - 1f;
-                    bool inside = fy > -0.8f && fy < 0.9f && Mathf.Abs(fx) < (0.9f - fy) * 0.38f;
-                    t.SetPixel(x, y, inside ? Color.white : Color.clear);
+                    bool inside = fy > -0.7f && fy < 0.8f && Mathf.Abs(fx) < (0.8f - fy) * 0.38f;
+                    bool edge = !inside && fy > -0.85f && fy < 0.95f && Mathf.Abs(fx) < (0.95f - fy) * 0.38f + 0.06f;
+                    t.SetPixel(x, y, inside ? Color.white : edge ? new Color(0f, 0f, 0f, 0.85f) : Color.clear);
                 }
             t.Apply(false, true);
             return t;
@@ -482,7 +511,7 @@ namespace Autonomia
             {
                 Vector2 sp = WorldToScreen(map, home.x, home.z) - local;
                 DrawHome(sp, 8f * s);
-                GUI.Label(new Rect(sp.x + 12f * s, sp.y - 10f * s, 120f * s, 20f * s), "Home", UiKit.Left);
+                GUI.Label(new Rect(sp.x + 16f * s, sp.y - 10f * s, 120f * s, 20f * s), "Home", UiKit.Left);
             }
             if (hasPoint)
             {

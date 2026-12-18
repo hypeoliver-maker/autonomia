@@ -99,6 +99,28 @@ namespace Autonomia
             return new Color32((byte)Mathf.Clamp(Mathf.RoundToInt(lit.r * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(lit.g * 255f), 0, 255), (byte)Mathf.Clamp(Mathf.RoundToInt(lit.b * 255f), 0, 255), sky);
         }
 
+        // Soft contact shade where a floor meets a wall. Read the four cardinal
+        // neighbours only, matching the chunks invalidated by boundary edits.
+        static int FloorEdges(Chunk c, VoxelWorld world, int x, int y, int z)
+        {
+            int mask = 0;
+            if (BlockInfo.IsOpaque(Neighbour(c, world, x - 1, y, z))) mask |= 1;
+            if (BlockInfo.IsOpaque(Neighbour(c, world, x + 1, y, z))) mask |= 2;
+            if (BlockInfo.IsOpaque(Neighbour(c, world, x, y, z - 1))) mask |= 4;
+            if (BlockInfo.IsOpaque(Neighbour(c, world, x, y, z + 1))) mask |= 8;
+            return mask;
+        }
+
+        static Color32 Contact(Color32 colour, int edges, int corner)
+        {
+            int sides = (edges >> (corner < 2 ? 0 : 1)) & 1;
+            sides += (edges >> (corner == 0 || corner == 3 ? 2 : 3)) & 1;
+            if (sides == 0) return colour;
+            int light = sides == 1 ? 204 : 168;
+            return new Color32((byte)(colour.r * light / 256), (byte)(colour.g * light / 256),
+                (byte)(colour.b * (light + 7) / 256), colour.a);
+        }
+
         /// <summary>Builds the mesh with only the surface (no caves). Used when nobody is looking.</summary>
         public static Mesh Build(Chunk c, VoxelWorld world) => Build(c, world, Chunk.H, Chunk.H);
 
@@ -112,12 +134,13 @@ namespace Autonomia
         }
 
         /// <summary>A small box inside the block cell (from x0,y0,z0 to x1,y1,z1, all 0..1).</summary>
-        static void AddBox(BlockType type, int x, int y, int z, float x0, float y0, float z0, float x1, float y1, float z1, float tileW, float pad, float inset = 0f, int skipFaces = 0)
+        static void AddBox(BlockType type, int x, int y, int z, float x0, float y0, float z0, float x1, float y1, float z1, float tileW, float pad, float inset = 0f, int skipFaces = 0, float uMin = 0f, float uMax = 1f, float vMin = 0f, float vMax = 1f)
         {
             int tile = BlockInfo.Tile(type, 0);
             // 'inset' samples only the middle of the tile, so a thin cable shows the strand, not a squashed picture.
             float p = pad + inset;
-            float u0 = tile * tileW + p * tileW, u1 = (tile + 1) * tileW - p * tileW;
+            float pu = p * (uMax - uMin), pv = p * (vMax - vMin);
+            float u0 = (tile + uMin) * tileW + pu * tileW, u1 = (tile + uMax) * tileW - pu * tileW;
             for (int f = 0; f < 6; f++)
             {
                 if ((skipFaces & (1 << f)) != 0) continue;
@@ -132,13 +155,55 @@ namespace Autonomia
                     float cy = Corners[f, k, 1] == 1 ? y1 : y0;
                     float cz = Corners[f, k, 2] == 1 ? z1 : z0;
                     Verts.Add(new Vector3(x + cx, y + cy, z + cz));
-                    Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(p, 1f - p, QuadUv[k].y)));
+                    Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(vMin + pv, vMax - pv, QuadUv[k].y)));
                     Colors.Add(col);
                 }
                 var tris = type == BlockType.TransportPipe ? WaterTris : Tris;
                 tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
                 tris.Add(start); tris.Add(start + 2); tris.Add(start + 3);
             }
+        }
+
+        /// <summary>
+        /// The tree tap: a copper spout that comes out of the rubber log, bends down and drips into a gray
+        /// bucket that hangs below it, with a little sap in the bottom. Turned to face away from the log.
+        /// </summary>
+        static void AddTap(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        {
+            int dx = 0, dz = -1;   // direction from the tap to the log
+            var pos = new Vector3Int(c.X * S + x, y, c.Z * S + z);
+            var support = Machines.Instance?.TapOffset(pos) ?? Vector3Int.zero;
+            if (support.y == 0 && support.sqrMagnitude == 1) { dx = support.x; dz = support.z; }
+            else if (Neighbour(c, world, x + 1, y, z) == BlockType.RubberLog) { dx = 1; dz = 0; }
+            else if (Neighbour(c, world, x - 1, y, z) == BlockType.RubberLog) { dx = -1; dz = 0; }
+            else if (Neighbour(c, world, x, y, z + 1) == BlockType.RubberLog) { dx = 0; dz = 1; }
+            // a = sideways across the log face, d = how far out of the log (0 = against the log)
+            void B(float a0, float a1, float d0, float d1, float y0, float y1, int swatch)
+            {
+                // The mount starts at the shared boundary and extends away from it.
+                float ox = dx, oz = dz, px = -oz, pz = ox;
+                float X0 = 0.5f + px * (a0 - 0.5f) + ox * (0.5f - d0), Z0 = 0.5f + pz * (a0 - 0.5f) + oz * (0.5f - d0);
+                float X1 = 0.5f + px * (a1 - 0.5f) + ox * (0.5f - d1), Z1 = 0.5f + pz * (a1 - 0.5f) + oz * (0.5f - d1);
+                float uLo = (swatch & 1) * 0.5f, vLo = (swatch & 2) != 0 ? 0f : 0.5f;   // 0 spout, 1 bucket, 2 rim, 3 sap
+                AddBox(type, x, y, z, Mathf.Min(X0, X1), y0, Mathf.Min(Z0, Z1), Mathf.Max(X0, X1), y1, Mathf.Max(Z0, Z1), tileW, pad, 0.04f, 0, uLo, uLo + 0.5f, vLo, vLo + 0.5f);
+            }
+            const float t = 0.035f;
+            // spout: a plate on the log, a pipe out, a bend down and a nozzle
+            B(0.40f, 0.60f, 0f, 0.05f, 0.62f, 0.86f, 0);
+            B(0.45f, 0.55f, 0.05f, 0.36f, 0.68f, 0.78f, 0);
+            B(0.45f, 0.55f, 0.28f, 0.36f, 0.56f, 0.78f, 0);
+            B(0.47f, 0.53f, 0.30f, 0.34f, 0.50f, 0.56f, 2);
+            // bucket on a hook: floor, four walls, a rim and the sap inside
+            const float a0 = 0.25f, a1 = 0.75f, d0 = 0.10f, d1 = 0.60f, b0 = 0.02f, b1 = 0.46f;
+            B(a0, a1, d0, d1, b0, b0 + t, 1);
+            B(a0, a0 + t, d0, d1, b0, b1, 1);
+            B(a1 - t, a1, d0, d1, b0, b1, 1);
+            B(a0 + t, a1 - t, d0, d0 + t, b0, b1, 1);
+            B(a0 + t, a1 - t, d1 - t, d1, b0, b1, 1);
+            B(a0 - 0.015f, a1 + 0.015f, d0 - 0.015f, d0 + 0.02f, b1 - 0.03f, b1 + 0.02f, 2);
+            B(a0 - 0.015f, a1 + 0.015f, d1 - 0.02f, d1 + 0.015f, b1 - 0.03f, b1 + 0.02f, 2);
+            B(a0 + t, a1 - t, d0 + t, d1 - t, b0 + t, 0.17f, 3);
+            B(0.47f, 0.53f, 0.05f, 0.30f, b1 - 0.02f, b1 + 0.02f, 2);   // the hook from the log
         }
 
         /// <summary>Does a cable or pipe at this cell join the block at (nx, ny, nz)?</summary>
@@ -254,7 +319,7 @@ namespace Autonomia
             foreach (short gy in c.Ground) if (gy < minSurface) minSurface = gy;
 
             Verts.Clear(); Uvs.Clear(); Colors.Clear(); Tris.Clear(); WaterTris.Clear();
-            const float pad = 0.02f; // keep samples inside the tile so neighbouring tiles never bleed in
+            const float pad = 0.01f; // less than half a texel on the detailed 32 px panels
             float tileW = 1f / BlockInfo.TileCount;
 
             int top = Mathf.Min(c.MaxY, Chunk.H - 1);
@@ -281,32 +346,74 @@ namespace Autonomia
                         if (BlockInfo.IsCable(type)) { AddCable(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.Torch) { AddBox(type, x, y, z, 0.43f, 0f, 0.43f, 0.57f, 0.62f, 0.57f, tileW, pad); continue; }
                         if (type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
+                        if (type == BlockType.TreeTapBlock) { AddTap(c, world, type, x, y, z, tileW, pad); continue; }
+                        if (type == BlockType.Fire) { AddBox(type, x, y, z, 0.08f, 0f, 0.08f, 0.92f, 0.85f, 0.92f, tileW, pad); continue; }
                         if (BlockInfo.IsSmallBox(type)) { AddBox(type, x, y, z, 0.32f, 0.3f, 0.32f, 0.68f, 0.72f, 0.68f, tileW, pad); continue; }
                         bool water = type == BlockType.Water;
-                        // Lower the water surface when there is air above it.
-                        float topY = water && Neighbour(c, world, x, y + 1, z) == BlockType.Air ? WaterSurface : 1f;
+                        bool glass = type == BlockType.Glass;
+                        // Liquid surfaces: a source sits a little low under open air (water), a flowing block
+                        // lower the further it is from its source (Liquids/LiquidSystem.cs), a falling one full.
+                        float topY = 1f;
+                        int wx = c.X * S + x, wz = c.Z * S + z;
+                        if (BlockInfo.IsLiquid(type))
+                        {
+                            var above = Neighbour(c, world, x, y + 1, z);
+                            if (above != type)
+                            {
+                                float full = (water && above == BlockType.Air) || LiquidSystem.IsLowered(wx, y, wz) ? WaterSurface : 1f;
+                                topY = LiquidSystem.SurfaceHeight(type, wx, y, wz, full);
+                            }
+                        }
 
                         for (int f = 0; f < 6; f++)
                         {
                             var n = Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]);
-                            if (water ? n != BlockType.Air : BlockInfo.IsOpaque(n)) continue;
+                            bool hide = water ? n != BlockType.Air : (BlockInfo.IsOpaque(n) || (glass && n == BlockType.Glass));
+                            // A lowered (flowing) lava or oil block next door does not cover this face all the way up.
+                            if (hide && f != 0 && (n == BlockType.Lava || n == BlockType.Oil) && n != type
+                                && LiquidSystem.IsLowered(wx + Dir[f, 0], y + Dir[f, 1], wz + Dir[f, 2])) hide = false;
+                            if (hide) continue;
 
-                            int tile = BlockInfo.Tile(type, f == 0 ? 0 : f == 1 ? 1 : 2);
+                            int tile = BlockInfo.Tile(type, f < 2 ? f : f < 4 ? 3 : 2);
                             float u0 = tile * tileW + pad * tileW;
                             float u1 = (tile + 1) * tileW - pad * tileW;
                             int ny = y + Dir[f, 1];
                             int depth = DepthAt(c, x + Dir[f, 0], ny, z + Dir[f, 2]);
                             if (depth >= 3 && (ny < viewLo || ny > viewHi)) continue; // a cave face out of view
                             var col = FaceColour(c, type, f, x, y, z, ny, depth);
+                            int edges = f == 0 && BlockInfo.IsOpaque(type) && !BlockInfo.Glows(type)
+                                ? FloorEdges(c, world, x, ny, z) : 0;
+
+                            // Break up repeated ground patterns without extra atlas variants.
+                            // Keep grass caps upright and leave crafted faces, grain and joints alone.
+                            int turn = 0;
+                            if (type == BlockType.Grass || type == BlockType.Dirt || type == BlockType.Stone ||
+                                type == BlockType.SoftStone || type == BlockType.HardStone || BlockInfo.IsOre(type) ||
+                                type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles)
+                            {
+                                uint variation = Noise.Mix(unchecked((uint)wx * 73856093u ^ (uint)wz * 19349663u ^ (uint)y * 83492791u));
+                                if ((variation & 4) != 0) (u0, u1) = (u1, u0);
+                                if (f == 0) turn = (int)(variation & 3);
+                                else if (type == BlockType.Stone || type == BlockType.HardStone || type == BlockType.SoftStone)
+                                    turn = (int)(variation & 2);
+                                if (type == BlockType.Grass && f == 0 && depth < 1)
+                                {
+                                    float warmth = Noise.Gradient(wx * .115f, wz * .115f, 179u);
+                                    col.r = (byte)Mathf.Clamp(225 + (int)(warmth * 57), 0, 255);
+                                    col.g = (byte)Mathf.Clamp(241 + (int)(warmth * 22), 0, 255);
+                                    col.b = (byte)Mathf.Clamp(225 - (int)(warmth * 35), 0, 255);
+                                }
+                            }
 
                             int start = Verts.Count;
                             for (int k = 0; k < 4; k++)
                             {
                                 Verts.Add(new Vector3(x + Corners[f, k, 0], y + (Corners[f, k, 1] == 1 ? topY : 0f), z + Corners[f, k, 2]));
-                                Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(pad, 1f - pad, QuadUv[k].y)));
-                                Colors.Add(col);
+                                var uv = QuadUv[(k + turn) & 3];
+                                Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), Mathf.Lerp(pad, 1f - pad, uv.y)));
+                                Colors.Add(edges == 0 ? col : Contact(col, edges, k));
                             }
-                            var tris = water ? WaterTris : Tris;
+                            var tris = water || glass ? WaterTris : Tris;
                             tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
                             tris.Add(start); tris.Add(start + 2); tris.Add(start + 3);
                         }

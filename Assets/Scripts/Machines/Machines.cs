@@ -8,6 +8,7 @@ namespace Autonomia
     public sealed class BlockEntity
     {
         public Vector3Int Pos;
+        public Vector3Int TapSupport; // unit offset from the tap to its clicked log, zero for legacy saves
         public BlockType Type;
         public ItemStack[] Slots;
         public float Fuel, FuelMax;   // seconds of burning left / of the current fuel item
@@ -34,6 +35,7 @@ namespace Autonomia
         public ItemStack[] slots;
         public float fuel, fuelMax, progress, energy;
         public Vector3Int[] route;
+        public Vector3Int tapSupport;
     }
 
     /// <summary>
@@ -166,7 +168,7 @@ namespace Autonomia
             foreach (var e in entities.Values)
                 list.Add(new EntitySave
                 {
-                    x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type,
+                    x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport,
                     slots = (ItemStack[])e.Slots.Clone(), route = e.Route, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
                 });
             foreach (var p in pipes)
@@ -189,7 +191,7 @@ namespace Autonomia
                 if (!IsEntityBlock(t)) continue;
                 var e = new BlockEntity
                 {
-                    Pos = new Vector3Int(s.x, s.y, s.z), Type = t,
+                    Pos = new Vector3Int(s.x, s.y, s.z), Type = t, TapSupport = s.tapSupport,
                     Slots = s.slots != null && s.slots.Length == SlotCount(t) ? (ItemStack[])s.slots.Clone() : new ItemStack[SlotCount(t)],
                     Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                 };
@@ -316,7 +318,7 @@ namespace Autonomia
         void TickTap(BlockEntity e, float dt)
         {
             var world = VoxelWorld.Instance;
-            var tree = RubberTrees.KeyNextTo(world, e.Pos);
+            var tree = TapTree(world, e.Pos);
             if (tree == null || e.Slots[0].count >= TapBatch) { e.Progress = 0f; return; }
             e.Progress += dt;
             if (e.Progress < TapDaySeconds) return;
@@ -325,10 +327,23 @@ namespace Autonomia
             e.Slots[0] = ItemStack.Of(ItemId.RawRubber, TapBatch);
         }
 
+        // Meshing must not create entities or generate the neighbouring chunk.
+        public Vector3Int TapOffset(Vector3Int pos) =>
+            entities.TryGetValue(pos, out var tap) ? tap.TapSupport : Vector3Int.zero;
+
+        Vector3Int? TapTree(VoxelWorld world, Vector3Int pos)
+        {
+            var dir = TapOffset(pos);
+            if (dir == Vector3Int.zero) return RubberTrees.KeyNextTo(world, pos);
+            var log = pos + dir;
+            return world.GetBlock(log.x,log.y,log.z) == BlockType.RubberLog
+                ? RubberTrees.Gather(world,log,null) : (Vector3Int?)null;
+        }
+
         /// <summary>Called when the player empties a tap: counts one collection against its tree. Returns how many are left (0 = drained now).</summary>
         public int RegisterCollect(Vector3Int tapPos)
         {
-            var tree = RubberTrees.KeyNextTo(VoxelWorld.Instance, tapPos);
+            var tree = TapTree(VoxelWorld.Instance, tapPos);
             if (tree == null) return TreeMaxCollects;
             int used = TreeUsed(tree.Value) + 1;
             RubberUse[tree.Value] = used;
@@ -338,7 +353,7 @@ namespace Autonomia
         /// <summary>True if the tree this tap sits on has been tapped out.</summary>
         public bool IsDrained(Vector3Int tapPos)
         {
-            var tree = RubberTrees.KeyNextTo(VoxelWorld.Instance, tapPos);
+            var tree = TapTree(VoxelWorld.Instance, tapPos);
             return tree != null && TreeUsed(tree.Value) >= TreeMaxCollects;
         }
 

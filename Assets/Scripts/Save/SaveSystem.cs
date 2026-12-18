@@ -20,6 +20,8 @@ namespace Autonomia
         public List<ItemStack> pendingReturns; // cursor and grid items that did not fit when the panel closed
         public long[] edits;               // mined / placed blocks (see VoxelWorld.ExportEdits)
         public EntitySave[] machines;      // crates, kilns, machines: contents, fuel, charge (see Machines.Export)
+        public long[] liquidLevels;        // levels of flowing liquid blocks (see LiquidSystem.ExportLevels)
+        public long[] liquidQueue;         // liquid blocks still on the move when saved
         public string mapSeen;             // explored squares of the map, one bit each (see MapSystem.Export)
         public MapWaypoint[] waypoints;
         public bool hasHome;
@@ -95,6 +97,8 @@ namespace Autonomia
             d.items = (ItemStack[])gm.Inventory.Slots.Clone();
             d.edits = gm.World.ExportEdits();
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
+            d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
+            d.liquidQueue = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportQueue() : null;
             MapSystem.Instance?.Export(d);
             string path = FileOf(info.Folder), tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(d));   // write then swap, so a crash never leaves a half-written save
