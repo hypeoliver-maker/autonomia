@@ -17,7 +17,7 @@ namespace Autonomia
     /// . clear, o outline, a main, b main dark, c main light, d accent, e accent 2, f accent dark,
     /// w white, k black, g green, y yellow, p brown, r red.
     /// </summary>
-    public static class ItemIcons
+    public static partial class ItemIcons
     {
         public const int Cell = 32;
         const int Cols = 16;
@@ -49,7 +49,7 @@ namespace Autonomia
             "6.4o", "4.2o2a2c2o", "3.o5ac2ao", "2.o2ad7ao", "2.o6ad3ao", "2.ob8abo", "3.o8bo", "4.8o",
         };
 
-        // A knapped flint blade (Oliver: thin and sharp): a long grey-brown blade with a needle tip at the top right, a
+        // A knapped flint shard (Oliver: pointy and sharp): a long blade with a needle tip at the top right, a
         // bright ridge down the middle, a dark facet on the far side and chalky cortex on the blunt butt.
         static readonly string[] FlintShard =
         {
@@ -223,7 +223,7 @@ namespace Autonomia
             {
                 case (ushort)ItemId.RecipeBook: look = new Look(Book, C(0.42f, 0.20f, 0.11f), C(0.80f, 0.62f, 0.25f), C(0.90f, 0.86f, 0.74f)); return true;
                 case (ushort)ItemId.Flint:
-                case (ushort)BlockType.FlintPebble: look = new Look(FlintShard, C(0.45f, 0.42f, 0.41f), C(0.88f, 0.86f, 0.80f), Color.white); return true;
+                case (ushort)BlockType.FlintPebble: look = new Look(FlintShard, C(0.24f, 0.25f, 0.30f), C(0.80f, 0.77f, 0.69f), Color.white); return true;
                 case (ushort)ItemId.IronPebble:
                 case (ushort)BlockType.IronPebble: look = new Look(IronLump, C(0.45f, 0.29f, 0.22f), C(0.88f, 0.48f, 0.20f), Color.white); return true;
                 case (ushort)ItemId.Chisel: look = new Look(ChiselShape, Wood, Steel, Color.white); return true;
@@ -298,7 +298,10 @@ namespace Autonomia
                 case "Torch": look = new Look(Torch, Wood, C(1.00f, 0.55f, 0.12f), Wood); return true;
                 case "Lantern": look = new Look(Lantern, C(0.30f, 0.30f, 0.32f), C(1.00f, 0.75f, 0.30f), Color.white); return true;
                 case "LanternHelmet": look = new Look(Helmet, C(0.85f, 0.65f, 0.15f), C(1.00f, 0.85f, 0.40f), Color.white); return true;
+                case "LooseStick": look = new Look(Stick, Wood, Wood, Wood); return true;
             }
+            // Early-game tools, food and wooden building pieces: drawn by code (Icons/EarlyIcons.cs).
+            if (EarlyLook(name, out look)) return true;
             look = default;
             return false;
         }
@@ -398,7 +401,7 @@ namespace Autonomia
                 }
             }
             else if (id == (ushort)ItemId.ElectronicCircuit) Circuit(g, look);
-            else Wafer(g, look);
+            else if (!DrawEarly(id, g, look)) Wafer(g, look);
 
             for (int y = 0; y < 16; y++)
                 for (int x = 0; x < 16; x++)

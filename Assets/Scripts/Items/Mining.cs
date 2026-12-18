@@ -5,8 +5,8 @@ namespace Autonomia
     /// <summary>
     /// How long blocks take to break, which tool they need, how much a tool wears, and what drops.
     ///
-    /// Tier 0: wood can be punched by hand but it takes forever; a flint axe makes it quick and fells
-    /// whole trees. Flint cannot touch stone. Tier 1: the iron pickaxe mines soft stone and its ores.
+    /// Tier 0: logs cannot be broken by hand at all, you need an axe (a flint axe fells whole trees).
+    /// The first sticks and flint come from the ground and from leaves. Flint cannot touch stone. Tier 1: the iron pickaxe mines soft stone and its ores.
     /// Regular and hard stone can be mined with it too, but very slowly and with heavy wear (the drill
     /// will make that practical later). The dev-mode quantum drill breaks anything almost instantly.
     /// </summary>
@@ -26,7 +26,7 @@ namespace Autonomia
             BlockInfo.IsBuildingStone(b);
 
         static bool IsWood(BlockType b) =>
-            BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || b == BlockType.Crate;
+            BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || b == BlockType.Crate || BlockInfo.IsWoodPiece(b);
 
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
@@ -42,7 +42,9 @@ namespace Autonomia
             if (b == BlockType.TreeTapBlock) return 0.4f;
             if (BlockInfo.IsLight(b)) return 0.15f;
             if (BlockInfo.IsSapling(b)) return 0.1f;
-            if (BlockInfo.IsLog(b)) return 7f;          // punching wood: the early-game grind
+            if (BlockInfo.IsBerryBush(b)) return 0.4f;
+            if (BlockInfo.IsLog(b)) return 7f;          // only with an axe (see BreakTime), which divides this
+            if (BlockInfo.IsWoodPiece(b)) return 1.5f;
             if (BlockInfo.IsOre(b)) return 2.2f;
             switch (b)
             {
@@ -82,6 +84,7 @@ namespace Autonomia
             var tool = ItemInfo.Tool(held);
             int tier = ItemInfo.ToolTier(held);
             if (tool == ToolKind.Drill) { seconds = 0.06f; return true; }
+            if (BlockInfo.IsLog(b) && tool != ToolKind.Axe) { why = "Too tough: needs an axe"; return false; }
 
             if (ItemInfo.IsPoweredTool(held))
             {
@@ -131,6 +134,15 @@ namespace Autonomia
                 case BlockType.Grass: drops.Add(ItemStack.Of(BlockType.Dirt)); return;
                 case BlockType.FlintPebble: drops.Add(ItemStack.Of(ItemId.Flint)); return;
                 case BlockType.IronPebble: drops.Add(ItemStack.Of(ItemId.IronPebble)); return;
+                case BlockType.LooseStick: drops.Add(ItemStack.Of(ItemId.Stick)); return;
+                // A bush that is broken is gone for good: only the berries it had are left.
+                case BlockType.BerryBush: drops.Add(ItemStack.Of(ItemId.Berries, 2)); return;
+                case BlockType.BerryBushPicked: return;
+                case BlockType.WoodDoor: case BlockType.WoodDoorTop:
+                case BlockType.WoodDoorOpen: case BlockType.WoodDoorOpenTop: drops.Add(ItemStack.Of(BlockType.WoodDoor)); return;
+                case BlockType.WoodGateOpen: drops.Add(ItemStack.Of(BlockType.WoodGate)); return;
+                case BlockType.WoodRoofEast: case BlockType.WoodRoofSouth:
+                case BlockType.WoodRoofWest: drops.Add(ItemStack.Of(BlockType.WoodRoof)); return;
                 case BlockType.TreeTapBlock: drops.Add(ItemStack.Of(ItemId.TreeTap)); return;
                 case BlockType.CoalOre: drops.Add(ItemStack.Of(ItemId.Coal, yield)); return;
                 case BlockType.IronOre: drops.Add(ItemStack.Of(ItemId.IronOreChunk, yield)); return;

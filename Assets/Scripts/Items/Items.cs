@@ -54,6 +54,10 @@ namespace Autonomia
         Chisel,            // iron plate on a stick: right click marble or sandstone to cut it into its other forms
         QuantumCircuit,    // found only in the crate of a crashed ship: a part for later recipes
         GoblinRelic,       // the special find in a goblin fort's treasure room (what it does is not decided yet)
+        Berries,           // picked from a berry bush (right click it); it grows them back
+        FlintKnifeHead,    // two flint knapped together (or one flint, worked with a flint knife)
+        FlintKnife,        // cuts planks into sticks, knaps flint; a weak first weapon
+        FlintSaw,          // saws logs into planks: needed for most wooden things
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -105,6 +109,9 @@ namespace Autonomia
                 case ItemId.DenseCopperCoil: return "Dense copper coil";
                 case ItemId.RawRubber: return "Raw rubber";
                 case ItemId.LanternHelmet: return "Lantern helmet";
+                case ItemId.FlintKnifeHead: return "Flint knife head";
+                case ItemId.FlintKnife: return "Flint knife";
+                case ItemId.FlintSaw: return "Flint saw";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -139,6 +146,12 @@ namespace Autonomia
                 case BlockType.SaplingOak: return "Oak sapling";
                 case BlockType.SaplingPine: return "Pine sapling";
                 case BlockType.SaplingRubber: return "Rubber sapling";
+                case BlockType.BerryBushPicked: return "Berry bush (picked)";
+                case BlockType.LooseStick: return "Stick";
+                case BlockType.WoodDoor: case BlockType.WoodDoorTop: case BlockType.WoodDoorOpen: case BlockType.WoodDoorOpenTop: return "Wooden door";
+                case BlockType.WoodFence: return "Wooden fence";
+                case BlockType.WoodGate: case BlockType.WoodGateOpen: return "Wooden gate";
+                case BlockType.WoodRoof: case BlockType.WoodRoofEast: case BlockType.WoodRoofSouth: case BlockType.WoodRoofWest: return "Wooden roof";
                 default:
                 {
                     // CoalOre -> "Coal ore", PineNeedles -> "Pine needles"
@@ -204,6 +217,10 @@ namespace Autonomia
                 case ItemId.RawRubber: return new Color(0.85f, 0.78f, 0.40f);
                 case ItemId.IronSword: return new Color(0.80f, 0.80f, 0.84f);
                 case ItemId.LanternHelmet: return new Color(0.80f, 0.62f, 0.22f);
+                case ItemId.Berries: return new Color(0.78f, 0.12f, 0.22f);
+                case ItemId.FlintKnifeHead: return new Color(0.24f, 0.25f, 0.30f);
+                case ItemId.FlintKnife: return new Color(0.30f, 0.30f, 0.35f);
+                case ItemId.FlintSaw: return new Color(0.34f, 0.34f, 0.38f);
                 default: return Color.magenta;
             }
         }
@@ -256,7 +273,10 @@ namespace Autonomia
                 case BlockType.SaplingOak: return new Color(0.30f, 0.62f, 0.20f);
                 case BlockType.SaplingPine: return new Color(0.12f, 0.40f, 0.24f);
                 case BlockType.SaplingRubber: return new Color(0.62f, 0.66f, 0.34f);
-                default: return BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
+                case BlockType.BerryBush: return new Color(0.30f, 0.45f, 0.20f);
+                case BlockType.BerryBushPicked: return new Color(0.24f, 0.38f, 0.18f);
+                case BlockType.LooseStick: return new Color(0.55f, 0.40f, 0.22f);
+                default: return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }
         }
 
@@ -295,6 +315,9 @@ namespace Autonomia
                 case ItemId.RawRubber: return "rR";
                 case ItemId.IronSword: return "Sw";
                 case ItemId.LanternHelmet: return "LH";
+                case ItemId.FlintKnifeHead: return "KH";
+                case ItemId.FlintKnife: return "Kn";
+                case ItemId.FlintSaw: return "Sa";
             }
             if (IsBlock(id))
             {
@@ -327,7 +350,11 @@ namespace Autonomia
         // ---- tools ------------------------------------------------------------------------------
 
         public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap ||
-            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.Hammer || id == (ushort)ItemId.Chisel;
+            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.Chisel || IsCraftingTool(id);
+
+        /// <summary>Tools that sit in the crafting grid and wear a little each craft instead of being used up.</summary>
+        public static bool IsCraftingTool(ushort id) =>
+            id == (ushort)ItemId.Hammer || id == (ushort)ItemId.FlintKnife || id == (ushort)ItemId.FlintSaw;
 
         public static ToolKind Tool(ushort id)
         {
@@ -373,6 +400,8 @@ namespace Autonomia
                 case ItemId.Hammer: return 90;
                 case ItemId.Chisel: return 160;
                 case ItemId.TreeTap: return 40;
+                case ItemId.FlintKnife: return 60;   // crafts (sticks, knife heads) and hits
+                case ItemId.FlintSaw: return 80;     // crafts (planks and wooden things)
                 default: return 0;
             }
         }
@@ -384,6 +413,7 @@ namespace Autonomia
         {
             switch ((ItemId)id)
             {
+                case ItemId.Berries: return 2;
                 case ItemId.RawChicken: return 3;
                 case ItemId.CookedChicken: return 8;
                 case ItemId.Cheeseburger: return 20;

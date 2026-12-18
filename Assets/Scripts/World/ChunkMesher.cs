@@ -8,7 +8,7 @@ namespace Autonomia
     /// Turns a chunk's blocks into one mesh with two parts: submesh 0 is solid blocks (only faces
     /// that touch air or water), submesh 1 is see-through water (only faces that touch air).
     /// </summary>
-    public static class ChunkMesher
+    public static partial class ChunkMesher
     {
         const int S = Chunk.S;
 
@@ -488,7 +488,10 @@ namespace Autonomia
                     {
                         var type = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
                         if (type == BlockType.Air) continue;
+                        if (type == BlockType.LooseStick) { AddLooseStick(x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsPebble(type)) { AddPebble(type, x, y, z, tileW, pad); continue; }
+                        if (BlockInfo.IsWoodPiece(type)) { AddWoodPiece(c, world, type, x, y, z, tileW, pad); continue; }
+                        if (BlockInfo.IsBerryBush(type)) { AddBerryBush(type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsCable(type)) { AddCable(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.Torch) { AddBox(type, x, y, z, 0.43f, 0f, 0.43f, 0.57f, 0.62f, 0.57f, tileW, pad); continue; }
                         if (type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }

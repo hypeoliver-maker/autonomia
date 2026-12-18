@@ -90,6 +90,22 @@ namespace Autonomia
         SmoothSandstone = 71,
         SandstoneBricks = 72,
         ChiseledSandstone = 73,
+        // Foraging (Nature/Forage.cs): berry bushes on the plains, sticks lying on the ground.
+        BerryBush = 74,          // ripe: right click for berries; breaking it destroys it for good
+        BerryBushPicked = 75,    // picked clean: grows its berries back after a game day (Machines)
+        LooseStick = 76,         // a stick lying on the ground: right click to pick it up
+        // Wooden building pieces (made with the flint saw; drawn by ChunkMesherWood.cs).
+        WoodDoor = 77,           // the bottom half of a closed door (the item is this one)
+        WoodDoorTop = 78,
+        WoodDoorOpen = 79,       // an open door: walk through it
+        WoodDoorOpenTop = 80,
+        WoodFence = 81,          // a post that joins its neighbours with rails
+        WoodGate = 82,           // a fence gate, closed
+        WoodGateOpen = 83,
+        WoodRoof = 84,           // a sloped roof piece rising toward +z (the item is this one)
+        WoodRoofEast = 85,       // ... rising toward +x
+        WoodRoofSouth = 86,      // ... rising toward -z
+        WoodRoofWest = 87,       // ... rising toward -x
     }
 
     public static class BlockInfo
@@ -102,7 +118,9 @@ namespace Autonomia
         public const int QuarryTile = TransportTileStart + TransportTiles;
         /// <summary>Marble and sandstone tiles (BlockAtlas.Painter.Carved), after the quarry controller.</summary>
         public const int StoneTileStart = QuarryTile + 1, StoneTiles = 11;
-        public const int TileCount = StoneTileStart + StoneTiles;
+        /// <summary>The ripe berry bush (leaves with red berries, BlockAtlas.Painter.Berries), after the stone tiles.</summary>
+        public const int BerryBushTile = StoneTileStart + StoneTiles;
+        public const int TileCount = BerryBushTile + 1;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -180,12 +198,15 @@ namespace Autonomia
                 case BlockType.Marble:
                 case BlockType.PolishedMarble:
                 case BlockType.MarbleBricks: return StoneTileStart + (type - BlockType.Marble);
-                default: return 3;
+                case BlockType.BerryBush: return BerryBushTile;
+                case BlockType.BerryBushPicked: return 22;   // plain leaves
+                case BlockType.LooseStick: return 20;        // log bark
+                default: return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
             }
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type);
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
         public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || IsPipe(type);
@@ -194,13 +215,43 @@ namespace Autonomia
         public static bool IsPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.FluidPipe;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
 
-        /// <summary>Small things lying on the ground: drawn as a little flat stone, walked through, picked up by hand.</summary>
-        public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble;
+        /// <summary>Small things lying on the ground: drawn as a little flat stone (or a stick), walked through, picked up by hand.</summary>
+        public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick;
 
         /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
-        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type);
+        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type);
+
+        /// <summary>A berry bush, ripe or picked clean.</summary>
+        public static bool IsBerryBush(BlockType type) => type == BlockType.BerryBush || type == BlockType.BerryBushPicked;
+
+        /// <summary>Doors, fences, gates and roofs: wooden shapes that are not whole blocks (they never hide their neighbours).</summary>
+        public static bool IsWoodPiece(BlockType type) => type >= BlockType.WoodDoor && type <= BlockType.WoodRoofWest;
+        public static bool IsDoor(BlockType type) => type >= BlockType.WoodDoor && type <= BlockType.WoodDoorOpenTop;
+        public static bool IsDoorTop(BlockType type) => type == BlockType.WoodDoorTop || type == BlockType.WoodDoorOpenTop;
+        public static bool IsGate(BlockType type) => type == BlockType.WoodGate || type == BlockType.WoodGateOpen;
+        public static bool IsRoof(BlockType type) => type >= BlockType.WoodRoof && type <= BlockType.WoodRoofWest;
+        /// <summary>An open door or gate: you walk through it.</summary>
+        public static bool IsOpenWoodPiece(BlockType type) => type == BlockType.WoodDoorOpen || type == BlockType.WoodDoorOpenTop || type == BlockType.WoodGateOpen;
+
+        /// <summary>What a right click turns a door half or gate into (open &lt;-&gt; closed), or Air if it doesn't open.</summary>
+        public static BlockType Toggled(BlockType type)
+        {
+            switch (type)
+            {
+                case BlockType.WoodDoor: return BlockType.WoodDoorOpen;
+                case BlockType.WoodDoorTop: return BlockType.WoodDoorOpenTop;
+                case BlockType.WoodDoorOpen: return BlockType.WoodDoor;
+                case BlockType.WoodDoorOpenTop: return BlockType.WoodDoorTop;
+                case BlockType.WoodGate: return BlockType.WoodGateOpen;
+                case BlockType.WoodGateOpen: return BlockType.WoodGate;
+                default: return BlockType.Air;
+            }
+        }
+
+        /// <summary>Which way a roof piece rises: 0 = +z, 1 = +x, 2 = -z, 3 = -x.</summary>
+        public static int RoofFacing(BlockType type) => type - BlockType.WoodRoof;
 
         /// <summary>Young trees you plant: a small box on the ground that grows into a tree after a while.</summary>
         public static bool IsSapling(BlockType type) => type == BlockType.SaplingOak || type == BlockType.SaplingPine || type == BlockType.SaplingRubber;

@@ -292,6 +292,20 @@ namespace Autonomia
                 }
             }
 
+            /// <summary>A ripe berry bush: dark leaves dotted with small red berries, each with a bright highlight.</summary>
+            void Berries()
+            {
+                Leaves(22);
+                var rng = new System.Random(911);
+                Color red = Ink(0xb01e2e), dark = Ink(0x6e1020), shine = Ink(0xf08080);
+                for (int i = 0; i < 18; i++)
+                {
+                    int x = rng.Next(1, Size - 2), y = rng.Next(1, Size - 2);
+                    Dot(x, y, red); Dot(x + 1, y, red); Dot(x, y + 1, dark); Dot(x + 1, y + 1, dark);
+                    Dot(x, y, shine);
+                }
+            }
+
             void Timber(int tile)
             {
                 bool bark = tile == 20 || tile == 38, pale = tile == 38;
@@ -677,6 +691,7 @@ namespace Autonomia
                     case 41: case 45: Glazing(tile == 45); break;
                     case 44: Torch(); break;
                     case 47: Masonry(); break;
+                    case BlockInfo.BerryBushTile: Berries(); break;
                     default:
                         if (tile >= BlockInfo.StoneTileStart) Carved(tile - BlockInfo.StoneTileStart);
                         else if (tile >= 8 && tile <= 16) Ore(tile);
@@ -798,6 +813,7 @@ namespace Autonomia
             QuarryRig.PaintController(pixels);
             for (int i = 0; i < BlockInfo.TransportTiles; i++) PaintTransport(BlockInfo.TransportTileStart + i, pixels);
             for (int i = 0; i < BlockInfo.StoneTiles; i++) painter.Paint(BlockInfo.StoneTileStart + i, pixels);
+            painter.Paint(BlockInfo.BerryBushTile, pixels);
 
             int size = detailed ? Size : Tile;
             int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(Size, 2)) : 1;

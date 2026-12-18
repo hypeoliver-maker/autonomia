@@ -250,6 +250,12 @@ namespace Autonomia
                 if (player.DevMode) DroppedItems.SpawnAll(drops,cell + Vector3.one * .5f);
             }
             Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
+            if (BlockInfo.IsDoor(type))
+            {
+                // The other half of the door goes with it (one door drops).
+                int oy = BlockInfo.IsDoorTop(type) ? cell.y - 1 : cell.y + 1;
+                if (BlockInfo.IsDoor(world.GetBlock(cell.x, oy, cell.z))) world.SetBlock(cell.x, oy, cell.z, BlockType.Air);
+            }
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
             if (BlockInfo.IsRichOre(type) && !player.DevMode) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
@@ -424,7 +430,7 @@ namespace Autonomia
             SwingTimer = 0.25f;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
             best.Hurt(Combat.WeaponDamage(held), knock);
-            if (!player.DevMode && (held == (ushort)ItemId.IronSword || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
+            if (!player.DevMode && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 ToolBroke(held);
             return true;
         }
@@ -524,6 +530,37 @@ namespace Autonomia
             }
             return UseItemInAir();
         }
+            if (BlockInfo.IsBerryBush(type))
+            {
+                pebbleClick = true; // this click is used up: don't place the held block next to it
+                // Pick the berries; the bush grows them back after a while (Machines). Breaking it destroys it.
+                if (type == BlockType.BerryBushPicked) { Message("No berries yet: come back later"); return true; }
+                if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.BerryBushPicked)) return true;
+                if (!player.DevMode) Give(new List<ItemStack> { ItemStack.Of(ItemId.Berries, Random.value < 0.35f ? 3 : 2) });
+                Sfx.Pickup();
+                SwingTimer = 0.25f;
+                return true;
+            }
+            if (BlockInfo.Toggled(type) != BlockType.Air)
+            {
+                pebbleClick = true;
+                // Open or close a door (both halves) or a gate.
+                world.BeginBatch();
+                try
+                {
+                    world.SetBlock(cell.x, cell.y, cell.z, BlockInfo.Toggled(type));
+                    if (BlockInfo.IsDoor(type))
+                    {
+                        int oy = BlockInfo.IsDoorTop(type) ? cell.y - 1 : cell.y + 1;
+                        var other = world.GetBlock(cell.x, oy, cell.z);
+                        if (BlockInfo.IsDoor(other)) world.SetBlock(cell.x, oy, cell.z, BlockInfo.Toggled(other));
+                    }
+                }
+                finally { world.EndBatch(); }
+                Sfx.Place(BlockType.Planks, cell + new Vector3(0.5f, 0.5f, 0.5f));
+                SwingTimer = 0.25f;
+                return true;
+            }
 
         /// <summary>Things you can do with the item in hand without a block: eat, read the book.</summary>
         bool UseItemInAir()
@@ -649,3 +686,34 @@ namespace Autonomia
         }
     }
 }
+            if (type == BlockType.WoodDoor)
+            {
+                // A door is two blocks tall: it needs room above and something to stand on.
+                if (!Input.GetMouseButtonDown(1) || at.y + 1 >= Chunk.H) return;
+                if (!BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z))) return;
+                var above = world.GetBlock(at.x, at.y + 1, at.z);
+                if (above != BlockType.Air && above != BlockType.Water) return;
+                if (OverlapsPlayer(at + Vector3Int.up)) return;
+                world.BeginBatch();
+                try
+                {
+                    if (!world.SetBlock(at.x, at.y, at.z, BlockType.WoodDoor)) return;
+                    world.SetBlock(at.x, at.y + 1, at.z, BlockType.WoodDoorTop);
+                }
+                finally { world.EndBatch(); }
+                Sfx.Place(type, at + new Vector3(0.5f, 0.5f, 0.5f));
+                if (!player.DevMode) gm.Inventory.TakeSelected();
+                cooldown = PlaceRepeat;
+                SwingTimer = 0.25f;
+                return;
+            }
+            // A roof piece rises away from you, the way you look.
+            if (type == BlockType.WoodRoof) type = RoofFacing();
+        /// <summary>The roof piece that rises the way the player is looking (+z, +x, -z or -x).</summary>
+        BlockType RoofFacing()
+        {
+            var f = Quaternion.Euler(0, player.Yaw, 0) * Vector3.forward;
+            if (Mathf.Abs(f.x) > Mathf.Abs(f.z)) return f.x > 0 ? BlockType.WoodRoofEast : BlockType.WoodRoofWest;
+            return f.z > 0 ? BlockType.WoodRoof : BlockType.WoodRoofSouth;
+        }
+

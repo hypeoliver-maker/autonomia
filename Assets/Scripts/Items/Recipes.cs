@@ -54,11 +54,18 @@ namespace Autonomia
         static Recipes()
         {
             // ---- tier 0: by hand (2 x 2 in the inventory) ----
-            Shapeless(0, B(BlockType.Planks), 4, B(BlockType.Log));
-            Shapeless(0, B(BlockType.Planks), 4, B(BlockType.RubberLog));
-            Shaped(0, I(ItemId.Stick), 4, new[] { "P", "P" }, 'P', B(BlockType.Planks));
+            // The start: flint and sticks from the ground (and sticks from leaves) make a flint axe for the logs.
+            // Flint tools: a knife head is two flint knapped together, or one flint worked with a flint knife.
+            // The knife (cuts sticks) and the saw (cuts planks) stay in the grid and wear a little each craft.
             Shaped(0, I(ItemId.FlintAxe), 1, new[] { "FF", "FS" }, 'F', I(ItemId.Flint), 'S', I(ItemId.Stick));
-            Shaped(0, B(BlockType.CraftingTable), 1, new[] { "PP", "FP" }, 'P', B(BlockType.Planks), 'F', I(ItemId.Flint));
+            Shapeless(0, I(ItemId.FlintKnifeHead), 1, I(ItemId.Flint), I(ItemId.Flint));
+            Shapeless(0, I(ItemId.FlintKnifeHead), 1, I(ItemId.FlintKnife), I(ItemId.Flint));
+            Shaped(0, I(ItemId.FlintKnife), 1, new[] { "K", "S" }, 'K', I(ItemId.FlintKnifeHead), 'S', I(ItemId.Stick));
+            Shaped(0, I(ItemId.FlintSaw), 1, new[] { "KK", "S." }, 'K', I(ItemId.FlintKnifeHead), 'S', I(ItemId.Stick));
+            Shapeless(0, B(BlockType.Planks), 4, I(ItemId.FlintSaw), B(BlockType.Log));
+            Shapeless(0, B(BlockType.Planks), 4, I(ItemId.FlintSaw), B(BlockType.RubberLog));
+            Shapeless(0, I(ItemId.Stick), 2, I(ItemId.FlintKnife), B(BlockType.Planks));
+            Shaped(0, B(BlockType.CraftingTable), 1, new[] { "PP", "XP" }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
 
             // Light: torches burn out (15 minutes), lanterns last much longer (see Lighting/LightSystem.cs).
             Shaped(0, B(BlockType.Torch), 4, new[] { "C", "S" }, 'C', I(ItemId.Charcoal), 'S', I(ItemId.Stick));
@@ -70,7 +77,12 @@ namespace Autonomia
             Shaped(0, B(BlockType.ClayKiln), 1, new[] { "CCC", "C.C", "CCC" }, 'C', B(BlockType.Clay));
             // The tree tap needs iron (spout and blade), so it is a tier 1 item, not a tier 0 one.
             Shaped(1, I(ItemId.TreeTap), 1, new[] { ".S.", "III", "P.." }, 'S', I(ItemId.Stick), 'I', I(ItemId.IronIngot), 'P', B(BlockType.Planks));
-            Shaped(0, B(BlockType.Crate), 1, new[] { "PPP", "P.P", "PPP" }, 'P', B(BlockType.Planks));
+            Shaped(0, B(BlockType.Crate), 1, new[] { "PPP", "PXP", "PPP" }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
+            // Wooden building pieces, all cut with the flint saw (X).
+            Shaped(0, B(BlockType.WoodDoor), 2, new[] { "PPX", "PP.", "PP." }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
+            Shaped(0, B(BlockType.WoodFence), 3, new[] { "PSP", "PSP", ".X." }, 'P', B(BlockType.Planks), 'S', I(ItemId.Stick), 'X', I(ItemId.FlintSaw));
+            Shaped(0, B(BlockType.WoodGate), 1, new[] { "SPS", "SPS", ".X." }, 'P', B(BlockType.Planks), 'S', I(ItemId.Stick), 'X', I(ItemId.FlintSaw));
+            Shaped(0, B(BlockType.WoodRoof), 4, new[] { "X.P", ".PP", "PPP" }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
             Shaped(0, I(ItemId.IronPickaxe), 1, new[] { "III", ".S.", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.IronSword), 1, new[] { "I", "I", "S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.IronAxe), 1, new[] { "II", "IS", ".S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
@@ -178,7 +190,7 @@ namespace Autonomia
             {
                 if (grid[i].id == I(ItemId.BasicDrill)) charge = grid[i].ChargeWh;
                 if (grid[i].IsEmpty) continue;
-                if (grid[i].id == I(ItemId.Hammer))
+                if (ItemInfo.IsCraftingTool(grid[i].id))   // hammer, flint knife, flint saw: wear instead of being used up
                 {
                     if (++grid[i].wear >= ItemInfo.Durability(grid[i].id)) grid[i] = default;
                 }
@@ -266,7 +278,7 @@ namespace Autonomia
                             int px = x - ox, py = y - oy;
                             char ch = px >= 0 && py >= 0 && px < r.Width && py < r.Height ? r.Pattern[py][px] : '.';
                             if (ch == '.') ok = st.IsEmpty;
-                            else ok = !st.IsEmpty && st.id == r.Key[ch];
+                            else ok = !st.IsEmpty && st.id == r.Key[ch] && UsableTool(st);
                         }
                     }
                     if (ok) return true;
@@ -283,10 +295,14 @@ namespace Autonomia
                 if (st.IsEmpty) continue;
                 int i = need.IndexOf(st.id);
                 if (i < 0) return false;
-                if (st.id == I(ItemId.Hammer) && (st.count != 1 || st.wear < 0 || st.wear >= ItemInfo.Durability(st.id))) return false;
+                if (!UsableTool(st)) return false;
                 need.RemoveAt(i);
             }
             return need.Count == 0;
         }
+
+        /// <summary>A crafting tool in the grid must be a single, unbroken one. Anything else is fine.</summary>
+        static bool UsableTool(ItemStack st) =>
+            !ItemInfo.IsCraftingTool(st.id) || (st.count == 1 && st.wear >= 0 && st.wear < ItemInfo.Durability(st.id));
     }
 }

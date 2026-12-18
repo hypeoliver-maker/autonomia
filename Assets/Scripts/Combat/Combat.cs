@@ -20,6 +20,7 @@ namespace Autonomia
                 case ItemId.IronSword: return 12;
                 case ItemId.IronAxe: return 10;
                 case ItemId.FlintAxe: return 6;
+                case ItemId.FlintKnife: return 5;   // the first weapon: quick to make, better than a fist
                 case ItemId.IronPickaxe: return 6;
                 case ItemId.QuantumDrill: return 40;
                 default: return 2;

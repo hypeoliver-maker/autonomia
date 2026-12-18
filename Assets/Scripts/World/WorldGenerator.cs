@@ -388,6 +388,7 @@ namespace Autonomia
             TreePlacer.Stamp(c, this);
 
             ScatterPebbles(c, cols, G);
+            Forage.Stamp(c, this);   // berry bushes on the plains, sticks on the ground (Nature/Forage.cs)
         }
 
         // Flint only lies near water (Oliver): up to FlintReach blocks from it, most at lakes and ponds.

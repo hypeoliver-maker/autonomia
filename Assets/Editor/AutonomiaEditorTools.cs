@@ -28,6 +28,7 @@ namespace Autonomia.EditorTools
             for (int i = 0; i < cells.Length && i < g.Length; i++)
             {
                 if (cells[i] == null) continue;
+                if (cells[i] is ItemStack stack) { g[i] = stack; continue; }   // a stack as it is (a worn tool)
                 ushort id = cells[i] is ItemId item ? (ushort)item : (ushort)(BlockType)cells[i];
                 g[i] = ItemStack.Of(id);
             }
@@ -88,11 +89,51 @@ namespace Autonomia.EditorTools
         /// <summary>Tier 0 / tier 1: recipes, mining rules, ores, pebbles, rubber trees, smelting and power.</summary>
         static void GameplayChecks(VoxelWorld world, System.Action<bool, string> Check)
         {
-            // Crafting chain: punch a log -> planks -> sticks; flint + stick -> axe; planks + flint -> table.
-            Check(Recipes.Match(Grid(2, BlockType.Log), 2)?.Output == (ushort)BlockType.Planks, "log makes planks in the inventory");
-            Check(Recipes.Match(Grid(2, BlockType.Planks, null, BlockType.Planks), 2)?.Output == (ushort)ItemId.Stick, "two planks make sticks");
+            // Crafting chain: flint + a found stick -> axe (for the logs); 2 flint -> knife head; head + stick -> knife;
+            // 2 heads + stick -> saw; saw + log -> planks; knife + plank -> sticks; saw + 3 planks -> table.
+            Check(Recipes.Match(Grid(2, BlockType.Log), 2) == null, "a log alone makes nothing (planks need the flint saw)");
+            Check(Recipes.Match(Grid(2, BlockType.Planks, null, BlockType.Planks), 2) == null, "planks alone make no sticks (sticks need the flint knife)");
             Check(Recipes.Match(Grid(2, ItemId.Flint, ItemId.Flint, ItemId.Flint, ItemId.Stick), 2)?.Output == (ushort)ItemId.FlintAxe, "flint and a stick make a flint axe");
-            Check(Recipes.Match(Grid(2, BlockType.Planks, BlockType.Planks, ItemId.Flint, BlockType.Planks), 2)?.Output == (ushort)BlockType.CraftingTable, "planks and flint make a crafting table");
+            Check(Recipes.Match(Grid(2, ItemId.Flint, ItemId.Flint), 2)?.Output == (ushort)ItemId.FlintKnifeHead, "two flint make a flint knife head");
+            Check(Recipes.Match(Grid(2, ItemId.FlintKnifeHead, null, ItemId.Stick), 2)?.Output == (ushort)ItemId.FlintKnife, "a knife head on a stick makes a flint knife");
+            Check(Recipes.Match(Grid(2, ItemId.FlintKnifeHead, ItemId.FlintKnifeHead, ItemId.Stick), 2)?.Output == (ushort)ItemId.FlintSaw, "two knife heads and a stick make a flint saw");
+            {
+                // The knife knaps a knife head out of ONE flint, and stays in the grid (worn by one use).
+                var grid = Grid(2, ItemStack.Of(ItemId.FlintKnife), ItemId.Flint);
+                ItemStack made = default;
+                Check(Recipes.TryCraft(grid, 2, ref made) && made.id == (ushort)ItemId.FlintKnifeHead && grid[0].id == (ushort)ItemId.FlintKnife && grid[0].wear == 1 && grid[1].IsEmpty,
+                      "a flint knife makes a knife head from one flint and is kept (worn by 1)");
+                // The saw cuts a log into 4 planks and is kept.
+                grid = Grid(2, ItemStack.Of(ItemId.FlintSaw), BlockType.Log);
+                made = default;
+                Check(Recipes.TryCraft(grid, 2, ref made) && made.id == (ushort)BlockType.Planks && made.count == 4 && grid[0].id == (ushort)ItemId.FlintSaw && grid[0].wear == 1,
+                      "the flint saw cuts a log into 4 planks and is kept");
+                grid = Grid(2, ItemStack.Of(ItemId.FlintKnife), BlockType.Planks);
+                made = default;
+                Check(Recipes.TryCraft(grid, 2, ref made) && made.id == (ushort)ItemId.Stick && made.count == 2 && grid[0].id == (ushort)ItemId.FlintKnife,
+                      "the flint knife cuts a plank into 2 sticks");
+                var worn = ItemStack.Of(ItemId.FlintSaw); worn.wear = ItemInfo.Durability((ushort)ItemId.FlintSaw);
+                Check(Recipes.Match(Grid(2, worn, BlockType.Log), 2) == null, "a worn-out saw can't craft");
+            }
+            Check(Recipes.Match(Grid(2, BlockType.Planks, BlockType.Planks, ItemId.FlintSaw, BlockType.Planks), 2)?.Output == (ushort)BlockType.CraftingTable, "planks and the flint saw make a crafting table");
+            Check(Recipes.Match(Grid(3, BlockType.Planks, BlockType.Planks, ItemId.FlintSaw, BlockType.Planks, BlockType.Planks, null, BlockType.Planks, BlockType.Planks, null), 3)?.Output == (ushort)BlockType.WoodDoor, "6 planks and the saw make doors");
+            Check(Recipes.Match(Grid(3, BlockType.Planks, ItemId.Stick, BlockType.Planks, BlockType.Planks, ItemId.Stick, BlockType.Planks, null, ItemId.FlintSaw, null), 3)?.Output == (ushort)BlockType.WoodFence, "planks, sticks and the saw make fences");
+            Check(Recipes.Match(Grid(3, ItemId.Stick, BlockType.Planks, ItemId.Stick, ItemId.Stick, BlockType.Planks, ItemId.Stick, null, ItemId.FlintSaw, null), 3)?.Output == (ushort)BlockType.WoodGate, "sticks, planks and the saw make a gate");
+            Check(Recipes.Match(Grid(3, ItemId.FlintSaw, null, BlockType.Planks, null, BlockType.Planks, BlockType.Planks, BlockType.Planks, BlockType.Planks, BlockType.Planks), 3)?.Output == (ushort)BlockType.WoodRoof, "6 planks and the saw make roof pieces");
+            Check(BlockInfo.Toggled(BlockType.WoodDoor) == BlockType.WoodDoorOpen && BlockInfo.IsSolid(BlockType.WoodDoor) && !BlockInfo.IsSolid(BlockType.WoodDoorOpen) &&
+                  !BlockInfo.IsSolid(BlockType.WoodGateOpen) && BlockInfo.IsSolid(BlockType.WoodFence) && !BlockInfo.IsOpaque(BlockType.WoodRoof),
+                  "doors and gates open (walk through) and close (solid); wood pieces don't hide their neighbours");
+            {
+                var d = new System.Collections.Generic.List<ItemStack>();
+                Mining.Drops(BlockType.WoodDoorOpenTop, 1, 400, 1, d);
+                Mining.Drops(BlockType.WoodRoofWest, 1, 400, 1, d);
+                Mining.Drops(BlockType.LooseStick, 1, 400, 1, d);
+                Mining.Drops(BlockType.BerryBush, 1, 400, 1, d);
+                Mining.Drops(BlockType.BerryBushPicked, 1, 400, 1, d);
+                Check(d.Count == 4 && d[0].id == (ushort)BlockType.WoodDoor && d[1].id == (ushort)BlockType.WoodRoof && d[2].id == (ushort)ItemId.Stick && d[3].id == (ushort)ItemId.Berries,
+                      "a door half drops a door, a roof drops a roof, a ground stick a stick; a broken bush leaves only its berries");
+                Check(ItemInfo.Food((ushort)ItemId.Berries) > 0 && Combat.WeaponDamage((ushort)ItemId.FlintKnife) > Combat.WeaponDamage(0), "berries are food; the flint knife hits harder than a fist");
+            }
             Check(Recipes.Match(Grid(3, BlockType.Clay, BlockType.Clay, BlockType.Clay, BlockType.Clay, null, BlockType.Clay, BlockType.Clay, BlockType.Clay, BlockType.Clay), 3)?.Output == (ushort)BlockType.ClayKiln, "8 clay make a clay kiln");
             Check(Recipes.Match(Grid(3, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, null, ItemId.Stick, null, null, ItemId.Stick, null), 3)?.Output == (ushort)ItemId.IronPickaxe, "iron pickaxe recipe");
             Check(Recipes.Match(Grid(2, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, ItemId.Stick), 2) == null, "3 x 3 recipes don't work in the 2 x 2 grid");
@@ -130,9 +171,10 @@ namespace Autonomia.EditorTools
             Check(!Mining.BreakTime(BlockType.SoftStone, 0, out _, out _), "soft stone can't be mined by hand");
             Check(!Mining.BreakTime(BlockType.IronOre, (ushort)ItemId.FlintAxe, out _, out _), "flint can't mine iron ore");
             Check(Mining.BreakTime(BlockType.IronOre, (ushort)ItemId.IronPickaxe, out float t1, out _) && t1 < 3f, "the iron pickaxe mines ore");
-            Mining.BreakTime(BlockType.Log, 0, out float hand, out _);
-            Mining.BreakTime(BlockType.Log, (ushort)ItemId.FlintAxe, out float axe, out _);
-            Check(hand >= 5f && axe < hand / 3f, "punching wood is slow (" + hand + " s), a flint axe is quick (" + axe + " s)");
+            Check(!Mining.BreakTime(BlockType.Log, 0, out _, out _) && !Mining.BreakTime(BlockType.RubberLog, (ushort)ItemId.FlintKnife, out _, out _),
+                  "logs can't be broken by hand (or with a knife)");
+            Check(Mining.BreakTime(BlockType.Log, (ushort)ItemId.FlintAxe, out float axe, out _) && axe < 2.5f, "a flint axe breaks logs (" + axe + " s)");
+            Check(Mining.BreakTime(BlockType.Planks, 0, out _, out _) && Mining.BreakTime(BlockType.LooseStick, 0, out _, out _), "planks and ground sticks still break by hand");
             Check(Mining.BreakTime(BlockType.HardStone, (ushort)ItemId.QuantumDrill, out float drill, out _) && drill < 0.1f, "the quantum drill breaks anything almost at once");
             var drops = new System.Collections.Generic.List<ItemStack>();
             Mining.Drops(BlockType.IronOre, 10, 400, 10, drops);
@@ -159,7 +201,7 @@ namespace Autonomia.EditorTools
             var gen = world.Generator;
             int cm = WorldSettings.ChunksPerSide / 2, Sz = WorldSettings.ChunkSize;
             int[] oreCount = new int[64];
-            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0, richCount = 0;
+            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0, richCount = 0, bushes = 0, sticks = 0;
             for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
                 for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
                 {
@@ -178,6 +220,8 @@ namespace Autonomia.EditorTools
                                 if (BlockInfo.IsRichOre(b)) richCount++;
                                 b = BlockInfo.BaseOre(b);
                                 oreCount[(int)b]++;
+                                if (b == BlockType.BerryBush) bushes++;
+                                else if (b == BlockType.LooseStick) sticks++;
                                 if (y < ch.SoftBottom[ci]) oreOutsideSoft++;
                                 if ((b == BlockType.TinOre && y > 452) || (b == BlockType.CobaltineOre && y > 372)) deepOnlyWrong++;
                             }
@@ -201,6 +245,7 @@ namespace Autonomia.EditorTools
             for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
                 for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
                 {
+            Check(bushes > 0 && sticks > 0 && sticks < flint * 2, "berry bushes (" + bushes + ") and a few sticks (" + sticks + ") on the ground");
                     var ch = world.GetChunk(ccx, ccz);
                     for (int z = 0; z < Sz; z++)
                         for (int x = 0; x < Sz; x++)
@@ -346,6 +391,13 @@ namespace Autonomia.EditorTools
         {
             for (int z = 0; z < WorldSettings.ChunkSize; z++)
                 for (int x = 0; x < WorldSettings.ChunkSize; x++)
+            // A picked berry bush grows its berries back after a game day.
+            world.SetBlock(gx + 6, gy + 1, gz, BlockType.BerryBushPicked);
+            Check(machines.Get(new Vector3Int(gx + 6, gy + 1, gz)) != null, "a picked berry bush is tracked so it can grow back");
+            for (int i = 0; i < 5900; i++) machines.Step(0.1f);
+            bool stillPicked = world.GetBlock(gx + 6, gy + 1, gz) == BlockType.BerryBushPicked;
+            for (int i = 0; i < 200; i++) machines.Step(0.1f);
+            Check(stillPicked && world.GetBlock(gx + 6, gy + 1, gz) == BlockType.BerryBush, "a picked berry bush grows its berries back after a day");
                     if (world.Generator.Sample(cx * WorldSettings.ChunkSize + x, cz * WorldSettings.ChunkSize + z).Water >= 0) return true;
             return false;
         }

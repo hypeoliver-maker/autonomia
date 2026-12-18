@@ -77,6 +77,7 @@ namespace Autonomia
             t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
             t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
             BlockInfo.IsSapling(t) ||   // a sapling is an entity so its growth time is counted and saved
+            t == BlockType.BerryBushPicked ||   // so is a picked berry bush, growing its berries back
             t == BlockType.FluidTank || t == BlockType.FluidPump;
 
         /// <summary>Every placed block entity (read-only use: the light system looks for torches and lanterns here).</summary>
@@ -115,6 +116,9 @@ namespace Autonomia
                 return sky == null ? 600f : Mathf.Max(30f, sky.dayLengthSeconds);
             }
         }
+
+        /// <summary>How long a picked berry bush takes to grow its berries back: one game day.</summary>
+        public float BerryRegrowSeconds => TapDaySeconds;
 
         public int TreeUsed(Vector3Int key) => RubberUse.TryGetValue(key, out var n) ? n : 0;
 
@@ -244,6 +248,7 @@ namespace Autonomia
             if (networksDirty) RebuildNetworks();
             List<Vector3Int> burntOut = null;
             List<BlockEntity> grown = null;
+            List<Vector3Int> ripe = null;
             taps.Clear();
             foreach (var e in entities.Values)
             {
@@ -254,6 +259,11 @@ namespace Autonomia
                 {
                     e.Progress += dt;
                     if (e.Progress >= SaplingGrowth.GrowSeconds(e.Type)) (grown ?? (grown = new List<BlockEntity>())).Add(e);
+                }
+                else if (e.Type == BlockType.BerryBushPicked)
+                {
+                    e.Progress += dt;
+                    if (e.Progress >= BerryRegrowSeconds) (ripe ?? (ripe = new List<Vector3Int>())).Add(e.Pos);
                 }
                 else if (BlockInfo.IsLight(e.Type))
                 {
@@ -270,6 +280,9 @@ namespace Autonomia
             if (grown != null && VoxelWorld.Instance != null)
                 foreach (var e in grown)
                     if (!SaplingGrowth.TryGrow(VoxelWorld.Instance, e.Pos, e.Type)) e.Progress = SaplingGrowth.GrowSeconds(e.Type) - 10f;
+            // Picked berry bushes whose berries have grown back.
+            if (ripe != null && VoxelWorld.Instance != null)
+                foreach (var p in ripe) VoxelWorld.Instance.SetBlock(p.x, p.y, p.z, BlockType.BerryBush);
             foreach (var n in networks) TickNetwork(n, dt);
             TickTransport(dt);   // items moving through pipes, tanks draining into the tank below
         }
