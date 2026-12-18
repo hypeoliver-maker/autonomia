@@ -170,8 +170,6 @@ namespace Autonomia
 
             if (GameSettings.ShowDebug) DrawInfo(s);
 
-            if (Time.unscaledTime < gm.ToastUntil)
-                GUI.Label(new Rect(0, Screen.height * 0.12f, Screen.width, 40f * s), gm.Toast, new GUIStyle(big) { fontSize = Mathf.RoundToInt(22 * s) });
 
             if (gm.Dead) DrawDeath(s);
             else if (gm.Paused) DrawPause(s);
@@ -227,11 +225,7 @@ namespace Autonomia
         void DrawInfo(float s)
         {
             Vector3 p = gm.Player.transform.position;
-            string mode = gm.Player.DevMode ? "<color=#ffd24a>DEV MODE: creative / fly (Space up, Ctrl down, Shift fast)</color>" : "Survival";
-            string text =
-                $"{gm.CurrentWorld.Name}\n{mode}\nSeed {gm.World.Seed}   World {WorldSettings.SizeBlocks}x{WorldSettings.SizeBlocks}\n" +
-                $"XYZ {p.x:0.0} / {p.y:0.0} / {p.z:0.0}   {fps:0} fps   chunks {gm.World.LoadedMeshCount}\n" +
-                "1-9 hotbar   E inventory   M map   F1 dev mode   F2 dev kit (in dev mode)   LMB hold to break   RMB use / place   Esc menu";
+            string text = $"XYZ {p.x:0.0} / {p.y:0.0} / {p.z:0.0}   {fps:0} fps";
             GUI.Label(new Rect(10f * s, 8f * s, 900f * s, 140f * s), text, label);
         }
 
