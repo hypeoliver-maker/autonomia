@@ -49,12 +49,13 @@ namespace Autonomia
             "6.4o", "4.2o2a2c2o", "3.o5ac2ao", "2.o2ad7ao", "2.o6ad3ao", "2.ob8abo", "3.o8bo", "4.8o",
         };
 
-        // A knapped flint shard: dark glassy facets, chalky cortex down the left side (like Vintage Story's).
+        // A knapped flint shard (Oliver: pointy and sharp): a long blade with a needle tip at the top right, a
+        // bright ridge down the middle, a dark facet on the far side and chalky cortex on the blunt butt.
         static readonly string[] FlintShard =
         {
-            "", "",
-            "10.3o", "8.2ocao", "6.2oc3ao", "5.oc2ab2ao", "4.oc3ab3ao", "3.odc4ab2ao", "3.o2dc3ab3ao",
-            "2.o3d5ab2ao", "2.o3d6a2bo", "2.o2d4a4bo", "3.o2da5bo", "4.2o3b2o", "6.3o",
+            "",
+            "14.o", "13.2o", "12.oco", "11.ocao", "10.oc2ao", "9.oca2bo", "8.oc2a2bo", "7.oc3abo",
+            "6.oc3a2bo", "5.oc3a2bo", "4.odc3abo", "3.o2dc2abo", "3.o3dabo", "4.o2dbo", "5.3o",
         };
 
         // A lumpy rust-brown iron pebble with bright rust specks.

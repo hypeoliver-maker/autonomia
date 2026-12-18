@@ -390,13 +390,55 @@ namespace Autonomia
             ScatterPebbles(c, cols, G);
         }
 
+        // Flint only lies near water (Oliver): up to FlintReach blocks from it, most at lakes and ponds.
+        const int FlintReach = 8, FlintStep = 2;
+
         /// <summary>
-        /// Flint and iron pebbles lying on the ground (tier 0, like Vintage Story). Flint is fairly common,
-        /// more so on beaches; iron pebbles are very rare. Only on dry ground with nothing on it.
+        /// For each column of the chunk: how close the nearest water is (in blocks, FlintReach + 1 if none) and
+        /// whether that water is still (a lake or pond) rather than a river. Water is looked for on a grid of
+        /// every FlintStep-th column around the chunk, which is plenty for a beach.
+        /// </summary>
+        void WaterNearby(Chunk c, float[] dist, bool[] still)
+        {
+            const int S = Chunk.S;
+            int n = (S + 2 * FlintReach) / FlintStep + 1;
+            int bx = c.X * S - FlintReach, bz = c.Z * S - FlintReach;
+            var wet = new System.Collections.Generic.List<UnityEngine.Vector3Int>();   // (x, z, 1 if still water)
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    int wx = bx + i * FlintStep, wz = bz + j * FlintStep;
+                    if (Sample(wx, wz).Water < 0) continue;
+                    wet.Add(new UnityEngine.Vector3Int(wx, wz, RiverDistance(wx, wz) < RiverWidth ? 0 : 1));
+                }
+            for (int k = 0; k < S * S; k++) { dist[k] = FlintReach + 1; still[k] = false; }
+            if (wet.Count == 0) return;
+            for (int z = 0; z < S; z++)
+                for (int x = 0; x < S; x++)
+                {
+                    int wx = c.X * S + x, wz = c.Z * S + z, k = z * S + x;
+                    float best = float.MaxValue;
+                    foreach (var w in wet)
+                    {
+                        float dx = w.x - wx, dz = w.y - wz, d = (float)System.Math.Sqrt(dx * dx + dz * dz);
+                        // still water gets a block's head start, so a river mouth into a lake counts as the lake
+                        float score = d - w.z;
+                        if (score < best) { best = score; dist[k] = d; still[k] = w.z == 1; }
+                    }
+                }
+        }
+
+        /// <summary>
+        /// Flint and iron pebbles lying on the ground (tier 0, like Vintage Story). Flint only near water: most
+        /// on the shores of lakes and ponds, about half as much along rivers, none inland. Iron pebbles are very
+        /// rare and on grass anywhere. Only on dry ground with nothing on it.
         /// </summary>
         void ScatterPebbles(Chunk c, Column[] cols, int G)
         {
             const int S = Chunk.S;
+            var waterDist = new float[S * S];
+            var stillWater = new bool[S * S];
+            WaterNearby(c, waterDist, stillWater);
             uint pebbleSeed = Noise.SubSeed(Seed, LayerPebbles);
             for (int z = 0; z < S; z++)
             {
@@ -413,7 +455,17 @@ namespace Autonomia
                     uint roll = r % 8000u;
                     BlockType put = BlockType.Air;
                     if (roll == 0 && top == BlockType.Grass) put = BlockType.IronPebble;            // 1 in 8000
-                    else if (roll < (top == BlockType.Sand || top == BlockType.Clay ? 130u : 45u)) put = BlockType.FlintPebble;
+                    else
+                    {
+                        // 1 in 20 right at a lake or pond, fading out FlintReach blocks away; rivers half that
+                        float d = waterDist[z * S + x];
+                        if (d <= FlintReach)
+                        {
+                            float near = System.Math.Min(1f, (FlintReach + 1f - d) / (FlintReach - 1f));
+                            uint chance = (uint)(400f * near * near * (stillWater[z * S + x] ? 1f : 0.5f));
+                            if (roll < chance) put = BlockType.FlintPebble;
+                        }
+                    }
                     if (put == BlockType.Air) continue;
                     c.Blocks[Chunk.Index(x, h + 1, z)] = (byte)put;
                     if (h + 1 > c.MaxY) c.MaxY = h + 1;

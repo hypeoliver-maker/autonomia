@@ -52,6 +52,53 @@ namespace Autonomia.EditorTools
             Expect(sandstone > 0, "sandstone is generated");
             Expect(outside == 0, "marble and sandstone only in the soft stone layer (" + outside + " outside)");
 
+            // flint only near water, and more of it per shore at lakes and ponds than at rivers
+            // (a 40 x 40 chunk area around the middle; water map: 0 dry, 1 river, 2 lake or pond)
+            {
+                const int C = 40, M = 10;   // chunks per side, margin in blocks around them
+                int cm = WorldSettings.ChunksPerSide / 2, x0 = (cm - C / 2) * Chunk.S - M, z0 = (cm - C / 2) * Chunk.S - M;
+                int N = C * Chunk.S + 2 * M;
+                var water = new byte[N * N];
+                for (int j = 0; j < N; j++)
+                    for (int i = 0; i < N; i++)
+                        if (gen.WaterTop(x0 + i, z0 + j) >= 0) water[j * N + i] = (byte)(gen.RiverDistance(x0 + i, z0 + j) < 0.013f ? 1 : 2);
+                int flint = 0, far = 0;
+                long stillShore = 0, riverShore = 0, stillFlint = 0, riverFlint = 0;
+                for (int cz = cm - C / 2; cz < cm + C / 2; cz++)
+                    for (int cx = cm - C / 2; cx < cm + C / 2; cx++)
+                    {
+                        var c = new Chunk(cx, cz);
+                        gen.Fill(c);
+                        for (int z = 0; z < Chunk.S; z++)
+                            for (int x = 0; x < Chunk.S; x++)
+                            {
+                                int i = cx * Chunk.S + x - x0, j = cz * Chunk.S + z - z0;
+                                if (water[j * N + i] != 0) continue;
+                                // nearest water: within 3 blocks counts as this shore's kind
+                                int near = 0, best = 999;
+                                for (int dz = -M; dz <= M; dz++)
+                                    for (int dx = -M; dx <= M; dx++)
+                                    {
+                                        int wk = water[(j + dz) * N + i + dx];
+                                        int d = dx * dx + dz * dz;
+                                        if (wk != 0 && (d < best || (d == best && wk == 2))) { best = d; near = wk; }
+                                    }
+                                int g = c.GroundAt(x, z);
+                                bool isFlint = g + 1 < Chunk.H && c.Blocks[Chunk.Index(x, g + 1, z)] == (byte)BlockType.FlintPebble;
+                                if (isFlint) { flint++; if (best > M * M) far++; }
+                                if (best > 9) continue;
+                                if (near == 2) { stillShore++; if (isFlint) stillFlint++; }
+                                else { riverShore++; if (isFlint) riverFlint++; }
+                            }
+                    }
+                double stillRate = 1000.0 * stillFlint / System.Math.Max(1, stillShore), riverRate = 1000.0 * riverFlint / System.Math.Max(1, riverShore);
+                Debug.Log($"[Stone] flint in 40 x 40 chunks: {flint}, {far} more than {M} blocks from water. Within 3 blocks of water, per 1000 shore blocks: " +
+                          $"lakes and ponds {stillRate:0.0} ({stillFlint} on {stillShore}), rivers {riverRate:0.0} ({riverFlint} on {riverShore})");
+                Expect(flint > 50, "flint lies on the ground near water");
+                Expect(far == 0, "no flint more than " + M + " blocks from water");
+                Expect(stillRate > riverRate * 1.4, "lake and pond shores have the most flint");
+            }
+
             // the same chunk twice gives the same stone (lumps from neighbours included)
             var a1 = new Chunk(301, 302); gen.Fill(a1);
             var a2 = new Chunk(301, 302); gen.Fill(a2);

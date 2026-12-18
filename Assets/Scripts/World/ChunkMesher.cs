@@ -139,14 +139,133 @@ namespace Autonomia
         {
             uint h = PebbleHash(x, y, z);
             float R(int shift) => ((h >> shift) & 0xF) / 15f;
+            if (type == BlockType.FlintPebble)
+            {
+                // the main shard's footprint (BreakEffects stretches the height by 1.45, so give it back)
+                FlintShard(x, y, z, 0, ShardPts);
+                float x0 = 1f, x1 = 0f, z0 = 1f, z1 = 0f, top = 0f;
+                foreach (var p in ShardPts)
+                {
+                    x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.z); z1 = Mathf.Max(z1, p.z); top = Mathf.Max(top, p.y);
+                }
+                ox = x0; oz = z0; w = x1 - x0; d = z1 - z0; ht = top / 1.45f;
+                return;
+            }
             bool iron = type == BlockType.IronPebble;
             w = (iron ? 0.24f : 0.30f) + R(0) * 0.10f; d = (iron ? 0.22f : 0.26f) + R(4) * 0.10f;
             ht = (iron ? 0.15f : 0.13f) + R(8) * 0.06f;
             ox = 0.12f + R(12) * (0.76f - w); oz = 0.12f + R(16) * (0.76f - d);
         }
 
+        static readonly List<Vector3> ShardPts = new List<Vector3>(16);
+
+        /// <summary>
+        /// A knapped flint shard (Oliver: pointy and sharp): a flat, irregular flake on the ground with a sharp
+        /// tip at one end and a blunt butt at the other, rising to an off-centre ridge, so it is all slanted
+        /// facets. Fills 'pts' with the 7 base corners (y = 0, going round) and then the 2 ridge points, all
+        /// inside the cell (0..1). 'which' 0 is the main shard, 1 a small sliver beside it.
+        /// </summary>
+        static void FlintShard(int x, int y, int z, int which, List<Vector3> pts)
+        {
+            uint h = Noise.Mix(PebbleHash(x, y, z) + (uint)which * 0x9e3779b9u);
+            float R(int shift) => ((h >> shift) & 0xF) / 15f;
+            float len, wid, ht, cx, cz, yaw;
+            if (which == 0)
+            {
+                len = 0.48f + R(0) * 0.16f; wid = 0.22f + R(4) * 0.08f; ht = 0.14f + R(8) * 0.06f;
+                yaw = R(12) * Mathf.PI * 2f + R(16) * 0.4f;
+                cx = 0.5f + (R(20) - 0.5f) * 0.18f; cz = 0.5f + (R(24) - 0.5f) * 0.18f;
+            }
+            else
+            {
+                // a thin sliver lying beside the main shard, at its own angle
+                FlintShard(x, y, z, 0, pts);
+                float mx = 0f, mz = 0f;
+                for (int i = 0; i < 7; i++) { mx += pts[i].x; mz += pts[i].z; }
+                mx /= 7f; mz /= 7f;
+                len = 0.22f + R(0) * 0.08f; wid = 0.08f + R(4) * 0.04f; ht = 0.07f + R(8) * 0.03f;
+                yaw = R(12) * Mathf.PI * 2f;
+                // put it on the roomier side of the cell
+                cx = mx < 0.5f ? 0.80f : 0.20f; cz = mz < 0.5f ? 0.78f : 0.22f;
+                if (R(16) < 0.5f) cz = 0.5f + (cz - 0.5f) * 0.4f; else cx = 0.5f + (cx - 0.5f) * 0.4f;
+            }
+            pts.Clear();
+            float cs = Mathf.Cos(yaw), sn = Mathf.Sin(yaw);
+            void P(float u, float v, float py)
+            {
+                u *= len; v *= wid;
+                pts.Add(new Vector3(Mathf.Clamp(cx + u * cs - v * sn, 0.02f, 0.98f), py, Mathf.Clamp(cz + u * sn + v * cs, 0.02f, 0.98f)));
+            }
+            float j(int s) => (R(s) - 0.5f) * 0.12f;   // a little wobble on each corner
+            // base, counter-clockwise from the tip: tip, two corners on each side, a blunt butt of two corners
+            P(0.50f, j(1) * 0.3f, 0f);
+            P(0.10f + j(3), 0.50f, 0f);
+            P(-0.24f + j(5), 0.44f + j(7), 0f);
+            P(-0.50f, 0.16f + j(9), 0f);
+            P(-0.47f + j(11), -0.22f, 0f);
+            P(-0.16f + j(13), -0.50f, 0f);
+            P(0.16f + j(15), -0.36f + j(17), 0f);
+            // ridge: lower towards the tip, highest over the butt, off the middle like a struck flake
+            float off = 0.06f + R(18) * 0.10f;
+            P(0.20f, off, ht * 0.70f);
+            P(-0.22f, off + 0.04f, ht);
+        }
+
+        /// <summary>Faces of a flint shard: each base edge rises to the ridge point over its end.</summary>
+        static void AddFlintShard(int x, int y, int z, int which, float tileW, float pad)
+        {
+            FlintShard(x, y, z, which, ShardPts);
+            Vector3 r0 = ShardPts[7], r1 = ShardPts[8];
+            // base corners 0, 1 and 6 (the tip half) rise to r0, the rest to r1
+            Vector3 Top(int i) => i == 0 || i == 1 || i == 6 ? r0 : r1;
+            Vector3 mid = Vector3.zero;
+            for (int i = 0; i < 7; i++) mid += ShardPts[i];
+            mid = mid / 7f + Vector3.up * ShardPts[8].y * 0.3f;
+            int tile = BlockInfo.Tile(BlockType.FlintPebble, 0);
+            for (int i = 0; i < 7; i++)
+            {
+                Vector3 a = ShardPts[i], b = ShardPts[(i + 1) % 7], ta = Top(i), tb = Top((i + 1) % 7);
+                Facet(a, b, tb, mid, tile, tileW, pad);
+                if (ta != tb) Facet(a, tb, ta, mid, tile, tileW, pad);
+            }
+        }
+
+        /// <summary>One flat triangle of a shard, turned to face outward, shaded by its slope, textured flat.</summary>
+        static void Facet(Vector3 a, Vector3 b, Vector3 c, Vector3 mid, int tile, float tileW, float pad)
+        {
+            Vector3 n = Vector3.Cross(b - a, c - a);
+            if (n.sqrMagnitude < 1e-8f) return;
+            n.Normalize();
+            if (Vector3.Dot(n, (a + b + c) / 3f - mid) < 0f) { var t = b; b = c; c = t; n = -n; }
+            // light from above and a little from one side, so neighbouring facets read as sharp edges
+            float light = Mathf.Clamp(0.50f + 0.45f * Mathf.Max(0f, n.y) + 0.22f * n.x - 0.12f * n.z, 0.38f, 1f);
+            byte sh = (byte)Mathf.RoundToInt(light * 255f);
+            var col = new Color32(sh, sh, sh, 255);
+            int axis = Mathf.Abs(n.y) >= Mathf.Abs(n.x) && Mathf.Abs(n.y) >= Mathf.Abs(n.z) ? 1 : Mathf.Abs(n.x) >= Mathf.Abs(n.z) ? 0 : 2;
+            void Corner(Vector3 p)
+            {
+                // flat projection along the facet's main direction: block-scale texture, no stretching
+                float s = axis == 0 ? p.z : p.x, t = axis == 1 ? p.z : p.y + 0.3f;
+                Verts.Add(new Vector3(CurX + p.x, CurY + p.y, CurZ + p.z));
+                Uvs.Add(new Vector2((tile + pad + Mathf.Clamp01(s) * (1f - 2f * pad)) * tileW, pad + Mathf.Clamp01(t) * (1f - 2f * pad)));
+                Colors.Add(col);
+            }
+            int start = Verts.Count;
+            Corner(a); Corner(b); Corner(c);
+            Tris.Add(start); Tris.Add(start + 1); Tris.Add(start + 2);
+        }
+
+        static int CurX, CurY, CurZ;   // the cell AddFlintShard is building in (Facet adds it to every corner)
+
         static void AddPebble(BlockType type, int x, int y, int z, float tileW, float pad)
         {
+            if (type == BlockType.FlintPebble)
+            {
+                CurX = x; CurY = y; CurZ = z;
+                AddFlintShard(x, y, z, 0, tileW, pad);
+                if ((PebbleHash(x, y, z) >> 29) % 3 != 0) AddFlintShard(x, y, z, 1, tileW, pad);   // two in three have a sliver
+                return;
+            }
             uint h = PebbleHash(x, y, z);
             float R(int shift) => ((h >> shift) & 0xF) / 15f;   // 0..1 from four bits of the hash
             PebbleLump(type, x, y, z, out float ox, out float oz, out float w, out float d, out float ht);
