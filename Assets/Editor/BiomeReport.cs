@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Autonomia.EditorTools
 {
     /// <summary>
-    /// Menu Autonomia > Biome map: the biome map of a world (seed 12345) as a coloured picture (BiomeMap.png in the
+    /// Menu Autonomia > Biome map: the biome map of a world (seed 12345) as a coloured picture (Build/BiomeMap.png in the
     /// project folder, one pixel = 20 x 20 blocks, north at the top) and a text grid, the share of the world each
     /// biome covers, and the checks in World/BiomeSurvey.cs. Takes about half a minute (it also builds real chunks).
     /// Headless: Unity.exe -batchmode -quit -projectPath ... -executeMethod Autonomia.EditorTools.BiomeReport.Run
@@ -32,7 +32,8 @@ namespace Autonomia.EditorTools
             var tex = new Texture2D(side, side, TextureFormat.RGBA32, false);
             tex.SetPixels32(pixels);
             tex.Apply();
-            png = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "BiomeMap.png"));
+            png = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Build", "BiomeMap.png"));   // Build/ is ignored by git
+            Directory.CreateDirectory(Path.GetDirectoryName(png));
             File.WriteAllBytes(png, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             return text;
