@@ -106,6 +106,14 @@ namespace Autonomia
             {
                 foreach (var e in Machines.Instance.AllEntities)
                 {
+                    if (BlockInfo.IsBeacon(e.Type))
+                    {
+                        // Tier 2 beacon: a very faint, steady red glow (Items/Tier2Settings.cs).
+                        var glow = new Vector3(e.Pos.x + 0.5f, e.Pos.y + 0.3f, e.Pos.z + 0.5f);
+                        float gd = (glow - eye).sqrMagnitude;
+                        if (gd < 40f * 40f) Add(ref n, glow, Tier2Settings.BeaconLightRadius, new Color(1f, 0.12f, 0.10f) * Tier2Settings.BeaconLightStrength, gd);
+                        continue;
+                    }
                     if (!BlockInfo.IsLight(e.Type)) continue;
                     var centre = new Vector3(e.Pos.x + 0.5f, e.Pos.y + (e.Type == BlockType.Lantern ? 0.45f : 0.7f), e.Pos.z + 0.5f);
                     float d = (centre - eye).sqrMagnitude;

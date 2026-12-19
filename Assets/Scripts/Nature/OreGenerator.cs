@@ -26,6 +26,9 @@ namespace Autonomia
     ///    dug in later clear any such vein they touch (ClearStripOre), so they are only found by digging.
     ///  - DepthByLayer ores stay in a share of their layer at each column (cobaltine: the lower half).
     ///  - The guaranteed ore (cobaltine) gets extra veins in one chunk per region if it came out short.
+    ///  - Tier 2 ores (regular stone) take their veins per chunk from the "Tier 2 rates" shares (OreSettings.VeinsOf).
+    ///    Lava ores start next to lava (bauxite: touching it, sapphire: in the wall beside it), except an AwayFromLava
+    ///    share that starts anywhere; they never come from the cave bonus.
     /// Positions depend only on the world seed, the chunk and its blocks, so the world is the same every time.
     /// </summary>
     public static class OreGenerator
@@ -46,12 +49,16 @@ namespace Autonomia
         {
             public readonly double[] Vein = new double[256], Cave = new double[256];
             public int Veins, CaveVeins, RichVeins, Skipped;
+            /// <summary>Lava-ore veins not placed because the chunk has no lava (the AwayFromLava share is placed anyway).</summary>
+            public int NoLava;
             /// <summary>Blocks of the guaranteed ore (cobaltine) added by the guarantee pass.</summary>
             public long Guaranteed;
             /// <summary>Normal veins skipped per ore (no spot gave them their minimum size, or every spot touched a cave).</summary>
             public readonly Dictionary<BlockType, int> SkippedBy = new Dictionary<BlockType, int>();
             /// <summary>Every placed vein's size, per base ore (both passes together).</summary>
             public readonly Dictionary<BlockType, VeinSizes> Sizes = new Dictionary<BlockType, VeinSizes>();
+            /// <summary>Placed veins per base ore with at least one block touching lava (6 sides).</summary>
+            public readonly Dictionary<BlockType, int> LavaVeins = new Dictionary<BlockType, int>();
 
             public void Add(BlockType ore, int size)
             {
@@ -86,8 +93,8 @@ namespace Autonomia
         static readonly List<Vector3Int> frontier = new List<Vector3Int>(64);
         static readonly List<Vector3Int> trunk = new List<Vector3Int>(16);
 
-        static bool Usable(OreSettings.OreEntry e) =>
-            e != null && e.VeinsPerChunk > 0f && e.MaxSize >= 1 && e.MaxY >= e.MinY && BlockInfo.IsOre(e.Ore);
+        static bool Usable(OreSettings cfg, OreSettings.OreEntry e) =>
+            e != null && cfg.VeinsOf(e) > 0f && e.MaxSize >= 1 && e.MaxY >= e.MinY && BlockInfo.IsOre(e.Ore);
 
         static int MinOf(OreSettings.OreEntry e) => Mathf.Clamp(e.MinSize, 1, Mathf.Max(1, e.MaxSize));
 
@@ -113,14 +120,17 @@ namespace Autonomia
         {
             var cfg = OreSettings.Current;
             int guaranteed = 0;
+            lavaFound = false;
             foreach (var e in cfg.Ores)
             {
-                if (!Usable(e)) continue;
+                if (!Usable(cfg, e)) continue;
+                if (e.Lava != LavaRule.None && !lavaFound) { FindLava(c); lavaFound = true; }
                 uint seed = Noise.SubSeed(worldSeed, e.NoiseId);
                 // Each chunk gets 2 x VeinsPerChunk slots (rounded up) that each hold a vein with the same
                 // chance, so the count varies from chunk to chunk but averages VeinsPerChunk.
-                int slots = Mathf.CeilToInt(e.VeinsPerChunk * 2f);
-                float chance = e.VeinsPerChunk / slots;
+                float veins = cfg.VeinsOf(e);
+                int slots = Mathf.CeilToInt(veins * 2f);
+                float chance = veins / slots;
                 for (int j = 0; j < slots; j++)
                 {
                     uint h = Hash(seed, c.X, j, c.Z);
@@ -143,18 +153,38 @@ namespace Autonomia
             int min = MinOf(e);
             int tries = Mathf.Max(1, e.StripMineOnly ? Mathf.Max(cfg.PlaceTries, cfg.StripMineTries) : cfg.PlaceTries);
             int lo = Mathf.Clamp(e.MinY, 1, Chunk.H - 2), hi = Mathf.Clamp(e.MaxY, lo, Chunk.H - 2);
+            // Lava ores (bauxite, sapphire): most veins start on a stone block beside lava; AwayFromLava of them anywhere.
+            // A chunk without lava only gets that share.
+            List<Vector3Int> spots = null, aways = null;
+            if (e.Lava != LavaRule.None && Unit(Hash(Noise.Mix(seed ^ 0x7F4A7C15u), c.X, j + 0x200, c.Z)) >= e.AwayFromLava)
+            {
+                spots = e.Lava == LavaRule.Wall ? lavaWall : lavaNear;
+                aways = e.Lava == LavaRule.Wall ? lavaWallAway : lavaNearAway;
+                if (spots.Count == 0) { if (Counter != null) Counter.NoLava++; return 0; }
+            }
             for (int t = 0; t < tries; t++)
             {
                 uint r = Hash(Noise.Mix(seed + (uint)t * 0x9E3779B9u), c.X, j + 0x100, c.Z);
-                int x = (int)(r % (uint)S), z = (int)((r >> 8) % (uint)S);
-                if (e.DepthByLayer)
+                int x, y, z;
+                var away = Vector3Int.zero;
+                if (spots != null)
                 {
-                    Band(c, e, x, z, out lo, out hi);
-                    if (hi < lo) continue;
+                    int k = (int)(r % (uint)spots.Count);
+                    x = spots[k].x; y = spots[k].y; z = spots[k].z;
+                    away = aways[k];   // ribbons run from the lava into the rock
                 }
-                int y = lo + (int)((r >> 16) % (uint)(hi - lo + 1));
+                else
+                {
+                    x = (int)(r % (uint)S); z = (int)((r >> 8) % (uint)S);
+                    if (e.DepthByLayer)
+                    {
+                        Band(c, e, x, z, out lo, out hi);
+                        if (hi < lo) continue;
+                    }
+                    y = lo + (int)((r >> 16) % (uint)(hi - lo + 1));
+                }
                 if (c.Blocks[Chunk.Index(x, y, z)] != stone) continue;
-                Build(c, e, x, y, z, size, stone, Vector3Int.zero, Noise.Mix(r + 0x68e31da4u));
+                Build(c, e, x, y, z, size, stone, away, Noise.Mix(r + 0x68e31da4u));
                 if (vein.Count < min) continue;
                 if (e.StripMineOnly && TouchesOpen(c)) continue;   // the explicit check (Free already keeps it away)
                 Write(c, e.Ore, cfg, Noise.Mix(r ^ 0xB5297A4Du), Counter?.Vein);
@@ -178,7 +208,7 @@ namespace Autonomia
         {
             if (cfg.GuaranteeMinBlocks <= 0 || have >= cfg.GuaranteeMinBlocks) return;
             OreSettings.OreEntry e = null;
-            foreach (var o in cfg.Ores) if (o != null && o.Ore == cfg.GuaranteedOre && Usable(o)) { e = o; break; }
+            foreach (var o in cfg.Ores) if (o != null && o.Ore == cfg.GuaranteedOre && Usable(cfg, o)) { e = o; break; }
             if (e == null) return;
             int region = Mathf.Max(1, cfg.GuaranteeRegion);
             int rx = c.X / region, rz = c.Z / region;
@@ -459,6 +489,7 @@ namespace Autonomia
             {
                 Counter.Add(ore, vein.Count);
                 if (richIndex >= 0) Counter.RichVeins++;
+                if (TouchesLava(c)) Counter.LavaVeins[ore] = (Counter.LavaVeins.TryGetValue(ore, out int l) ? l : 0) + 1;
             }
         }
 
@@ -472,7 +503,7 @@ namespace Autonomia
         public static void StampCaveBonus(Chunk c, int worldSeed)
         {
             var cfg = OreSettings.Current;
-            if (cfg.CaveWallChance <= 0f) return;
+            if (cfg.CaveWallChance <= 0f && cfg.CaveWallChanceRegular <= 0f) return;
             uint seed = Noise.SubSeed(worldSeed, CaveBonusNoise);
             for (int y = 2; y < Chunk.H - 2; y++)
             {
@@ -492,9 +523,9 @@ namespace Autonomia
                         if (air == null) continue;
                         int wx = c.X * S + x, wz = c.Z * S + z;
                         uint r = Hash(seed, wx, y, wz);
-                        if (Unit(r) >= cfg.CaveWallChance) continue;
+                        if (Unit(r) >= (layer == StoneLayer.Regular ? cfg.CaveWallChanceRegular : cfg.CaveWallChance)) continue;
                         var e = PickOre(cfg, layer, y, Noise.Mix(r + 0x632BE5ABu));
-                        if (e == null || !Usable(e)) continue;
+                        if (e == null || !Usable(cfg, e)) continue;
                         uint r2 = Noise.Mix(r ^ 0x85EBCA6Bu);
                         int size = RollSize(e, r2);
                         var away = new Vector3Int(-air.Value.x, 0, -air.Value.z);
@@ -527,19 +558,65 @@ namespace Autonomia
         {
             float total = 0f;
             foreach (var e in cfg.Ores)
-                if (e != null && !e.StripMineOnly && e.Layer == layer && y >= e.MinY && y <= e.MaxY && e.VeinsPerChunk > 0f) total += Budget(e);
+                if (CaveOre(cfg, e, layer, y)) total += Budget(e);
             if (total <= 0f) return null;
             float pick = Unit(r) * total;
             foreach (var e in cfg.Ores)
             {
-                if (e == null || e.StripMineOnly || e.Layer != layer || y < e.MinY || y > e.MaxY || e.VeinsPerChunk <= 0f) continue;
+                if (!CaveOre(cfg, e, layer, y)) continue;
                 pick -= Budget(e);
                 if (pick < 0f) return e;
             }
             return null;
         }
 
+        /// <summary>Ores the cave bonus may pick: not strip mining only, not the lava ores (bauxite, sapphire: they grow by lava only).</summary>
+        static bool CaveOre(OreSettings cfg, OreSettings.OreEntry e, StoneLayer layer, int y) =>
+            e != null && !e.StripMineOnly && e.Lava == LavaRule.None && e.Layer == layer && y >= e.MinY && y <= e.MaxY && cfg.VeinsOf(e) > 0f;
+
         /// <summary>Planned ore blocks per chunk for an entry: veins x average vein size.</summary>
-        public static float Budget(OreSettings.OreEntry e) => e.VeinsPerChunk * e.AverageSize;
+        public static float Budget(OreSettings.OreEntry e) => OreSettings.Current.VeinsOf(e) * e.AverageSize;
+
+        // ---- lava ores ------------------------------------------------------------------------------
+
+        static bool lavaFound;
+        /// <summary>Stone blocks of this chunk next to lava: (x, y, z) and the direction from the lava into the stone.</summary>
+        static readonly List<Vector3Int> lavaNear = new List<Vector3Int>(256), lavaNearAway = new List<Vector3Int>(256);
+        static readonly List<Vector3Int> lavaWall = new List<Vector3Int>(256), lavaWallAway = new List<Vector3Int>(256);
+
+        /// <summary>Collects the regular stone blocks touching lava (Near) and those with lava right beside them (Wall).</summary>
+        static void FindLava(Chunk c)
+        {
+            lavaNear.Clear(); lavaNearAway.Clear(); lavaWall.Clear(); lavaWallAway.Clear();
+            byte lava = (byte)BlockType.Lava, stone = (byte)BlockType.Stone;
+            var b = c.Blocks;
+            for (int i = 0; i < b.Length; i++)
+            {
+                if (b[i] != lava) continue;
+                int x = i % S, z = (i / S) % S, y = i / (S * S);
+                if (y < 3 || y >= Chunk.H - 3) continue;
+                for (int d = 0; d < 6; d++)
+                {
+                    var q = new Vector3Int(x, y, z) + Dirs[d];
+                    if (q.x < 1 || q.z < 1 || q.x >= S - 1 || q.z >= S - 1) continue;
+                    if (b[Chunk.Index(q.x, q.y, q.z)] != stone) continue;
+                    lavaNear.Add(q); lavaNearAway.Add(Dirs[d]);
+                    if (Dirs[d].y == 0) { lavaWall.Add(q); lavaWallAway.Add(Dirs[d]); }
+                }
+            }
+        }
+
+        static bool TouchesLava(Chunk c)
+        {
+            byte lava = (byte)BlockType.Lava;
+            foreach (var p in vein)
+                for (int d = 0; d < 6; d++)
+                {
+                    var q = p + Dirs[d];
+                    if (q.x < 0 || q.z < 0 || q.x >= S || q.z >= S || q.y < 0 || q.y >= Chunk.H) continue;
+                    if (c.Blocks[Chunk.Index(q.x, q.y, q.z)] == lava) return true;
+                }
+            return false;
+        }
     }
 }

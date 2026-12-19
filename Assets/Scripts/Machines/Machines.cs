@@ -100,7 +100,8 @@ namespace Autonomia
             t == BlockType.BerryBushPicked ||   // so is a picked berry bush, growing its berries back
             t == BlockType.FluidTank || t == BlockType.FluidPump ||
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel ||
-            t == BlockType.Grinder || t == BlockType.Crank || t == BlockType.Macerator || t == BlockType.IngotSmasher;
+            t == BlockType.Grinder || t == BlockType.Crank || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
+            t == BlockType.GroundPump || t == BlockType.Refinery || BlockInfo.IsBeacon(t);   // tier 2 oil (Machines/GroundPump.cs)
 
         /// <summary>Every placed block entity (read-only use: the light system looks for torches and lanterns here).</summary>
         public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
@@ -108,7 +109,8 @@ namespace Autonomia
         public static bool IsPowerBlock(BlockType t) =>
             t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
             t == BlockType.ElectricFurnace || t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.FluidPump ||
-            t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel || t == BlockType.Macerator || t == BlockType.IngotSmasher;
+            t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
+            t == BlockType.GroundPump;
 
         static int SlotCount(BlockType t)
         {
@@ -467,6 +469,7 @@ namespace Autonomia
                         break;
                     case BlockType.ItemPump:
                     case BlockType.FluidPump:
+                    case BlockType.GroundPump:
                         // A pump only asks for power while it has something to move (see ItemTransport, FluidTransport).
                         float pumpW = PumpDemand(e, dt);
                         if (pumpW > 0f) { demand += pumpW; (pumps ??= new List<BlockEntity>()).Add(e); }

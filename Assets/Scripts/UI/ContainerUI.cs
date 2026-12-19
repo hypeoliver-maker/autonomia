@@ -365,6 +365,8 @@ namespace Autonomia
                 case BlockType.ItemPump:
                 case BlockType.FluidPump:
                 case BlockType.FluidTank:
+                case BlockType.GroundPump:   // tier 2 pump and refinery (Machines/GroundPump.cs)
+                case BlockType.Refinery:
                     TransportUI.Draw(m, new Rect(top.x, y, top.width, top.yMax - y), s, text);   // Machines/TransportUI.cs
                     break;
                 case BlockType.BatteryBox:

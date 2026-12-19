@@ -5,7 +5,8 @@ namespace Autonomia
     /// <summary>The small panels of the item pump (its rate), the fluid pump and the tank. Kept short on purpose.</summary>
     public static class TransportUI
     {
-        public static bool Handles(BlockType t) => t == BlockType.ItemPump || t == BlockType.FluidPump || t == BlockType.FluidTank;
+        public static bool Handles(BlockType t) => t == BlockType.ItemPump || t == BlockType.FluidPump || t == BlockType.FluidTank ||
+                                                   t == BlockType.GroundPump || t == BlockType.Refinery;
 
         static string Fluid(BlockType f) => f == BlockType.Air ? "Empty" : ItemInfo.Name((ushort)f);
 
@@ -55,6 +56,28 @@ namespace Autonomia
                     var y = area.y + 10f * s;
                     GUI.Label(new Rect(x, y, 460f * s, row), $"<b>{Fluid(m.Fluid)}</b>    {Litres(m.FluidAmount)} / {Litres(Machines.TankLitres)} L", text);
                     Bar(new Rect(x, y + row + 4f * s, 460f * s, 16f * s), m.FluidAmount / Machines.TankLitres, FluidColour(m.Fluid));
+                    break;
+                }
+                case BlockType.GroundPump:
+                {
+                    // Tier 2 pump (Machines/GroundPump.cs): what it found below, how far its pipe has got, what it pumped.
+                    var y = area.y + 6f * s;
+                    var info = Machines.Instance != null ? Machines.Instance.PumpStatus(m.Pos) : null;
+                    string found = info == null || info.LiquidDepth < 0
+                        ? $"No liquid within {Tier2Settings.PumpDepth} blocks below"
+                        : $"{Fluid(info.Liquid)} {info.LiquidDepth} blocks down";
+                    string pipe = info == null ? "" : info.Blocked ?? (info.Reached ? "Pipe in the liquid" : info.LiquidDepth >= 0 ? "Laying pipe" : "");
+                    GUI.Label(new Rect(x, y, 460f * s, row), $"<b>{found}</b>", text);
+                    GUI.Label(new Rect(x, y + row, 460f * s, row), $"Pipe {info?.Pipe ?? 0} blocks    {pipe}", text);
+                    GUI.Label(new Rect(x, y + 2 * row, 460f * s, row), $"{Tier2Settings.PumpLps:0} L/s    {Tier2Settings.PumpW:0} W    pumped {Litres(info?.Pumped ?? 0f)} L" +
+                        (m.Running ? "    running" : ""), text);
+                    break;
+                }
+                case BlockType.Refinery:
+                {
+                    var y = area.y + 10f * s;
+                    GUI.Label(new Rect(x, y, 460f * s, row), $"<b>{Fluid(m.Fluid)}</b>    {Litres(m.FluidAmount)} / {Litres(Tier2Settings.RefineryLitres)} L    (does nothing yet)", text);
+                    Bar(new Rect(x, y + row + 4f * s, 460f * s, 16f * s), m.FluidAmount / Tier2Settings.RefineryLitres, FluidColour(BlockType.Oil));
                     break;
                 }
             }

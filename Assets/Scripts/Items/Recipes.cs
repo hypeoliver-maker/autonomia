@@ -123,6 +123,19 @@ namespace Autonomia
                 'P', I(ItemId.IronPlate), 'A', I(ItemId.AdvancedCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
                 'F', B(BlockType.FluidPipe));
 
+            // ---- tier 2: oil (Machines/GroundPump.cs, numbers in Items/Tier2Settings.cs) ----
+            // Beacon (Oliver): glass on top, a ruby in the middle, a torch at the bottom. Marks an oil lake with a red line.
+            Shaped(1, B(BlockType.Beacon), 1, new[] { "G", "R", "T" }, 'G', B(BlockType.Glass), 'R', I(ItemId.Ruby), 'T', B(BlockType.Torch));
+            // PLACEHOLDER (not decided yet): the pump that lays its own pipe down to an oil lake. Like the fluid pump with three
+            // waterproof pipes below.
+            Shaped(2, B(BlockType.GroundPump), 1, new[] { "PAP", "GMG", "FFF" },
+                'P', I(ItemId.IronPlate), 'A', I(ItemId.AdvancedCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
+                'F', B(BlockType.FluidPipe));
+            // PLACEHOLDER (not decided yet): the refinery. It takes oil from waterproof pipes and does nothing else yet.
+            Shaped(2, B(BlockType.Refinery), 1, new[] { "PTP", "AMA", "PFP" },
+                'P', I(ItemId.IronPlate), 'T', B(BlockType.FluidTank), 'A', I(ItemId.AdvancedCircuit), 'M', I(ItemId.MachineCasing),
+                'F', B(BlockType.FluidPipe));
+
             // ---- tier 1: power ----
             Shaped(1, B(BlockType.CopperWire), 6, new[] { "CCC" }, 'C', I(ItemId.CopperIngot));
             Shapeless(1, B(BlockType.InsulatedCopperWire), 1, B(BlockType.CopperWire), I(ItemId.Rubber));

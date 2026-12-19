@@ -36,7 +36,8 @@ namespace Autonomia
             b == BlockType.CopperWire || b == BlockType.InsulatedCopperWire || b == BlockType.BlastFurnace || b == BlockType.TransportPipe ||
             b == BlockType.Anvil || b == BlockType.Quarry || b == BlockType.Grinder || b == BlockType.ItemPump ||
             b == BlockType.FluidPipe || b == BlockType.FluidTank || b == BlockType.FluidPump ||
-            b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher;
+            b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher ||
+            b == BlockType.GroundPump || b == BlockType.Refinery;
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)
@@ -95,7 +96,7 @@ namespace Autonomia
             if (ItemInfo.IsPoweredTool(held))
             {
                 if (b == BlockType.HardStone || b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
-                if (tier < 2 && (b == BlockType.Stone || b == BlockType.GoldOre))
+                if (tier < 2 && BlockInfo.IsTier2Rock(b))   // regular stone and every tier 2 ore
                 {
                     why = "Requires an industrial drill";
                     return false;
@@ -107,6 +108,10 @@ namespace Autonomia
             if (NeedsPickaxe(b))
             {
                 if (tool != ToolKind.Pickaxe || tier < 1) { why = "Too hard: needs an iron pickaxe"; return false; }
+                // Tier 2 (Oliver, 19 Dec 2026): tier 1 tools dig regular stone and its ores Tier2Settings.Tier1ToolSlowdown (25)
+                // times slower than soft stone and its ores. The industrial drill (above) is the tool for it.
+                if (BlockInfo.IsTier2Rock(b))
+                    seconds = (BlockInfo.IsOre(b) ? BaseSeconds(BlockType.CoalOre) : BaseSeconds(BlockType.SoftStone)) * Tier2Settings.Tier1ToolSlowdown;
                 // Oliver, 19 Dec 2026: the iron pickaxe 20% slower than before (it was 1.5); ruby is a little faster than iron.
                 seconds /= held == (ushort)ItemId.RubyPickaxe ? RubyPickSpeed : IronPickSpeed;
                 return true;
@@ -138,7 +143,7 @@ namespace Autonomia
         public static void Drops(BlockType b, int x, int y, int z, List<ItemStack> drops)
         {
             int yield = OreYield(b);
-            b = BlockInfo.BaseOre(b);
+            b = BlockInfo.Tier1Of(BlockInfo.BaseOre(b));   // tier 2 coal, iron, copper, tin and ruby drop what the tier 1 ore drops
             if (b == BlockType.OilStone) b = BlockType.Stone;
             switch (b)
             {
@@ -165,6 +170,9 @@ namespace Autonomia
                 case BlockType.TinOre: drops.Add(ItemStack.Of(ItemId.TinOreChunk, yield)); return;
                 case BlockType.CobaltineOre: drops.Add(ItemStack.Of(ItemId.Cobaltine, yield)); return;
                 case BlockType.RubyOre: drops.Add(ItemStack.Of(ItemId.Ruby)); return;   // a gem: no smelting
+                case BlockType.SapphireOre: drops.Add(ItemStack.Of(ItemId.Sapphire)); return;   // a gem, like ruby
+                case BlockType.BeaconLit: drops.Add(ItemStack.Of(BlockType.Beacon)); return;
+                case BlockType.PumpPipe: return;   // part of the pump: it lays its own pipe
             }
             if (BlockInfo.IsLeaves(b))
             {

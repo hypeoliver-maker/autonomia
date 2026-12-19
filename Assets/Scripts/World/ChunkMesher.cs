@@ -387,7 +387,8 @@ namespace Autonomia
             if (self == BlockType.TransportPipe)
                 return other == BlockType.TransportPipe || other == BlockType.ItemPump || PipeRouting.Compatible(other);
             if (self == BlockType.FluidPipe)
-                return other == BlockType.FluidPipe || other == BlockType.FluidPump || other == BlockType.FluidTank;
+                return other == BlockType.FluidPipe || other == BlockType.FluidPump || other == BlockType.FluidTank ||
+                       other == BlockType.GroundPump || other == BlockType.Refinery;
             return BlockInfo.IsCable(other) && !BlockInfo.IsPipe(other) || Machines.IsPowerBlock(other);
         }
 
@@ -527,6 +528,7 @@ namespace Autonomia
                         if (BlockInfo.IsCable(type)) { AddCable(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.Torch) { AddBox(type, x, y, z, 0.43f, 0f, 0.43f, 0.57f, 0.62f, 0.57f, tileW, pad); continue; }
                         if (type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
+                        if (BlockInfo.IsBeacon(type)) { AddBox(type, x, y, z, 0.36f, 0f, 0.36f, 0.64f, 0.45f, 0.64f, tileW, pad); continue; }
                         if (type == BlockType.TreeTapBlock) { AddTap(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.Fire) { AddBox(type, x, y, z, 0.08f, 0f, 0.08f, 0.92f, 0.85f, 0.92f, tileW, pad); continue; }
                         if (BlockInfo.IsPlant(type)) { AddPlant(type, x, y, z, tileW, pad); continue; }   // tall grass, flowers (ChunkMesherPlants.cs)

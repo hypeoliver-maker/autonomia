@@ -47,8 +47,13 @@ namespace Autonomia
             fluidViewDirty = true;
         }
 
-        public static float TankRoom(BlockEntity tank, BlockType fluid) =>
-            tank.Fluid != BlockType.Air && tank.Fluid != fluid && tank.FluidAmount > 0f ? 0f : TankLitres - tank.FluidAmount;
+        public static float TankRoom(BlockEntity tank, BlockType fluid)
+        {
+            // The refinery (Machines/GroundPump.cs) takes oil only.
+            if (tank.Type == BlockType.Refinery)
+                return fluid != BlockType.Oil ? 0f : Mathf.Max(0f, Tier2Settings.RefineryLitres - tank.FluidAmount);
+            return tank.Fluid != BlockType.Air && tank.Fluid != fluid && tank.FluidAmount > 0f ? 0f : TankLitres - tank.FluidAmount;
+        }
 
         static void AddFluid(BlockEntity e, BlockType fluid, float litres)
         {
@@ -82,7 +87,8 @@ namespace Autonomia
                     if (!seen.Add(q)) continue;
                     if (fluidPipes.Contains(q)) { r.Cells.Add(q); queue.Enqueue(q); continue; }
                     // Tanks touching the pump are what it pumps out of, never where it pumps to.
-                    if (cell != pump.Pos && (q - pump.Pos).sqrMagnitude > 1 && entities.TryGetValue(q, out var t) && t.Type == BlockType.FluidTank)
+                    if (cell != pump.Pos && (q - pump.Pos).sqrMagnitude > 1 && entities.TryGetValue(q, out var t) &&
+                        (t.Type == BlockType.FluidTank || t.Type == BlockType.Refinery) && !r.Tanks.Contains(t))
                         r.Tanks.Add(t);
                 }
             }

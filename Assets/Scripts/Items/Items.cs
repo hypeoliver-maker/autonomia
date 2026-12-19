@@ -77,6 +77,7 @@ namespace Autonomia
         BronzeCasing,      // 8 bronze plates: the casing of the bronze machines
         IndustrialCircuit, // the electronic circuit with a tin coil and refined iron
         ThinCarbonPlating, // 2 coal dust pressed together: part of a solar panel
+        Sapphire,          // a blue gem from sapphire ore, beside lava in regular stone: a better ruby (what it makes is not decided yet)
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -148,6 +149,7 @@ namespace Autonomia
                 case ItemId.BronzeCasing: return "Bronze casing";
                 case ItemId.IndustrialCircuit: return "Industrial electronic circuit";
                 case ItemId.ThinCarbonPlating: return "Thin carbon plating";
+                case ItemId.Sapphire: return "Sapphire";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -193,6 +195,13 @@ namespace Autonomia
                 case BlockType.WoodGate: case BlockType.WoodGateOpen: return "Wooden gate";
                 case BlockType.WoodRoof: case BlockType.WoodRoofEast: case BlockType.WoodRoofSouth: case BlockType.WoodRoofWest: return "Wooden roof";
                 case BlockType.RubyOre: return "Ruby ore";
+                case BlockType.CoalOreT2: return "Coal ore (tier 2)";
+                case BlockType.IronOreT2: return "Iron ore (tier 2)";
+                case BlockType.CopperOreT2: return "Copper ore (tier 2)";
+                case BlockType.TinOreT2: return "Tin ore (tier 2)";
+                case BlockType.RubyOreT2: return "Ruby ore (tier 2)";
+                case BlockType.BeaconLit: return "Beacon (line on)";
+                case BlockType.GroundPump: return "Pump";
                 default:
                 {
                     // CoalOre -> "Coal ore", PineNeedles -> "Pine needles"
@@ -278,6 +287,7 @@ namespace Autonomia
                 case ItemId.BronzeCasing: return new Color(0.55f, 0.38f, 0.18f);
                 case ItemId.IndustrialCircuit: return new Color(0.50f, 0.30f, 0.12f);
                 case ItemId.ThinCarbonPlating: return new Color(0.10f, 0.10f, 0.12f);
+                case ItemId.Sapphire: return new Color(0.16f, 0.32f, 0.86f);
                 default: return Color.magenta;
             }
         }
@@ -344,6 +354,10 @@ namespace Autonomia
                 case BlockType.BerryBush: return new Color(0.30f, 0.45f, 0.20f);
                 case BlockType.BerryBushPicked: return new Color(0.24f, 0.38f, 0.18f);
                 case BlockType.LooseStick: return new Color(0.55f, 0.40f, 0.22f);
+                case BlockType.Beacon: case BlockType.BeaconLit: return new Color(0.85f, 0.18f, 0.20f);
+                case BlockType.GroundPump: return new Color(0.40f, 0.46f, 0.48f);
+                case BlockType.PumpPipe: return new Color(0.55f, 0.36f, 0.20f);
+                case BlockType.Refinery: return new Color(0.46f, 0.40f, 0.30f);
                 default: return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }
         }
@@ -404,6 +418,7 @@ namespace Autonomia
                 case ItemId.BronzeCasing: return "BC";
                 case ItemId.IndustrialCircuit: return "IC";
                 case ItemId.ThinCarbonPlating: return "CP";
+                case ItemId.Sapphire: return "Sa";
             }
             if (IsBlock(id))
             {

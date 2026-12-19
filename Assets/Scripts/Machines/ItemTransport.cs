@@ -64,6 +64,7 @@ namespace Autonomia
             stranded.Clear();
             incoming.Clear();
             ClearFluids();
+            ClearBeacons();   // the beacons' red lines (Machines/GroundPump.cs)
             transportVersion++;
         }
 
@@ -83,7 +84,8 @@ namespace Autonomia
             if (Joins(before) || Joins(after)) { transportVersion++; fluidViewDirty = true; }
 
             static bool Joins(BlockType t) => BlockInfo.IsPipe(t) || t == BlockType.ItemPump || t == BlockType.FluidPump ||
-                                              t == BlockType.FluidTank || PipeRouting.Compatible(t);
+                                              t == BlockType.FluidTank || t == BlockType.GroundPump || t == BlockType.Refinery ||
+                                              PipeRouting.Compatible(t);
         }
 
         void Reserve(Vector3Int dest) => incoming[dest] = (incoming.TryGetValue(dest, out int n) ? n : 0) + 1;
@@ -100,6 +102,7 @@ namespace Autonomia
         float PumpDemand(BlockEntity e, float dt)
         {
             if (e.Type == BlockType.FluidPump) return FluidPumpDemand(e, dt);
+            if (e.Type == BlockType.GroundPump) return GroundPumpDemand(e);
             float interval = PumpInterval(e);
             var job = e.Job;
             if (job != null && (job.Source.Slots == null || job.Source.Slots[job.Slot].id != job.Item.id ||
@@ -117,6 +120,7 @@ namespace Autonomia
         void RunPump(BlockEntity e, float work)
         {
             if (e.Type == BlockType.FluidPump) { RunFluidPump(e, work); return; }
+            if (e.Type == BlockType.GroundPump) { RunGroundPump(e, work); return; }
             e.Running = work > 0f;
             if (work <= 0f) return;   // no power, no pumping
             float interval = PumpInterval(e);
@@ -194,6 +198,7 @@ namespace Autonomia
                 if (gone) { moving[i] = moving[moving.Count - 1]; moving.RemoveAt(moving.Count - 1); }
             }
             TickTanks(dt);
+            TickOil(dt);   // pumps lay their pipes, beacons show their lines (Machines/GroundPump.cs)
         }
 
         /// <summary>Hands the item to its destination; if that can't take it any more, sends it on. True when it left the pipes.</summary>

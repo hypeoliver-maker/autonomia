@@ -15,11 +15,22 @@ MonoBehaviour:
   RichChance: 0.15
   RichMultiplier: 3
   CaveWallChance: 0.0141
+  CaveWallChanceRegular: 0.003
   PlaceTries: 8
   StripMineTries: 40
   GuaranteedOre: 15
   GuaranteeRegion: 4
   GuaranteeMinBlocks: 6
+  Tier2Iron: 0.65
+  Tier2Copper: 0.65
+  Tier2Tin: 0.65
+  Tier2Coal: 0.65
+  Tier2Ruby: 0.65
+  Tier2Zinc: 0.65
+  Tier2Nickel: 0.65
+  Tier2Bauxite: 0.4
+  Tier2Gold: 0.2
+  Tier2Sapphire: 0.1
   Ores:
   - Note: 'Copper: small veins'
     Ore: 10
@@ -37,6 +48,10 @@ MonoBehaviour:
     DepthByLayer: 0
     LayerFrom: 0
     LayerTo: 1
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
   - Note: 'Tin: anywhere in soft stone, caves too'
     Ore: 11
     Layer: 0
@@ -53,6 +68,10 @@ MonoBehaviour:
     DepthByLayer: 1
     LayerFrom: 0
     LayerTo: 1
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
   - Note: 'Iron: ribbons into the wall'
     Ore: 9
     Layer: 0
@@ -69,6 +88,10 @@ MonoBehaviour:
     DepthByLayer: 0
     LayerFrom: 0
     LayerTo: 1
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
   - Note: 'Coal: round blobs, higher'
     Ore: 8
     Layer: 0
@@ -85,6 +108,10 @@ MonoBehaviour:
     DepthByLayer: 0
     LayerFrom: 0
     LayerTo: 1
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
   - Note: 'Cobaltine: strip mining only, lower half of soft stone'
     Ore: 15
     Layer: 0
@@ -101,19 +128,227 @@ MonoBehaviour:
     DepthByLayer: 1
     LayerFrom: 0
     LayerTo: 0.5
-  - Note: 'Ruby: rare gem, 1-2 a vein'
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Ruby: rare gem, 2-4 a vein, the whole soft stone'
     Ore: 89
     Layer: 0
     Shape: 0
-    VeinsPerChunk: 0.3
-    MinSize: 1
-    MaxSize: 2
-    AverageSize: 1.5
+    VeinsPerChunk: 1.5
+    MinSize: 2
+    MaxSize: 4
+    AverageSize: 3
     RibbonLength: 6
-    MinY: 336
-    MaxY: 430
+    MinY: 330
+    MaxY: 560
     NoiseId: 225
     StripMineOnly: 0
-    DepthByLayer: 0
+    DepthByLayer: 1
     LayerFrom: 0
     LayerTo: 1
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Coal (tier 2): round blobs'
+    Ore: 103
+    Layer: 1
+    Shape: 1
+    VeinsPerChunk: 0
+    MinSize: 7
+    MaxSize: 16
+    AverageSize: 11
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 226
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 8
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Iron (tier 2): ribbons'
+    Ore: 104
+    Layer: 1
+    Shape: 2
+    VeinsPerChunk: 0
+    MinSize: 5
+    MaxSize: 12
+    AverageSize: 8
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 227
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 9
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Copper (tier 2): small veins'
+    Ore: 105
+    Layer: 1
+    Shape: 0
+    VeinsPerChunk: 0
+    MinSize: 3
+    MaxSize: 6
+    AverageSize: 4.5
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 228
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 10
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Tin (tier 2): small veins'
+    Ore: 106
+    Layer: 1
+    Shape: 0
+    VeinsPerChunk: 0
+    MinSize: 3
+    MaxSize: 6
+    AverageSize: 4.5
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 229
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 11
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Ruby (tier 2): rare gem'
+    Ore: 107
+    Layer: 1
+    Shape: 0
+    VeinsPerChunk: 0
+    MinSize: 2
+    MaxSize: 4
+    AverageSize: 3
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 230
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 89
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Zinc: like copper'
+    Ore: 12
+    Layer: 1
+    Shape: 0
+    VeinsPerChunk: 0
+    MinSize: 3
+    MaxSize: 6
+    AverageSize: 4.5
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 231
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 10
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Nickel: like copper'
+    Ore: 13
+    Layer: 1
+    Shape: 0
+    VeinsPerChunk: 0
+    MinSize: 3
+    MaxSize: 6
+    AverageSize: 4.5
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 232
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 10
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Bauxite: long ribbons, almost only next to lava'
+    Ore: 108
+    Layer: 1
+    Shape: 2
+    VeinsPerChunk: 0
+    MinSize: 6
+    MaxSize: 14
+    AverageSize: 10
+    RibbonLength: 12
+    MinY: 1
+    MaxY: 560
+    NoiseId: 233
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 9
+    Lava: 1
+    AwayFromLava: 0.1
+    RateBoost: 1.55
+  - Note: 'Gold: rare, 2-4 a vein'
+    Ore: 14
+    Layer: 1
+    Shape: 0
+    VeinsPerChunk: 0
+    MinSize: 2
+    MaxSize: 4
+    AverageSize: 3
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 234
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 10
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+  - Note: 'Sapphire: in the wall beside lava'
+    Ore: 109
+    Layer: 1
+    Shape: 0
+    VeinsPerChunk: 0
+    MinSize: 2
+    MaxSize: 4
+    AverageSize: 3
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 235
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 89
+    Lava: 2
+    AwayFromLava: 0
+    RateBoost: 1.45

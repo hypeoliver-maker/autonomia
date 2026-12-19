@@ -123,6 +123,21 @@ namespace Autonomia
         Macerator = 100,             // powered: crushes 1 ore into 2 dust, slowly
         IngotSmasher = 101,          // powered: presses an ingot into a plate
         IndustrialSolarPanel = 102,  // six solar panels in a bronze frame, with a bonus
+        // Tier 2 (regular stone) ores (Nature/OreGenerator.cs, numbers in Resources/OreSettings.asset). The five tier 1 ores
+        // have their own block in regular stone (same drops, drawn on regular stone); zinc, nickel and gold (12-14) are tier 2 only.
+        CoalOreT2 = 103,
+        IronOreT2 = 104,
+        CopperOreT2 = 105,
+        TinOreT2 = 106,
+        RubyOreT2 = 107,
+        BauxiteOre = 108,        // long veins, almost only next to lava
+        SapphireOre = 109,       // a better ruby: only in the wall beside lava
+        // Oil (Machines/GroundPump.cs, numbers in Items/Tier2Settings.cs).
+        Beacon = 110,            // placed like a torch, very faint red light: right click it to fire its red line upward
+        BeaconLit = 111,         // a beacon whose red line is showing (it stays until the beacon is broken)
+        GroundPump = 112,        // "Pump": finds liquid below it, lays its pipe down, pumps up into waterproof pipes
+        PumpPipe = 113,          // the pipe a pump lays down through the rock (part of the pump: drops nothing)
+        Refinery = 114,          // takes oil from waterproof pipes and stores it; does nothing else yet
     }
 
     public static class BlockInfo
@@ -143,7 +158,15 @@ namespace Autonomia
         public const int BiomeTileStart = AnvilTile + 1, BiomeTiles = 7;
         /// <summary>Power machine panels (World/MachinePanels.cs PaintPower): lid, side, front for each of PowerDesigns designs.</summary>
         public const int PowerTileStart = BiomeTileStart + BiomeTiles, PowerDesigns = 4, PowerTiles = PowerDesigns * 3;
-        public const int TileCount = PowerTileStart + PowerTiles;
+        /// <summary>
+        /// Tier 2 tiles (World/Tier2Tiles.cs and BlockAtlas): the five tier 1 ores on regular stone (coal, iron, copper, tin,
+        /// ruby), bauxite, sapphire, beacon, pump top, refinery front, pump pipe side, pump pipe end.
+        /// </summary>
+        public const int Tier2TileStart = PowerTileStart + PowerTiles, Tier2Tiles = 12;
+        public const int BauxiteTile = Tier2TileStart + 5, SapphireTile = Tier2TileStart + 6, BeaconTile = Tier2TileStart + 7,
+                         PumpTopTile = Tier2TileStart + 8, RefineryTile = Tier2TileStart + 9, PumpPipeTile = Tier2TileStart + 10,
+                         PumpPipeEndTile = Tier2TileStart + 11;
+        public const int TileCount = Tier2TileStart + Tier2Tiles;
 
         /// <summary>Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel).</summary>
         static int PowerFace(int design, int face) =>
@@ -243,6 +266,14 @@ namespace Autonomia
                 case BlockType.Cactus: return face < 2 ? BiomeTileStart + 5 : BiomeTileStart + 4;
                 case BlockType.TallGrass: return 0;          // grass top
                 case BlockType.Flower: return BiomeTileStart + 6;
+                case BlockType.CoalOreT2: case BlockType.IronOreT2: case BlockType.CopperOreT2:
+                case BlockType.TinOreT2: case BlockType.RubyOreT2: return Tier2TileStart + (type - BlockType.CoalOreT2);
+                case BlockType.BauxiteOre: return BauxiteTile;
+                case BlockType.SapphireOre: return SapphireTile;
+                case BlockType.Beacon: case BlockType.BeaconLit: return BeaconTile;
+                case BlockType.GroundPump: return face == 0 ? PumpTopTile : MachinePanels.Face(6, face);
+                case BlockType.PumpPipe: return face < 2 ? PumpPipeEndTile : PumpPipeTile;
+                case BlockType.Refinery: return face == 2 ? RefineryTile : MachinePanels.Face(5, face);
                 default: return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
             }
         }
@@ -263,7 +294,10 @@ namespace Autonomia
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || type == BlockType.StonePebble;
 
         /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
-        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type) || type == BlockType.Crank;
+        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type) || type == BlockType.Crank || IsBeacon(type);
+
+        /// <summary>A beacon, with or without its red line showing.</summary>
+        public static bool IsBeacon(BlockType type) => type == BlockType.Beacon || type == BlockType.BeaconLit;
 
         /// <summary>Tall grass and flowers: drawn as blades and a stem (ChunkMesherPlants.cs), walked through, broken at a touch.</summary>
         public static bool IsPlant(BlockType type) => type == BlockType.TallGrass || type == BlockType.Flower;
@@ -310,7 +344,33 @@ namespace Autonomia
         public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog;
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
         /// <summary>Any ore block, normal or rich.</summary>
-        public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type) || type == BlockType.RubyOre;
+        public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type) || type == BlockType.RubyOre ||
+                                                    (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre);
+
+        /// <summary>The tier 1 ore a tier 2 variant stands for (coal ore in regular stone -> coal ore), for drops. Anything else as it is.</summary>
+        public static BlockType Tier1Of(BlockType type)
+        {
+            switch (type)
+            {
+                case BlockType.CoalOreT2: return BlockType.CoalOre;
+                case BlockType.IronOreT2: return BlockType.IronOre;
+                case BlockType.CopperOreT2: return BlockType.CopperOre;
+                case BlockType.TinOreT2: return BlockType.TinOre;
+                case BlockType.RubyOreT2: return BlockType.RubyOre;
+                default: return type;
+            }
+        }
+
+        /// <summary>
+        /// Regular (tier 2) stone and everything in it: stone, oil-stained stone and the tier 2 ores. Tier 1 tools dig
+        /// these Tier2Settings.Tier1ToolSlowdown times slower than the soft stone and ores of tier 1 (Items/Mining.cs).
+        /// </summary>
+        public static bool IsTier2Rock(BlockType type)
+        {
+            type = BaseOre(type);
+            return type == BlockType.Stone || type == BlockType.OilStone || type == BlockType.ZincOre || type == BlockType.NickelOre ||
+                   type == BlockType.GoldOre || (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre);
+        }
 
         /// <summary>The one-per-vein rich ore blocks.</summary>
         public static bool IsRichOre(BlockType type) => type >= BlockType.RichCoalOre && type <= BlockType.RichUraniumOre;
@@ -326,7 +386,7 @@ namespace Autonomia
         public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava || type == BlockType.Oil;
 
         /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
-        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type);
+        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type) || IsBeacon(type);
 
         /// <summary>Marble, sandstone, basalt and everything cut from them.</summary>
         public static bool IsBuildingStone(BlockType type) => (type >= BlockType.Marble && type <= BlockType.ChiseledSandstone) || IsBasalt(type);
