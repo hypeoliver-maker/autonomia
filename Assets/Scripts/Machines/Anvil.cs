@@ -10,6 +10,8 @@ namespace Autonomia
             ItemId.IronIngot => ItemId.IronPlate,
             ItemId.CopperIngot => ItemId.CopperPlate,
             ItemId.TinIngot => ItemId.TinPlate,
+            ItemId.BronzeIngot => ItemId.BronzePlate,
+            ItemId.RefinedIronIngot => ItemId.RefinedIronPlate,
             _ => ItemId.None
         };
 
@@ -18,6 +20,8 @@ namespace Autonomia
             ItemId.IronPlate => ItemId.IronIngot,
             ItemId.CopperPlate => ItemId.CopperIngot,
             ItemId.TinPlate => ItemId.TinIngot,
+            ItemId.BronzePlate => ItemId.BronzeIngot,
+            ItemId.RefinedIronPlate => ItemId.RefinedIronIngot,
             _ => ItemId.None
         };
 

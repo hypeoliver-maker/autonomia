@@ -271,7 +271,8 @@ namespace Autonomia
         {
             Inventory.Add(ItemId.Cheeseburger, 64);
             Inventory.Add(ItemId.QuantumDrill, 1);
-            Inventory.Add(BlockType.Grinder, 1);   // the grinder block exists but does nothing yet
+            Inventory.Add(BlockType.Grinder, 1);   // turned by a crank on top (Machines/Processing.cs)
+            Inventory.Add(BlockType.Crank, 1);
             ShowToast("Dev kit: 64 cheeseburgers and a quantum drill");
         }
 

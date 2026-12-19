@@ -55,7 +55,7 @@ namespace Autonomia
             int count = readyQuarries.Count;
             if (count == 0) return 0f;
             foreach (var b in batteries)
-                supply += Mathf.Min(BatteryRateW,b.Energy*3600f/dt);
+                supply += Mathf.Min(RateW(b.Type),b.Energy*3600f/dt);
             float budget = Mathf.Max(0,Mathf.Min(supply,network.CapacityW)-reserved);
             float used = 0f;
             for (int i=0; i<count; i++)

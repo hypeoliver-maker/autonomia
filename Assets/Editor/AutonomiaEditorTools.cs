@@ -148,15 +148,15 @@ namespace Autonomia.EditorTools
             Check(Recipes.SmeltFor((ushort)BlockType.Sand)?.Output == (ushort)BlockType.Glass, "sand smelts into glass");
             var wafer = Recipes.SmeltFor((ushort)BlockType.Glass);
             Check(wafer != null && wafer.Output == (ushort)ItemId.SiliconWafer && wafer.ElectricOnly, "glass smelts into a silicon wafer, in the electric furnace only");
-            Check(Recipes.Match(Grid(3, BlockType.Glass, BlockType.Glass, BlockType.Glass, ItemId.ElectronicCircuit, BlockType.Generator, ItemId.ElectronicCircuit, ItemId.SiliconWafer, ItemId.SiliconWafer, ItemId.SiliconWafer), 3)?.Output == (ushort)BlockType.SolarPanel,
-                  "solar panel: glass, 2 circuits, a generator and 3 silicon wafers");
+            Check(Recipes.Match(Grid(3, ItemId.SiliconWafer, ItemId.SiliconWafer, ItemId.SiliconWafer, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.ElectronicCircuit, BlockType.Generator, ItemId.ElectronicCircuit), 3)?.Output == (ushort)BlockType.SolarPanel,
+                  "solar panel: 3 silicon wafers on top, 3 thin carbon plating, 2 circuits and a generator below");
             MetalworkingChecks(Check);
             Check(Recipes.Match(Grid(3, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, ItemId.IronIngot, BlockType.ClayKiln, ItemId.IronIngot, ItemId.IronIngot, ItemId.CopperCoil, ItemId.IronIngot), 3) == null,
                   "loose iron ingots cannot bypass the generator casing");
             Check(Recipes.Match(Grid(3, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.CopperIngot, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire, ItemId.TinWire), 3)?.Output == (ushort)ItemId.TinWireCoil,
                   "8 tin wire around a copper ingot make a tin wire coil");
-            Check(Recipes.Match(Grid(3, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, ItemId.TinWire, ItemId.IronIngot, ItemId.TinWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire), 3)?.Output == (ushort)ItemId.ElectronicCircuit,
-                  "electronic circuit: insulated wire top and bottom, tin wire and iron in the middle");
+            Check(Recipes.Match(Grid(3, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, ItemId.TinWire, ItemId.IronPlate, ItemId.TinWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire), 3)?.Output == (ushort)ItemId.ElectronicCircuit,
+                  "electronic circuit: insulated wire top and bottom, tin wire and an iron plate in the middle");
             Check(Recipes.Match(Grid(3, null, BlockType.InsulatedCopperWire, null, ItemId.TinIngot, ItemId.TinWireCoil, ItemId.TinIngot, ItemId.TinIngot, ItemId.TinWireCoil, ItemId.TinIngot), 3)?.Output == (ushort)ItemId.BatteryCell,
                   "battery cell: insulated wire, tin on the sides, tin wire coils in the middle (no coal)");
 

@@ -135,18 +135,52 @@ namespace Autonomia
                 'M', I(ItemId.MachineCasing), 'C', I(ItemId.CopperIngot), 'K', B(BlockType.ClayKiln), 'W', B(BlockType.CopperWire));
             // Solar panels are meant to be a big project: glass, two circuits, a whole generator, and
             // silicon wafers that only a working electric furnace can make.
-            Shaped(1, B(BlockType.SolarPanel), 1, new[] { "GGG", "EKE", "SSS" },
-                'G', B(BlockType.Glass), 'E', I(ItemId.ElectronicCircuit), 'K', B(BlockType.Generator), 'S', I(ItemId.SiliconWafer));
+            // Oliver's power pass: silicon wafers on top, thin carbon plating in the middle, 2 circuits and a generator below.
+            Shaped(1, B(BlockType.SolarPanel), 1, new[] { "SSS", "TTT", "EKE" },
+                'T', I(ItemId.ThinCarbonPlating), 'E', I(ItemId.ElectronicCircuit), 'K', B(BlockType.Generator), 'S', I(ItemId.SiliconWafer));
             Shaped(1, I(ItemId.TinWire), 6, new[] { "TTT" }, 'T', I(ItemId.TinIngot));
             Shaped(1, I(ItemId.ElectronicCircuit), 1, new[] { "WWW", "TIT", "WWW" },
-                'W', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinWire), 'I', I(ItemId.IronIngot));
+                'W', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinWire), 'I', I(ItemId.IronPlate));   // an iron plate, not an ingot (power pass)
             Shaped(1, I(ItemId.TinWireCoil), 1, new[] { "WWW", "WCW", "WWW" }, 'W', I(ItemId.TinWire), 'C', I(ItemId.CopperIngot));
             Shaped(1, I(ItemId.BatteryCell), 1, new[] { ".I.", "TKT", "TKT" },
                 'I', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinIngot), 'K', I(ItemId.TinWireCoil));
             Shaped(1, B(BlockType.BatteryBox), 1, new[] { "PIP", "BBB", "PMP" },
                 'P', B(BlockType.Planks), 'I', B(BlockType.InsulatedCopperWire), 'B', I(ItemId.BatteryCell), 'M', I(ItemId.MachineCasing));
 
+            // ---- tier 1: Oliver's power pass (amounts in Machines/PowerSettings.cs, machines in Machines/Processing.cs) ----
+            // The grinder (no recipe before this pass) is turned by hand with a crank on top: iron plates, a gear and stone.
+            Shaped(1, B(BlockType.Grinder), 1, new[] { "PGP", "S.S", "SSS" },
+                'P', I(ItemId.IronPlate), 'G', I(ItemId.IronGear), 'S', B(BlockType.SoftStone));
+            Shapeless(1, B(BlockType.Crank), PowerSettings.CrankMade, I(ItemId.Stick), I(ItemId.Stick), I(ItemId.IronPlate), I(ItemId.IronPlate));
+            // Dust mixes, crafted by hand.
+            Shapeless(1, I(ItemId.BronzeDust), PowerSettings.BronzeDustMade, I(ItemId.TinDust), I(ItemId.CopperDust));
+            Shapeless(1, I(ItemId.RefinedIronDust), PowerSettings.RefinedIronDustMade, I(ItemId.CoalDust), I(ItemId.IronDust));
+            Shaped(1, I(ItemId.ThinCarbonPlating), PowerSettings.ThinCarbonPlatingMade, new[] { "C", "C" }, 'C', I(ItemId.CoalDust));
+            // Bronze casing: 8 bronze plates round an empty middle, like the machine casing.
+            Shaped(1, I(ItemId.BronzeCasing), PowerSettings.BronzeCasingMade, new[] { "PPP", "P.P", "PPP" }, 'P', I(ItemId.BronzePlate));
+            // The electronic circuit with a tin coil instead of tin wire and a refined iron plate instead of the iron plate.
+            Shaped(1, I(ItemId.IndustrialCircuit), PowerSettings.IndustrialCircuitMade, new[] { "WWW", "TPT", "WWW" },
+                'W', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinWireCoil), 'P', I(ItemId.RefinedIronPlate));
+            // Industrial battery box: the battery box in the middle, iron plates in the corners, a dense copper coil on top, bronze casing below.
+            Shaped(1, B(BlockType.IndustrialBatteryBox), 1, new[] { "PDP", ".X.", "PCP" },
+                'P', I(ItemId.IronPlate), 'D', I(ItemId.DenseCopperCoil), 'X', B(BlockType.BatteryBox), 'C', I(ItemId.BronzeCasing));
+            // Industrial solar panel: 3 solar panels on top, 3 below, the bronze casing in the middle between 2 industrial circuits.
+            Shaped(2, B(BlockType.IndustrialSolarPanel), 1, new[] { "SSS", "EBE", "SSS" },
+                'S', B(BlockType.SolarPanel), 'E', I(ItemId.IndustrialCircuit), 'B', I(ItemId.BronzeCasing));
+            // Powered machines, in the pump's machine pattern (plate, circuit, plate over gear, casing, gear).
+            Shaped(2, B(BlockType.Macerator), 1, new[] { "PEP", "GMG" },
+                'P', I(ItemId.IronPlate), 'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.BronzeCasing));
+            // The ingot smasher is a powered anvil: the same pattern with an anvil underneath.
+            Shaped(1, B(BlockType.IngotSmasher), 1, new[] { "PEP", "GMG", ".A." },
+                'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing), 'A', B(BlockType.Anvil));
+
             // ---- smelting (clay kiln and electric furnace) ----
+            // Every dust smelts into its ingot (coal dust has no ingot). Same heat as the ore; refined iron costs more.
+            Smelt(I(ItemId.IronDust), I(ItemId.IronIngot), heat: 1f);
+            Smelt(I(ItemId.CopperDust), I(ItemId.CopperIngot), heat: 0.8f);
+            Smelt(I(ItemId.TinDust), I(ItemId.TinIngot), heat: 0.6f);
+            Smelt(I(ItemId.BronzeDust), I(ItemId.BronzeIngot), heat: 0.8f);
+            Smelt(I(ItemId.RefinedIronDust), I(ItemId.RefinedIronIngot), heat: 1.5f);
             // 'heat' is what each smelt costs in heat units: a tough metal costs more, so one coal (10 units)
             // smelts 10 iron, 12 copper, but only 3 of something rare (cost 3).
             Smelt(B(BlockType.Log), I(ItemId.Charcoal), heat: 1f);

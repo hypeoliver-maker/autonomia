@@ -186,7 +186,11 @@ namespace Autonomia
                     return index == 0 && Recipes.SmeltFor(id)?.ElectricOnly == false;
                 case BlockType.Generator: return index == 0 && ItemInfo.FuelSeconds(id) > 0;
                 case BlockType.ElectricFurnace: return index == 0 && Recipes.SmeltFor(id) != null;
-                case BlockType.BatteryBox: return index == 0 && ItemInfo.IsPoweredTool(id);
+                case BlockType.BatteryBox:
+                case BlockType.IndustrialBatteryBox: return index == 0 && ItemInfo.IsPoweredTool(id);
+                case BlockType.Grinder:
+                case BlockType.Macerator:
+                case BlockType.IngotSmasher: return index == 0 && Machines.ProcessResult(machine.Type, id, out _, out _);
                 default: return false;
             }
         }

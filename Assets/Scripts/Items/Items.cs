@@ -63,6 +63,20 @@ namespace Autonomia
         RubyAxe,
         RubySword,
         CactusSubstance,   // smelted from cactus (desert): makes an item pipe waterproof
+        // Dusts (grinder and macerator, Machines/Processing.cs): each smelts back into its ingot.
+        IronDust,
+        CopperDust,
+        TinDust,
+        CoalDust,          // ground coal: thin carbon plating, refined iron
+        BronzeDust,        // tin dust + copper dust
+        RefinedIronDust,   // coal dust + iron dust
+        BronzeIngot,
+        RefinedIronIngot,
+        BronzePlate,
+        RefinedIronPlate,
+        BronzeCasing,      // 8 bronze plates: the casing of the bronze machines
+        IndustrialCircuit, // the electronic circuit with a tin coil and refined iron
+        ThinCarbonPlating, // 2 coal dust pressed together: part of a solar panel
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -121,6 +135,19 @@ namespace Autonomia
                 case ItemId.RubyPickaxe: return "Ruby pickaxe";
                 case ItemId.RubyAxe: return "Ruby axe";
                 case ItemId.RubySword: return "Ruby sword";
+                case ItemId.IronDust: return "Iron dust";
+                case ItemId.CopperDust: return "Copper dust";
+                case ItemId.TinDust: return "Tin dust";
+                case ItemId.CoalDust: return "Coal dust";
+                case ItemId.BronzeDust: return "Bronze dust";
+                case ItemId.RefinedIronDust: return "Refined iron dust";
+                case ItemId.BronzeIngot: return "Bronze ingot";
+                case ItemId.RefinedIronIngot: return "Refined iron ingot";
+                case ItemId.BronzePlate: return "Bronze plate";
+                case ItemId.RefinedIronPlate: return "Refined iron plate";
+                case ItemId.BronzeCasing: return "Bronze casing";
+                case ItemId.IndustrialCircuit: return "Industrial electronic circuit";
+                case ItemId.ThinCarbonPlating: return "Thin carbon plating";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -146,6 +173,8 @@ namespace Autonomia
                 case BlockType.ClayKiln: return "Clay kiln";
                 case BlockType.CraftingTable: return "Crafting table";
                 case BlockType.BatteryBox: return "Battery box";
+                case BlockType.IndustrialBatteryBox: return "Industrial battery box";
+                case BlockType.IndustrialSolarPanel: return "Industrial solar panel";
                 case BlockType.RubberLog: return "Rubber log";
                 case BlockType.ElectricFurnace: return "Electric furnace";
                 case BlockType.SolarPanel: return "Solar panel";
@@ -236,6 +265,19 @@ namespace Autonomia
                 case ItemId.FlintSaw: return new Color(0.34f, 0.34f, 0.38f);
                 case ItemId.Ruby: return new Color(0.80f, 0.08f, 0.18f);
                 case ItemId.RubyPickaxe: case ItemId.RubyAxe: case ItemId.RubySword: return new Color(0.72f, 0.14f, 0.20f);
+                case ItemId.IronDust: return new Color(0.58f, 0.58f, 0.60f);
+                case ItemId.CopperDust: return new Color(0.86f, 0.50f, 0.30f);
+                case ItemId.TinDust: return new Color(0.78f, 0.82f, 0.86f);
+                case ItemId.CoalDust: return new Color(0.16f, 0.16f, 0.18f);
+                case ItemId.BronzeDust: return new Color(0.74f, 0.52f, 0.24f);
+                case ItemId.RefinedIronDust: return new Color(0.42f, 0.45f, 0.52f);
+                case ItemId.BronzeIngot: return new Color(0.80f, 0.56f, 0.26f);
+                case ItemId.RefinedIronIngot: return new Color(0.70f, 0.74f, 0.82f);
+                case ItemId.BronzePlate: return new Color(0.72f, 0.50f, 0.24f);
+                case ItemId.RefinedIronPlate: return new Color(0.58f, 0.63f, 0.72f);
+                case ItemId.BronzeCasing: return new Color(0.55f, 0.38f, 0.18f);
+                case ItemId.IndustrialCircuit: return new Color(0.50f, 0.30f, 0.12f);
+                case ItemId.ThinCarbonPlating: return new Color(0.10f, 0.10f, 0.12f);
                 default: return Color.magenta;
             }
         }
@@ -273,6 +315,11 @@ namespace Autonomia
                 case BlockType.ElectricFurnace: return new Color(0.55f, 0.55f, 0.60f);
                 case BlockType.SolarPanel: return new Color(0.10f, 0.18f, 0.45f);
                 case BlockType.BatteryBox: return new Color(0.20f, 0.20f, 0.22f);
+                case BlockType.IndustrialBatteryBox: return new Color(0.66f, 0.44f, 0.20f);
+                case BlockType.IndustrialSolarPanel: return new Color(0.16f, 0.22f, 0.45f);
+                case BlockType.Macerator: return new Color(0.62f, 0.44f, 0.22f);
+                case BlockType.IngotSmasher: return new Color(0.48f, 0.50f, 0.54f);
+                case BlockType.Crank: return new Color(0.55f, 0.56f, 0.60f);
                 case BlockType.CopperWire: return new Color(0.85f, 0.48f, 0.25f);
                 case BlockType.InsulatedCopperWire: return new Color(0.10f, 0.10f, 0.10f);
                 case BlockType.Glass: return new Color(0.78f, 0.88f, 0.93f);
@@ -344,6 +391,19 @@ namespace Autonomia
                 case ItemId.RubyPickaxe: return "RP";
                 case ItemId.RubyAxe: return "RA";
                 case ItemId.RubySword: return "RS";
+                case ItemId.IronDust: return "Fe.";
+                case ItemId.CopperDust: return "Cu.";
+                case ItemId.TinDust: return "Sn.";
+                case ItemId.CoalDust: return "C.";
+                case ItemId.BronzeDust: return "Br.";
+                case ItemId.RefinedIronDust: return "RF.";
+                case ItemId.BronzeIngot: return "Br";
+                case ItemId.RefinedIronIngot: return "RF";
+                case ItemId.BronzePlate: return "BrP";
+                case ItemId.RefinedIronPlate: return "RFP";
+                case ItemId.BronzeCasing: return "BC";
+                case ItemId.IndustrialCircuit: return "IC";
+                case ItemId.ThinCarbonPlating: return "CP";
             }
             if (IsBlock(id))
             {
@@ -358,6 +418,11 @@ namespace Autonomia
                     case BlockType.ElectricFurnace: return "EF";
                     case BlockType.SolarPanel: return "So";
                     case BlockType.BatteryBox: return "Bx";
+                    case BlockType.IndustrialBatteryBox: return "IB";
+                    case BlockType.IndustrialSolarPanel: return "IS";
+                    case BlockType.Macerator: return "Ma";
+                    case BlockType.IngotSmasher: return "Sm";
+                    case BlockType.Crank: return "Ck";
                     case BlockType.CopperWire: return "Wi";
                     case BlockType.InsulatedCopperWire: return "IW";
                     case BlockType.Grinder: return "Gr";

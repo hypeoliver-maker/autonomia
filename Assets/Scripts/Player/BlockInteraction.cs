@@ -250,6 +250,9 @@ namespace Autonomia
             if (controller == null && Machines.IsEntityBlock(type) && Machines.Instance != null)
                 drops.AddRange(Machines.Instance.TakeContents(cell));
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
+            // A crank comes off with the grinder it sits on.
+            if (type == BlockType.Grinder && world.GetBlock(cell.x, cell.y + 1, cell.z) == BlockType.Crank &&
+                world.SetBlock(cell.x, cell.y + 1, cell.z, BlockType.Air)) drops.Add(ItemStack.Of(BlockType.Crank));
             if (BlockInfo.IsDoor(type))
             {
                 // The other half of the door goes with it (one door drops).
@@ -505,7 +508,7 @@ namespace Autonomia
             var work = bench.Slots[0];
             if (work.IsEmpty)
             {
-                if (!Anvil.Load(bench,bag)) { Message("Place an iron, copper or tin ingot with right-click"); return; }
+                if (!Anvil.Load(bench,bag)) { Message("Place an ingot with right-click"); return; }
                 Sfx.Place(BlockType.Anvil,cell + Vector3.up);
                 gm.ShowToast("Equip a hammer and strike three times");
             }
@@ -537,12 +540,30 @@ namespace Autonomia
             return true;
         }
 
+        /// <summary>One right click on a crank: a fifth of a turn (Machines/Processing.cs TurnCrank). A full turn grinds the ingot below.</summary>
+        void UseCrank(Vector3Int cell)
+        {
+            pebbleClick = true;   // this click turns the crank: don't place the held block next to it
+            var result = Machines.Instance.TurnCrank(cell);
+            var crank = Machines.Instance.Get(cell);
+            if (crank != null) CrankView.Turned(crank);
+            switch (result)
+            {
+                case Machines.CrankTurn.NoGrinder: Message("The crank only turns on top of a grinder"); return;
+                case Machines.CrankTurn.Full: Message("The grinder's output is full"); break;
+                case Machines.CrankTurn.Ground: Sfx.Break(BlockType.Grinder, cell + Vector3.down * 0.5f + new Vector3(0.5f, 0.5f, 0.5f)); break;
+            }
+            Sfx.Mining(BlockType.Grinder, cell + Vector3Int.down, 0.5f);
+            SwingTimer = 0.25f;
+        }
+
         bool Use(VoxelWorld world, Vector3Int cell, Vector3Int before)
         {
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             ushort held = gm.Inventory.SelectedId;
 
             if (type == BlockType.Anvil) { UseAnvil(cell,false); return true; }
+            if (type == BlockType.Crank && Machines.Instance != null) { UseCrank(cell); return true; }
             if (!player.DevMode && BlockInfo.IsPebble(type))
             {
                 pebbleClick = true; // Don't place a held block on the next frame of this click.
@@ -704,6 +725,11 @@ namespace Autonomia
                 if (ground != BlockType.Grass && ground != BlockType.Dirt) return;
             }
             if (BlockInfo.IsLight(type) && !BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z))) return;
+            if (type == BlockType.Crank && world.GetBlock(at.x, at.y - 1, at.z) != BlockType.Grinder)
+            {
+                if (Input.GetMouseButtonDown(1)) Message("The crank goes on top of a grinder");
+                return;
+            }
             // Drag-placing across a pebble must not overwrite it or bypass the pickup check.
             if (BlockInfo.IsPebble(existing) && !player.DevMode) return;
             Quarry survey = null;

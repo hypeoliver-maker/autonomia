@@ -11,6 +11,12 @@ namespace Autonomia
         static readonly int[] Fronts = { 26, 27, 28, 29, 37, 42, 46, 36, 17 };
         public static bool IsFront(int tile) => System.Array.IndexOf(Fronts, tile) >= 0;
 
+        // Designs of the power pass machines (BlockInfo.PowerFace): 1000 + a design = that design in bronze.
+        // Industrial battery box = the battery box in bronze, macerator = the grinder in bronze, 101 = the ingot
+        // smasher's own press, industrial solar panel = the solar panel in a bronze frame.
+        const int Bronze = 1000, Smasher = 101;
+        static readonly int[] PowerDesigns = { Bronze + 37, Bronze + 42, Smasher, Bronze + 29 };
+
         // Preserve the original front indices. The icon renderer also uses faces 0 and 2.
         public static int Face(int design, int face)
         {
@@ -37,6 +43,14 @@ namespace Autonomia
                 Paint(Face(i, 3), Fronts[i], 3);
             }
             Paint(Face(0, 1), 26, 1);
+            // Power pass machines, after every other tile (BlockInfo.PowerTileStart): lid, side, front each.
+            for (int d = 0; d < BlockInfo.PowerDesigns; d++)
+            {
+                int start = BlockInfo.PowerTileStart + d * 3;
+                Paint(start, PowerDesigns[d], 0);
+                Paint(start + 1, PowerDesigns[d], 3);
+                Paint(start + 2, PowerDesigns[d], 2);
+            }
             void Paint(int tile, int design, int face)
             {
                 panel.Draw(design, face);
@@ -279,7 +293,18 @@ namespace Autonomia
                         {
                             Rect(x,8,x+1,12,Steel); Rect(x+1,14,x+2,17,Edge);
                         }
-                        Slots(7,23,12,1); Lamp(21,23,Red);
+                        Slots(7,23,12,1); Lamp(21,23,bronze ? Teal : Red);
+                        break;
+                    case Smasher: // Ingot smasher: a heavy ram on a piston over an anvil bed with a glowing ingot.
+                        Port(4,3,27,27);
+                        Rect(6,5,25,25,Black);
+                        Rect(14,5,17,9,Steel); Rect(15,5,15,9,Light);
+                        Rect(8,10,23,15,Steel); Rim(8,10,23,15,Light,Lip);
+                        for (int x=9;x<=22;x++) if ((x/2)%2==0) art[x,15]=Brass;
+                        Rect(9,19,22,20,Hex(0xe65a23)); Rect(11,19,20,19,Amber);
+                        Rect(7,21,24,24,Lip); Rim(7,21,24,24,Edge,Ink);
+                        Rect(10,25,21,25,Edge);
+                        Rect(7,28,16,28,Lip); Lamp(21,27,Amber);
                         break;
                 }
             }
@@ -321,13 +346,17 @@ namespace Autonomia
                 Rect(10,19,16,19,Brass); Rect(18,18,21,19,Red);
             }
 
-            public void Draw(int tile, int face)
+            bool bronze;   // drawing a power pass bronze design (see PowerDesigns)
+
+            public void Draw(int design, int face)
             {
+                bronze = design >= Bronze;
+                int tile = design % Bronze;
                 if (tile == 36) Crate(face);
                 else if (tile == 17) Kiln(face);
                 else
                 {
-                    Shell(face == 1 ? Edge : tile == 37 ? Hex(0x85969a) :
+                    Shell(face == 1 ? Edge : bronze ? Hex(0xb27a42) : tile == Smasher ? Hex(0x7f8788) : tile == 37 ? Hex(0x85969a) :
                           tile == 28 ? Hex(0x666464) : tile == 46 ? Hex(0x77938b) :
                           tile == 26 ? Hex(0x858c87) : tile == 42 ? Hex(0x898680) : Steel);
                     if (face == 0) Lid(tile);

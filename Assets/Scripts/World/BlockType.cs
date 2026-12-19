@@ -117,6 +117,12 @@ namespace Autonomia
         TallGrass = 95,          // plains: a tuft of tall grass (not solid)
         Flower = 96,             // plains: a small flower (not solid)
         StonePebble = 97,        // a stone lying on the shore of rivers and lakes: pick it up for a soft stone
+        // Power and processing (Machines/Machines.cs, Machines/Processing.cs; numbers in Machines/PowerSettings.cs).
+        IndustrialBatteryBox = 98,   // the battery box in bronze: stores more
+        Crank = 99,                  // sits on top of a grinder: right click it to turn the grinder by hand
+        Macerator = 100,             // powered: crushes 1 ore into 2 dust, slowly
+        IngotSmasher = 101,          // powered: presses an ingot into a plate
+        IndustrialSolarPanel = 102,  // six solar panels in a bronze frame, with a bonus
     }
 
     public static class BlockInfo
@@ -135,7 +141,13 @@ namespace Autonomia
         public const int AnvilTile = RubyOreTile + 1;
         /// <summary>Biome tiles (World/BiomeTiles.cs): ice, basalt, polished basalt, basalt bricks, cactus side, cactus top, flower.</summary>
         public const int BiomeTileStart = AnvilTile + 1, BiomeTiles = 7;
-        public const int TileCount = BiomeTileStart + BiomeTiles;
+        /// <summary>Power machine panels (World/MachinePanels.cs PaintPower): lid, side, front for each of PowerDesigns designs.</summary>
+        public const int PowerTileStart = BiomeTileStart + BiomeTiles, PowerDesigns = 4, PowerTiles = PowerDesigns * 3;
+        public const int TileCount = PowerTileStart + PowerTiles;
+
+        /// <summary>Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel).</summary>
+        static int PowerFace(int design, int face) =>
+            face == 1 ? MachinePanels.Face(0, 1) : PowerTileStart + design * 3 + (face == 0 ? 0 : face == 3 ? 1 : 2);
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -200,6 +212,11 @@ namespace Autonomia
                 case BlockType.StonePebble: return 18;      // soft stone
                 case BlockType.Glass: return 41;
                 case BlockType.Grinder: return MachinePanels.Face(5, face);
+                case BlockType.IndustrialBatteryBox: return PowerFace(0, face);
+                case BlockType.Macerator: return PowerFace(1, face);
+                case BlockType.IngotSmasher: return PowerFace(2, face);
+                case BlockType.IndustrialSolarPanel: return PowerFace(3, face);
+                case BlockType.Crank: return MachinePanels.Face(0, 1);   // the steel hub (the arm is Machines/CrankView.cs)
                 case BlockType.TreeTapBlock: return 43;
                 case BlockType.Torch: return 44;
                 case BlockType.Lantern: return 45;
@@ -246,7 +263,7 @@ namespace Autonomia
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || type == BlockType.StonePebble;
 
         /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
-        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type);
+        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type) || type == BlockType.Crank;
 
         /// <summary>Tall grass and flowers: drawn as blades and a stem (ChunkMesherPlants.cs), walked through, broken at a touch.</summary>
         public static bool IsPlant(BlockType type) => type == BlockType.TallGrass || type == BlockType.Flower;
