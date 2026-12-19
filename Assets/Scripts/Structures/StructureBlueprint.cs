@@ -124,6 +124,22 @@ namespace Autonomia
 
         void Rebuild(Dictionary<Vector3Int, BlockType> source, List<StructureMarker> marks)
         {
+            // Start the footprint at x = 0 and z = 0, so the size is the real footprint and stays the same (or swaps)
+            // when the blueprint is turned. (y is left alone: GroundY counts from y = 0.)
+            int lx = int.MaxValue, lz = int.MaxValue;
+            foreach (var kv in source) { if (kv.Key.x < lx) lx = kv.Key.x; if (kv.Key.z < lz) lz = kv.Key.z; }
+            foreach (var m in marks) { if (m.Pos.x < lx) lx = m.Pos.x; if (m.Pos.z < lz) lz = m.Pos.z; }
+            if (lx != int.MaxValue && (lx != 0 || lz != 0))
+            {
+                var shift = new Vector3Int(lx, 0, lz);
+                var moved = new Dictionary<Vector3Int, BlockType>(source.Count);
+                foreach (var kv in source) moved[kv.Key - shift] = kv.Value;
+                var movedMarks = new List<StructureMarker>(marks.Count);
+                foreach (var m in marks)
+                    movedMarks.Add(new StructureMarker { Kind = m.Kind, Tag = m.Tag, Loot = m.Loot, Guard = m.Guard, Leash = m.Leash, Pos = m.Pos - shift });
+                source = moved;
+                marks = movedMarks;
+            }
             map = source;
             markers = marks;
             blocks = new List<StructureBlock>(map.Count);

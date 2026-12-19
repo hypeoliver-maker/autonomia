@@ -20,15 +20,13 @@ namespace Autonomia
                 WoodBox(head, x, y, z, sx - 0.13f, top, sz - 0.13f, sx + 0.13f, top + 0.12f, sz + 0.13f, tileW, pad);
                 return;
             }
-            // Tall grass: 6 blades of different heights, leaning a little.
-            for (int i = 0; i < 6; i++)
+            // Tall grass: 4 thin blades of different heights (one box each, no bottom: 80 vertices a tuft).
+            for (int i = 0; i < 4; i++)
             {
                 uint b = Noise.Mix(h + (uint)i * 0x9E3779B9u);
-                float bx = 0.12f + 0.76f * ((b & 0xFF) / 255f), bz = 0.12f + 0.76f * (((b >> 8) & 0xFF) / 255f);
+                float bx = 0.15f + 0.7f * ((b & 0xFF) / 255f), bz = 0.15f + 0.7f * (((b >> 8) & 0xFF) / 255f);
                 float tall = 0.45f + 0.45f * (((b >> 16) & 0xFF) / 255f), w = 0.035f + 0.02f * (((b >> 24) & 0x7) / 7f);
-                WoodBox(grass, x, y, z, bx - w, 0f, bz - w, bx + w, tall * 0.55f, bz + w, tileW, pad, 2);
-                float lean = (((b >> 27) & 1) == 0 ? 1f : -1f) * 0.05f;
-                WoodBox(grass, x, y, z, bx - w * 0.7f + lean, tall * 0.55f, bz - w * 0.7f, bx + w * 0.7f + lean, tall, bz + w * 0.7f, tileW, pad, 2);
+                WoodBox(grass, x, y, z, bx - w, 0f, bz - w, bx + w, tall, bz + w, tileW, pad, 2);
             }
         }
     }
