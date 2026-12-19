@@ -106,7 +106,8 @@ namespace Autonomia
         WoodRoofEast = 85,       // ... rising toward +x
         WoodRoofSouth = 86,      // ... rising toward -z
         WoodRoofWest = 87,       // ... rising toward -x
-        RubyOre = 89,            // a rare red gem in the soft stone (veins of 1-2): drops a ruby, no smelting (88 is taken)
+        Anvil = 88,
+        RubyOre = 89,            // a rare red gem in the soft stone (veins of 1-2): drops a ruby, no smelting
         // Biomes (World/Biomes.cs, World/BiomeDecor.cs).
         Ice = 90,                // frozen patches and frozen water in the snow biome
         Basalt = 91,             // volcanoes in the snow biome; a chisel cuts it like marble
@@ -130,8 +131,9 @@ namespace Autonomia
         /// <summary>The ripe berry bush (leaves with red berries, BlockAtlas.Painter.Berries), after the stone tiles.</summary>
         public const int BerryBushTile = StoneTileStart + StoneTiles;
         public const int RubyOreTile = BerryBushTile + 1;
+        public const int AnvilTile = RubyOreTile + 1;
         /// <summary>Biome tiles (World/BiomeTiles.cs): ice, basalt, polished basalt, basalt bricks, cactus side, cactus top, flower.</summary>
-        public const int BiomeTileStart = RubyOreTile + 1, BiomeTiles = 7;
+        public const int BiomeTileStart = AnvilTile + 1, BiomeTiles = 7;
         public const int TileCount = BiomeTileStart + BiomeTiles;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
@@ -177,6 +179,7 @@ namespace Autonomia
                 case BlockType.CopperWire: return 30;
                 case BlockType.InsulatedCopperWire: return 31;
                 case BlockType.TransportPipe: return 32;
+                case BlockType.Anvil: return AnvilTile;
                 case BlockType.Quarry: return face == 2 ? QuarryTile : MachinePanels.Face(5, face);
                 case BlockType.ItemPump: return MachinePanels.Face(6, face);
                 case BlockType.RuinBrick: return 47;
@@ -235,7 +238,7 @@ namespace Autonomia
         public static bool IsPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.FluidPipe;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone (or a stick), walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick;

@@ -157,6 +157,37 @@ namespace Autonomia
             ox = 0.12f + R(12) * (0.76f - w); oz = 0.12f + R(16) * (0.76f - d);
         }
 
+        static void AddAnvil(int x, int y, int z, float tileW, float pad)
+        {
+            void Part(float left, float right, float bottom, float top, float width, int band)
+            {
+                AddBox(BlockType.Anvil,x,y,z,left,bottom,.5f-width/2,right,top,.5f+width/2,
+                    tileW,pad,vMin:band*.25f+.008f,vMax:(band+1)*.25f-.008f);
+            }
+            Part(.08f,.81f,0,.12f,.62f,1);
+            Part(.12f,.77f,.12f,.18f,.57f,0);
+            Part(.19f,.70f,.18f,.25f,.48f,1);
+            Part(.25f,.64f,.25f,.34f,.38f,0);
+            Part(.30f,.59f,.34f,.57f,.30f,1);
+            Part(.29f,.60f,.39f,.425f,.32f,3);
+            Part(.23f,.65f,.57f,.66f,.36f,0);
+            Part(.13f,.71f,.66f,.73f,.42f,1);
+            Part(.04f,.73f,.73f,.88f,.46f,0);
+            Part(.035f,.735f,.88f,.94f,.47f,2);
+            // A squared heel on the left and a stepped forging horn on the right.
+            for (int i=0;i<5;i++)
+            {
+                float a=.73f+i*.052f;
+                Part(a,a+.052f,.742f+i*.036f,.936f,.385f-.079f*i,i==4?2:0);
+            }
+            for (int i=0;i<2;i++)
+            for (int j=0;j<2;j++)
+            {
+                float a=.14f+.53f*i,b=.25f+.45f*j;
+                AddBox(BlockType.Anvil,x,y,z,a,.18f,b,a+.065f,.21f,b+.05f,tileW,pad,vMin:.54f,vMax:.70f);
+            }
+        }
+
         static readonly List<Vector3> ShardPts = new List<Vector3>(16);
 
         /// <summary>
@@ -488,6 +519,7 @@ namespace Autonomia
                     {
                         var type = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
                         if (type == BlockType.Air) continue;
+                        if (type == BlockType.Anvil) { AddAnvil(x,y,z,tileW,pad); continue; }
                         if (type == BlockType.LooseStick) { AddLooseStick(x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsPebble(type)) { AddPebble(type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsWoodPiece(type)) { AddWoodPiece(c, world, type, x, y, z, tileW, pad); continue; }

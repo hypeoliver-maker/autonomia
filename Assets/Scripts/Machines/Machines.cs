@@ -9,6 +9,7 @@ namespace Autonomia
     {
         public Vector3Int Pos;
         public Quarry Quarry;
+        internal AnvilView Workpiece;
         public Vector3Int TapSupport; // unit offset from the tap to its clicked log, zero for legacy saves
         public BlockType Type;
         public ItemStack[] Slots;
@@ -74,7 +75,7 @@ namespace Autonomia
         void Awake() => Instance = this;
 
         public static bool IsEntityBlock(BlockType t) =>
-            t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
+            t == BlockType.Anvil || t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
             t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
             BlockInfo.IsSapling(t) ||   // a sapling is an entity so its growth time is counted and saved
             t == BlockType.BerryBushPicked ||   // so is a picked berry bush, growing its berries back
@@ -93,6 +94,7 @@ namespace Autonomia
             {
                 case BlockType.Crate: return 9;
                 case BlockType.ClayKiln: return 3;        // input, fuel, output
+                case BlockType.Anvil: return 1;        // one ingot or finished plate, Progress counts blows
                 case BlockType.Quarry: return 27;
                 case BlockType.BatteryBox: return 1;      // rechargeable tool
                 case BlockType.Generator: return 1;       // fuel
@@ -124,7 +126,11 @@ namespace Autonomia
 
         public void Clear()
         {
-            foreach (var e in entities.Values) e.Quarry?.RemoveRig();
+            foreach (var e in entities.Values)
+            {
+                e.Quarry?.RemoveRig();
+                AnvilView.Remove(e);
+            }
             ClearTransport();
             RubberUse.Clear();
             entities.Clear();
@@ -164,6 +170,7 @@ namespace Autonomia
             if (IsEntityBlock(before) && before != after && entities.Remove(p, out var removed))
             {
                 removed.Quarry?.RemoveRig();
+                AnvilView.Remove(removed);
                 RemoveCargoVisual(removed);
             }
             if (IsEntityBlock(after)) Get(p);
@@ -252,7 +259,8 @@ namespace Autonomia
             taps.Clear();
             foreach (var e in entities.Values)
             {
-                if (e.Type == BlockType.Quarry && e.Quarry != null) TickQuarryOutput(e,dt);
+                if (e.Type == BlockType.Anvil) AnvilView.Refresh(e);
+                else if (e.Type == BlockType.Quarry && e.Quarry != null) TickQuarryOutput(e,dt);
                 else if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
                 else if (e.Type == BlockType.TreeTapBlock) taps.Add(e);
                 else if (BlockInfo.IsSapling(e.Type))

@@ -3,11 +3,11 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// The pickaxe and axes you hold, in first person: heavy two-handed tools with a wooden haft, an iron (or
+    /// The hammer, pickaxe and axes you hold, in first person: heavy two-handed tools with a wooden haft, an iron (or
     /// flint) head and both hands on the grip. Lifted slowly when picked up, lagging when you turn, rolling with
     /// your steps. While you dig, each hit is a real swing: a slow wind-up over the shoulder, a fast accelerating
     /// strike, a short stop on impact with a little recoil, then the next wind-up. The mining sound plays on the
-    /// impact (BlockInteraction leaves it to us while Showing). Reads the game, changes nothing in it.
+    /// impact (BlockInteraction leaves it to us while Showing). A hammer strike asks BlockInteraction to validate the target at impact.
     /// The ordinary hand (BreakEffects) is hidden meanwhile.
     /// </summary>
     public sealed class ToolView : MonoBehaviour
@@ -16,7 +16,7 @@ namespace Autonomia
         public static bool Showing { get; private set; }
 
         public static bool IsSwingTool(ushort id) =>
-            id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.IronAxe || id == (ushort)ItemId.FlintAxe ||
+            id == (ushort)ItemId.Hammer || id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.IronAxe || id == (ushort)ItemId.FlintAxe ||
             id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe;
 
         // Tool space: the haft runs up +y from the right hand (at the origin), the head's working side faces +z.
@@ -125,7 +125,24 @@ namespace Autonomia
             var m = new ModelBuilder();
             bool ruby = id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe;
             Color iron = ruby ? RubyMetal : Iron, ironDark = ruby ? RubyDark : IronDark, edge = ruby ? RubyEdge : Edge;
-            if (id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe)
+            if (id == (ushort)ItemId.Hammer)
+            {
+                Haft(m,.52f,Wood,WoodDark);
+                var copper = new Color(.78f,.39f,.17f);
+                m.Box(new Vector3(0,.39f,0),new Vector3(.052f,.052f,.052f),IronDark);
+                m.Box(new Vector3(0,.367f,0),new Vector3(.055f,.017f,.055f),copper);
+                m.Box(new Vector3(0,.47f,0),new Vector3(.125f,.137f,.183f),IronDark);
+                m.Box(new Vector3(0,.47f,.103f),new Vector3(.116f,.12f,.048f),Iron);
+                m.Box(new Vector3(0,.47f,.135f),new Vector3(.107f,.112f,.018f),Edge);
+                m.Box(new Vector3(0,.47f,-.112f),new Vector3(.115f,.096f,.044f),Iron);
+                m.Box(new Vector3(0,.47f,-.15f),new Vector3(.11f,.058f,.034f),Edge);
+                m.Box(new Vector3(0,.54f,0),new Vector3(.045f,.014f,.043f),WoodDark);
+                m.Box(new Vector3(0,.47f,0),new Vector3(.136f,.043f,.043f),copper);
+                m.Box(new Vector3(0,.523f,.038f),new Vector3(.127f,.009f,.084f),Iron);
+                m.Box(new Vector3(0,.43f,-.066f),new Vector3(.127f,.008f,.034f),Iron);
+                m.Box(new Vector3(0,.47f,0),new Vector3(.14f,.023f,.023f),Iron);
+            }
+            else if (id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe)
             {
                 const float top = 0.62f;
                 Haft(m, top, Wood, WoodDark);
@@ -228,6 +245,12 @@ namespace Autonomia
 
         // Wound up over the right shoulder, at rest, at impact. The swing runs diagonally from the upper right
         // to the crosshair, so you see the head from the side; at impact the point is just under the crosshair.
+        static readonly Pose[] HammerPoses =
+        {
+            new Pose(new Vector3(.21f,-.035f,.43f),new Vector3(.24f,.94f,-.27f),new Vector3(-.25f,.28f,.9f)),
+            new Pose(new Vector3(.30f,-.31f,.44f),new Vector3(-.12f,.92f,.33f),new Vector3(-.87f,-.25f,.55f)),
+            new Pose(new Vector3(.13f,-.164f,.44f),new Vector3(-.22f,.62f,.76f),new Vector3(-.08f,-.79f,.62f)),
+        };
         static readonly Pose[] PickPoses =
         {
             new Pose(new Vector3(0.26f, -0.03f, 0.48f), new Vector3(0.30f, 0.85f, -0.42f), new Vector3(-0.40f, 0.50f, 0.75f)),
@@ -244,7 +267,7 @@ namespace Autonomia
         /// <summary>Where the tool is for pose s (-1 wound up, 0 at rest, 1 at impact), in camera space.</summary>
         public static void PoseOf(ushort id, float s, out Vector3 pos, out Quaternion rot)
         {
-            var poses = id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe ? PickPoses : AxePoses;
+            var poses = id == (ushort)ItemId.Hammer ? HammerPoses : id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe ? PickPoses : AxePoses;
             Pose a, b; float t;
             if (s < 0f) { a = poses[0]; b = poses[1]; t = s + 1f; }
             else { a = poses[1]; b = poses[2]; t = s; }
@@ -261,10 +284,22 @@ namespace Autonomia
 
         void Begin(Stage st) { stage = st; stageT = 0f; }
 
+        // Keep one follow-up click during the backswing. Each impact still needs
+        // a fresh aim check and a live workpiece on the same station.
+        BlockEntity queued, striking;
+        public void HammerAt(BlockEntity bench) => queued = bench;
+
         void Impact(bool real)
         {
             shake = 0.09f;
             kickVel += real ? 1.25f : 0.8f;
+            if (striking != null)
+            {
+                var target = striking;
+                striking = null;
+                if (blocks.ForgeImpact(target)) { shake = .115f; kickVel += 1.65f; }
+                return;
+            }
             if (!real) return;
             var world = VoxelWorld.Instance;
             if (world == null || blocks.BreakProgress <= 0f) return;
@@ -275,7 +310,7 @@ namespace Autonomia
 
         void StepSwing(float dt)
         {
-            float slow = builtFor == (ushort)ItemId.IronPickaxe || builtFor == (ushort)ItemId.RubyPickaxe ? 1f : 1.06f;   // axes are a touch slower to bring round
+            float slow = builtFor == (ushort)ItemId.Hammer ? .88f : builtFor == (ushort)ItemId.IronPickaxe || builtFor == (ushort)ItemId.RubyPickaxe ? 1f : 1.06f;   // axes are a touch slower to bring round
             stageT += dt;
             switch (stage)
             {
@@ -322,6 +357,7 @@ namespace Autonomia
             bool show = playing && IsSwingTool(held);
             Showing = show;
             SetVisible(show);
+            if (!show || held != (ushort)ItemId.Hammer) queued = striking = null;
             if (!show) { equip = 0f; s = 0f; stage = Stage.Idle; haveLast = false; return; }
             if (dt <= 0f) return;
             if (held != builtFor || toolFilter.sharedMesh == null)
@@ -363,7 +399,16 @@ namespace Autonomia
             // dig while the button is held on something that is breaking; a click (hit, use) is one swing
             digging = Input.GetMouseButton(0) && blocks.BreakProgress > 0f && !player.Frozen && equip > 0.6f;
             float sw = blocks.SwingTimer;
-            if (!digging && sw > 0f && lastSwingTimer <= 0f && stage == Stage.Idle && equip > 0.6f)
+            if (queued != null && stage == Stage.Idle && equip >= .55f)
+            {
+                striking = queued;
+                queued = null;
+                single = true;
+                fromS = s;
+                raiseTime = .19f;
+                Begin(Stage.Raise);
+            }
+            else if (!digging && sw > 0f && lastSwingTimer <= 0f && stage == Stage.Idle && equip > 0.6f)
             { single = true; fromS = s; raiseTime = FirstRaise; Begin(Stage.Raise); }
             lastSwingTimer = sw;
             StepSwing(dt);

@@ -63,7 +63,7 @@ namespace Autonomia
             switch ((BlockType)id)
             {
                 case BlockType.ClayKiln: case BlockType.Generator: case BlockType.ElectricFurnace: case BlockType.BlastFurnace:
-                case BlockType.Quarry: case BlockType.SolarPanel: case BlockType.BatteryBox: case BlockType.Grinder: case BlockType.ItemPump:
+                case BlockType.Anvil: case BlockType.Quarry: case BlockType.SolarPanel: case BlockType.BatteryBox: case BlockType.Grinder: case BlockType.ItemPump:
                 case BlockType.CopperWire: case BlockType.InsulatedCopperWire: case BlockType.TransportPipe:
                 case BlockType.CraftingTable: case BlockType.Crate: case BlockType.Torch: case BlockType.Lantern:
                     return true;
@@ -157,6 +157,27 @@ namespace Autonomia
                 if (r.Output == id && total++ == variant) recipe = r;
             foreach (var r in Recipes.Smelting)
                 if (r.Output == id && total++ == variant) smelt = r;
+            if (Anvil.Ingot(id) != ItemId.None)
+            {
+                GUI.Label(new Rect(x,y+30*s,w,24*s),"Forged on an anvil",ink);
+                void Part(ushort item, int row, string label)
+                {
+                    var icon = new Rect(x+6*s,y+(61+row*48)*s,43*s,43*s);
+                    ContainerUI.DrawSlot(icon,ItemStack.Of(item),false,s);
+                    GUI.Label(new Rect(icon.xMax+10*s,icon.y+8*s,w-60*s,25*s),label,inkSmall);
+                    if (item != id && Event.current.type == EventType.MouseDown && icon.Contains(Event.current.mousePosition))
+                    {
+                        inspecting = item;
+                        variant = 0;
+                        Event.current.Use();
+                    }
+                }
+                Part((ushort)BlockType.Anvil,0,"Place an anvil on the ground.");
+                Part((ushort)Anvil.Ingot(id),1,"Right-click it with one " + ItemInfo.Name((ushort)Anvil.Ingot(id)).ToLowerInvariant() + ".");
+                Part((ushort)ItemId.Hammer,2,"Aim at the anvil and left-click three times.");
+                Part(id,3,"Right-click to collect your plate.");
+                return;
+            }
             if (total == 0)
             {
                 ContainerUI.DrawSlot(new Rect(x+w/2-30*s,y+56*s,60*s,60*s), ItemStack.Of(id), false, s);

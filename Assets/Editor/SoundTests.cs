@@ -22,8 +22,8 @@ namespace Autonomia.EditorTools
         static void Inspect(AudioClip c, float minSec, float maxSec, float minRms)
         {
             clips++;
-            var d = new float[c.samples];
-            c.GetData(d, 0);
+            var d = new float[c.samples*c.channels];
+            Check(c.GetData(d,0),c.name + " loaded");
             double sum = 0; float peak = 0f; bool bad = false;
             foreach (float v in d) { if (float.IsNaN(v) || float.IsInfinity(v)) bad = true; sum += v * v; peak = Mathf.Max(peak, Mathf.Abs(v)); }
             float rms = (float)Math.Sqrt(sum / d.Length), sec = c.samples / (float)c.frequency;
@@ -45,11 +45,20 @@ namespace Autonomia.EditorTools
                             Inspect(SoundLib.Make(m, k, v), 0.1f, 0.8f, 0.004f);
                 foreach (SfxId id in Enum.GetValues(typeof(SfxId)))
                     for (int v = 0; v < 4; v++)
-                        Inspect(SoundLib.Make(id, v), 0.1f, 2.0f, 0.004f);
+                        Inspect(SoundLib.Make(id, v), 0.1f, id == SfxId.TreeFall ? 3f : 2f, 0.004f);
+                for (int v=0;v<4;v++)
+                {
+                    var storm = SoundLib.Thunder(v);
+                    Inspect(storm,7f,10f,.006f);
+                    Check(storm.channels == 2,"stereo thunder " + v);
+                }
+                var rain = SoundLib.Rain();
+                Inspect(rain,11f,12f,.01f);
+                Check(rain.channels == 2,"stereo rain");
                 foreach (SoundLib.LoopKind l in Enum.GetValues(typeof(SoundLib.LoopKind)))
                 {
                     var c = SoundLib.MakeLoop(l);
-                    Inspect(c, 0.9f, 1.1f, 0.05f);
+                    Inspect(c, 4.5f, 4.7f, 0.025f);
                     var d = new float[c.samples]; c.GetData(d, 0);
                     // the end must flow into the start: the step across the join is no bigger than a normal step
                     float join = Mathf.Abs(d[0] - d[d.Length - 1]);
@@ -72,6 +81,9 @@ namespace Autonomia.EditorTools
                     Wav(dir, "wood_hit", SoundLib.Make(SfxMat.Wood, SfxKind.Hit, 0));
                     Wav(dir, "tree_fall", SoundLib.Make(SfxId.TreeFall, 0));
                     Wav(dir, "pickup", SoundLib.Make(SfxId.Pickup, 0));
+                    Wav(dir,"warrior",SoundLib.Make(SfxId.WarriorLaugh,0));
+                    Wav(dir,"crossbow",SoundLib.Make(SfxId.CrossbowSnicker,0));
+                    Wav(dir,"thunder",SoundLib.Thunder(0));
                     Wav(dir, "furnace_loop", SoundLib.MakeLoop(SoundLib.LoopKind.Furnace));
                     Wav(dir, "generator_loop", SoundLib.MakeLoop(SoundLib.LoopKind.Generator));
                 }
@@ -97,13 +109,13 @@ namespace Autonomia.EditorTools
 
         static void Wav(string dir, string name, AudioClip c)
         {
-            var d = new float[c.samples]; c.GetData(d, 0);
+            var d = new float[c.samples*c.channels]; c.GetData(d, 0);
             using (var f = new FileStream(Path.Combine(dir, name + ".wav"), FileMode.Create))
             using (var w = new BinaryWriter(f))
             {
                 int bytes = d.Length * 2;
                 w.Write(new[] { 'R', 'I', 'F', 'F' }); w.Write(36 + bytes); w.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
-                w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(c.frequency); w.Write(c.frequency * 2); w.Write((short)2); w.Write((short)16);
+                w.Write(16); w.Write((short)1); w.Write((short)c.channels); w.Write(c.frequency); w.Write(c.frequency * 2*c.channels); w.Write((short)(2*c.channels)); w.Write((short)16);
                 w.Write(new[] { 'd', 'a', 't', 'a' }); w.Write(bytes);
                 foreach (float v in d) w.Write((short)Mathf.Clamp(v * 32767f, -32768f, 32767f));
             }

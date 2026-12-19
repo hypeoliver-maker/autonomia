@@ -33,6 +33,7 @@ namespace Autonomia
         Vector3 velocity, push;
         const float NoticeRange = 8f, PursuitRange = 15f;
         bool grounded, hunting;
+        float nextTaunt;
         float attackCooldown, hurtFlash, fuse = -1f, reload, walkPhase, wanderTimer, lastSeenHurt = -10f;
         Vector3 wanderDir;
         Transform model, armL, armR, legL, legR;
@@ -204,9 +205,15 @@ namespace Autonomia
             Vector3 to = target - me; to.y = 0f;
             float dist = to.magnitude;
             // A longer pursuit range lets crossbowmen back away without losing their target.
+            bool spotted = !hunting;
             float range = hunting ? PursuitRange : NoticeRange;
             hunting = !player.DevMode && !gm.Dead && (target - me).sqrMagnitude <= range * range
                 && CanSee(world, me + Vector3.up * 1.45f, player.CameraPivot.position);
+            if (spotted && hunting && Time.time >= nextTaunt)
+            {
+                nextTaunt = Time.time + 32f;
+                SoundManager.Instance?.Spotted(this);
+            }
 
             Vector3 wish = Vector3.zero;
             float speed = Kind == GoblinKind.Bomber ? 3.4f : Kind == GoblinKind.Warrior ? 3.1f : 2.7f;

@@ -44,30 +44,37 @@ namespace Autonomia.EditorTools
                   ItemInfo.MaxStackOf(hammer.id) == 1 && System.Array.TrueForAll(hammerGrid, s => s.IsEmpty),
                   "five iron and two sticks craft a non-stackable hammer");
 
-            var grid = Grid(2, iron, null, null, null);
-            grid[3] = hammer;
-            grid[0].count = 64;
-            var output = ItemStack.Of(plate, 64);
-            Check(!Recipes.TryCraft(grid, 2, ref output) && grid[0].count == 64 && grid[3].wear == 0,
-                  "full output leaves the hammer and metal untouched");
-            output = default;
-            bool correct = true;
-            for (int use = 1; use <= 90; use++)
+            var anvilGrid = Grid(3, iron, iron, iron, null, iron, null, iron, iron, iron);
+            ItemStack output = default;
+            Check(Recipes.TryCraft(anvilGrid,3,ref output) && output.id == (ushort)BlockType.Anvil &&
+                  System.Array.TrueForAll(anvilGrid, item => item.IsEmpty),"seven iron ingots make an anvil");
+            var bench = new BlockEntity { Type = BlockType.Anvil, Slots = new ItemStack[1] };
+            var bag = new Inventory();
+            bag.Slots[1] = hammer;
+            foreach (var pair in new[] { (iron,plate), (ItemId.CopperIngot,ItemId.CopperPlate), (ItemId.TinIngot,ItemId.TinPlate) })
             {
-                if (use == 65) { grid[0] = ItemStack.Of(iron, 27); output = default; }
-                correct &= Recipes.TryCraft(grid, 2, ref output) && output.id == (ushort)plate &&
-                           output.count == (use <= 64 ? use : use - 64) &&
-                           (use == 90 ? grid[3].IsEmpty : grid[3].wear == use && grid[3].count == 1);
+                Check(Recipes.Match(Grid(2,pair.Item1,ItemId.Hammer),2) == null &&
+                      Recipes.Match(Grid(3,ItemId.Hammer,null,null,null,null,null,null,null,pair.Item1),3) == null,
+                      "no grid recipe for " + pair.Item2);
+                bag.Selected = 2;
+                bag.Slots[2] = ItemStack.Of(pair.Item1,2);
+                Check(Anvil.Load(bench,bag) && !Anvil.Load(bench,bag) && bag.Slots[2].count == 1,"load exactly one ingot");
+                bag.Selected = 1;
+                int wear = bag.Slots[1].wear;
+                Check(Anvil.Strike(bench,bag,false,out _) && Anvil.Strike(bench,bag,false,out _) &&
+                      bench.Progress == 2 && bench.Slots[0].id == (ushort)pair.Item1 && bag.Slots[1].wear == wear,
+                      "two hits leave the ingot on the anvil");
+                Check(Anvil.Strike(bench,bag,false,out _) && !Anvil.Strike(bench,bag,false,out _) &&
+                      bench.Slots[0].id == (ushort)pair.Item2 && bag.Slots[1].wear == wear+1 &&
+                      Anvil.Take(bench,bag) && !Anvil.Take(bench,bag),"third hit finishes one " + pair.Item2);
             }
-            Check(correct && !Recipes.TryCraft(grid, 2, ref output) && grid[0].count == 1,
-                  "hammer lasts 90 plates and leaves the 91st ingot");
-            foreach (var pair in new[] { (ItemId.CopperIngot, ItemId.CopperPlate), (ItemId.TinIngot, ItemId.TinPlate) })
-            {
-                var table = Grid(3, ItemId.Hammer, null, null, null, null, null, null, null, pair.Item1);
-                output = default;
-                Check(Recipes.TryCraft(table, 3, ref output) && output.id == (ushort)pair.Item2 &&
-                      output.count == 1 && table[0].wear == 1 && table[8].IsEmpty, "hammer and ingot make " + pair.Item2);
-            }
+            bag.Slots[1].wear = 89;
+            bench.Slots[0] = ItemStack.Of(iron);
+            bench.Progress = 2;
+            Check(Anvil.Strike(bench,bag,false,out bool broke) && broke && bag.Slots[1].IsEmpty &&
+                  bench.Slots[0].id == (ushort)plate,"last hammer use still finishes the plate");
+            for (int i=0;i<Inventory.Size;i++) bag.Slots[i] = ItemStack.Of(iron,64);
+            Check(!Anvil.Take(bench,bag) && bench.Slots[0].id == (ushort)plate,"a full bag keeps the plate on the anvil");
 
             var ring = Grid(3, plate, plate, plate, plate, iron, plate, plate, plate, plate);
             output = default;

@@ -298,6 +298,20 @@ namespace Autonomia
                 case "Torch": look = new Look(Torch, Wood, C(1.00f, 0.55f, 0.12f), Wood); return true;
                 case "Lantern": look = new Look(Lantern, C(0.30f, 0.30f, 0.32f), C(1.00f, 0.75f, 0.30f), Color.white); return true;
                 case "LanternHelmet": look = new Look(Helmet, C(0.85f, 0.65f, 0.15f), C(1.00f, 0.85f, 0.40f), Color.white); return true;
+                case "Anvil":
+                    look = new Look(new[] {
+                        "................","................","oooooooooooo....","occcccccccccoooo",
+                        "oaaaaaaaaaaaaco.","oabbbbbbbbao....","..oaaaaaao......","....obao........",
+                        "....oddo........","....obao........","...oaaaao.......","..occcccco......",
+                        ".oaaaaaaaao.....",".obbbbbbbbo.....",".oooooooooo....."
+                    }, C(.34f,.38f,.44f), C(.84f,.46f,.19f), Wood); return true;
+                case "Hammer":
+                    look = new Look(new[] {
+                        "................",".......ooo......","......occoo.....",".....occaaoo....",
+                        ".....oaaaaboo...","......oaabbbo...","......odoabbco..",".....oddfoocco..",
+                        "....oddfo.ooo...","...oddfo........","..oddfo.........",".odffo..........",
+                        ".offo...........","..oo............"
+                    }, C(.48f,.52f,.57f), Wood, Wood); return true;
                 case "LooseStick": look = new Look(Stick, Wood, Wood, Wood); return true;
             }
             // Early-game tools, food and wooden building pieces: drawn by code (Icons/EarlyIcons.cs).

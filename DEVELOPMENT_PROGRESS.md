@@ -1,6 +1,29 @@
 # Autonomia development checkpoint
 
-**Updated 18 December 2026.** The visual overhaul includes the gameplay polish update. Play the [Windows build](Build/Foundry-49c7/Standalone/Autonomia.exe) or open the [interactive before and after comparison](Build/Foundry-49c7/Compare.html). The desktop shortcut still points to the earlier Phase 3 release. All builds use the same saves. Avoid opening a newly saved world in the older release.
+## Sound effects playtest
+
+- [Windows audio build](Build/SoundMix-72b6/Standalone/Autonomia.exe) · [Goblin voices](Build/SoundMix-72b6/GoblinVoices.wav) · [Thunder](Build/SoundMix-72b6/Storm.wav) · [Workshop and terrain](Build/SoundMix-72b6/Workshop.wav).
+- `Tools/RenderEffects.py` generates 302 original WAVs in `Assets/Resources/Sound` from seeded noise, simulated vocal pulses, resonant filters, impacts and reflections. No third-party recordings or audio models are used. Python, NumPy, SciPy and SoundFile are only needed for re-rendering. Keep the WAVs and their .meta files together. Unity loads the audio through SoundLib and caches it in SoundManager.
+- Inventory open, close and hotbar selection are silent. Warriors chuckle twice in pairs and crossbowmen snicker when acquiring a target. Bombers have a growl. The roll is 56% when available with a 32-second per-creature and 8-second shared cooldown. Voice position follows the speaker. WeatherSystem selects one of four stereo thunder recordings by lightning delay and muffles them under cover. Rain and thunder follow the SFX slider and the listener applies master volume once.
+- Unity SoundTests checked all 302 clips. The isolated play-mode test covered silent inventory transitions, goblin detection and cooldowns, delayed thunder, shelter, rain and anvil impacts. The known Unity SearchDatabase exception appeared during editor startup. Listen in a busy base and during storms before final balance sign-off.
+
+**Earlier builds.** [Quarry and anvil](Build/Forge-703d/Standalone/Autonomia.exe) and [visual comparison](Build/Foundry-49c7/Compare.html). All builds share the saves folder. Use a disposable world to avoid loading newer block IDs in an older version.
+
+## Anvil and hammer
+
+- Anvil ID 88 follows the wood pieces. Craft at the table with seven iron ingots in `III / .I. / III`. Right-click with an iron, copper or tin ingot, aim at the anvil with a hammer and click three times. Right-click the plate to collect it. Right-click with a different item to pick up unfinished metal. Removing it resets progress.
+- `Machines/Anvil.cs` uses BlockEntity.Slots[0] and Progress for one item and zero to two strikes. One durability point is spent on the finishing hit. The existing hammer lasts 90 plates. No new save schema is needed. There are no grid recipes for plates. Already made plates, developer access and dungeon loot are unchanged.
+- `Models/ToolView.cs` animates the hammer and queues one follow-up swing. `Player/BlockInteraction.cs` checks the current aim and station identity at contact. `World/ChunkMesher.cs` builds the stepped horn in the chunk. `Machines/AnvilView.cs` renders only the nearby workpiece, flattening, heat and sparks. Impact sounds reuse the metal contact system. The item book shows the forging steps and links to the hammer and anvil recipes.
+- Isolated Unity tests covered iron, copper and tin, inventory capacity, wear, a miss, saving after two hits, finishing on reload, single collection and dismantling. [Hammer](Build/Forge-703d/ready.png) · [Impact](Build/Forge-703d/strike.png) · [Plate](Build/Forge-703d/finished.png). Check swing rhythm, loudness and usability by hand. The Unity editor sometimes logs an existing SearchDatabase exception on entering play mode.
+
+## Tier 2 Quarry
+
+- Controller 64 uses the 3×3 recipe `GAG / MDM / CBC`. G is Iron Gear, A Advanced Circuit, M Machine Casing, D Industrial Drill (consumed), C Dense Copper Coil, B Battery Box. Face the excavation when placing. Right-click the controller and press Start.
+- `Machines/Quarry.cs` and `QuarryMining.cs` track a 16×16 serpentine survey. Check the actual chunk's SoftBottom per column and a Tier 1 allowlist including natural marble and sandstone. Edits, trees, structures and liquids obstruct. A cave never grants access to deeper shared ores. Only remove a block after its entire Mining.Drops result fits. Use the normal ground pickups on dismantling.
+- `QuarryPower.cs` shares the existing network and rotates priority. Nominal 4 kW for one second per block, 100 Wh ceiling, no drilling on a disconnected grid. All 27 output slots support Shift-click and powered pump extraction. A direct Iron Pipe can dispatch one item per half second through the same reservation and transit system. Pause stops direct dispatch, external pumps can still drain the buffer.
+- `Machines.cs` saves the survey in EntitySave.quarryJson and uses ordinary slots and energy. Missing or unsupported surveys stay offline. `QuarryRig.cs` draws a non-colliding truss, moving bridge, shaft, cutter, cracks and dust near the player. Follow the remaining checks in GAMEPLAY_CHECKLIST.md.
+- `Autonomia.EditorTools.QuarryTests.Run` covers the recipe, power, storage, pump, save state and uneven floors. Isolated Unity play mode also checked two controllers, unloading, world reloads, in-flight cargo, full crates, obstructions and dismantling. A synthetic 511-block pit produced 511 drops and left every buried test vein intact. The cached readiness check allocated zero managed bytes over 10,000 calls. This excludes rendering and chunk rebuilds. [Unity capture](Build/Quarry-b413/site.png) on a staged site.
+- The Windows player passed the smoke test. A separate disposable player used synthetic mouse events to verify Start, Pause, Resume, Shift-click and manual collection from slot 27. [Panel capture](Build/Forge-703d/panel.png). Use Standalone for play and leave UiCheck for diagnostics. SelfTest recorded 168 passing checks and IconPreview reported full coverage.
 
 ## Visual overhaul
 
@@ -61,7 +84,7 @@ The existing game includes first-person voxel movement, swimming, fall/lava dama
 ### Phase 2 completed work
 
 - Removed F5 switching, camera offsets, help text and local hidden body creation. Retained optional body code and the independent first-person hand and mining animation. Inspected shaders and lighting.
-- Hammer recipe `III / ISI / .S.` uses five iron ingots and two sticks. Hammer plus one iron, copper or tin ingot in either grid gives one matching plate. The hammer stays until use 90. Eight iron plates around an empty centre make one casing. Generator, electric furnace and Battery Box use casings. Solar panels require a generator.
+- Hammer recipe `III / ISI / .S.` uses five iron ingots and two sticks. Plates now require the anvil described above. Eight iron plates around an empty centre make one casing. Generator, electric furnace and Battery Box use casings. Solar panels require a generator.
 - Recipes.TryCraft checks the whole output before consuming anything. Hunger cost remains on successful survival crafts. Closing a panel or saving gathers cursor and both grids. SaveData.pendingReturns retains overflow per world, including wear. GameHud retries every half second while panels are closed and play is unpaused.
 
 ### Phase 3 A — technology
@@ -136,7 +159,7 @@ The earlier checkpoint includes `Assets/Scripts/Machines/ItemTransport.cs` (part
 ## Remaining roadmap and open decisions
 
 1. Review the survival checks above with Oliver. Choose the next assignment with him. The most expensive measured operation was streaming fresh chunks.
-2. Phase 2 C is outstanding. Powered Extractor converts one Raw Rubber to three Rubber. Powered Material Former converts one registered ingot to its plate without hammer wear. Both need casings, power checks, timed processing, input/output UI, persistent progress and pipe endpoints. The Item Pump is a different machine.
+2. Phase 2 C still includes the Powered Extractor for Raw Rubber. It needs casings, power checks, timed processing, input/output UI, persistent progress and pipe endpoints. Anvil-only plate production supersedes the earlier Material Former proposal.
 3. Phase 2 D still needs the rechargeable Basic Chainsaw for logging and melee. Reuse the now-existing Battery Box and charged stack convention. Phase 2 E needs consistent 50% item loss, a safe persistent grave with recoverable inventory and no duplication. Decide rounding and treatment of the locked recipe book before implementing. Phase 2 F overlaps the current visual work. Profile and assess remaining lighting and quality options before adding effects.
 4. Earlier backlog remains open for temporary hunger/food disable and Stone Age fog with real chunk visibility savings. Playtest the map, sound mix and ore distribution before further balancing.
 5. Longer-term README goals include geographic biomes, farming, chunk loaders, later mining tiers, oil, nuclear power, persistent world time and difficulty, the asteroid threat, rocket and Moon. Current sky asteroids are decorative. The day defaults to 600 seconds versus 1,200 in the diary.

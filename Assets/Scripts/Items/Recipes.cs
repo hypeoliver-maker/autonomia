@@ -94,9 +94,7 @@ namespace Autonomia
             // ---- tier 1: metalworking ----
             Shaped(1, I(ItemId.Hammer), 1, new[] { "III", "ISI", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(1, I(ItemId.Chisel), 1, new[] { "P", "S" }, 'P', I(ItemId.IronPlate), 'S', I(ItemId.Stick));
-            Shapeless(1, I(ItemId.IronPlate), 1, I(ItemId.Hammer), I(ItemId.IronIngot));
-            Shapeless(1, I(ItemId.CopperPlate), 1, I(ItemId.Hammer), I(ItemId.CopperIngot));
-            Shapeless(1, I(ItemId.TinPlate), 1, I(ItemId.Hammer), I(ItemId.TinIngot));
+            Shaped(1, B(BlockType.Anvil), 1, new[] { "III", ".I.", "III" }, 'I', I(ItemId.IronIngot));
             Shaped(1, I(ItemId.MachineCasing), 1, new[] { "PPP", "P.P", "PPP" }, 'P', I(ItemId.IronPlate));
 
             Shaped(1, I(ItemId.IronGear), 2, new[] { ".I.", "I.I", ".I." }, 'I', I(ItemId.IronIngot));
@@ -197,7 +195,7 @@ namespace Autonomia
             {
                 if (grid[i].id == I(ItemId.BasicDrill)) charge = grid[i].ChargeWh;
                 if (grid[i].IsEmpty) continue;
-                if (ItemInfo.IsCraftingTool(grid[i].id))   // hammer, flint knife, flint saw: wear instead of being used up
+                if (ItemInfo.IsCraftingTool(grid[i].id))   // flint knife and saw: wear instead of being used up
                 {
                     if (++grid[i].wear >= ItemInfo.Durability(grid[i].id)) grid[i] = default;
                 }

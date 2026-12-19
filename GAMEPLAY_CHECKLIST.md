@@ -13,8 +13,28 @@
 | 9 | Stone Age distance fog and chunk visibility | Not started |
 | 10 | Material-specific footsteps, impact sounds, pickups and machine hum | Updated and checked programmatically, listening test pending |
 | 11 | Balance exposed cave ores and buried veins | Ore rework in 26152be, balance needs playtesting |
+| 12 | Tier 2 Quarry | Automated checks passed, manual playtest pending |
+| 13 | Three-hit anvil forging | Automated checks passed, manual playtest pending |
+| 14 | Original effects, goblin voices, storms and silent inventory | 302 clips checked, in-game listening pending |
 
 Use **Tested and completed** after gameplay checks pass. Record the reason for any **Blocked** task.
+
+## Sound playtest
+
+- In survival let a swordsman and a crossbowman spot you separately. Listen for occasional chuckles from the right direction. Repeatedly breaking line of sight should not cause chatter.
+- Use F6 in developer mode to cycle to a thunderstorm. Compare short and long lightning delays and move under a roof during a rumble. Check rain, machine loops and speech against the volume controls.
+- Open and close inventory with E, scroll the hotbar and use number keys. These actions should be silent. Check footsteps, breaking wood, anvil hits and multiple generators together.
+
+## Anvil playtest
+
+- Find the anvil and hammer in the item book. Check the pointed horn, hand position, recoil and impact sounds. The ingot should spread and get thinner on each hit, flash hot and cool back to its own colour.
+- Try iron, copper and tin. Aim away during a swing, save after two strikes, finish on reload and right-click with a full bag. Free a slot and collect the plate once. Break a loaded anvil with another tool and pick up the contents.
+
+## Quarry playtest
+
+- Face each direction with the controller selected. Check the green footprint, red overlap warning, frame feet on slopes and clearance around the gantry. Right-click to Start, Pause and Resume.
+- Feed 4 kW. Verify the motor, moving head, cracks, sparks of rock and panel counts. Check the target position when water, a tree or a player block stops work. Clear it manually.
+- Try both an Iron Pipe directly to a crate and an Item Pump followed by Iron Pipes. Fill the crate and all 27 slots. Shift-click output, save during a stroke, travel away and return. Dismantle and collect the loose contents before leaving.
 
 ## Gameplay polish checks for Oliver
 
@@ -50,7 +70,7 @@ Confirm the reported noise is gone and that outdoor thunder still sounds natural
 | B | Require casings in machine recipes | Tested and completed |
 | B | Preserve crafting and cursor overflow on close and save | Tested and completed |
 | C | Powered Extractor for raw rubber | Not started |
-| C | Powered Material Former for plates | Not started |
+| C | Powered Material Former for plates | Superseded by anvil-only production |
 | D | Battery Box charging and Basic Drill | Tested and completed in Phase 3 A |
 | D | Basic Chainsaw for logging and combat | Not started |
 | E | Death loss, persistent graves and item recovery | Not started |
@@ -66,10 +86,11 @@ lights per fragment. Stage F should preserve the existing mesh data and light bu
 
 ### Stage B crafting
 
-The Tier 1 recipe book includes the hammer, plates and casing. At a crafting table use
+The Tier 1 recipe book includes the hammer, anvil and casing. At a crafting table use
 `III / ISI / .S.` for a hammer, where I is an iron ingot, S is a stick and a dot is empty.
-Put the hammer and one iron, copper or tin ingot anywhere in either grid for one plate.
-The hammer stays in its slot until the 90th plate. Eight iron plates around an empty
+Craft the anvil with `III / .I. / III`. Right-click it with one iron, copper or tin ingot.
+Left-click three times with the hammer and right-click to take the plate.
+The hammer lasts 90 finished plates. Eight iron plates around an empty
 centre make one casing.
 
 - Generator — casing above a clay kiln, iron gear on the left and copper coil below.

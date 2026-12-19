@@ -838,6 +838,16 @@ namespace Autonomia
             painter.Paint(BlockInfo.BerryBushTile, pixels);
             painter.Paint(BlockInfo.RubyOreTile, pixels);
             BiomeTiles.PaintInto(pixels, Size);   // ice, basalt, cactus, flower (World/BiomeTiles.cs)
+            // Four horizontal swatches for cast steel, black scale, polished face and copper.
+            for (int y=0;y<Size;y++)
+            for (int x=0;x<Size;x++)
+            {
+                Color c = y < 8 ? new Color(.32f,.34f,.38f) : y < 16 ? new Color(.18f,.19f,.22f)
+                    : y < 24 ? new Color(.60f,.62f,.65f) : new Color(.78f,.42f,.19f);
+                float light = .88f + .16f*Hash(x/3,y,88) + .08f*Hash(x,y,89);
+                if (y%8 == 7) light += .15f;
+                pixels[(y*BlockInfo.TileCount+BlockInfo.AnvilTile)*Size+x] = new Color(c.r*light,c.g*light,c.b*light,1);
+            }
 
             int size = detailed ? Size : Tile;
             int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(Size, 2)) : 1;

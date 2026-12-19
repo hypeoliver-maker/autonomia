@@ -73,6 +73,7 @@ namespace Autonomia
             {
                 case BlockType.Grass: case BlockType.Dirt: case BlockType.Snow:
                 case BlockType.Clay: case BlockType.Sand: case BlockType.SoftStone:
+                case BlockType.Marble: case BlockType.Sandstone:
                 case BlockType.FlintPebble: case BlockType.IronPebble:
                 case BlockType.CoalOre: case BlockType.IronOre: case BlockType.CopperOre:
                 case BlockType.TinOre: case BlockType.ZincOre: case BlockType.NickelOre:

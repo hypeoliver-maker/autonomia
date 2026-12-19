@@ -30,8 +30,11 @@ namespace Autonomia
         bool haveBase;
 
         ParticleSystem rainFx;
-        AudioSource rainAudio, rainAudio2, thunderAudio;
-        AudioClip thunderClip;
+        AudioSource rainAudio, thunderAudio;
+        AudioLowPassFilter shelterFilter;
+        readonly AudioClip[] strikes = new AudioClip[4];
+        float boltDelay;
+        int previousStrike = -1;
         float flash, nextBolt, thunderAt = -1f;
 
         static readonly Color Grey = new Color(0.45f, 0.48f, 0.52f);
@@ -172,10 +175,11 @@ namespace Autonomia
             em.rateOverTime = 700f * amount;
             if (rainAudio != null)
             {
-                float v = Mathf.Clamp01(amount) * 0.35f * GameSettings.SfxVolume * GameSettings.MasterVolume;
-                rainAudio.volume = v; rainAudio2.volume = v;
-                if (v > 0.001f && !rainAudio.isPlaying) { rainAudio.Play(); rainAudio2.Play(); }
-                else if (v <= 0.001f && rainAudio.isPlaying) { rainAudio.Pause(); rainAudio2.Pause(); }
+                // The listener already applies the master setting.
+                float v = Mathf.Clamp01(amount) * .32f * GameSettings.SfxVolume;
+                rainAudio.volume = v;
+                if (v > .001f && !rainAudio.isPlaying) rainAudio.Play();
+                else if (v <= .001f && rainAudio.isPlaying) rainAudio.Stop();
             }
         }
 
@@ -205,121 +209,50 @@ namespace Autonomia
             rend.receiveShadows = false;
             var em = rainFx.emission; em.rateOverTime = 0f;
 
-            // Two seamless loops of different lengths play on top of each other, so their seams
-            // never line up and the rain sounds endless.
-            rainAudio = MakeRainSource(MakeRainLoop(7.3f, 11));
-            rainAudio2 = MakeRainSource(MakeRainLoop(11.9f, 29));
-            rainAudio2.time = 4.1f;
+            rainAudio = go.AddComponent<AudioSource>();
+            rainAudio.clip = SoundLib.Rain();
+            rainAudio.loop = true;
+            rainAudio.spatialBlend = 0f;
+            rainAudio.playOnAwake = false;
         }
 
-        // ---- lightning and thunder ---------------------------------------------------------
-
-        // The listener applies master volume. Follow shelter and SFX changes during the rumble.
-        float ThunderVolume => Mathf.Lerp(0.12f, 0.65f, exposure) * storm * GameSettings.SfxVolume;
-
+        // Longer gaps between a flash and its sound select distant rolling thunder.
+        // Overlapping tails share a dedicated stereo source, separate from rain.
         void UpdateLightning()
         {
-            flash = Mathf.MoveTowards(flash, 0f, Time.deltaTime * 4f);
-            if (thunderAudio != null && thunderAudio.isPlaying) thunderAudio.volume = ThunderVolume;
+            flash = Mathf.MoveTowards(flash,0f,Time.deltaTime*4f);
+            if (Current == Kind.Storm && thunderAudio == null)
+            {
+                var go = new GameObject("Thunder");
+                go.transform.SetParent(transform,false);
+                thunderAudio = go.AddComponent<AudioSource>();
+                thunderAudio.playOnAwake = false;
+                thunderAudio.spatialBlend = 0f;
+                shelterFilter = go.AddComponent<AudioLowPassFilter>();
+                shelterFilter.lowpassResonanceQ = 1f;
+                for (int i=0;i<strikes.Length;i++) strikes[i] = SoundLib.Thunder(i);
+            }
+            if (thunderAudio != null)
+            {
+                thunderAudio.volume = Mathf.Lerp(.14f,.70f,exposure)*storm*GameSettings.SfxVolume;
+                shelterFilter.cutoffFrequency = Mathf.Lerp(570f,15500f,exposure*exposure);
+            }
             if (Current != Kind.Storm) { thunderAt = -1f; return; }
-            if (storm * exposure > 0.6f)
+            if (storm > .6f && Time.time >= nextBolt)
             {
-                if (Time.time >= nextBolt)
-                {
-                    nextBolt = Time.time + Random.Range(5f, 18f);
-                    flash = 1f;
-                    thunderAt = Time.time + Random.Range(0.4f, 3.5f);
-                }
+                bool outside = storm*exposure > .6f;
+                nextBolt = Time.time + (outside ? Random.Range(5f,18f) : Random.Range(6f,20f));
+                if (outside) flash = 1f;
+                boltDelay = Random.Range(.4f,3.5f);
+                thunderAt = Time.time + boltDelay;
             }
-            else if (storm > 0.6f && Time.time >= nextBolt)
-            {
-                // Indoors you still hear it, only no flash.
-                nextBolt = Time.time + Random.Range(6f, 20f);
-                thunderAt = Time.time + Random.Range(0.4f, 3.5f);
-            }
-            if (thunderAt > 0f && Time.time >= thunderAt)
-            {
-                thunderAt = -1f;
-                if (thunderAudio == null)
-                {
-                    thunderClip = MakeNoise(3.5f, 1f, true);
-                    thunderAudio = gameObject.AddComponent<AudioSource>();
-                    thunderAudio.clip = thunderClip; thunderAudio.spatialBlend = 0f; thunderAudio.playOnAwake = false;
-                }
-                thunderAudio.volume = ThunderVolume;
-                thunderAudio.Play();
-            }
-        }
-
-        AudioSource MakeRainSource(AudioClip clip)
-        {
-            var a = gameObject.AddComponent<AudioSource>();
-            a.clip = clip; a.loop = true; a.spatialBlend = 0f; a.playOnAwake = false;
-            return a;
-        }
-
-        // A hiss of filtered noise whose end is crossfaded into its start (equal power), so when the
-        // clip wraps round there is no jump, no dip and no click.
-        static AudioClip MakeRainLoop(float seconds, int seed)
-        {
-            const int rate = 22050;
-            int n = (int)(seconds * rate), f = rate * 2;
-            var raw = new float[n + f];
-            var rng = new System.Random(seed);
-            float lp = 0f, lp2 = 0f;
-            for (int i = 0; i < raw.Length; i++)
-            {
-                float white = (float)rng.NextDouble() * 2f - 1f;
-                lp += (white - lp) * 0.35f;
-                lp2 += (lp - lp2) * 0.6f;
-                raw[i] = lp2 * 0.9f;
-            }
-            var data = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                if (i < f)
-                {
-                    float t = (float)i / f;
-                    data[i] = raw[i] * Mathf.Sin(t * Mathf.PI * 0.5f) + raw[n + i] * Mathf.Cos(t * Mathf.PI * 0.5f);
-                }
-                else data[i] = raw[i];
-            }
-            var clip = AudioClip.Create("Rain", n, 1, rate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
-        // Generated noise: rain is a steady hiss, thunder is a low rumble that dies away.
-        static AudioClip MakeNoise(float seconds, float gain, bool rumble)
-        {
-            const int rate = 22050;
-            int n = (int)(seconds * rate);
-            var data = new float[n];
-            var rng = new System.Random(rumble ? 3 : 5);
-            float lp = 0f, lp2 = 0f;
-            for (int i = 0; i < n; i++)
-            {
-                float white = (float)rng.NextDouble() * 2f - 1f;
-                float t = (float)i / n;
-                if (rumble)
-                {
-                    lp += (white - lp) * 0.02f;
-                    lp2 += (lp - lp2) * 0.1f;
-                    float env = (1f - t) * (1f - t) * (0.6f + 0.4f * Mathf.Sin(t * 40f));
-                    // Keep the seeded rumble below full scale and soften its onset.
-                    data[i] = lp2 * 5f * env * gain * Mathf.Min(1f, i / (rate * 0.03f));
-                }
-                else
-                {
-                    lp += (white - lp) * 0.35f;
-                    // Fade the loop ends so it repeats without a click.
-                    float edge = Mathf.Min(1f, Mathf.Min(t, 1f - t) * 40f);
-                    data[i] = lp * 0.5f * gain * edge;
-                }
-            }
-            var clip = AudioClip.Create(rumble ? "Thunder" : "Rain", n, 1, rate, false);
-            clip.SetData(data, 0);
-            return clip;
+            if (thunderAt < 0 || Time.time < thunderAt) return;
+            thunderAt = -1;
+            int index = (boltDelay < 1.8f ? 0 : 2) + Random.Range(0,2);
+            if (index == previousStrike) index ^= 1;
+            previousStrike = index;
+            if (strikes[index] != null)
+                thunderAudio.PlayOneShot(strikes[index],Mathf.Lerp(1f,.58f,boltDelay/3.5f));
         }
     }
 }

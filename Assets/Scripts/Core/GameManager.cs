@@ -264,11 +264,8 @@ namespace Autonomia
             ShowToast("Dev kit: 64 cheeseburgers and a quantum drill");
         }
 
-        int lastSelected;
-
         public void SetInventoryOpen(bool open)
         {
-            if (InGame && open != InventoryOpen) { if (open) Sfx.InvOpen(); else Sfx.InvClose(); }
             if (!open)
             {
                 if (InGame) hud.ReturnItems();
@@ -330,7 +327,6 @@ namespace Autonomia
                 if (InventoryOpen) { }   // the active panel owns the wheel
                 else if (wheel > 0f) Inventory.Scroll(-1);
                 else if (wheel < 0f) Inventory.Scroll(1);
-                if (Inventory.Selected != lastSelected) { lastSelected = Inventory.Selected; Sfx.HotbarTick(); }
                 if (!InventoryOpen && Cursor.lockState != CursorLockMode.Locked) UpdateCursor();
             }
         }
