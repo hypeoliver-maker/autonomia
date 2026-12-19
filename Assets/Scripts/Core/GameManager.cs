@@ -21,6 +21,7 @@ namespace Autonomia
         /// <summary>The world being played, or null while on the title screen.</summary>
         public WorldInfo CurrentWorld { get; private set; }
         public bool InGame => CurrentWorld != null;
+        public bool SaveFailed { get; private set; }
         public bool Paused { get; private set; }
         public bool InventoryOpen { get; private set; }
         /// <summary>The open panel, and the machine it shows (for UiScreen.Machine).</summary>
@@ -150,6 +151,7 @@ namespace Autonomia
                 Inventory.GiveStarterItems();
             }
             CurrentWorld = info;
+            SaveFailed = false;
             InventoryOpen = false;
             SaveSystem.Touch(info);
             SetPaused(false);
@@ -177,21 +179,30 @@ namespace Autonomia
 
         public void ExitToTitle()
         {
-            SaveNow(false);
+            if (!TrySave(false)) return;
             CurrentWorld = null;
             StartPanorama();
         }
 
-        public void SaveNow(bool announce = true)
+        public void SaveNow(bool announce = true) => TrySave(announce);
+
+        bool TrySave(bool announce)
         {
-            if (!InGame) return;
+            if (!InGame) return false;
             try
             {
                 hud.ReturnItems();
                 SaveSystem.Save(CurrentWorld, this);
+                SaveFailed = false;
                 if (announce) ShowToast("Game saved");
+                return true;
             }
-            catch (System.Exception e) { ShowToast("Save failed: " + e.Message); }
+            catch (System.Exception e)
+            {
+                SaveFailed = true;
+                Debug.LogWarning("Save failed: " + e.Message);
+                return false;
+            }
         }
 
         public void ShowToast(string t) { Toast = t; ToastUntil = Time.unscaledTime + 2.5f; }

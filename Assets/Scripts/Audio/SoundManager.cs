@@ -290,7 +290,13 @@ namespace Autonomia
             BlockType below = world.GetBlock(bx, underY, bz);
             bool onGround = BlockInfo.IsSolid(below) && p.y - (underY + 1) < 0.06f;
 
-            if (inWater && !wasWater && vy < -2f) PlayId(SfxId.Splash, Mathf.Clamp01(-vy / 10f) * 0.6f + 0.3f);
+            if (inWater && !wasWater)
+            {
+                // The original Drink clips are short water contacts (see RenderEffects.py).
+                if (vy < -2f) PlayId(SfxId.Splash, Mathf.Clamp01(-vy / 10f) * 0.6f + 0.3f);
+                else PlayId(SfxId.Drink, .28f);
+                stepDist = 0f;
+            }
             wasWater = inWater;
 
             if (!onGround)
@@ -414,6 +420,8 @@ namespace Autonomia
         public static SfxMat MaterialOf(BlockType t)
         {
             if (BlockInfo.IsOre(t)) return SfxMat.Ore;
+            if (BlockInfo.IsWoodPiece(t) || t == BlockType.LooseStick) return SfxMat.Wood;
+            if (BlockInfo.IsBerryBush(t) || t == BlockType.TallGrass || t == BlockType.Flower) return SfxMat.Leaves;
             switch (t)
             {
                 case BlockType.SoftStone: return SfxMat.SoftStone;

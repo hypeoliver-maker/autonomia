@@ -105,8 +105,9 @@ namespace Autonomia
             MapSystem.Instance?.Export(d);
             string path = FileOf(info.Folder), tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(d));   // write then swap, so a crash never leaves a half-written save
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            // Preserve the last good save if the replacement fails (e.g. a locked file).
+            if (File.Exists(path)) File.Replace(tmp, path, null);
+            else File.Move(tmp, path);
         }
 
         public static void Touch(WorldInfo info)

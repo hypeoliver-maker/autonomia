@@ -258,6 +258,7 @@ namespace Autonomia
             if (dev) y += bh + gap;
             y += 10f * s;
             if (UiKit.Button(new Rect(x, y, bw, bh), "Save and quit to title")) gm.ExitToTitle();
+            DrawSaveError(y + bh + 6f * s, s);
         }
 
         void DrawDeath(float s)
@@ -269,6 +270,14 @@ namespace Autonomia
             float bw = 300f * s, bh = 50f * s, bx = (Screen.width - bw) / 2f, by = Screen.height * 0.3f + 90f * s;
             if (UiKit.Button(new Rect(bx, by, bw, bh), "Respawn")) gm.Respawn();
             if (UiKit.Button(new Rect(bx, by + bh + 12f * s, bw, bh), "Save and quit to title")) gm.ExitToTitle();
+            DrawSaveError(by + 2f * bh + 18f * s, s);
+        }
+
+        void DrawSaveError(float y, float s)
+        {
+            if (!gm.SaveFailed) return;
+            GUI.Label(new Rect(0, y, Screen.width, 52f * s),
+                "<color=#ffce90>Save failed. Your world is still open.\nCheck disk space and permissions, then retry.</color>", UiKit.Center);
         }
 
     }
