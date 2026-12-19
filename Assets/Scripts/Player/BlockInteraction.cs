@@ -162,7 +162,9 @@ namespace Autonomia
             if (Input.GetMouseButton(0)) HoldBreak(world, cell);
             else ResetBreak();
 
-            if (Input.GetMouseButtonDown(1)) { cooldown = 0f; if (Use(world, cell, before)) return; }
+            // Crouched (Left Ctrl) with a block in hand: no using, no screen, just place it (e.g. against a kiln).
+            bool crouchPlace = player.Crouching && gm.Inventory.SelectedBlock != BlockType.Air;
+            if (Input.GetMouseButtonDown(1)) { cooldown = 0f; if (!crouchPlace && Use(world, cell, before)) return; }
             if (!pebbleClick && Input.GetMouseButton(1) && cooldown <= 0f) Place(world, cell, before);
         }
 
@@ -777,7 +779,15 @@ namespace Autonomia
             }
             // A roof piece rises away from you, the way you look.
             if (type == BlockType.WoodRoof) type = RoofFacing();
-            if (!world.SetBlock(at.x, at.y, at.z, type)) return;
+            // A machine's front turns toward the player placing it (Machines/Facing.cs); the batch holds the mesh until it is set.
+            bool turned = Machines.IsEntityBlock(type) && Machines.Instance != null;
+            if (turned) world.BeginBatch();
+            try
+            {
+                if (!world.SetBlock(at.x, at.y, at.z, type)) return;
+                if (turned) Machines.Instance.SetFacing(at, Machines.TowardViewer(Quaternion.Euler(0, player.Yaw, 0) * Vector3.forward));
+            }
+            finally { if (turned) world.EndBatch(); }
             if (survey != null) Machines.Instance.Get(at).Quarry = survey;
             Sfx.Place(type, at + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode) gm.Inventory.TakeSelected();

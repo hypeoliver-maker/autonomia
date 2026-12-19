@@ -151,7 +151,8 @@ namespace Autonomia
         {
             byte stone = (byte)OreSettings.StoneOf(e.Layer);
             int min = MinOf(e);
-            int tries = Mathf.Max(1, e.StripMineOnly ? Mathf.Max(cfg.PlaceTries, cfg.StripMineTries) : cfg.PlaceTries);
+            bool fewerInCaves = !e.StripMineOnly && e.CaveChance < 1f;
+            int tries = Mathf.Max(1, e.StripMineOnly || fewerInCaves ? Mathf.Max(cfg.PlaceTries, cfg.StripMineTries) : cfg.PlaceTries);
             int lo = Mathf.Clamp(e.MinY, 1, Chunk.H - 2), hi = Mathf.Clamp(e.MaxY, lo, Chunk.H - 2);
             // Lava ores (bauxite, sapphire): most veins start on a stone block beside lava; AwayFromLava of them anywhere.
             // A chunk without lava only gets that share.
@@ -187,6 +188,8 @@ namespace Autonomia
                 Build(c, e, x, y, z, size, stone, away, Noise.Mix(r + 0x68e31da4u));
                 if (vein.Count < min) continue;
                 if (e.StripMineOnly && TouchesOpen(c)) continue;   // the explicit check (Free already keeps it away)
+                // CaveChance below 1 (tin): a vein touching a cave stays only with that chance, else it moves into solid stone.
+                if (fewerInCaves && Unit(Hash(Noise.Mix(r ^ 0x3C6EF372u), c.X, j + 0x300, c.Z)) >= e.CaveChance && TouchesOpen(c)) continue;
                 Write(c, e.Ore, cfg, Noise.Mix(r ^ 0xB5297A4Du), Counter?.Vein);
                 if (Counter != null) Counter.Veins++;
                 return vein.Count;
@@ -505,6 +508,8 @@ namespace Autonomia
             var cfg = OreSettings.Current;
             if (cfg.CaveWallChance <= 0f && cfg.CaveWallChanceRegular <= 0f) return;
             uint seed = Noise.SubSeed(worldSeed, CaveBonusNoise);
+            float maxCave = 1f;
+            foreach (var o in cfg.Ores) if (o != null && o.CaveChance > maxCave) maxCave = o.CaveChance;
             for (int y = 2; y < Chunk.H - 2; y++)
             {
                 if (!c.Open[y]) continue; // no cave in this slice of the chunk
@@ -523,9 +528,11 @@ namespace Autonomia
                         if (air == null) continue;
                         int wx = c.X * S + x, wz = c.Z * S + z;
                         uint r = Hash(seed, wx, y, wz);
-                        if (Unit(r) >= (layer == StoneLayer.Regular ? cfg.CaveWallChanceRegular : cfg.CaveWallChance)) continue;
+                        float chance = layer == StoneLayer.Regular ? cfg.CaveWallChanceRegular : cfg.CaveWallChance;
+                        if (Unit(r) >= chance * maxCave) continue;
                         var e = PickOre(cfg, layer, y, Noise.Mix(r + 0x632BE5ABu));
                         if (e == null || !Usable(cfg, e)) continue;
+                        if (Unit(r) >= chance * e.CaveChance) continue;   // each ore's CaveChance scales its own share
                         uint r2 = Noise.Mix(r ^ 0x85EBCA6Bu);
                         int size = RollSize(e, r2);
                         var away = new Vector3Int(-air.Value.x, 0, -air.Value.z);

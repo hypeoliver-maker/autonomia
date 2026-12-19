@@ -52,11 +52,12 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Tin: anywhere in soft stone, caves too'
     Ore: 11
     Layer: 0
     Shape: 0
-    VeinsPerChunk: 8.65
+    VeinsPerChunk: 9.85
     MinSize: 3
     MaxSize: 6
     AverageSize: 4.5
@@ -72,6 +73,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 0.34
   - Note: 'Iron: ribbons into the wall'
     Ore: 9
     Layer: 0
@@ -92,6 +94,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1.2
   - Note: 'Coal: round blobs, higher'
     Ore: 8
     Layer: 0
@@ -112,6 +115,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Cobaltine: strip mining only, lower half of soft stone'
     Ore: 15
     Layer: 0
@@ -132,6 +136,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Ruby: rare gem, 2-4 a vein, the whole soft stone'
     Ore: 89
     Layer: 0
@@ -152,6 +157,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1.05
   - Note: 'Coal (tier 2): round blobs'
     Ore: 103
     Layer: 1
@@ -172,6 +178,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Iron (tier 2): ribbons'
     Ore: 104
     Layer: 1
@@ -192,6 +199,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1.2
   - Note: 'Copper (tier 2): small veins'
     Ore: 105
     Layer: 1
@@ -212,6 +220,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Tin (tier 2): small veins'
     Ore: 106
     Layer: 1
@@ -232,6 +241,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 0.34
   - Note: 'Ruby (tier 2): rare gem'
     Ore: 107
     Layer: 1
@@ -252,6 +262,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Zinc: like copper'
     Ore: 12
     Layer: 1
@@ -272,6 +283,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Nickel: like copper'
     Ore: 13
     Layer: 1
@@ -292,6 +304,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Bauxite: long ribbons, almost only next to lava'
     Ore: 108
     Layer: 1
@@ -312,6 +325,7 @@ MonoBehaviour:
     Lava: 1
     AwayFromLava: 0.1
     RateBoost: 1.55
+    CaveChance: 1
   - Note: 'Gold: rare, 2-4 a vein'
     Ore: 14
     Layer: 1
@@ -332,6 +346,7 @@ MonoBehaviour:
     Lava: 0
     AwayFromLava: 0
     RateBoost: 1
+    CaveChance: 1
   - Note: 'Sapphire: in the wall beside lava'
     Ore: 109
     Layer: 1
@@ -352,3 +367,4 @@ MonoBehaviour:
     Lava: 2
     AwayFromLava: 0
     RateBoost: 1.45
+    CaveChance: 1

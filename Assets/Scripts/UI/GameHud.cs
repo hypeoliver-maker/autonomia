@@ -156,16 +156,7 @@ namespace Autonomia
                 GUI.DrawTexture(new Rect(cx - len, cy - th / 2f, len * 2f, th), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(cx - th / 2f, cy - len, th, len * 2f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                var bi = gm.Player.GetComponent<BlockInteraction>();
-                if (bi != null && bi.BreakProgress > 0f)
-                {
-                    var br = new Rect(cx - 30f * s, cy + 16f * s, 60f * s, 6f * s);
-                    GUI.color = new Color(0f, 0f, 0f, 0.6f);
-                    GUI.DrawTexture(br, Texture2D.whiteTexture);
-                    GUI.color = new Color(1f, 1f, 1f, 0.9f);
-                    GUI.DrawTexture(new Rect(br.x, br.y, br.width * bi.BreakProgress, br.height), Texture2D.whiteTexture);
-                    GUI.color = Color.white;
-                }
+                // No mining progress bar under the crosshair (Oliver, 20 Dec 2026): the cracks on the block show it.
             }
 
             if (GameSettings.ShowDebug) DrawInfo(s);

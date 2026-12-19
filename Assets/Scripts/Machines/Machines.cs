@@ -12,6 +12,7 @@ namespace Autonomia
         internal AnvilView Workpiece;
         internal CrankView CrankArm;  // the turning arm of a crank (not saved)
         public Vector3Int TapSupport; // unit offset from the tap to its clicked log, zero for legacy saves
+        public Vector3Int Facing;     // the side its front faces (Machines/Facing.cs), zero for older saves
         public BlockType Type;
         public ItemStack[] Slots;
         public float Fuel, FuelMax;   // seconds of burning left / of the current fuel item
@@ -46,6 +47,7 @@ namespace Autonomia
         public float fuel, fuelMax, progress, energy;
         public Vector3Int[] route;
         public Vector3Int tapSupport;
+        public Vector3Int facing;   // the side a machine's front faces, zero in older saves
         public float interval, fluidAmount;
         public byte fluid;
         public string quarryJson; // only the controller carries a survey
@@ -218,7 +220,7 @@ namespace Autonomia
             foreach (var e in entities.Values)
                 list.Add(new EntitySave
                 {
-                    x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport,
+                    x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport, facing = e.Facing,
                     slots = (ItemStack[])e.Slots.Clone(), route = e.Route, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
                     interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount,
                     quarryJson = e.Quarry == null ? null : JsonUtility.ToJson(e.Quarry),
@@ -242,7 +244,7 @@ namespace Autonomia
                 if (!IsEntityBlock(t)) continue;
                 var e = new BlockEntity
                 {
-                    Pos = new Vector3Int(s.x, s.y, s.z), Type = t, TapSupport = s.tapSupport,
+                    Pos = new Vector3Int(s.x, s.y, s.z), Type = t, TapSupport = s.tapSupport, Facing = s.facing,
                     Slots = s.slots != null && s.slots.Length == SlotCount(t) ? (ItemStack[])s.slots.Clone() : new ItemStack[SlotCount(t)],
                     Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                     Interval = s.interval, Fluid = (BlockType)s.fluid, FluidAmount = s.fluidAmount,

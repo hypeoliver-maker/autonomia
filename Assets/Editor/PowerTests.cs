@@ -463,8 +463,8 @@ namespace Autonomia.EditorTools
                   "bronze and refined iron ingots make plates on the anvil", "anvil");
 
             // ---- part 5: macerator -----------------------------------------------------------------
-            Check(Makes(Craft(3, ItemId.IronPlate, ItemId.IndustrialCircuit, ItemId.IronPlate, ItemId.IronGear, ItemId.BronzeCasing, ItemId.IronGear), BlockType.Macerator, 1),
-                  "macerator: the pump pattern with an industrial circuit and a bronze casing", "PEP / GMG");
+            Check(Makes(Craft(3, ItemId.Flint, ItemId.Flint, ItemId.Flint), BlockType.Macerator, 1),
+                  "macerator: 3 flint in a row (Oliver, 20 Dec 2026)", "FFF");
             Check(Makes(Craft(3, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, ItemId.TinWireCoil, ItemId.RefinedIronPlate, ItemId.TinWireCoil,
                   BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire), ItemId.IndustrialCircuit, 1),
                   "industrial electronic circuit: tin coils and a refined iron plate", "recipe matches");

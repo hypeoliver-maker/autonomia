@@ -549,6 +549,7 @@ namespace Autonomia
                             }
                         }
 
+                        int front = -2;   // looked up on the first visible side: placed machines face the player who placed them (Machines/Facing.cs)
                         for (int f = 0; f < 6; f++)
                         {
                             var n = Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]);
@@ -558,7 +559,8 @@ namespace Autonomia
                                 && LiquidSystem.IsLowered(wx + Dir[f, 0], y + Dir[f, 1], wz + Dir[f, 2])) hide = false;
                             if (hide) continue;
 
-                            int tile = BlockInfo.Tile(type, f < 2 ? f : f < 4 ? 3 : 2);
+                            if (f >= 2 && front == -2) front = Machines.FrontFace(type, wx, y, wz);
+                            int tile = BlockInfo.Tile(type, f < 2 ? f : front >= 0 ? (f == front ? 2 : 3) : f < 4 ? 3 : 2);
                             float u0 = tile * tileW + pad * tileW;
                             float u1 = (tile + 1) * tileW - pad * tileW;
                             int ny = y + Dir[f, 1];

@@ -4,7 +4,9 @@ namespace Autonomia
 {
     /// <summary>
     /// First-person walking with simple voxel collision. WASD to walk, mouse to look, Space to jump
-    /// (needed to climb the hills), Shift to sprint. In dev mode you fly: Space up, Left Ctrl down.
+    /// (needed to climb the hills), Shift to sprint, hold Left Ctrl to crouch. In dev mode you fly: Space up, Left Ctrl down.
+    /// Crouching (Oliver, 20 Dec 2026): lower eyes, slow walk, you do not step off an edge, and no screen opens
+    /// (GameManager.OpenScreen): right click with a block in hand places it, even against a kiln or a machine.
     /// </summary>
     [RequireComponent(typeof(PlayerHealth), typeof(PlayerHunger))]
     public sealed class PlayerController : MonoBehaviour
@@ -12,11 +14,18 @@ namespace Autonomia
         const float HalfWidth = 0.3f;
         const float BodyHeight = 1.8f;
         const float EyeHeight = 1.62f;
+        const float CrouchEyeHeight = 1.27f;
+        const float CrouchSpeed = 1.6f;
+        public const KeyCode CrouchKey = KeyCode.LeftControl;
         const float Eps = 0.001f;
 
         public Transform CameraPivot;
         public bool DevMode;
         public bool Frozen;
+
+        /// <summary>Left Ctrl held while playing. While crouched no screen opens and right click places the held block.</summary>
+        public bool Crouching { get; private set; }
+        float eye = EyeHeight;
 
         public PlayerHealth Health { get; private set; }
         public PlayerHunger Hunger { get; private set; }
@@ -54,6 +63,7 @@ namespace Autonomia
         void Update()
         {
             var world = VoxelWorld.Instance;
+            Crouching = !Frozen && world != null && Input.GetKey(CrouchKey);
             if (Frozen || world == null) return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -63,7 +73,8 @@ namespace Autonomia
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             if (CameraPivot != null)
             {
-                CameraPivot.localPosition = new Vector3(0f, EyeHeight, 0f);
+                eye = Mathf.MoveTowards(eye, Crouching && !DevMode ? CrouchEyeHeight : EyeHeight, 3f * Time.deltaTime);
+                CameraPivot.localPosition = new Vector3(0f, eye, 0f);
                 CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
             }
 
@@ -71,7 +82,7 @@ namespace Autonomia
             float right = (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f);
             Vector3 wish = transform.forward * fwd + transform.right * right;
             if (wish.sqrMagnitude > 1f) wish.Normalize();
-            bool sprint = Input.GetKey(KeyCode.LeftShift);
+            bool sprint = Input.GetKey(KeyCode.LeftShift) && !(Crouching && !DevMode);
 
             if (DevMode)
             {
@@ -81,7 +92,7 @@ namespace Autonomia
             }
             else
             {
-                float speed = sprint ? 6.5f : 4.5f;
+                float speed = Crouching ? CrouchSpeed : sprint ? 6.5f : 4.5f;
                 var liquid = LiquidAt(world, transform.position);
                 var kind = LiquidSettings.For(liquid);   // Liquids/LiquidSettings.cs: water, oil, lava
                 if (kind != null) speed *= kind.PlayerSpeed;
@@ -109,6 +120,7 @@ namespace Autonomia
                 }
             }
 
+            edgeGuard = Crouching && !DevMode && grounded && LiquidAt(world, transform.position) == BlockType.Air;
             Move(world, velocity * dt);
             KeepInsideWorld();
             HandleFallDamage();
@@ -161,11 +173,26 @@ namespace Autonomia
             }
         }
 
+        bool edgeGuard;
+
+        /// <summary>Crouched on the ground: something solid is under some part of the feet at p (so you never step off an edge).</summary>
+        static bool HasFloor(VoxelWorld world, Vector3 p)
+        {
+            int x0 = Mathf.FloorToInt(p.x - HalfWidth), x1 = Mathf.FloorToInt(p.x + HalfWidth);
+            int z0 = Mathf.FloorToInt(p.z - HalfWidth), z1 = Mathf.FloorToInt(p.z + HalfWidth);
+            int y = Mathf.FloorToInt(p.y - 0.05f);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return true;
+            return false;
+        }
+
         void MoveX(VoxelWorld world, float dx)
         {
             if (dx == 0f) return;
             Vector3 p = transform.position;
             p.x += dx;
+            if (edgeGuard && !Collides(world, p) && !HasFloor(world, p)) { velocity.x = 0f; return; }   // crouched: stay on the edge
             if (Collides(world, p))
             {
                 p.x = dx > 0f ? Mathf.Floor(p.x + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p.x - HalfWidth) + 1f + HalfWidth + Eps;
@@ -179,6 +206,7 @@ namespace Autonomia
             if (dz == 0f) return;
             Vector3 p = transform.position;
             p.z += dz;
+            if (edgeGuard && !Collides(world, p) && !HasFloor(world, p)) { velocity.z = 0f; return; }   // crouched: stay on the edge
             if (Collides(world, p))
             {
                 p.z = dz > 0f ? Mathf.Floor(p.z + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p.z - HalfWidth) + 1f + HalfWidth + Eps;

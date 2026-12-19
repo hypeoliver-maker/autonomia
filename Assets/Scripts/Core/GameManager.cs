@@ -258,9 +258,11 @@ namespace Autonomia
             UpdateCursor();
         }
 
-        /// <summary>Opens a panel (inventory, crafting table, a machine, the recipe book).</summary>
+        /// <summary>Opens a panel (inventory, crafting table, a machine, the recipe book). Not while crouched (Left Ctrl):
+        /// then nothing opens, so right click places the held block against a kiln or a machine.</summary>
         public void OpenScreen(UiScreen screen, BlockEntity entity)
         {
+            if (screen != UiScreen.None && Player != null && Player.Crouching) return;
             Screen = screen;
             ScreenEntity = entity;
             SetInventoryOpen(screen != UiScreen.None);
@@ -327,7 +329,7 @@ namespace Autonomia
                 if (Player.DevMode) LiquidDebugKeys();   // F7 oil numbers, F8 water, F9 oil, F10 lava at the cursor
                 if (Player.DevMode && Input.GetKeyDown(KeyCode.F5) && World.Generator != null) DungeonFinder();   // F5 nearest dungeons
                 bool typing = MapSystem.TextFocused || (InventoryOpen && ItemBook.TextFocused);   // a text box has the keyboard
-                if (Input.GetKeyDown(KeyCode.E) && !typing) SetInventoryOpen(!InventoryOpen);
+                if (Input.GetKeyDown(KeyCode.E) && !typing && (InventoryOpen || !Player.Crouching)) SetInventoryOpen(!InventoryOpen);   // crouched: no screen opens
                 if (Input.GetKeyDown(KeyCode.M) && !typing)   // the map (Assets/Scripts/Map/)
                 {
                     if (Screen == UiScreen.Map) SetInventoryOpen(false);

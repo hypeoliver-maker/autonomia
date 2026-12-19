@@ -71,6 +71,8 @@ namespace Autonomia
             [Range(0f, 1f)] public float AwayFromLava = 0f;
             [Tooltip("Tier 2 only: extra factor on the veins from the Tier 2 rates share, to make the real blocks per chunk match it. Lava ores need it: they get no cave bonus (the tier 1 ore they are measured against does) and some chunks have no lava. 1 = none.")]
             public float RateBoost = 1f;
+            [Tooltip("How often this ore shows up in caves, as a factor (1 = normal, 0.34 = 66% less, 1.2 = 20% more). Above 1 it raises the ore's cave bonus (veins starting in cave walls). Below 1 it lowers its cave bonus the same way, and a normal vein that would touch a cave is kept only with this chance, otherwise it moves into solid stone, so the ore's total per chunk stays the same. Oliver, 20 Dec 2026: tin 0.34 (it was the main cave ore), iron 1.2, tier 1 ruby 1.05.")]
+            public float CaveChance = 1f;
         }
 
         [Header("Rich ore")]
@@ -197,20 +199,20 @@ namespace Autonomia
         public static List<OreEntry> DefaultOres() => new List<OreEntry>
         {
             new OreEntry { Note = "Copper: small veins",          Ore = BlockType.CopperOre,    Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 8.14f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 350, MaxY = 530, NoiseId = 220 },
-            new OreEntry { Note = "Tin: anywhere in soft stone, caves too", Ore = BlockType.TinOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump, VeinsPerChunk = TinVeins, MinSize = 3, MaxSize = 6, AverageSize = 4.5f, MinY = 330, MaxY = 560, NoiseId = 221,
+            new OreEntry { Note = "Tin: anywhere in soft stone, caves too", Ore = BlockType.TinOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump, VeinsPerChunk = TinVeins, MinSize = 3, MaxSize = 6, AverageSize = 4.5f, MinY = 330, MaxY = 560, NoiseId = 221, CaveChance = TinCave,
                            StripMineOnly = false, DepthByLayer = true, LayerFrom = 0f, LayerTo = 1f },
-            new OreEntry { Note = "Iron: ribbons into the wall",  Ore = BlockType.IronOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Ribbon, VeinsPerChunk = 3.98f, MinSize = 5, MaxSize = 12, AverageSize = 8f,   RibbonLength = 6, MinY = 340, MaxY = 520, NoiseId = 222 },
+            new OreEntry { Note = "Iron: ribbons into the wall",  Ore = BlockType.IronOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Ribbon, VeinsPerChunk = 3.98f, MinSize = 5, MaxSize = 12, AverageSize = 8f,   RibbonLength = 6, MinY = 340, MaxY = 520, NoiseId = 222, CaveChance = IronCave },
             new OreEntry { Note = "Coal: round blobs, higher",    Ore = BlockType.CoalOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Blob,   VeinsPerChunk = 1.86f, MinSize = 7, MaxSize = 16, AverageSize = 11f,  MinY = 400, MaxY = 535, NoiseId = 223 },
             new OreEntry { Note = "Cobaltine: strip mining only, lower half of soft stone", Ore = BlockType.CobaltineOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump, VeinsPerChunk = CobaltineVeins, MinSize = 2, MaxSize = 4, AverageSize = 3f, MinY = 330, MaxY = 450, NoiseId = 224,
                            StripMineOnly = true, DepthByLayer = true, LayerFrom = 0f, LayerTo = 0.5f },
-            new OreEntry { Note = "Ruby: rare gem, 2-4 a vein, the whole soft stone", Ore = BlockType.RubyOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump, VeinsPerChunk = RubyVeins, MinSize = 2, MaxSize = 4, AverageSize = 3f, MinY = 330, MaxY = 560, NoiseId = 225,
+            new OreEntry { Note = "Ruby: rare gem, 2-4 a vein, the whole soft stone", Ore = BlockType.RubyOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump, VeinsPerChunk = RubyVeins, MinSize = 2, MaxSize = 4, AverageSize = 3f, MinY = 330, MaxY = 560, NoiseId = 225, CaveChance = RubyCave,
                            DepthByLayer = true, LayerFrom = 0f, LayerTo = 1f },
 
             // ---- tier 2: regular stone (Oliver, 19 Dec 2026). Veins per chunk come from the "Tier 2 rates" block (RateOf). ----
             T2("Coal (tier 2): round blobs",   BlockType.CoalOreT2,   BlockType.CoalOre,   VeinShape.Blob,   7, 16, 11f,  6, 226),
-            T2("Iron (tier 2): ribbons",       BlockType.IronOreT2,   BlockType.IronOre,   VeinShape.Ribbon, 5, 12, 8f,   6, 227),
+            T2("Iron (tier 2): ribbons",       BlockType.IronOreT2,   BlockType.IronOre,   VeinShape.Ribbon, 5, 12, 8f,   6, 227, cave: IronCave),
             T2("Copper (tier 2): small veins", BlockType.CopperOreT2, BlockType.CopperOre, VeinShape.Lump,   3, 6,  4.5f, 6, 228),
-            T2("Tin (tier 2): small veins",    BlockType.TinOreT2,    BlockType.TinOre,    VeinShape.Lump,   3, 6,  4.5f, 6, 229),
+            T2("Tin (tier 2): small veins",    BlockType.TinOreT2,    BlockType.TinOre,    VeinShape.Lump,   3, 6,  4.5f, 6, 229, cave: TinCave),
             T2("Ruby (tier 2): rare gem",      BlockType.RubyOreT2,   BlockType.RubyOre,   VeinShape.Lump,   2, 4,  3f,   6, 230),
             T2("Zinc: like copper",            BlockType.ZincOre,     BlockType.CopperOre, VeinShape.Lump,   3, 6,  4.5f, 6, 231),
             T2("Nickel: like copper",          BlockType.NickelOre,   BlockType.CopperOre, VeinShape.Lump,   3, 6,  4.5f, 6, 232),
@@ -221,20 +223,25 @@ namespace Autonomia
 
         /// <summary>A tier 2 entry: the whole regular stone layer, veins from the Tier 2 rates share of the tier 1 ore 'rateOf'.</summary>
         static OreEntry T2(string note, BlockType ore, BlockType rateOf, VeinShape shape, int min, int max, float avg, int ribbon, uint noise,
-                           LavaRule lava = LavaRule.None, float away = 0f, float boost = 1f) => new OreEntry
+                           LavaRule lava = LavaRule.None, float away = 0f, float boost = 1f, float cave = 1f) => new OreEntry
         {
             Note = note, Ore = ore, Layer = StoneLayer.Regular, Shape = shape, VeinsPerChunk = 0f, MinSize = min, MaxSize = max, AverageSize = avg,
             RibbonLength = ribbon, MinY = 1, MaxY = 560, NoiseId = noise, DepthByLayer = true, LayerFrom = 0f, LayerTo = 1f,
-            RateOf = rateOf, Lava = lava, AwayFromLava = away, RateBoost = boost,
+            RateOf = rateOf, Lava = lava, AwayFromLava = away, RateBoost = boost, CaveChance = cave,
         };
 
         /// <summary>Ruby in tier 1 (Oliver, 19 Dec 2026): rare, 2-4 a vein, anywhere in the soft stone, rarer than iron, coal, copper and tin.</summary>
         const float RubyVeins = 1.5f;
 
+        /// <summary>Cave chance (Oliver, 20 Dec 2026): tin was the main cave ore, so 66% less in caves; iron 20% more; tier 1 ruby 5% more.
+        /// Tin and iron in both tiers, ruby in tier 1 only. Tin's total per chunk is unchanged (its cave veins move into solid stone).</summary>
+        const float TinCave = 0.34f, IronCave = 1.2f, RubyCave = 1.05f;
+
         // Starting values, set from the ore report (19 Dec 2026). Tin: ~48 blocks per chunk (since the balance pass about
         // 9.7 of them from the cave bonus, so fewer normal veins).
         // Cobaltine: about a quarter of tin's blocks per chunk.
-        const float TinVeins = 8.65f, CobaltineVeins = 4.03f;
+        // 20 Dec 2026: tin in caves 66% less (CaveChance 0.34), so its normal veins 8.65 -> 9.85 keep it at ~48 blocks per chunk.
+        const float TinVeins = 9.85f, CobaltineVeins = 4.03f;
 
         /// <summary>The stone block each layer is made of (the only block its ores replace).</summary>
         public static BlockType StoneOf(StoneLayer layer) =>

@@ -180,9 +180,8 @@ namespace Autonomia
             // Industrial solar panel: 3 solar panels on top, 3 below, the bronze casing in the middle between 2 industrial circuits.
             Shaped(2, B(BlockType.IndustrialSolarPanel), 1, new[] { "SSS", "EBE", "SSS" },
                 'S', B(BlockType.SolarPanel), 'E', I(ItemId.IndustrialCircuit), 'B', I(ItemId.BronzeCasing));
-            // Powered machines, in the pump's machine pattern (plate, circuit, plate over gear, casing, gear).
-            Shaped(2, B(BlockType.Macerator), 1, new[] { "PEP", "GMG" },
-                'P', I(ItemId.IronPlate), 'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.BronzeCasing));
+            // Macerator (Oliver, 20 Dec 2026): costs 3 flint, in a row at the crafting table (was plate, industrial circuit, plate over gear, bronze casing, gear).
+            Shaped(2, B(BlockType.Macerator), 1, new[] { "FFF" }, 'F', I(ItemId.Flint));
             // The ingot smasher is a powered anvil: the same pattern with an anvil underneath.
             Shaped(1, B(BlockType.IngotSmasher), 1, new[] { "PEP", "GMG", ".A." },
                 'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing), 'A', B(BlockType.Anvil));
