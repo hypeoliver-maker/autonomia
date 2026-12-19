@@ -72,6 +72,15 @@ namespace Autonomia
                     if (dx * dx + dz * dz < nearest) { nearest = dx * dx + dz * dz; spawnCell = k; }
                 }
             biome[spawnCell] = BiomeSettings.SpawnBiome;   // the middle of the world, where you start
+            // A gentle start: no mountains or stonelands right around it (tier 0 on easy ground close by).
+            float reach = BiomeSettings.GentleStartCells * size;
+            for (int k = 0; k < biome.Length; k++)
+            {
+                float dx = centreX[k] - centreX[spawnCell], dz = centreZ[k] - centreZ[spawnCell];
+                if (dx * dx + dz * dz > reach * reach) continue;
+                if (biome[k] == Biome.Mountains) biome[k] = Biome.OakForest;
+                else if (biome[k] == Biome.Stonelands) biome[k] = Biome.Plains;
+            }
         }
 
         uint Hash(int cx, int cz) =>

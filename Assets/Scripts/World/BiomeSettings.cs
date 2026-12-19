@@ -42,6 +42,11 @@ namespace Autonomia
         public static int SpruceWeight = 80, SpruceHillsWeight = 12, SpruceMountainsWeight = 8;
         /// <summary>The cell at the middle of the world (where you start) is always this biome.</summary>
         public static Biome SpawnBiome = Biome.Plains;
+        /// <summary>
+        /// A gentle start (Oliver): no mountains or stonelands in the cells whose centre lies within this many cells of the
+        /// start cell's centre. Mountains there become oak forest (wood close by), stonelands become plains.
+        /// </summary>
+        public static float GentleStartCells = 1.6f;
 
         // ---- blocks (index = (int)Biome: Plains, OakForest, SpruceForest, Snow, Desert, Stonelands, Hills, Mountains)
         /// <summary>The top block on dry land. Below it: Under, Depth blocks deep, then the normal stone layers.</summary>
