@@ -13,6 +13,12 @@ namespace Autonomia
     {
         public enum Kind { Clear, Rain, Storm, Fog }
 
+        // Percent per automatic weather change. Leave the remainder for clear skies.
+        public const int RainPercent = 5;
+        public const int StormPercent = 2;
+        public const int FogPercent = 3;
+        const float ShowerStrength = .55f;
+
         /// <summary>0 = open sun, 1 = heavy cloud. Solar panels read it.</summary>
         public static float Overcast { get; private set; }
 
@@ -79,16 +85,22 @@ namespace Autonomia
 
         void PickNext()
         {
-            // Clear most of the time, the rest is split between the others.
-            float r = Random.value;
-            Current = r < 0.45f ? Kind.Clear : r < 0.70f ? Kind.Rain : r < 0.85f ? Kind.Storm : Kind.Fog;
-            nextChange = Time.time + Random.Range(120f, 300f);
+            Current = WeatherForRoll(Random.Range(0, 100));
+            nextChange = Time.time + (Current == Kind.Rain ? Random.Range(45f, 90f) : Random.Range(120f, 300f));
+        }
+
+        public static Kind WeatherForRoll(int roll)
+        {
+            if (roll < RainPercent) return Kind.Rain;
+            if (roll < RainPercent + StormPercent) return Kind.Storm;
+            if (roll < RainPercent + StormPercent + FogPercent) return Kind.Fog;
+            return Kind.Clear;
         }
 
         void Fade(Kind k, float speed)
         {
             float dt = Time.deltaTime * speed * 0.5f;
-            rain = Mathf.MoveTowards(rain, k == Kind.Rain ? 1f : 0f, dt);
+            rain = Mathf.MoveTowards(rain, k == Kind.Rain ? ShowerStrength : 0f, dt);
             storm = Mathf.MoveTowards(storm, k == Kind.Storm ? 1f : 0f, dt);
             fog = Mathf.MoveTowards(fog, k == Kind.Fog ? 1f : 0f, dt);
         }
@@ -176,7 +188,7 @@ namespace Autonomia
             if (rainAudio != null)
             {
                 // The listener already applies the master setting.
-                float v = Mathf.Clamp01(amount) * .32f * GameSettings.SfxVolume;
+                float v = Mathf.Clamp01(amount) * .26f * GameSettings.SfxVolume;
                 rainAudio.volume = v;
                 if (v > .001f && !rainAudio.isPlaying) rainAudio.Play();
                 else if (v <= .001f && rainAudio.isPlaying) rainAudio.Stop();

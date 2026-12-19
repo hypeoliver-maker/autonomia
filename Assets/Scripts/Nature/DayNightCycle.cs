@@ -13,8 +13,10 @@ namespace Autonomia
     /// </summary>
     public class DayNightCycle : MonoBehaviour
     {
-        [Tooltip("Real seconds for one full day.")]
-        public float dayLengthSeconds = 600f;
+        // Real minutes of unpaused play from sunrise to the next sunrise.
+        public const float DayMinutes = 25f;
+        public const float DaySeconds = DayMinutes * 60f;
+        double clockRemainder;
         [Range(0f, 1f)] public float timeOfDay = 0.30f;
         public bool paused;
         [Tooltip("Tilts the sun's path so it is not straight overhead.")]
@@ -143,8 +145,14 @@ namespace Autonomia
 
         void Update()
         {
-            if (!paused && dayLengthSeconds > 0f)
-                timeOfDay = Mathf.Repeat(timeOfDay + Time.deltaTime / dayLengthSeconds, 1f);
+            if (!paused)
+            {
+                // Carry the sub-float fraction so long days don't drift at high frame rates.
+                double phase = timeOfDay + clockRemainder + (double)Time.deltaTime / DaySeconds;
+                phase -= System.Math.Floor(phase);
+                timeOfDay = (float)phase;
+                clockRemainder = phase - timeOfDay;
+            }
             Apply();
         }
 

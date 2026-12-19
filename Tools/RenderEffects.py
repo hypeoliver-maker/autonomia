@@ -1,6 +1,8 @@
 """Render AUTONOMIA's original sound effects from physical and statistical models.
 Run with Python, numpy, scipy and soundfile. No source audio, sample packs or network.
 Output is 16-bit PCM. Re-rendering retains existing Unity .meta files.
+Steps, jumps, landings and eating are checked-in 44.1 kHz exports of SoundLib.Make
+from 69d2ff2 (including its original enum values and variant seeds). Keep those WAVs.
 """
 from pathlib import Path
 import zlib
@@ -427,12 +429,6 @@ def one_shot(kind,v):
             source = (.36*np.sin(2*np.pi*cycle)+.74*np.sin(4*np.pi*cycle)+.57*noise(s,710,3200)+.29*np.sin(6*np.pi*cycle))
             mix(x,source*env(s,.004,.079 if hurt else .029),.01+i*(.29 if hurt else .155))
         return finish(space(x),.55)
-    if kind in ('Land','LandHard','Jump'):
-        x = contact('Dirt' if kind=='Jump' else 'Stone','Step',v)
-        t = np.arange(len(x))/RATE
-        x += noise(t,41,153)*env(t,.004,.06)*(.39 if kind=='LandHard' else .17)
-        mix(x,noise(t,260,1290)*env(t,.021,.061)*.086,.034)
-        return finish(x,.65 if kind=='LandHard' else .45)
     if kind in ('Drink','Splash'):
         x = contact('Water','Break' if kind=='Splash' else 'Step',v)
         return finish(x,.63 if kind=='Splash' else .42)
@@ -440,12 +436,6 @@ def one_shot(kind,v):
         x = contact('Metal','Break',v)
         mix(x,contact('Wood','Hit',v),.055)
         return finish(x)
-    if kind=='Eat':
-        x = np.zeros(len(time(.63)))
-        for at in [.016,.149,.335]:
-            grit(x,at,.172,70,2700,.53)
-            mix(x,noise(time(.16),122,762)*env(time(.16),.006,.033)*.42,at)
-        return finish(x,.51)
     if kind not in ('Click','Pickup','Craft'):
         raise ValueError(kind)
     t = time(.16 if kind=='Click' else .33)
@@ -460,11 +450,11 @@ def one_shot(kind,v):
 
 if __name__ == '__main__':
     for mat in SURFACES:
-        for action in ('Step','Hit','Break','Place'):
+        for action in ('Hit','Break','Place'):
             for v in range(4):
                 save(f'{mat}/{action}{v}',contact(mat,action,v))
-    for name in ('Pickup','Click','Eat','Hurt','Death','ToolBreak','Craft','Land','LandHard',
-                 'Splash','Jump','TreeFall','GoblinHurt','GoblinDie','GoblinGrowl','ChickenCluck',
+    for name in ('Pickup','Click','Hurt','Death','ToolBreak','Craft',
+                 'Splash','TreeFall','GoblinHurt','GoblinDie','GoblinGrowl','ChickenCluck',
                  'ChickenHurt','Drink','WarriorLaugh','CrossbowSnicker','Forge'):
         for v in range(4):
             save(f'Events/{name}{v}',one_shot(name,v))

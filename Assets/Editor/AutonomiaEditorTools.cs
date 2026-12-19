@@ -394,14 +394,24 @@ namespace Autonomia.EditorTools
             Check(Mathf.Approximately(battery.Slots[0].ChargeWh, 0.5f) && Mathf.Approximately(battery.Energy, oldEnergy - 0.5f),
                   "Battery Box transfers stored Wh to drill");
             battery.Slots[0] = default;
-            // Tree tap on a rubber log: 3 raw rubber once per game day (600 s), one tap per tree, a tree is drained after 18 collections.
+            var counts = new int[4];
+            for (int roll = 0; roll < 100; roll++) counts[(int)WeatherSystem.WeatherForRoll(roll)]++;
+            Check(counts[(int)WeatherSystem.Kind.Rain] == WeatherSystem.RainPercent &&
+                  counts[(int)WeatherSystem.Kind.Storm] == WeatherSystem.StormPercent &&
+                  counts[(int)WeatherSystem.Kind.Fog] == WeatherSystem.FogPercent &&
+                  counts[(int)WeatherSystem.Kind.Clear] > 50, "weather rolls follow the settings and favour clear skies");
+
+            // Tree tap on a rubber log: 3 raw rubber once per game day, one tap per tree, a tree is drained after 18 collections.
             world.SetBlock(bx, by + 6, bz, BlockType.RubberLog);
             world.SetBlock(bx, by + 7, bz, BlockType.RubberLog);
             world.SetBlock(bx + 1, by + 6, bz, BlockType.TreeTapBlock);
             var tapPos = new Vector3Int(bx + 1, by + 6, bz);
             var tap = machines.Get(tapPos);
-            for (int i = 0; i < 5900; i++) machines.Step(0.1f);
-            Check(tap != null && tap.Slots[0].IsEmpty, "a tree tap gives nothing before a whole day has passed (590 s)");
+            int dayTicks = Mathf.RoundToInt(DayNightCycle.DaySeconds * 10f);
+            Check(dayTicks > 100 && machines.TapDaySeconds == DayNightCycle.DaySeconds &&
+                  machines.BerryRegrowSeconds == DayNightCycle.DaySeconds, "taps and berries use the sky day length");
+            for (int i = 0; i < dayTicks - 100; i++) machines.Step(0.1f);
+            Check(tap != null && tap.Slots[0].IsEmpty, "a tree tap gives nothing before a whole day has passed");
             for (int i = 0; i < 200; i++) machines.Step(0.1f);
             Check(tap.Slots[0].id == (ushort)ItemId.RawRubber && tap.Slots[0].count == Machines.TapBatch, "a tree tap on a rubber log gives " + Machines.TapBatch + " raw rubber after a day");
             Check(RubberTrees.HasTap(world, new Vector3Int(bx, by + 7, bz)), "a tree that has a tap is recognised from any of its logs (one tap per tree)");
@@ -409,7 +419,7 @@ namespace Autonomia.EditorTools
             Check(!machines.IsDrained(tapPos), "a rubber tree is not drained after 17 collections");
             Check(machines.RegisterCollect(tapPos) == 0 && machines.IsDrained(tapPos), "a rubber tree is drained after 18 collections");
             tap.Slots[0] = default;
-            for (int i = 0; i < 6500; i++) machines.Step(0.1f);
+            for (int i = 0; i < dayTicks + 500; i++) machines.Step(0.1f);
             Check(tap.Slots[0].IsEmpty, "a drained rubber tree gives no more rubber");
             var saved = machines.Export();
             machines.Import(saved);
@@ -441,7 +451,7 @@ namespace Autonomia.EditorTools
             // A picked berry bush grows its berries back after a game day.
             world.SetBlock(gx + 6, gy + 1, gz, BlockType.BerryBushPicked);
             Check(machines.Get(new Vector3Int(gx + 6, gy + 1, gz)) != null, "a picked berry bush is tracked so it can grow back");
-            for (int i = 0; i < 5900; i++) machines.Step(0.1f);
+            for (int i = 0; i < dayTicks - 100; i++) machines.Step(0.1f);
             bool stillPicked = world.GetBlock(gx + 6, gy + 1, gz) == BlockType.BerryBushPicked;
             for (int i = 0; i < 200; i++) machines.Step(0.1f);
             Check(stillPicked && world.GetBlock(gx + 6, gy + 1, gz) == BlockType.BerryBush, "a picked berry bush grows its berries back after a day");

@@ -13,7 +13,7 @@ namespace Autonomia
         WarriorLaugh, CrossbowSnicker, Forge,
     }
 
-    /// <summary>Original effects rendered offline by Tools/RenderEffects.py.
+    /// <summary>Original effects from Tools/RenderEffects.py and the classic SoundLib (69d2ff2).
     /// Unity owns the clips. SoundManager caches the variants as it warms up.</summary>
     public static class SoundLib
     {

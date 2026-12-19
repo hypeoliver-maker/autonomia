@@ -335,7 +335,7 @@ namespace Autonomia
                 {
                     stepDist %= stride;
                     footAlt = !footAlt;
-                    PlayMat(Sfx.MaterialOf(below), SfxKind.Step, p, .36f, footAlt ? 1f : .966f);
+                    PlayMat(Sfx.MaterialOf(below), SfxKind.Step, p, .48f, footAlt ? 1f : .966f);
                 }
             }
             else stepDist = Mathf.Min(stepDist, 1f);

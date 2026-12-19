@@ -109,15 +109,8 @@ namespace Autonomia
         public const int TreeMaxCollects = 18;
         public const int TapBatch = 3;   // raw rubber a tap gives per day
 
-        /// <summary>Seconds between two fills of a tap: one game day (DayNightCycle.dayLengthSeconds, 600 by default).</summary>
-        public float TapDaySeconds
-        {
-            get
-            {
-                if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
-                return sky == null ? 600f : Mathf.Max(30f, sky.dayLengthSeconds);
-            }
-        }
+        /// <summary>Seconds between two fills of a tap, even before the sky has spawned.</summary>
+        public float TapDaySeconds => DayNightCycle.DaySeconds;
 
         /// <summary>How long a picked berry bush takes to grow its berries back: one game day.</summary>
         public float BerryRegrowSeconds => TapDaySeconds;
