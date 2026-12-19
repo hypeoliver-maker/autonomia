@@ -170,7 +170,8 @@ namespace Autonomia
 
         // ---- dressing ------------------------------------------------------------------------------
 
-        static readonly BlockType[] WallOres = { BlockType.CoalOre, BlockType.CoalOre, BlockType.IronOre, BlockType.CopperOre, BlockType.TinOre };
+        // No tin: tin is only found by strip mining, never in an open wall.
+        static readonly BlockType[] WallOres = { BlockType.CoalOre, BlockType.CoalOre, BlockType.IronOre, BlockType.CopperOre };
 
         /// <summary>A small patch of ore (2-3 blocks) showing in a tunnel wall next to a random corridor cell.</summary>
         static void OreInWall(StructureBlueprint b, System.Random rng, List<(int x, int y, int z)> spots)

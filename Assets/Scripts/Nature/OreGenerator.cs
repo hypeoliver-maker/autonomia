@@ -21,6 +21,11 @@ namespace Autonomia
     ///    chunk can cut it later).
     ///  - A vein that would come out below its MinSize is never placed: it tries another spot (PlaceTries)
     ///    and is skipped if none fits.
+    ///  - Strip-mine-only ores (tin, cobaltine): no block of the vein, nor any of its 6 neighbours, is air or
+    ///    liquid; such spots are re-rolled (StripMineTries). They never come from the cave bonus, and structures
+    ///    dug in later clear any such vein they touch (ClearStripOre), so they are only found by digging.
+    ///  - DepthByLayer ores stay in a share of their layer at each column (cobaltine: the lower half).
+    ///  - The guaranteed ore (cobaltine) gets extra veins in one chunk per region if it came out short.
     /// Positions depend only on the world seed, the chunk and its blocks, so the world is the same every time.
     /// </summary>
     public static class OreGenerator
@@ -41,6 +46,10 @@ namespace Autonomia
         {
             public readonly double[] Vein = new double[256], Cave = new double[256];
             public int Veins, CaveVeins, RichVeins, Skipped;
+            /// <summary>Blocks of the guaranteed ore (cobaltine) added by the guarantee pass.</summary>
+            public long Guaranteed;
+            /// <summary>Normal veins skipped per ore (no spot gave them their minimum size, or every spot touched a cave).</summary>
+            public readonly Dictionary<BlockType, int> SkippedBy = new Dictionary<BlockType, int>();
             /// <summary>Every placed vein's size, per base ore (both passes together).</summary>
             public readonly Dictionary<BlockType, VeinSizes> Sizes = new Dictionary<BlockType, VeinSizes>();
 
@@ -103,14 +112,11 @@ namespace Autonomia
         public static void Stamp(Chunk c, int worldSeed)
         {
             var cfg = OreSettings.Current;
-            int tries = Mathf.Max(1, cfg.PlaceTries);
+            int guaranteed = 0;
             foreach (var e in cfg.Ores)
             {
                 if (!Usable(e)) continue;
                 uint seed = Noise.SubSeed(worldSeed, e.NoiseId);
-                byte stone = (byte)OreSettings.StoneOf(e.Layer);
-                int min = MinOf(e);
-                int lo = Mathf.Clamp(e.MinY, 1, Chunk.H - 2), hi = Mathf.Clamp(e.MaxY, lo, Chunk.H - 2);
                 // Each chunk gets 2 x VeinsPerChunk slots (rounded up) that each hold a vein with the same
                 // chance, so the count varies from chunk to chunk but averages VeinsPerChunk.
                 int slots = Mathf.CeilToInt(e.VeinsPerChunk * 2f);
@@ -119,43 +125,191 @@ namespace Autonomia
                 {
                     uint h = Hash(seed, c.X, j, c.Z);
                     if (Unit(h) >= chance) continue;
-                    int size = RollSize(e, Noise.Mix(h ^ 0x51ED2701u));
-                    bool placed = false;
-                    for (int t = 0; t < tries && !placed; t++)
-                    {
-                        uint r = Hash(Noise.Mix(seed + (uint)t * 0x9E3779B9u), c.X, j + 0x100, c.Z);
-                        int x = (int)(r % (uint)S), z = (int)((r >> 8) % (uint)S);
-                        int y = lo + (int)((r >> 16) % (uint)(hi - lo + 1));
-                        if (c.Blocks[Chunk.Index(x, y, z)] != stone) continue;
-                        Build(c, e, x, y, z, size, stone, Vector3Int.zero, Noise.Mix(r + 0x68e31da4u));
-                        if (vein.Count < min) continue;
-                        Write(c, e.Ore, cfg, Noise.Mix(r ^ 0xB5297A4Du), Counter?.Vein);
-                        if (Counter != null) Counter.Veins++;
-                        placed = true;
-                    }
-                    if (!placed && Counter != null) Counter.Skipped++;
+                    int placed = PlaceVein(c, cfg, e, seed, j, RollSize(e, Noise.Mix(h ^ 0x51ED2701u)));
+                    if (e.Ore == cfg.GuaranteedOre) guaranteed += placed;
                 }
             }
+            Guarantee(c, worldSeed, cfg, guaranteed);
+        }
+
+        /// <summary>
+        /// Places one vein of this ore (slot j of the chunk): tries spots until one gives the vein at least its
+        /// minimum size (and, for strip-mine-only ores, keeps all of it away from air and liquid). Returns the
+        /// blocks placed, 0 if every spot failed (the vein is skipped, never placed small).
+        /// </summary>
+        static int PlaceVein(Chunk c, OreSettings cfg, OreSettings.OreEntry e, uint seed, int j, int size)
+        {
+            byte stone = (byte)OreSettings.StoneOf(e.Layer);
+            int min = MinOf(e);
+            int tries = Mathf.Max(1, e.StripMineOnly ? Mathf.Max(cfg.PlaceTries, cfg.StripMineTries) : cfg.PlaceTries);
+            int lo = Mathf.Clamp(e.MinY, 1, Chunk.H - 2), hi = Mathf.Clamp(e.MaxY, lo, Chunk.H - 2);
+            for (int t = 0; t < tries; t++)
+            {
+                uint r = Hash(Noise.Mix(seed + (uint)t * 0x9E3779B9u), c.X, j + 0x100, c.Z);
+                int x = (int)(r % (uint)S), z = (int)((r >> 8) % (uint)S);
+                if (e.DepthByLayer)
+                {
+                    Band(c, e, x, z, out lo, out hi);
+                    if (hi < lo) continue;
+                }
+                int y = lo + (int)((r >> 16) % (uint)(hi - lo + 1));
+                if (c.Blocks[Chunk.Index(x, y, z)] != stone) continue;
+                Build(c, e, x, y, z, size, stone, Vector3Int.zero, Noise.Mix(r + 0x68e31da4u));
+                if (vein.Count < min) continue;
+                if (e.StripMineOnly && TouchesOpen(c)) continue;   // the explicit check (Free already keeps it away)
+                Write(c, e.Ore, cfg, Noise.Mix(r ^ 0xB5297A4Du), Counter?.Vein);
+                if (Counter != null) Counter.Veins++;
+                return vein.Count;
+            }
+            if (Counter != null)
+            {
+                Counter.Skipped++;
+                Counter.SkippedBy[e.Ore] = (Counter.SkippedBy.TryGetValue(e.Ore, out int n) ? n : 0) + 1;
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// Every world must hold enough of the guaranteed ore (cobaltine: the industrial drill needs it). One chunk in
+        /// every GuaranteeRegion x GuaranteeRegion region (picked from the seed) gets extra veins until it holds at
+        /// least GuaranteeMinBlocks. Decided inside this chunk alone, so the world stays the same every time.
+        /// </summary>
+        static void Guarantee(Chunk c, int worldSeed, OreSettings cfg, int have)
+        {
+            if (cfg.GuaranteeMinBlocks <= 0 || have >= cfg.GuaranteeMinBlocks) return;
+            OreSettings.OreEntry e = null;
+            foreach (var o in cfg.Ores) if (o != null && o.Ore == cfg.GuaranteedOre && Usable(o)) { e = o; break; }
+            if (e == null) return;
+            int region = Mathf.Max(1, cfg.GuaranteeRegion);
+            int rx = c.X / region, rz = c.Z / region;
+            uint seed = Noise.SubSeed(worldSeed, e.NoiseId + 0x1000u);
+            uint h = Hash(seed, rx, 0x51, rz);
+            if (c.X != rx * region + (int)(h % (uint)region) || c.Z != rz * region + (int)((h >> 8) % (uint)region)) return;
+            for (int j = 0; j < 32 && have < cfg.GuaranteeMinBlocks; j++)
+            {
+                int placed = PlaceVein(c, cfg, e, seed, j, RollSize(e, Noise.Mix(Hash(seed, c.X, j, c.Z) ^ 0x51ED2701u)));
+                have += placed;
+                if (Counter != null && placed > 0) Counter.Guaranteed += placed;
+            }
+        }
+
+        /// <summary>The bottom and top y of a stone layer in this column.</summary>
+        public static void LayerBounds(Chunk c, StoneLayer layer, int x, int z, out int bottom, out int top)
+        {
+            int col = x + z * S;
+            switch (layer)
+            {
+                case StoneLayer.Soft: bottom = c.SoftBottom[col]; top = c.GroundAt(x, z) - 3; break;   // the dirt starts ~3 under the grass
+                case StoneLayer.Regular: bottom = c.HardTop[col]; top = c.SoftBottom[col] - 1; break;
+                default: bottom = 1; top = c.HardTop[col] - 1; break;
+            }
+        }
+
+        /// <summary>DepthByLayer: the y band LayerFrom..LayerTo of the ore's layer in this column.</summary>
+        static void Band(Chunk c, OreSettings.OreEntry e, int x, int z, out int lo, out int hi)
+        {
+            LayerBounds(c, e.Layer, x, z, out int bottom, out int top);
+            float from = Mathf.Clamp01(Mathf.Min(e.LayerFrom, e.LayerTo)), to = Mathf.Clamp01(Mathf.Max(e.LayerFrom, e.LayerTo));
+            lo = Mathf.Max(2, bottom + Mathf.CeilToInt(from * (top - bottom)));
+            hi = Mathf.Min(Chunk.H - 3, bottom + Mathf.FloorToInt(to * (top - bottom)));
+        }
+
+        static bool Open(byte b) => b == 0 || BlockInfo.IsLiquid((BlockType)b);
+
+        /// <summary>
+        /// For structures dug into the ground after the ore is placed (goblin sites, dungeons): every vein of a
+        /// strip-mine-only ore (tin, cobaltine) with a block inside this box (chunk-local, inclusive) turns back into
+        /// its layer's stone, whole. Call it with the structure's box grown by one block, before the structure is
+        /// written, so no strip-mine-only ore is ever opened to the air or cut below its minimum size.
+        /// Returns the blocks removed.
+        /// </summary>
+        public static int ClearStripOre(Chunk c, int x0, int y0, int z0, int x1, int y1, int z1)
+        {
+            var cfg = OreSettings.Current;
+            var strip = new Dictionary<byte, byte>();   // ore block (normal and rich) -> its layer's stone
+            foreach (var e in cfg.Ores)
+                if (e != null && e.StripMineOnly)
+                {
+                    byte stone = (byte)OreSettings.StoneOf(e.Layer);
+                    strip[(byte)e.Ore] = stone;
+                    strip[(byte)BlockInfo.RichOf(e.Ore)] = stone;
+                }
+            if (strip.Count == 0) return 0;
+            x0 = Mathf.Max(0, x0); z0 = Mathf.Max(0, z0); y0 = Mathf.Max(1, y0);
+            x1 = Mathf.Min(S - 1, x1); z1 = Mathf.Min(S - 1, z1); y1 = Mathf.Min(Chunk.H - 2, y1);
+            int removed = 0;
+            var stack = new Stack<Vector3Int>();
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        byte b = c.Blocks[Chunk.Index(x, y, z)];
+                        if (!strip.TryGetValue(b, out byte stone)) continue;
+                        var kind = BlockInfo.BaseOre((BlockType)b);
+                        stack.Push(new Vector3Int(x, y, z));
+                        c.Blocks[Chunk.Index(x, y, z)] = stone;
+                        while (stack.Count > 0)
+                        {
+                            var p = stack.Pop();
+                            removed++;
+                            for (int d = 0; d < 6; d++)
+                            {
+                                var q = p + Dirs[d];
+                                if (q.x < 0 || q.z < 0 || q.x >= S || q.z >= S || q.y < 1 || q.y >= Chunk.H - 1) continue;
+                                int i = Chunk.Index(q.x, q.y, q.z);
+                                var t = (BlockType)c.Blocks[i];
+                                if (!BlockInfo.IsOre(t) || BlockInfo.BaseOre(t) != kind) continue;
+                                c.Blocks[i] = stone;
+                                stack.Push(q);
+                            }
+                        }
+                    }
+            return removed;
+        }
+
+        /// <summary>True if any block of the built vein, or any of its 6 neighbours, is air or liquid.</summary>
+        static bool TouchesOpen(Chunk c)
+        {
+            foreach (var p in vein)
+            {
+                if (Open(c.Blocks[Chunk.Index(p.x, p.y, p.z)])) return true;
+                for (int d = 0; d < 6; d++)
+                {
+                    var q = p + Dirs[d];
+                    if (q.x < 0 || q.z < 0 || q.x >= S || q.z >= S) continue;   // can't happen: veins keep a block from the chunk edge
+                    if (Open(c.Blocks[Chunk.Index(q.x, q.y, q.z)])) return true;
+                }
+            }
+            return false;
         }
 
         // ---- vein shapes -------------------------------------------------------------------------------
 
         static byte curOre, curRich;
+        static OreSettings.OreEntry curEntry;
 
         /// <summary>
         /// A block a vein may take: this layer's stone, inside this chunk with one block to spare (so veins in
         /// neighbouring chunks never touch), not the world's top or bottom, and not touching another vein of
-        /// the same ore (two touching veins would look like one oversized vein).
+        /// the same ore (two touching veins would look like one oversized vein). Strip-mine-only ores also
+        /// never take a block next to air or liquid, and DepthByLayer ores stay inside their band.
         /// </summary>
         static bool Free(Chunk c, Vector3Int p, byte stone)
         {
             if (p.x < 1 || p.z < 1 || p.x >= S - 1 || p.z >= S - 1 || p.y < 2 || p.y >= Chunk.H - 2) return false;
             if (c.Blocks[Chunk.Index(p.x, p.y, p.z)] != stone || veinSet.Contains(p)) return false;
+            bool strip = curEntry != null && curEntry.StripMineOnly;
             for (int d = 0; d < 6; d++)
             {
                 var q = p + Dirs[d];
                 byte b = c.Blocks[Chunk.Index(q.x, q.y, q.z)];
                 if ((b == curOre || b == curRich) && !veinSet.Contains(q)) return false;
+                if (strip && Open(b)) return false;
+            }
+            if (curEntry != null && curEntry.DepthByLayer)
+            {
+                Band(c, curEntry, p.x, p.z, out int lo, out int hi);
+                if (p.y < lo || p.y > hi) return false;
             }
             return true;
         }
@@ -174,6 +328,7 @@ namespace Autonomia
             var start = new Vector3Int(x, y, z);
             curOre = (byte)e.Ore;
             curRich = (byte)BlockInfo.RichOf(e.Ore);
+            curEntry = e;
             if (!Free(c, start, stone)) return;   // the start itself must be allowed
             Take(start);
             switch (e.Shape)
@@ -364,17 +519,20 @@ namespace Autonomia
             return null;
         }
 
-        /// <summary>An ore from this layer's table whose band holds y, weighted by its budget (veins x size).</summary>
+        /// <summary>
+        /// An ore from this layer's table whose band holds y, weighted by its budget (veins x size). Strip-mine-only
+        /// ores (tin, cobaltine) are never picked: they are never found in caves.
+        /// </summary>
         static OreSettings.OreEntry PickOre(OreSettings cfg, StoneLayer layer, int y, uint r)
         {
             float total = 0f;
             foreach (var e in cfg.Ores)
-                if (e != null && e.Layer == layer && y >= e.MinY && y <= e.MaxY && e.VeinsPerChunk > 0f) total += Budget(e);
+                if (e != null && !e.StripMineOnly && e.Layer == layer && y >= e.MinY && y <= e.MaxY && e.VeinsPerChunk > 0f) total += Budget(e);
             if (total <= 0f) return null;
             float pick = Unit(r) * total;
             foreach (var e in cfg.Ores)
             {
-                if (e == null || e.Layer != layer || y < e.MinY || y > e.MaxY || e.VeinsPerChunk <= 0f) continue;
+                if (e == null || e.StripMineOnly || e.Layer != layer || y < e.MinY || y > e.MaxY || e.VeinsPerChunk <= 0f) continue;
                 pick -= Budget(e);
                 if (pick < 0f) return e;
             }

@@ -12,6 +12,8 @@ namespace Autonomia.EditorTools
     /// from the cave bonus, the total, and how many touch cave air (visible). Also prints every ore's veins
     /// (count, smallest, largest, average size, ore per chunk) over a 15 x 20 block of chunks next to the
     /// numbers from before the Dec 2026 vein rework, and compares ore in cave walls with ore in fresh stone.
+    /// Last, the strip-mining ores (tin, cobaltine): vein sizes, blocks per chunk, blocks touching air (must be 0),
+    /// depth, tin against before, and the cobaltine around the spawn of five seeds (the industrial drill needs 3).
     /// </summary>
     public static class OreReport
     {
@@ -156,7 +158,117 @@ namespace Autonomia.EditorTools
             sb.AppendLine("ORE_REPORT   model: a branch miner digs 1x2 tunnels 4 apart through solid soft stone and mines every vein the tunnel touches or");
             sb.AppendLine("ORE_REPORT   shows; a caver walks the soft stone caves at " + CaveMetresPerSecond + " m of new cave per second (exploring, backtracking) and");
             sb.AppendLine("ORE_REPORT   mines every vein that shows in the walls. Both pay the real break time per block.");
+            StripReport(sb);
             return sb.ToString();
+        }
+
+        // Tin before the 19 Dec 2026 strip-mining change (432 chunks, seeds 12345/-5/777): 43.0 from veins + 5.4 cave bonus.
+        const double TinBefore = 48.4;
+        /// <summary>The industrial drill (Items/Recipes.cs) needs 3 cobaltine; one cobaltine ore block gives one.</summary>
+        const int CobaltineForDrill = 3;
+
+        /// <summary>
+        /// Tin and cobaltine (strip mining only), over the 15 x 20 block of chunks: veins, smallest, largest, average,
+        /// blocks per chunk, blocks touching air or liquid (must be 0), and the height range (for cobaltine: must stay in
+        /// the lower half of the soft stone). Then cobaltine around the spawn of five seeds, per 4 x 4-chunk region.
+        /// </summary>
+        static void StripReport(StringBuilder sb)
+        {
+            var gen = new WorldGenerator(Seed);
+            int S = Chunk.S, chunks = BlockW * BlockD;
+            var stats = new OreGenerator.Stats();
+            var ores = new[] { BlockType.TinOre, BlockType.CobaltineOre };
+            var blocks = new long[2]; var touching = new long[2];
+            int[] minY = { int.MaxValue, int.MaxValue }, maxY = { 0, 0 };
+            float[] minShare = { 9f, 9f }, maxShare = { -9f, -9f };
+            var perOre = new Dictionary<BlockType, double>();
+            OreGenerator.Counter = stats;
+            try
+            {
+                for (int bz = 0; bz < BlockD; bz++)
+                    for (int bx = 0; bx < BlockW; bx++)
+                    {
+                        var c = new Chunk(300 + bx, 300 + bz);
+                        gen.Fill(c);
+                        for (int z = 0; z < S; z++)
+                            for (int x = 0; x < S; x++)
+                            {
+                                OreGenerator.LayerBounds(c, StoneLayer.Soft, x, z, out int bottom, out int top);
+                                for (int y = 2; y < Chunk.H - 2; y++)
+                                {
+                                    var b = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
+                                    if (!BlockInfo.IsOre(b)) continue;
+                                    var k = BlockInfo.BaseOre(b);
+                                    perOre[k] = (perOre.TryGetValue(k, out var v) ? v : 0) + 1;
+                                    int i = System.Array.IndexOf(ores, k);
+                                    if (i < 0) continue;
+                                    blocks[i]++;
+                                    if (Exposed(c, x, y, z) || Wet(c, x, y, z)) touching[i]++;
+                                    minY[i] = Mathf.Min(minY[i], y); maxY[i] = Mathf.Max(maxY[i], y);
+                                    float share = (y - bottom) / (float)Mathf.Max(1, top - bottom);
+                                    minShare[i] = Mathf.Min(minShare[i], share); maxShare[i] = Mathf.Max(maxShare[i], share);
+                                }
+                            }
+                    }
+            }
+            finally { OreGenerator.Counter = null; }
+
+            sb.AppendLine("ORE_REPORT strip-mining ores over " + chunks + " chunks (never in caves: touching-air must be 0):");
+            sb.AppendLine("ORE_REPORT ore           veins/chunk  smallest  largest  average  blocks/chunk  touching-air  skipped  y-range   share of soft layer");
+            for (int i = 0; i < 2; i++)
+            {
+                var t = ores[i];
+                stats.Sizes.TryGetValue(t, out var vs);
+                stats.SkippedBy.TryGetValue(t, out int skipped);
+                sb.AppendLine(string.Format("ORE_REPORT {0,-12} {1,11:F2} {2,9} {3,8} {4,8:F2} {5,13:F1} {6,13} {7,8}  {8,-9} {9}", t,
+                    vs != null ? vs.Count / (double)chunks : 0, vs != null ? vs.Min : 0, vs != null ? vs.Max : 0, vs != null ? vs.Average : 0,
+                    blocks[i] / (double)chunks, touching[i], skipped, blocks[i] > 0 ? minY[i] + "-" + maxY[i] : "-",
+                    blocks[i] > 0 ? minShare[i].ToString("F2") + "-" + maxShare[i].ToString("F2") + " (0 = bottom, 1 = top)" : "-"));
+                if (touching[i] > 0) sb.AppendLine("ORE_REPORT   WARNING: " + t + " touches air or liquid");
+            }
+            if (maxShare[1] > 0.5f) sb.AppendLine("ORE_REPORT   WARNING: cobaltine above the lower half of the soft stone");
+            double tin = blocks[0] / (double)chunks, cob = blocks[1] / (double)chunks;
+            sb.AppendLine(string.Format("ORE_REPORT tin {0:F1} blocks per chunk, before the change {1:F1} ({2:+0.0;-0.0}%)", tin, TinBefore, (tin / TinBefore - 1) * 100));
+            sb.AppendLine(string.Format("ORE_REPORT cobaltine {0:F1} blocks per chunk = {1:P0} of tin; guarantee pass added {2} blocks", cob, tin > 0 ? cob / tin : 0, stats.Guaranteed));
+            var rarer = new List<string>(); var notRarer = new List<string>();
+            foreach (var kv in perOre)
+            {
+                if (kv.Key == BlockType.CobaltineOre) continue;
+                double n = kv.Value / chunks;
+                (cob < n ? rarer : notRarer).Add(kv.Key + " " + n.ToString("F1"));
+            }
+            sb.AppendLine("ORE_REPORT cobaltine is rarer than: " + string.Join(", ", rarer) + (notRarer.Count > 0 ? "; not rarer than: " + string.Join(", ", notRarer) : ""));
+
+            // Every world needs cobaltine for the drill: count it around the spawn of a few seeds, per 4 x 4-chunk region.
+            foreach (int seed in new[] { 12345, -5, 777, 2024, 99 })
+            {
+                var g = new WorldGenerator(seed);
+                g.FindSpawn(out int sx, out int sz);
+                int scx = sx / S - 6, scz = sz / S - 6;
+                var region = new long[9];
+                long total = 0;
+                for (int cz = 0; cz < 12; cz++)
+                    for (int cx = 0; cx < 12; cx++)
+                    {
+                        var c = new Chunk(scx + cx, scz + cz);
+                        g.Fill(c);
+                        long n = 0;
+                        foreach (byte b in c.Blocks) if (b == (byte)BlockType.CobaltineOre || b == (byte)BlockType.RichCobaltineOre) n++;
+                        total += n;
+                        region[cz / 4 * 3 + cx / 4] += n;
+                    }
+                long fewest = long.MaxValue;
+                foreach (var r in region) fewest = System.Math.Min(fewest, r);
+                sb.AppendLine(string.Format("ORE_REPORT seed {0,6}: {1} cobaltine blocks in the 12 x 12 chunks around spawn ({2}, {3}); fewest in one 4 x 4-chunk area {4} (the drill needs {5}){6}",
+                    seed, total, sx, sz, fewest, CobaltineForDrill, fewest < CobaltineForDrill ? "   WARNING: too little" : ""));
+            }
+        }
+
+        static bool Wet(Chunk c, int x, int y, int z)
+        {
+            int S = Chunk.S;
+            bool W(int bx, int by, int bz) => bx >= 0 && bz >= 0 && bx < S && bz < S && BlockInfo.IsLiquid((BlockType)c.Blocks[Chunk.Index(bx, by, bz)]);
+            return W(x + 1, y, z) || W(x - 1, y, z) || W(x, y + 1, z) || W(x, y - 1, z) || W(x, y, z + 1) || W(x, y, z - 1);
         }
 
         const float CaveMetresPerSecond = 1.5f, CaveCrossSection = 20f; // soft stone tunnels are about 5 wide and 4 tall

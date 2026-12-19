@@ -243,7 +243,7 @@ namespace Autonomia.EditorTools
                                 b = BlockInfo.BaseOre(b);
                                 oreCount[(int)b]++;
                                 if (y < ch.SoftBottom[ci]) oreOutsideSoft++;
-                                if (b == BlockType.CobaltineOre && y > 372) deepOnlyWrong++;
+                                if (b == BlockType.CobaltineOre && y > ch.SoftBottom[ci] + (ch.GroundAt(x, z) - 3 - ch.SoftBottom[ci]) / 2) deepOnlyWrong++;
                                 if (b == BlockType.TinOre && y >= 440) upperTin++;
                                 if (b == BlockType.RubyOre) ruby++;
                             }

@@ -175,6 +175,9 @@ namespace Autonomia
 
             BlockType At(int x, int y, int z) => (BlockType)c.Blocks[Chunk.Index(x, y, z)];
 
+            // Tin and cobaltine are strip-mining ores: no structure may open a vein to the air or cut one.
+            OreGenerator.ClearStripOre(c, ox - 1, floorY - 1, oz - 1, ox + size.x, floorY + size.y, oz + size.z);
+
             // Lowest listed y per column, for the foundation under surface dungeons.
             var lowest = buried ? null : new int[S * S];
             if (lowest != null) for (int i = 0; i < lowest.Length; i++) lowest[i] = int.MaxValue;

@@ -130,6 +130,8 @@ namespace Autonomia
             bool first = placed.Add(key);
             if (first) data.sites.Add(key);
             var machines = Machines.Instance;
+            // Tin and cobaltine are strip-mining ores: the site (and its stairs) may not open a vein to the air or cut one.
+            OreGenerator.ClearStripOre(c, ox - 1, floor - 1, 0, ox + bp.Size.x, Mathf.Max(floor + bp.Size.y, surface + 3), oz + bp.Size.z);
             foreach (var block in bp.Blocks)
             {
                 var p = block.Pos;
