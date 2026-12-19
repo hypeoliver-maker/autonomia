@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Autonomia.OreSettings
   RichChance: 0.15
   RichMultiplier: 3
-  CaveWallChance: 0.0097
+  CaveWallChance: 0.0141
   PlaceTries: 8
   StripMineTries: 40
   GuaranteedOre: 15
@@ -37,11 +37,11 @@ MonoBehaviour:
     DepthByLayer: 0
     LayerFrom: 0
     LayerTo: 1
-  - Note: 'Tin: strip mining only, anywhere in soft stone'
+  - Note: 'Tin: anywhere in soft stone, caves too'
     Ore: 11
     Layer: 0
     Shape: 0
-    VeinsPerChunk: 10.73
+    VeinsPerChunk: 8.65
     MinSize: 3
     MaxSize: 6
     AverageSize: 4.5
@@ -49,7 +49,7 @@ MonoBehaviour:
     MinY: 330
     MaxY: 560
     NoiseId: 221
-    StripMineOnly: 1
+    StripMineOnly: 0
     DepthByLayer: 1
     LayerFrom: 0
     LayerTo: 1

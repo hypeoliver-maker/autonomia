@@ -126,6 +126,13 @@ namespace Autonomia
             return b == BlockType.HardStone ? 8 : b == BlockType.Stone ? 4 : 1;
         }
 
+        /// <summary>A stick from a leaf block with this chance (the same leaf always gives the same answer).</summary>
+        public static void LeafStick(int x, int y, int z, float chance, List<ItemStack> drops)
+        {
+            uint h = Noise.Mix((uint)(x * 73856093) ^ (uint)(y * 19349663) ^ (uint)(z * 83492791));
+            if ((h & 0xFFFF) / 65536f < chance) drops.Add(ItemStack.Of(ItemId.Stick));
+        }
+
         /// <summary>What breaking this block gives.</summary>
         public static void Drops(BlockType b, int x, int y, int z, List<ItemStack> drops)
         {
@@ -140,6 +147,7 @@ namespace Autonomia
                 case BlockType.Grass: drops.Add(ItemStack.Of(BlockType.Dirt)); return;
                 case BlockType.FlintPebble: drops.Add(ItemStack.Of(ItemId.Flint)); return;
                 case BlockType.IronPebble: drops.Add(ItemStack.Of(ItemId.IronPebble)); return;
+                case BlockType.StonePebble: drops.Add(ItemStack.Of(BlockType.SoftStone)); return;   // a pebble by the water gives one soft stone
                 case BlockType.LooseStick: drops.Add(ItemStack.Of(ItemId.Stick)); return;
                 // A bush that is broken is gone for good: only the berries it had are left.
                 case BlockType.BerryBush: drops.Add(ItemStack.Of(ItemId.Berries, 2)); return;
@@ -159,9 +167,8 @@ namespace Autonomia
             }
             if (BlockInfo.IsLeaves(b))
             {
-                // Now and then a stick falls out of the leaves.
-                uint h = Noise.Mix((uint)(x * 73856093) ^ (uint)(y * 19349663) ^ (uint)(z * 83492791));
-                if ((h & 0xFF) < 40) drops.Add(ItemStack.Of(ItemId.Stick));
+                // Now and then a stick falls out of the leaves (BalanceSettings.LeafStickChance).
+                LeafStick(x, y, z, BalanceSettings.LeafStickChance, drops);
                 return;
             }
             drops.Add(ItemStack.Of(b));

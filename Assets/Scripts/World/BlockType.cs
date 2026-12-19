@@ -116,6 +116,7 @@ namespace Autonomia
         Cactus = 94,             // desert: smelt it into cactus substance (waterproof pipes)
         TallGrass = 95,          // plains: a tuft of tall grass (not solid)
         Flower = 96,             // plains: a small flower (not solid)
+        StonePebble = 97,        // a stone lying on the shore of rivers and lakes: pick it up for a soft stone
     }
 
     public static class BlockInfo
@@ -196,6 +197,7 @@ namespace Autonomia
                 case BlockType.RubberLog: return face >= 2 ? 38 : 21;
                 case BlockType.FlintPebble: return 39;
                 case BlockType.IronPebble: return 40;
+                case BlockType.StonePebble: return 18;      // soft stone
                 case BlockType.Glass: return 41;
                 case BlockType.Grinder: return MachinePanels.Face(5, face);
                 case BlockType.TreeTapBlock: return 43;
@@ -241,7 +243,7 @@ namespace Autonomia
         public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone (or a stick), walked through, picked up by hand.</summary>
-        public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick;
+        public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || type == BlockType.StonePebble;
 
         /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
         public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type);

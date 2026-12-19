@@ -66,8 +66,8 @@ namespace Autonomia
         public int RichMultiplier = 3;
 
         [Header("Cave bonus (ore you can see in cave walls)")]
-        [Tooltip("Chance per bare cave-wall block to start a vein of that layer's ore (same size and shape rules as the ore's normal veins). 0.025 = 2.5%. Strip-mine-only ores (tin, cobaltine) are never picked; 19 Dec 2026 this went from 0.0123 to 0.0097 so coal, iron and copper keep the cave ore they had when tin still took a share.")]
-        [Range(0f, 0.2f)] public float CaveWallChance = 0.0097f;
+        [Tooltip("Chance per bare cave-wall block to start a vein of that layer's ore (same size and shape rules as the ore's normal veins). 0.025 = 2.5%. Strip-mine-only ores (tin, cobaltine) are never picked; 19 Dec 2026 it went from 0.0123 to 0.0097 when tin left the caves, then to 0.0141 when tin came back (balance pass), so coal, iron and copper keep the same cave ore.")]
+        [Range(0f, 0.2f)] public float CaveWallChance = 0.0141f;
 
         [Header("Placement")]
         [Tooltip("How many spots a vein tries before it is skipped, when it would come out below its minimum size.")]
@@ -121,7 +121,8 @@ namespace Autonomia
         /// Oliver, 19 Dec 2026: same vein sizes, fewer veins (iron -25%, copper -15%, coal -40%). Tin +5%, and a third
         /// of it now sits in the upper soft stone (440-525) where you actually dig, not only deep down. Ruby: a rare
         /// gem in veins of 1-2, in the lower half of the soft stone.
-        /// Oliver, 19 Dec 2026: tin and cobaltine are strip-mining ores: never in caves (no block of theirs touches
+        /// Balance pass, 19 Dec 2026: tin is back in caves (cave walls and the cave bonus); only cobaltine is strip mining only.
+        /// Oliver, 19 Dec 2026 (earlier): tin and cobaltine are strip-mining ores: never in caves (no block of theirs touches
         /// air or liquid; a vein that would is re-rolled elsewhere, so none is lost) and never in the cave bonus.
         /// Tin anywhere in the soft stone, same 3-6 veins and the same ~48 blocks per chunk as before (the cave bonus
         /// tin moved into normal veins). Cobaltine (the industrial drill needs 3) in veins of 2-4, only in the
@@ -131,8 +132,8 @@ namespace Autonomia
         public static List<OreEntry> DefaultOres() => new List<OreEntry>
         {
             new OreEntry { Note = "Copper: small veins",          Ore = BlockType.CopperOre,    Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 8.14f, MinSize = 3, MaxSize = 6,  AverageSize = 4.5f, MinY = 350, MaxY = 530, NoiseId = 220 },
-            new OreEntry { Note = "Tin: strip mining only, anywhere in soft stone", Ore = BlockType.TinOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump, VeinsPerChunk = TinVeins, MinSize = 3, MaxSize = 6, AverageSize = 4.5f, MinY = 330, MaxY = 560, NoiseId = 221,
-                           StripMineOnly = true, DepthByLayer = true, LayerFrom = 0f, LayerTo = 1f },
+            new OreEntry { Note = "Tin: anywhere in soft stone, caves too", Ore = BlockType.TinOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump, VeinsPerChunk = TinVeins, MinSize = 3, MaxSize = 6, AverageSize = 4.5f, MinY = 330, MaxY = 560, NoiseId = 221,
+                           StripMineOnly = false, DepthByLayer = true, LayerFrom = 0f, LayerTo = 1f },
             new OreEntry { Note = "Iron: ribbons into the wall",  Ore = BlockType.IronOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Ribbon, VeinsPerChunk = 3.98f, MinSize = 5, MaxSize = 12, AverageSize = 8f,   RibbonLength = 6, MinY = 340, MaxY = 520, NoiseId = 222 },
             new OreEntry { Note = "Coal: round blobs, higher",    Ore = BlockType.CoalOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Blob,   VeinsPerChunk = 1.86f, MinSize = 7, MaxSize = 16, AverageSize = 11f,  MinY = 400, MaxY = 535, NoiseId = 223 },
             new OreEntry { Note = "Cobaltine: strip mining only, lower half of soft stone", Ore = BlockType.CobaltineOre, Layer = StoneLayer.Soft, Shape = VeinShape.Lump, VeinsPerChunk = CobaltineVeins, MinSize = 2, MaxSize = 4, AverageSize = 3f, MinY = 330, MaxY = 450, NoiseId = 224,
@@ -140,9 +141,10 @@ namespace Autonomia
             new OreEntry { Note = "Ruby: rare gem, 1-2 a vein",   Ore = BlockType.RubyOre,      Layer = StoneLayer.Soft, Shape = VeinShape.Lump,   VeinsPerChunk = 0.3f,  MinSize = 1, MaxSize = 2, AverageSize = 1.5f, MinY = 336, MaxY = 430, NoiseId = 225 },
         };
 
-        // Starting values, set from the ore report (19 Dec 2026). Tin: ~48 blocks per chunk as before.
+        // Starting values, set from the ore report (19 Dec 2026). Tin: ~48 blocks per chunk (since the balance pass about
+        // 9.7 of them from the cave bonus, so fewer normal veins).
         // Cobaltine: about a quarter of tin's blocks per chunk.
-        const float TinVeins = 10.73f, CobaltineVeins = 4.03f;
+        const float TinVeins = 8.65f, CobaltineVeins = 4.03f;
 
         /// <summary>The stone block each layer is made of (the only block its ores replace).</summary>
         public static BlockType StoneOf(StoneLayer layer) =>

@@ -493,7 +493,8 @@ namespace Autonomia
         /// <summary>
         /// Flint and iron pebbles lying on the ground (tier 0, like Vintage Story). Flint only near water: most
         /// on the shores of lakes and ponds, about half as much along rivers, none inland. Iron pebbles are very
-        /// rare and on grass anywhere. Only on dry ground with nothing on it.
+        /// rare and on grass anywhere. Stone pebbles lie on the shore of rivers and lakes (they give soft stone).
+        /// Only on dry ground with nothing on it. The rates are in Items/BalanceSettings.cs.
         /// </summary>
         void ScatterPebbles(Chunk c, Column[] cols, int G)
         {
@@ -521,13 +522,22 @@ namespace Autonomia
                     else if (stonelands) continue;
                     else
                     {
-                        // 1 in 20 right at a lake or pond, fading out FlintReach blocks away; rivers half that
+                        // BalanceSettings.FlintChance in 8000 right at a lake or pond, fading out FlintReach blocks away;
+                        // rivers FlintRiverShare of that
                         float d = waterDist[z * S + x];
                         if (d <= FlintReach)
                         {
                             float near = System.Math.Min(1f, (FlintReach + 1f - d) / (FlintReach - 1f));
-                            uint chance = (uint)(400f * near * near * (stillWater[z * S + x] ? 1f : 0.5f));
+                            uint chance = (uint)(BalanceSettings.FlintChance * near * near * (stillWater[z * S + x] ? 1f : BalanceSettings.FlintRiverShare));
                             if (roll < chance) put = BlockType.FlintPebble;
+                        }
+                        // Stone pebbles on the shore of rivers and lakes (their own roll): pick one up for a soft stone.
+                        int reach = BalanceSettings.StonePebbleReach;
+                        if (put == BlockType.Air && reach > 0 && d <= reach)
+                        {
+                            float edge = System.Math.Min(1f, (reach + 1f - d) / reach);
+                            uint stoneRoll = (r >> 13) % 8000u;
+                            if (stoneRoll < (uint)(BalanceSettings.StonePebbleChance * edge)) put = BlockType.StonePebble;
                         }
                     }
                     if (put == BlockType.Air) continue;

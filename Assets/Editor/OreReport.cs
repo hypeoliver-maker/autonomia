@@ -213,7 +213,7 @@ namespace Autonomia.EditorTools
             }
             finally { OreGenerator.Counter = null; }
 
-            sb.AppendLine("ORE_REPORT strip-mining ores over " + chunks + " chunks (never in caves: touching-air must be 0):");
+            sb.AppendLine("ORE_REPORT tin and cobaltine over " + chunks + " chunks (cobaltine is strip mining only: its touching-air must be 0; tin is in caves too):");
             sb.AppendLine("ORE_REPORT ore           veins/chunk  smallest  largest  average  blocks/chunk  touching-air  skipped  y-range   share of soft layer");
             for (int i = 0; i < 2; i++)
             {
@@ -224,7 +224,9 @@ namespace Autonomia.EditorTools
                     vs != null ? vs.Count / (double)chunks : 0, vs != null ? vs.Min : 0, vs != null ? vs.Max : 0, vs != null ? vs.Average : 0,
                     blocks[i] / (double)chunks, touching[i], skipped, blocks[i] > 0 ? minY[i] + "-" + maxY[i] : "-",
                     blocks[i] > 0 ? minShare[i].ToString("F2") + "-" + maxShare[i].ToString("F2") + " (0 = bottom, 1 = top)" : "-"));
-                if (touching[i] > 0) sb.AppendLine("ORE_REPORT   WARNING: " + t + " touches air or liquid");
+                bool strip = false;
+                foreach (var e in OreSettings.Current.Ores) if (e != null && e.Ore == t && e.StripMineOnly) strip = true;
+                if (strip && touching[i] > 0) sb.AppendLine("ORE_REPORT   WARNING: " + t + " is strip mining only but touches air or liquid");
             }
             if (maxShare[1] > 0.5f) sb.AppendLine("ORE_REPORT   WARNING: cobaltine above the lower half of the soft stone");
             double tin = blocks[0] / (double)chunks, cob = blocks[1] / (double)chunks;

@@ -153,6 +153,7 @@ namespace Autonomia
                 case BlockType.InsulatedCopperWire: return "Insulated copper wire";
                 case BlockType.FlintPebble: return "Flint";
                 case BlockType.IronPebble: return "Iron pebble";
+                case BlockType.StonePebble: return "Stone pebble";
                 case BlockType.SaplingOak: return "Oak sapling";
                 case BlockType.SaplingPine: return "Pine sapling";
                 case BlockType.SaplingRubber: return "Rubber sapling";
@@ -422,9 +423,9 @@ namespace Autonomia
         {
             switch ((ItemId)id)
             {
-                case ItemId.FlintAxe: return 60;     // wears out fast (README)
+                case ItemId.FlintAxe: return BalanceSettings.FlintAxeDurability;     // wears out fast (README)
                 case ItemId.IronAxe: return 300;
-                case ItemId.IronPickaxe: return 300;
+                case ItemId.IronPickaxe: return BalanceSettings.IronPickaxeDurability;
                 case ItemId.IronSword: return 250;
                 case ItemId.RubyAxe: return 420;
                 case ItemId.RubyPickaxe: return 420;

@@ -159,8 +159,8 @@ namespace Autonomia
                             {
                                 var bt = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
                                 if (bt == BlockType.Log || bt == BlockType.RubberLog || BlockInfo.IsLeaves(bt)) { ok = false; break; }
-                                // tin and cobaltine never on show: none may touch the air
-                                if ((BlockInfo.BaseOre(bt) == BlockType.TinOre || BlockInfo.BaseOre(bt) == BlockType.CobaltineOre) && BlockInfo.IsOre(bt)
+                                // cobaltine never on show (strip mining only; tin may be in caves since the balance pass)
+                                if (BlockInfo.BaseOre(bt) == BlockType.CobaltineOre && BlockInfo.IsOre(bt)
                                     && (c.Blocks[Chunk.Index(x, y + 1, z)] == 0 || c.Blocks[Chunk.Index(x, y - 1, z)] == 0)) { ok = false; break; }
                             }
                     }

@@ -228,7 +228,7 @@ namespace Autonomia.EditorTools
             var gen = world.Generator;
             int cm = WorldSettings.ChunksPerSide / 2, Sz = WorldSettings.ChunkSize;
             int[] oreCount = new int[256];
-            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0, richCount = 0, bushes = 0, sticks = 0, upperTin = 0, ruby = 0;
+            int oreOutsideSoft = 0, deepOnlyWrong = 0, flint = 0, ironPebbles = 0, rubber = 0, richCount = 0, bushes = 0, sticks = 0, upperTin = 0, ruby = 0, grassTops = 0;
             for (int ccz = cm - 5; ccz <= cm + 5; ccz++)
                 for (int ccx = cm - 5; ccx <= cm + 5; ccx++)
                 {
@@ -244,6 +244,7 @@ namespace Autonomia.EditorTools
                                 else if (b == BlockType.LooseStick) sticks++;
                                 if (b == BlockType.FlintPebble) flint++;
                                 else if (b == BlockType.IronPebble) ironPebbles++;
+                                if (b == BlockType.Grass) grassTops++;
                                 else if (b == BlockType.RubberLog) rubber++;
                                 if (!BlockInfo.IsOre(b)) continue;
                                 if (BlockInfo.IsRichOre(b)) richCount++;
@@ -267,7 +268,8 @@ namespace Autonomia.EditorTools
             int allOre = oreCount[(int)BlockType.CoalOre] + oreCount[(int)BlockType.IronOre] + oreCount[(int)BlockType.CopperOre] + oreCount[(int)BlockType.TinOre] + oreCount[(int)BlockType.CobaltineOre];
             Check(richCount > 0 && richCount * 20 < allOre, "rich ore is there but rare (" + richCount + " of " + allOre + " ore blocks)");
             Check(ruby > 0 && ruby * 20 < allOre, "ruby is there but rare (" + ruby + " blocks)");
-            Check(flint > 20 && ironPebbles < flint / 10, "flint on the ground (" + flint + "), iron pebbles very rare (" + ironPebbles + ")");
+            // Iron pebbles: 1 in 8000 grass blocks by design; measured against the grass, not the flint (flint was cut by a third in the balance pass).
+            Check(flint > 20 && ironPebbles * 3000 < grassTops, "flint on the ground (" + flint + "), iron pebbles very rare (" + ironPebbles + " on " + grassTops + " grass blocks)");
             Check(rubber > 0, "rubber trees grow (" + rubber + " rubber log blocks)");
             Check(bushes > 0 && sticks > 0 && sticks < flint * 2, "berry bushes (" + bushes + ") and a few sticks (" + sticks + ") on the ground");
 

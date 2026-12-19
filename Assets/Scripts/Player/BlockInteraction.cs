@@ -378,6 +378,14 @@ namespace Autonomia
 
         void FellTree(VoxelWorld world, List<Vector3Int> logs, ushort held)
         {
+            // One use of the axe per log. A worn axe that breaks partway cuts the trunk from the bottom up, one log per
+            // use it had left, and the rest of the tree stays standing (Player/TreeCut.cs).
+            int uses = player.DevMode ? int.MaxValue : TreeCut.UsesLeft(gm.Inventory.SelectedStack);
+            if (uses < logs.Count)
+            {
+                CutPartOfTree(world, TreeCut.Plan(logs, uses), held);
+                return;
+            }
             var drops = new List<ItemStack>();
             world.BeginBatch();
             try
@@ -406,7 +414,7 @@ namespace Autonomia
                 foreach (var q in leaves)
                 {
                     world.SetBlock(q.x, q.y, q.z, BlockType.Air);
-                    Mining.Drops(BlockType.Leaves, q.x, q.y, q.z, drops);
+                    Mining.LeafStick(q.x, q.y, q.z, BalanceSettings.FelledTreeStickChance, drops);   // sticks from a felled tree
                 }
             }
             finally { world.EndBatch(); }
@@ -414,6 +422,29 @@ namespace Autonomia
             Sfx.TreeFall(logs[logs.Count - 1] + new Vector3(0.5f, 0.5f, 0.5f));
             DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
             if (!player.DevMode && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
+            SwingTimer = 0.25f;
+        }
+
+        /// <summary>The axe breaks partway: only these logs (the bottom of the trunk) come off; leaves and the rest stay.</summary>
+        void CutPartOfTree(VoxelWorld world, List<Vector3Int> cut, ushort held)
+        {
+            var drops = new List<ItemStack>();
+            world.BeginBatch();
+            try
+            {
+                foreach (var l in cut)
+                {
+                    var t = world.GetBlock(l.x, l.y, l.z);
+                    if (world.SetBlock(l.x, l.y, l.z, BlockType.Air)) drops.Add(ItemStack.Of(t));
+                }
+            }
+            finally { world.EndBatch(); }
+            if (cut.Count > 0)
+            {
+                Sfx.Break(BlockType.Log, cut[0] + new Vector3(0.5f, 0.5f, 0.5f));
+                DropAt(drops, cut[0] + new Vector3(0.5f, 0.5f, 0.5f));
+            }
+            if (gm.Inventory.WearSelected(Mathf.Max(1, cut.Count))) ToolBroke(held);
             SwingTimer = 0.25f;
         }
 
