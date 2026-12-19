@@ -62,6 +62,7 @@ namespace Autonomia
         RubyPickaxe,
         RubyAxe,
         RubySword,
+        CactusSubstance,   // smelted from cactus (desert): makes an item pipe waterproof
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -95,6 +96,7 @@ namespace Autonomia
                 case ItemId.AdvancedCircuit: return "Advanced circuit";
                 case ItemId.QuantumCircuit: return "Quantum circuit";
                 case ItemId.GoblinRelic: return "Goblin war relic";
+                case ItemId.CactusSubstance: return "Cactus substance";
                 case ItemId.BasicDrill: return "Basic drill";
                 case ItemId.IndustrialDrill: return "Industrial drill";
                 case ItemId.IronPlate: return "Iron plate";
@@ -131,7 +133,7 @@ namespace Autonomia
                 case BlockType.Quarry: return "Tier 2 Quarry";
                 case BlockType.ItemPump: return "Item pump";
                 case BlockType.TransportPipe: return "Item pipe";
-                case BlockType.FluidPipe: return "Fluid pipe";
+                case BlockType.FluidPipe: return "Waterproof pipe";
                 case BlockType.FluidTank: return "Tank";
                 case BlockType.FluidPump: return "Fluid pump";
                 case BlockType.SoftStone: return "Soft stone";
@@ -203,6 +205,7 @@ namespace Autonomia
                 case ItemId.AdvancedCircuit: return new Color(0.12f, 0.52f, 0.58f);
                 case ItemId.QuantumCircuit: return new Color(0.55f, 0.25f, 0.90f);
                 case ItemId.GoblinRelic: return new Color(0.85f, 0.68f, 0.18f);
+                case ItemId.CactusSubstance: return new Color(0.42f, 0.62f, 0.28f);
                 case ItemId.BasicDrill: return new Color(0.89f, 0.58f, 0.15f);
                 case ItemId.IndustrialDrill: return new Color(0.24f, 0.42f, 0.81f);
                 case ItemId.Hammer: return new Color(0.45f, 0.40f, 0.34f);
@@ -277,6 +280,11 @@ namespace Autonomia
                 case BlockType.MarblePillar: case BlockType.ChiseledMarble: return new Color(0.89f, 0.88f, 0.86f);
                 case BlockType.Sandstone: case BlockType.SmoothSandstone: case BlockType.SandstoneBricks:
                 case BlockType.ChiseledSandstone: return new Color(0.85f, 0.76f, 0.56f);
+                case BlockType.Basalt: case BlockType.PolishedBasalt: case BlockType.BasaltBricks: return new Color(0.24f, 0.24f, 0.27f);
+                case BlockType.Ice: return new Color(0.70f, 0.85f, 0.95f);
+                case BlockType.Cactus: return new Color(0.30f, 0.55f, 0.25f);
+                case BlockType.TallGrass: return new Color(0.36f, 0.62f, 0.22f);
+                case BlockType.Flower: return new Color(0.90f, 0.35f, 0.40f);
                 case BlockType.Leaves:
                 case BlockType.LeavesLight:
                 case BlockType.PineNeedles: return new Color(0.2f, 0.46f, 0.17f);
@@ -310,6 +318,7 @@ namespace Autonomia
                 case ItemId.Chisel: return "Ch";
                 case ItemId.QuantumCircuit: return "QC";
                 case ItemId.GoblinRelic: return "GR";
+                case ItemId.CactusSubstance: return "CS";
                 case ItemId.IronPlate: return "FeP";
                 case ItemId.CopperPlate: return "CuP";
                 case ItemId.TinPlate: return "SnP";

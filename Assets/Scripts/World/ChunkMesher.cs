@@ -497,6 +497,7 @@ namespace Autonomia
                         if (type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
                         if (type == BlockType.TreeTapBlock) { AddTap(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.Fire) { AddBox(type, x, y, z, 0.08f, 0f, 0.08f, 0.92f, 0.85f, 0.92f, tileW, pad); continue; }
+                        if (BlockInfo.IsPlant(type)) { AddPlant(type, x, y, z, tileW, pad); continue; }   // tall grass, flowers (ChunkMesherPlants.cs)
                         if (BlockInfo.IsSmallBox(type)) { AddBox(type, x, y, z, 0.32f, 0.3f, 0.32f, 0.68f, 0.72f, 0.68f, tileW, pad); continue; }
                         bool water = type == BlockType.Water;
                         bool glass = type == BlockType.Glass || type == BlockType.FluidTank;   // tanks: glass in a frame, stacked tanks join up

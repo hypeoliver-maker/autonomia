@@ -603,7 +603,7 @@ namespace Autonomia.EditorTools
             // every machine or runtime (or the generator was changed on purpose: then update the number).
             long fp = 0;
             for (int i = 0; i < 1000; i++) fp = fp * 31 + full.Height(i, (i * 7) % WorldSettings.SizeBlocks);
-            Check(fp == -1114151898755167511L, "seed 12345 matches the reference terrain fingerprint (" + fp + ")");
+            Check(fp == -21526505880843719L, "seed 12345 matches the reference terrain fingerprint (" + fp + ")");   // biomes, 19 Dec 2026
 
             // Water: rivers and lakes exist, and no water block has air beside it (that would be a
             // floating wall of water). Checked on every column of an 800 x 800 area in the middle.

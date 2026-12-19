@@ -45,6 +45,8 @@ namespace Autonomia
             if (b == BlockType.TreeTapBlock) return 0.4f;
             if (BlockInfo.IsLight(b)) return 0.15f;
             if (BlockInfo.IsSapling(b)) return 0.1f;
+            if (BlockInfo.IsPlant(b)) return 0.05f;      // tall grass and flowers
+            if (BlockInfo.IsBasalt(b)) return 2f;       // like marble
             if (BlockInfo.IsBerryBush(b)) return 0.4f;
             if (BlockInfo.IsLog(b)) return 7f;          // only with an axe (see BreakTime), which divides this
             if (BlockInfo.IsWoodPiece(b)) return 1.5f;

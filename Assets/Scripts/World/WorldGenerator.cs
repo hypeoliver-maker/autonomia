@@ -58,6 +58,8 @@ namespace Autonomia
 
         /// <summary>The cave carver for this seed (also answers "is there a cave entrance here").</summary>
         public readonly Caves Caves;
+        /// <summary>The biome map (World/Biomes.cs, numbers in World/BiomeSettings.cs).</summary>
+        public readonly Biomes Biomes;
         public readonly OilPools Oil;   // underground oil lakes, springs and seeps (World/OilPools.cs)
 
         readonly int pondCellsPerSide;
@@ -70,6 +72,8 @@ namespace Autonomia
             public int Ground;   // y of the top solid block
             public int Water;    // y of the top water block, or -1 for dry land
             public bool Shore;   // right next to a pond (gets a sand rim)
+            public Biome Biome;  // the biome this column belongs to
+            public int Raised;   // blocks a volcano lifts this column (its basalt cone), 0 elsewhere
         }
 
         public WorldGenerator(int seed)
@@ -92,6 +96,8 @@ namespace Autonomia
             pondCellsPerSide = (WorldSettings.SizeBlocks + PondCell - 1) / PondCell;
             ponds = new Pond[pondCellsPerSide * pondCellsPerSide];
             pondDone = new bool[ponds.Length];
+            Biomes = new Biomes(seed);
+            Biomes.PlanVolcanoes(VolcanoFits);
             Caves = new Caves(this, seed);
             Oil = new OilPools(this);
         }
@@ -118,8 +124,24 @@ namespace Autonomia
 
         static int Round(float v) => (int)System.Math.Round(v);
 
-        /// <summary>0 = flat plains, 1 = full hills.</summary>
-        public float Hilliness(int x, int z) => SmoothStep(-0.25f, 0.25f, Noise.Fbm(x / 320f, z / 320f, hillinessSeed, 2));
+        /// <summary>0 = flat plains, 1 = full hills (from the biome map).</summary>
+        public float Hilliness(int x, int z) => Clamp01((Biomes.Mix(x, z).Rolling - 3f) / 20f);
+
+        /// <summary>A volcano cone may stand here: snow all round it and no river under it.</summary>
+        bool VolcanoFits(int x, int z, int radius)
+        {
+            for (int i = 0; i < 16; i++)
+            {
+                double a = i * System.Math.PI / 8.0;
+                for (float f = 0f; f <= 1.2f; f += 0.4f)
+                {
+                    int px = x + Round((float)(System.Math.Cos(a) * radius * f)), pz = z + Round((float)(System.Math.Sin(a) * radius * f));
+                    if (Biomes.At(px, pz) != Biome.Snow) return false;
+                    if (RiverDistance(px, pz) < RiverWidth + 0.02f) return false;
+                }
+            }
+            return true;
+        }
 
         /// <summary>
         /// Very large regions, thousands of blocks across: about -0.5 = lowlands (few mountains, more
@@ -127,12 +149,8 @@ namespace Autonomia
         /// </summary>
         public float Region(int x, int z) => Noise.Fbm(x / 2600f, z / 2600f, regionSeed, 2);
 
-        /// <summary>0 = no mountains, 1 = in the middle of a mountain range.</summary>
-        public float Mountains(int x, int z)
-        {
-            float shift = 0.9f * Region(x, z); // highlands lower the bar for mountains, lowlands raise it
-            return SmoothStep(0.12f - shift, 0.38f - shift, Noise.Fbm(x / 420f, z / 420f, mountainSeed, 2));
-        }
+        /// <summary>0 = no mountains, 1 = in the middle of a mountain range (from the biome map).</summary>
+        public float Mountains(int x, int z) => Biomes.Mix(x, z).Mountain;
 
         /// <summary>0 in the middle of a river, growing outwards. Below RiverWidth is water.</summary>
         public float RiverDistance(int x, int z)
@@ -143,13 +161,20 @@ namespace Autonomia
         }
 
         /// <summary>Land plus river valleys, before lakes and ponds.</summary>
-        float LandHeight(int x, int z)
-        {
-            float rolling = Noise.Fbm(x / 110f, z / 110f, rollingSeed, 4);
-            float hilly = Hilliness(x, z);
-            float h = BaseHeight + rolling * (3f + 20f * hilly);
+        float LandHeight(int x, int z) => LandHeight(x, z, out _, out _);
 
-            float mountain = Mountains(x, z);
+        /// <summary>
+        /// Land plus river valleys and volcanoes, before lakes and ponds. The biome decides how much the ground
+        /// rolls and whether mountain ridges rise (blended across borders); 'rise' is what a volcano adds.
+        /// </summary>
+        float LandHeight(int x, int z, out BiomeMix mix, out float rise)
+        {
+            mix = Biomes.Mix(x, z);
+            float rolling = Noise.Fbm(x / 110f, z / 110f, rollingSeed, 4);
+            float hilly = Clamp01((mix.Rolling - 3f) / 20f);
+            float h = BaseHeight + rolling * mix.Rolling;
+
+            float mountain = mix.Mountain;
             if (mountain > 0f)
             {
                 float ridge = Clamp01(1f - System.Math.Abs(Noise.Fbm(x / 150f, z / 150f, ridgeSeed, 4)) * 1.6f);
@@ -175,7 +200,9 @@ namespace Autonomia
                     h = bank + (h - bank) * t;
                 }
             }
-            return h;
+            // Volcanoes (snow biome only, never on a river): a basalt cone on top of the land.
+            rise = Biomes.VolcanoRise(x, z);
+            return h + rise;
         }
 
         Pond PlacePond(int cx, int cz, uint pondSeed)
@@ -218,8 +245,8 @@ namespace Autonomia
         /// <summary>Everything about one column: ground height and water.</summary>
         public Column Sample(int x, int z)
         {
-            int ground = Round(LandHeight(x, z));
-            var col = new Column { Ground = ground, Water = ground < WaterLevel ? WaterLevel : -1 };
+            int ground = Round(LandHeight(x, z, out var mix, out float rise));
+            var col = new Column { Ground = ground, Water = ground < WaterLevel ? WaterLevel : -1, Biome = mix.Main, Raised = rise >= 0.5f ? Round(rise) : 0 };
 
             int pcx = x / PondCell, pcz = z / PondCell;
             if (x >= 0 && z >= 0 && pcx < pondCellsPerSide && pcz < pondCellsPerSide)
@@ -284,6 +311,7 @@ namespace Autonomia
         {
             var c = Sample(x, z);
             if (c.Water >= 0 || c.Shore || c.Ground <= WaterLevel + 1 || c.Ground >= SnowLine - 6) return false;
+            if (c.Biome != BiomeSettings.SpawnBiome) return false;   // you start in the plains
             if (Caves.NearEntranceMouth(x, z, 6)) return false;
             return SurfaceAt(x, z, c, Sample(x + 1, z).Ground, Sample(x - 1, z).Ground, Sample(x, z + 1).Ground, Sample(x, z - 1).Ground) == BlockType.Grass;
         }
@@ -296,14 +324,16 @@ namespace Autonomia
                 // River and lake beds, beaches and pond rims: sand. Clay only under water (Oliver: a bit
                 // harder to find, and only underwater), in small spots on the bed of at most 8 blocks.
                 if (c.Water >= 0 && ClaySpot(x, z)) return BlockType.Clay;
-                return BlockType.Sand;
+                return c.Biome == Biome.Stonelands ? BlockType.SoftStone : BlockType.Sand;   // the stonelands have no sand, even at the water
             }
+            if (c.Raised > 0) return BlockType.Basalt;                  // a volcano's cone
             float snow = SnowLine + 5f * Noise.Fbm(x / 40f, z / 40f, snowSeed, 2);
             if (h >= snow) return BlockType.Snow;
             int slope = System.Math.Max(System.Math.Max(System.Math.Abs(h - hE), System.Math.Abs(h - hW)),
                                         System.Math.Max(System.Math.Abs(h - hN), System.Math.Abs(h - hS)));
             if (slope >= 3 || (h > SnowLine - 14 && slope >= 2)) return BlockType.SoftStone; // bare rock on cliffs
-            return BlockType.Grass;
+            if ((c.Biome == Biome.Mountains || c.Biome == Biome.Hills) && h >= BiomeSettings.PeakStone) return BlockType.SoftStone;   // stony peaks
+            return BiomeSettings.Surface[(int)c.Biome];
         }
 
         // Clay spots: one per ClayCell x ClayCell square at most, 4 to 8 blocks around a centre that keeps 2 blocks
@@ -332,9 +362,11 @@ namespace Autonomia
             return false;
         }
 
-        /// <summary>The block that goes under the surface block, down to DirtDepth.</summary>
-        static BlockType UnderFor(BlockType surface)
+        /// <summary>The block that goes under the surface block, down to DirtDepth (the biome's own list for its own surface).</summary>
+        static BlockType UnderFor(BlockType surface, Biome biome)
         {
+            if (surface == BlockType.Basalt) return BlockType.Basalt;
+            if (surface == BiomeSettings.Surface[(int)biome]) return BiomeSettings.Under[(int)biome];
             switch (surface)
             {
                 case BlockType.Grass: return BlockType.Dirt;
@@ -371,8 +403,10 @@ namespace Autonomia
                     var col = cols[i];
                     int h = col.Ground;
                     var surface = SurfaceAt(c.X * S + x, c.Z * S + z, col, cols[i + 1].Ground, cols[i - 1].Ground, cols[i + G].Ground, cols[i - G].Ground);
-                    var under = UnderFor(surface);
-                    int underDepth = surface == BlockType.Sand || surface == BlockType.Clay ? 2 : DirtDepth;
+                    var under = UnderFor(surface, col.Biome);
+                    int underDepth = surface == BlockType.Basalt ? col.Raised + BiomeSettings.BasaltRoots
+                                   : surface == BiomeSettings.Surface[(int)col.Biome] ? BiomeSettings.UnderDepth[(int)col.Biome]
+                                   : surface == BlockType.Sand || surface == BlockType.Clay ? 2 : DirtDepth;
 
                     StoneLayers(c.X * S + x, c.Z * S + z, out int hardTop, out int softBottom);
                     int ci = x + z * S;
@@ -415,6 +449,7 @@ namespace Autonomia
 
             ScatterPebbles(c, cols, G);
             Forage.Stamp(c, this);   // berry bushes on the plains, sticks on the ground (Nature/Forage.cs)
+            BiomeDecor.Stamp(c, this, cols, G);   // ice, cactus, desert oil, tall grass and flowers, ore outcrops (World/BiomeDecor.cs)
         }
 
         // Flint only lies near water (Oliver): up to FlintReach blocks from it, most at lakes and ponds.
@@ -476,12 +511,14 @@ namespace Autonomia
                     if (col.Water >= 0 || h + 1 >= Chunk.H) continue;
                     var top = (BlockType)c.Blocks[Chunk.Index(x, h, z)];
                     if (c.Blocks[Chunk.Index(x, h + 1, z)] != (byte)BlockType.Air) continue;
-                    if (top != BlockType.Grass && top != BlockType.Dirt && top != BlockType.Sand && top != BlockType.Clay) continue;
+                    bool stonelands = col.Biome == Biome.Stonelands && top == BlockType.SoftStone;   // bare stone ground: iron pebbles too
+                    if (top != BlockType.Grass && top != BlockType.Dirt && top != BlockType.Sand && top != BlockType.Clay && !stonelands) continue;
                     int wx = c.X * S + x, wz = c.Z * S + z;
                     uint r = Noise.Mix(pebbleSeed ^ Noise.Mix((uint)wx * 0x8da6b343u ^ (uint)wz * 0xd8163841u));
                     uint roll = r % 8000u;
                     BlockType put = BlockType.Air;
-                    if (roll == 0 && top == BlockType.Grass) put = BlockType.IronPebble;            // 1 in 8000
+                    if (roll == 0 && (top == BlockType.Grass || stonelands)) put = BlockType.IronPebble;            // 1 in 8000
+                    else if (stonelands) continue;
                     else
                     {
                         // 1 in 20 right at a lake or pond, fading out FlintReach blocks away; rivers half that

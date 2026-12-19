@@ -172,12 +172,14 @@ namespace Autonomia.EditorTools
             const ItemId I = ItemId.IronIngot, C = ItemId.CopperIngot, P = ItemId.IronPlate, E = ItemId.ElectronicCircuit, G = ItemId.IronGear, M = ItemId.MachineCasing;
             var pipe = Recipes.Match(Grid(3, I, BlockType.Glass, I), 3);
             Check(pipe != null && pipe.Output == (ushort)BlockType.TransportPipe && pipe.Count == 4, "iron, glass, iron make 4 item pipes");
-            var fluidPipe = Recipes.Match(Grid(3, C, BlockType.Glass, C), 3);
-            Check(fluidPipe != null && fluidPipe.Output == (ushort)BlockType.FluidPipe && fluidPipe.Count == 4, "copper, glass, copper make 4 fluid pipes");
+            var fluidPipe = Recipes.Match(Grid(2, BlockType.TransportPipe, ItemId.CactusSubstance), 2);
+            Check(fluidPipe != null && fluidPipe.Output == (ushort)BlockType.FluidPipe && fluidPipe.Count == 1, "an item pipe and cactus substance make a waterproof pipe");
+            Check(Recipes.Match(Grid(3, C, BlockType.Glass, C), 3) == null, "copper and glass no longer make a liquid pipe");
+            Check(Recipes.SmeltFor((ushort)BlockType.Cactus)?.Output == (ushort)ItemId.CactusSubstance, "cactus smelts into cactus substance");
             Check(Recipes.Match(Grid(3, P, E, P, G, M, G), 3)?.Output == (ushort)BlockType.ItemPump,
                   "item pump: 2 plates, a circuit, 2 gears and a machine casing");
-            Check(Recipes.Match(Grid(3, P, E, P, G, M, G, null, BlockType.FluidPipe), 3)?.Output == (ushort)BlockType.FluidPump,
-                  "fluid pump: the item pump recipe with a fluid pipe under it");
+            Check(Recipes.Match(Grid(3, P, ItemId.AdvancedCircuit, P, G, M, G, null, BlockType.FluidPipe), 3)?.Output == (ushort)BlockType.FluidPump,
+                  "fluid pump (tier 2): plates, an advanced circuit, gears, a casing and a waterproof pipe under it");
             Check(Recipes.Match(Grid(3, P, BlockType.Glass, P, BlockType.Glass, null, BlockType.Glass, P, BlockType.Glass, P), 3)?.Output == (ushort)BlockType.FluidTank,
                   "tank: iron plates in the corners, glass on the sides");
             foreach (var id in new[] { BlockType.TransportPipe, BlockType.FluidPipe, BlockType.FluidTank, BlockType.FluidPump })

@@ -177,6 +177,12 @@ namespace Autonomia
 
             // Tin and cobaltine are strip-mining ores: no structure may open a vein to the air or cut one.
             OreGenerator.ClearStripOre(c, ox - 1, floorY - 1, oz - 1, ox + size.x, floorY + size.y, oz + size.z);
+            // Surface dungeons clear the grass, flowers, cacti and pebbles off their ground.
+            if (!buried)
+                for (int z = oz; z < oz + size.z; z++)
+                    for (int x = ox; x < ox + size.x; x++)
+                        for (int y = c.GroundAt(x, z) + 1; y <= floorY + size.y && y < Chunk.H; y++)
+                            if (Clearable(At(x, y, z))) c.Blocks[Chunk.Index(x, y, z)] = (byte)BlockType.Air;
 
             // Lowest listed y per column, for the foundation under surface dungeons.
             var lowest = buried ? null : new int[S * S];
@@ -231,6 +237,9 @@ namespace Autonomia
         /// </summary>
         static int Slope(StructureKind kind) => kind == StructureKind.GoblinFort ? 4 : 3;
 
+        /// <summary>Small things on the ground a surface dungeon simply clears away: pebbles, sticks, tall grass, flowers, cacti.</summary>
+        static bool Clearable(BlockType t) => BlockInfo.IsPebble(t) || BlockInfo.IsPlant(t) || t == BlockType.Cactus;
+
         static bool SurfaceFits(Chunk c, StructureBlueprint bp, int ox, int oz, int surface)
         {
             var size = bp.Size;
@@ -246,7 +255,7 @@ namespace Autonomia
                     for (int y = ground + 1; y <= ground + 14 && y < Chunk.H; y++)
                     {
                         var t = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
-                        if (t != BlockType.Air && !BlockInfo.IsPebble(t)) { LastReject = "something stands there (" + t + ")"; return false; }
+                        if (t != BlockType.Air && !Clearable(t)) { LastReject = "something stands there (" + t + ")"; return false; }
                     }
                 }
             return true;

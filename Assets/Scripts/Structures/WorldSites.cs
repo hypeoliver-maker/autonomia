@@ -121,7 +121,7 @@ namespace Autonomia
                     if (!BlockInfo.IsSolid(At(x, y, z))) return;
                 if (buried && z > oz) continue;
                 for (int y = ground + 1; y <= ground + 7; y++)
-                    if (At(x, y, z) != BlockType.Air && !BlockInfo.IsPebble(At(x, y, z))) return;
+                    if (At(x, y, z) != BlockType.Air && !BlockInfo.IsPebble(At(x, y, z)) && !BlockInfo.IsPlant(At(x, y, z))) return;   // tall grass and flowers are fine
             }
 
             var origin = new Vector3Int(c.X * S + ox, floor, c.Z * S + oz);
@@ -132,6 +132,10 @@ namespace Autonomia
             var machines = Machines.Instance;
             // Tin and cobaltine are strip-mining ores: the site (and its stairs) may not open a vein to the air or cut one.
             OreGenerator.ClearStripOre(c, ox - 1, floor - 1, 0, ox + bp.Size.x, Mathf.Max(floor + bp.Size.y, surface + 3), oz + bp.Size.z);
+            for (int z = 0; z <= oz + bp.Size.z && z < S; z++)          // no tall grass or flowers left standing inside
+                for (int x = Mathf.Max(0, ox - 1); x <= ox + bp.Size.x && x < S; x++)
+                    for (int y = c.GroundAt(x, z) + 1; y <= c.GroundAt(x, z) + 7 && y < Chunk.H; y++)
+                        if (BlockInfo.IsPlant(At(x, y, z))) Set(x, y, z, BlockType.Air);
             foreach (var block in bp.Blocks)
             {
                 var p = block.Pos;

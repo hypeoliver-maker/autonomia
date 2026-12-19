@@ -169,14 +169,21 @@ namespace Autonomia
             if (c.Water >= 0)
             {
                 col = Color.Lerp(Shallow, Deep, Mathf.Clamp01((c.Water - c.Ground) / 7f));
+                if (c.Biome == Biome.Snow) col = Color.Lerp(col, new Color(0.80f, 0.90f, 0.97f), 0.75f);   // frozen over
                 relief *= 0.25f;
             }
             else
             {
                 int h = c.Ground - WorldGenerator.WaterLevel;
                 if (c.Shore || h <= 1) col = Sand;
+                else if (c.Raised > 0) col = new Color(0.20f, 0.20f, 0.23f);                         // a volcano's basalt
+                else if (c.Biome == Biome.Snow) col = Snow;
+                else if (c.Biome == Biome.Desert) col = Sand;
+                else if (c.Biome == Biome.Stonelands) col = Rock;
                 else if (h >= 46) col = Snow;
                 else if (h >= 30) col = Color.Lerp(Rock, Snow, Mathf.Clamp01((h - 30) / 16f) * 0.5f);
+                else if (c.Biome == Biome.OakForest || c.Biome == Biome.SpruceForest)
+                    col = Color.Lerp(High, new Color(0.10f, 0.30f, 0.14f), c.Biome == Biome.SpruceForest ? 0.75f : 0.45f);   // forests darker
                 else col = Color.Lerp(Low, High, Mathf.Clamp01(h / 22f));
             }
             float k = 1f + relief;

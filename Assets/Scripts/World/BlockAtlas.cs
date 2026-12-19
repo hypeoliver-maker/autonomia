@@ -837,6 +837,7 @@ namespace Autonomia
             for (int i = 0; i < BlockInfo.StoneTiles; i++) painter.Paint(BlockInfo.StoneTileStart + i, pixels);
             painter.Paint(BlockInfo.BerryBushTile, pixels);
             painter.Paint(BlockInfo.RubyOreTile, pixels);
+            BiomeTiles.PaintInto(pixels, Size);   // ice, basalt, cactus, flower (World/BiomeTiles.cs)
 
             int size = detailed ? Size : Tile;
             int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(Size, 2)) : 1;

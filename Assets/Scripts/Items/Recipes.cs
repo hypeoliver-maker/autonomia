@@ -109,18 +109,20 @@ namespace Autonomia
 
             // Pipes (Machines/ItemTransport.cs, FluidTransport.cs): cheap, so long runs are easy to build.
             Shaped(1, B(BlockType.TransportPipe), 4, new[] { "IGI" }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass));
-            Shaped(1, B(BlockType.FluidPipe), 4, new[] { "CGC" }, 'C', I(ItemId.CopperIngot), 'G', B(BlockType.Glass));
+            // Waterproof pipe (the block is FluidPipe): an item pipe sealed with cactus substance from the desert. Only these carry liquids.
+            Shapeless(1, B(BlockType.FluidPipe), 1, B(BlockType.TransportPipe), I(ItemId.CactusSubstance));
             Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
             Shaped(2, B(BlockType.Quarry), 1, new[] { "GAG", "MDM", "CBC" },
                 'G', I(ItemId.IronGear), 'A', I(ItemId.AdvancedCircuit), 'M', I(ItemId.MachineCasing),
                 'D', I(ItemId.IndustrialDrill), 'C', I(ItemId.DenseCopperCoil), 'B', B(BlockType.BatteryBox));
 
-            // Pumps: 2 gears, a circuit, a machine casing and 2 iron plates; the fluid pump adds a fluid pipe.
+            // Pumps: 2 gears, a circuit, a machine casing and 2 iron plates. The fluid pump is tier 2 (Oliver: desert surface
+            // oil must not give oil early): it takes an advanced circuit (like the quarry) and a waterproof pipe.
             Shaped(1, B(BlockType.ItemPump), 1, new[] { "PEP", "GMG" },
                 'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing));
-            Shaped(1, B(BlockType.FluidPump), 1, new[] { "PEP", "GMG", ".F." },
-                'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
+            Shaped(2, B(BlockType.FluidPump), 1, new[] { "PAP", "GMG", ".F." },
+                'P', I(ItemId.IronPlate), 'A', I(ItemId.AdvancedCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
                 'F', B(BlockType.FluidPipe));
 
             // ---- tier 1: power ----
@@ -153,6 +155,7 @@ namespace Autonomia
             // A rubber log gives 1 rubber, at the same heat as iron: it is the slow, costly way.
             // The tree tap's raw rubber (below) stays the cheap way: 0.3 heat each, but only a few per day.
             Smelt(B(BlockType.RubberLog), I(ItemId.Rubber), heat: 1f);
+            Smelt(B(BlockType.Cactus), I(ItemId.CactusSubstance), heat: 0.6f);   // desert cactus -> waterproofing for pipes
             Smelt(I(ItemId.IronPebble), I(ItemId.IronIngot), heat: 1f);
             Smelt(I(ItemId.IronOreChunk), I(ItemId.IronIngot), heat: 1f);
             Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot), heat: 0.8f);

@@ -60,19 +60,22 @@ namespace Autonomia
             g.FindSpawn(out spawnX, out spawnZ);
         }
 
-        /// <summary>0 = open plains, 1 = deep forest. Smoothly changes over a few hundred blocks.</summary>
-        public static float Forestness(int x, int z) => SmoothStep(0.02f, 0.20f, Noise.Fbm(x / 130f, z / 130f, forestSeed, 2));
+        /// <summary>0 = open land, 1 = deep oak or spruce forest (from the biome map; blends over the border).</summary>
+        public static float Forestness(int x, int z) => cachedGen != null ? cachedGen.Biomes.Mix(x, z).Forest : 0f;
 
-        /// <summary>Chance (0..1) that the 8x8 cell around this spot holds a tree.</summary>
-        static float Chance(WorldGenerator g, int x, int z)
+        /// <summary>
+        /// Chance (0..1) that the 8x8 cell around this spot holds a tree: the biome's own chance (World/BiomeSettings.cs
+        /// TreeChance: dense oak and spruce forests, a few trees on the plains and in the snow, none in the desert,
+        /// the stonelands or on mountains), blended across borders.
+        /// </summary>
+        static float Chance(WorldGenerator g, int x, int z, in BiomeMix mix)
         {
-            float forest = Forestness(x, z);
-            float p = Mathf.Lerp(PlainsChance, ForestChance, forest);
+            float p = mix.TreeChance;
             // Treeless stretches of plains (not inside forests).
             float bare = SmoothStep(-0.10f, -0.22f, Noise.Fbm(x / 190f, z / 190f, bareSeed, 2));
-            p *= 1f - bare * (1f - forest);
+            p *= 1f - bare * (1f - mix.Forest);
             // No trees on mountains.
-            p *= 1f - SmoothStep(0.05f, 0.25f, g.Mountains(x, z));
+            p *= 1f - SmoothStep(0.05f, 0.25f, mix.Mountain);
             return p;
         }
 
@@ -148,9 +151,11 @@ namespace Autonomia
                     int az = cz * Cell + 1 + (int)((h >> 16) % 6u);
                     if (ax < 3 || az < 3 || ax >= WorldSettings.SizeBlocks - 4 || az >= WorldSettings.SizeBlocks - 4) continue;
 
+                    var mix = g.Biomes.Mix(ax, az);
+                    if (mix.Main == Biome.Stonelands) continue;                // bare stone: no trees at all
                     bool grove = InRubberGrove(ax, az);
-                    if (grove) { if ((h & 0xFF) >= 220) continue; }            // most cells in a grove grow one
-                    else if ((h & 0xFF) / 256f >= Chance(g, ax, az)) continue;
+                    if (grove) { if ((h & 0xFF) >= 220) continue; }            // most cells in a grove grow one (same in every biome)
+                    else if ((h & 0xFF) / 256f >= Chance(g, ax, az, mix)) continue;
 
                     float dxs = ax - spawnX, dzs = az - spawnZ;
                     if (dxs * dxs + dzs * dzs < SpawnClearRadius * SpawnClearRadius) continue;
@@ -159,8 +164,10 @@ namespace Autonomia
                     if (!FindGround(g, ax, az, out ground)) continue;
                     if (g.Caves.NearEntranceMouth(ax, az, 3)) continue; // never on top of a cave mouth
 
-                    // Pines on high ground and in pine groves; oaks everywhere else.
-                    bool pine = !grove && (ground > WorldGenerator.WaterLevel + 20 || Noise.Fbm(ax / 90f, az / 90f, speciesSeed, 2) > 0.08f);
+                    // Spruce (pine) in the spruce forest and the snow, oaks in the oak forest and on the plains; on hills
+                    // and mountains spruce high up. Rubber trees keep their own (oak) shape everywhere.
+                    bool pine = !grove && (BiomeSettings.Spruce[(int)mix.Main]
+                        || ((mix.Main == Biome.Hills || mix.Main == Biome.Mountains) && ground > WorldGenerator.WaterLevel + 20));
                     var species = pine ? TreeSpecies.Pine : TreeSpecies.Oak;
                     var tree = TreeBlueprint.Generate(species, unchecked((int)(h >> 4)));
                     // Rubber trees only in their groves (place a tree tap on them for raw rubber).

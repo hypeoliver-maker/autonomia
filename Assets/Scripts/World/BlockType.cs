@@ -107,6 +107,14 @@ namespace Autonomia
         WoodRoofSouth = 86,      // ... rising toward -z
         WoodRoofWest = 87,       // ... rising toward -x
         RubyOre = 89,            // a rare red gem in the soft stone (veins of 1-2): drops a ruby, no smelting (88 is taken)
+        // Biomes (World/Biomes.cs, World/BiomeDecor.cs).
+        Ice = 90,                // frozen patches and frozen water in the snow biome
+        Basalt = 91,             // volcanoes in the snow biome; a chisel cuts it like marble
+        PolishedBasalt = 92,
+        BasaltBricks = 93,
+        Cactus = 94,             // desert: smelt it into cactus substance (waterproof pipes)
+        TallGrass = 95,          // plains: a tuft of tall grass (not solid)
+        Flower = 96,             // plains: a small flower (not solid)
     }
 
     public static class BlockInfo
@@ -122,7 +130,9 @@ namespace Autonomia
         /// <summary>The ripe berry bush (leaves with red berries, BlockAtlas.Painter.Berries), after the stone tiles.</summary>
         public const int BerryBushTile = StoneTileStart + StoneTiles;
         public const int RubyOreTile = BerryBushTile + 1;
-        public const int TileCount = RubyOreTile + 1;
+        /// <summary>Biome tiles (World/BiomeTiles.cs): ice, basalt, polished basalt, basalt bricks, cactus side, cactus top, flower.</summary>
+        public const int BiomeTileStart = RubyOreTile + 1, BiomeTiles = 7;
+        public const int TileCount = BiomeTileStart + BiomeTiles;
 
         // Atlas tiles: 0 grass top, 1 grass side, 2 dirt, 3 stone, 4 water, 5 sand, 6 clay, 7 snow,
         // 8 coal ore, 9 iron ore, 10 copper ore, 11 tin ore, 12 zinc ore, 13 nickel ore, 14 gold ore,
@@ -204,6 +214,13 @@ namespace Autonomia
                 case BlockType.RubyOre: return RubyOreTile;
                 case BlockType.BerryBushPicked: return 22;   // plain leaves
                 case BlockType.LooseStick: return 20;        // log bark
+                case BlockType.Ice: return BiomeTileStart;
+                case BlockType.Basalt: return BiomeTileStart + 1;
+                case BlockType.PolishedBasalt: return BiomeTileStart + 2;
+                case BlockType.BasaltBricks: return BiomeTileStart + 3;
+                case BlockType.Cactus: return face < 2 ? BiomeTileStart + 5 : BiomeTileStart + 4;
+                case BlockType.TallGrass: return 0;          // grass top
+                case BlockType.Flower: return BiomeTileStart + 6;
                 default: return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
             }
         }
@@ -224,7 +241,10 @@ namespace Autonomia
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick;
 
         /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
-        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type);
+        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type);
+
+        /// <summary>Tall grass and flowers: drawn as blades and a stem (ChunkMesherPlants.cs), walked through, broken at a touch.</summary>
+        public static bool IsPlant(BlockType type) => type == BlockType.TallGrass || type == BlockType.Flower;
 
         /// <summary>A berry bush, ripe or picked clean.</summary>
         public static bool IsBerryBush(BlockType type) => type == BlockType.BerryBush || type == BlockType.BerryBushPicked;
@@ -286,8 +306,11 @@ namespace Autonomia
         /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
         public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type);
 
-        /// <summary>Marble, sandstone and everything cut from them.</summary>
-        public static bool IsBuildingStone(BlockType type) => type >= BlockType.Marble && type <= BlockType.ChiseledSandstone;
+        /// <summary>Marble, sandstone, basalt and everything cut from them.</summary>
+        public static bool IsBuildingStone(BlockType type) => (type >= BlockType.Marble && type <= BlockType.ChiseledSandstone) || IsBasalt(type);
+
+        /// <summary>Basalt and its cut forms (polished, bricks).</summary>
+        public static bool IsBasalt(BlockType type) => type >= BlockType.Basalt && type <= BlockType.BasaltBricks;
 
         /// <summary>What a chisel turns this block into (cycling through its family), or Air if it cannot be carved.</summary>
         public static BlockType NextCarving(BlockType type)
@@ -296,6 +319,8 @@ namespace Autonomia
                 return type == BlockType.ChiseledMarble ? BlockType.Marble : type + 1;
             if (type >= BlockType.Sandstone && type <= BlockType.ChiseledSandstone)
                 return type == BlockType.ChiseledSandstone ? BlockType.Sandstone : type + 1;
+            if (IsBasalt(type))
+                return type == BlockType.BasaltBricks ? BlockType.Basalt : type + 1;
             return BlockType.Air;
         }
     }
