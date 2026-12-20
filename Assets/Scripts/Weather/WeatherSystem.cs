@@ -66,8 +66,9 @@ namespace Autonomia
                 return;
             }
 
-            if (Time.time >= nextChange) PickNext();
-            if (gm.Player.DevMode && Input.GetKeyDown(KeyCode.F6)) { Current = (Kind)(((int)Current + 1) % 4); nextChange = Time.time + 240f; gm.ShowToast("Weather: " + Current); }
+            if (Net.IsClient) { if (Remote.HasValue) Current = Remote.Value; }   // the host decides the weather (Net/NetClient.cs)
+            else if (Time.time >= nextChange) PickNext();
+            if (gm.Player.DevMode && Net.IsAuthority && Input.GetKeyDown(KeyCode.F6)) { Current = (Kind)(((int)Current + 1) % 4); nextChange = Time.time + 240f; gm.ShowToast("Weather: " + Current); }
             Fade(Current, 0.25f);
 
             exposureTimer -= Time.deltaTime;
@@ -82,6 +83,9 @@ namespace Autonomia
         }
 
         float exposureTarget = 1f;
+
+        /// <summary>A joined friend's game: the weather the host has (null until the first clock message).</summary>
+        public static Kind? Remote;
 
         void PickNext()
         {

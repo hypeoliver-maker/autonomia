@@ -64,8 +64,12 @@ namespace Autonomia
             colour = ItemInfo.Colour(id);
         }
 
+        /// <summary>How many strikes have been shown in this game (tests).</summary>
+        public static int Shown;
+
         internal void Hit(bool finished)
         {
+            Shown++;
             SetShape();
             heat = finished ? 1f : .85f;
             punch = 1;

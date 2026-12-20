@@ -1,0 +1,99 @@
+using System;
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Everything that belongs to one player rather than to the world: inventory and hotbar, the item on the cursor,
+    /// the hand and workbench crafting grids, the open panel, where they stand and look, crouch, dev mode and drill mode.
+    /// Every game has one for its own player (GameManager.Local). The host also keeps one for each connected friend
+    /// and runs their requests "as" that player (GameManager.ActAs), so the existing game code serves everyone.
+    /// </summary>
+    public sealed class PlayerState
+    {
+        public readonly bool IsLocal;
+        public ulong ClientId;            // Netcode client id (host side, remote players only)
+        public string Id = "";            // stable id across sessions (saved), see NetSession.PlayerId
+        public string Name = "Player";
+
+        public readonly Inventory Inventory = new Inventory();
+        public ItemStack Held;            // the stack on the mouse cursor while a panel is open
+        public readonly ItemStack[] Grid2 = new ItemStack[4];   // inventory crafting grid
+        public readonly ItemStack[] Grid3 = new ItemStack[9];   // crafting table grid
+
+        public UiScreen Screen;
+        public Vector3Int OpenEntity;     // the block entity whose panel is open (Screen == Machine)
+
+        // Remote players: last reported pose and state (the local player reads these from PlayerController instead).
+        public Vector3 Position;
+        public float Yaw, Pitch;
+        public bool Crouching, DevMode;
+        public int Health = PlayerHealth.Max, Hunger = PlayerHunger.Max;
+        public DrillMode Drill;
+        public bool Dead;
+
+        // Host side bookkeeping for remote players.
+        public int AckSeq;                // the last UI op the host applied for this player
+        public int SentHash;              // hash of the inventory the client last got
+        public float NextEntitySync;
+        public bool PebbleClick;          // a right click was used up by Use (no placing until the button is pressed again)
+        public bool Welcomed;
+        /// <summary>Host: when an enemy last hurt this friend (half a second of safety after a hit, as for the host).</summary>
+        public float LastHurt = -10f;
+        /// <summary>Host: this friend was sent bolts last time (so one empty message follows when they are gone).</summary>
+        public bool BoltsShown;
+        /// <summary>Host: what this friend knows of the machines near them (Machines/MachinesNet.cs) and which chunks' liquid levels.</summary>
+        public readonly System.Collections.Generic.Dictionary<int, int> SentPipeItems = new System.Collections.Generic.Dictionary<int, int>();
+        public readonly System.Collections.Generic.Dictionary<Vector3Int, int> SentLooks = new System.Collections.Generic.Dictionary<Vector3Int, int>();
+        public readonly System.Collections.Generic.HashSet<int> LevelChunks = new System.Collections.Generic.HashSet<int>();
+        /// <summary>Host: the drops this friend has been told about, as last sent (only changes are sent).</summary>
+        public readonly System.Collections.Generic.Dictionary<int, (Vector3 pos, int count, ushort item, bool moving)> SentDrops =
+            new System.Collections.Generic.Dictionary<int, (Vector3, int, ushort, bool)>();
+
+        public PlayerState(bool isLocal) { IsLocal = isLocal; }
+
+        /// <summary>Where the eyes are (remote players).</summary>
+        public Vector3 Eye => Position + Vector3.up * (Crouching ? 1.32f : 1.62f);
+
+        /// <summary>Look direction from yaw and pitch (remote players).</summary>
+        public Vector3 Look => Quaternion.Euler(Pitch, Yaw, 0f) * Vector3.forward;
+
+        public void ClearUi()
+        {
+            Held = default;
+            Array.Clear(Grid2, 0, Grid2.Length);
+            Array.Clear(Grid3, 0, Grid3.Length);
+            Screen = UiScreen.None;
+        }
+
+        /// <summary>A cheap fingerprint of inventory, cursor and grids, so the host only sends what changed.</summary>
+        public int StateHash()
+        {
+            unchecked
+            {
+                int h = 17;
+                foreach (var s in Inventory.Slots) h = h * 31 + Hash(s);
+                h = h * 31 + Hash(Held);
+                foreach (var s in Grid2) h = h * 31 + Hash(s);
+                foreach (var s in Grid3) h = h * 31 + Hash(s);
+                return h;
+            }
+        }
+
+        static int Hash(ItemStack s) { unchecked { return s.IsEmpty ? 0 : (s.id * 7919) ^ (s.count * 104729) ^ (s.wear * 31); } }
+    }
+
+    /// <summary>
+    /// Saved per player by the host, so a friend who rejoins gets their inventory and position back.
+    /// The host's own player stays in the old top-level save fields (older saves keep loading).
+    /// </summary>
+    [Serializable]
+    public class PlayerSave
+    {
+        public string id, name;
+        public float x, y, z, yaw;
+        public int health, hunger, selected;
+        public bool dev;
+        public ItemStack[] items;
+    }
+}

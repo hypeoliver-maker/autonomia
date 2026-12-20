@@ -52,13 +52,14 @@ namespace Autonomia
                     int i = System.Array.IndexOf(rates,Machines.PumpInterval(m));
                     if (i < 0) i = System.Array.IndexOf(rates,Machines.DefaultPumpInterval);
                     Text(At(area,10,4,270,24),"Transfer interval",15,Ink,-1,true);
+                    int was = i;
                     if (Button(At(area,10,37,42,34),"<",false,i>0)) i--;
                     if (Button(At(area,248,37,42,34),">",false,i<rates.Length-1)) i++;
-                    m.Interval = rates[Mathf.Clamp(i,0,rates.Length-1)];
-                    Text(At(area,54,37,192,34),$"1 item / {m.Interval:0.#} s",16,Ink,0,true);
-                    Text(At(area,296,37,162,34),$"{Machines.ItemPumpW(m.Interval):0} W",16,Moss,1,true);
+                    if (i != was) ContainerOps.Run(new UiOp { Kind = UiOpKind.PumpInterval, Value = rates[Mathf.Clamp(i,0,rates.Length-1)] });   // through the host in multiplayer
+                    Text(At(area,54,37,192,34),$"1 item / {Machines.PumpInterval(m):0.#} s",16,Ink,0,true);
+                    Text(At(area,296,37,162,34),$"{Machines.ItemPumpW(Machines.PumpInterval(m)):0} W",16,Moss,1,true);
                     Text(At(area,10,90,116,24),"Transfer",14,Muted,-1);
-                    Meter(At(area,108,95,350,16),m.Progress/m.Interval,false);
+                    Meter(At(area,108,95,350,16),m.Progress/Machines.PumpInterval(m),false);
                     break;
                 }
                 case BlockType.FluidPump:
@@ -101,7 +102,7 @@ namespace Autonomia
                             var cell = At(area,10+col*47,1+row*47,44,44);
                             bool inside = Machines.InWorld(home + new Vector2Int(dx,dz));
                             bool kept = inside && Machines.Keeps(m,dx,dz);
-                            if (Button(cell,"",kept,inside)) Machines.ToggleChunk(m,dx,dz);
+                            if (Button(cell,"",kept,inside)) ContainerOps.Run(new UiOp { Kind = UiOpKind.TotemToggle, Index = dx, Extra = dz });
                             if (kept) Fill(Inset(cell,9),Green);
                             if (dx == 0 && dz == 0) Icon(Inset(cell,kept?11:7),(ushort)BlockType.ChunkTotem);
                         }

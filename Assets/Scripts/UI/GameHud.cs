@@ -16,8 +16,7 @@ namespace Autonomia
         // pause menu
         bool showOptions;
         readonly TitleScreen title = new TitleScreen();
-        // inventory
-        ItemStack held;
+        // inventory: the cursor stack belongs to the local player (gm.Local.Held, Net/PlayerState.cs)
         float nextReturnCheck;
 
         // 9 x 8 heart shape, top row first.
@@ -91,7 +90,10 @@ namespace Autonomia
 
         public void ReturnItems()
         {
+            // A joined friend: the host puts the cursor stack and grids back into the real inventory (Net/ContainerOps.cs).
+            if (Net.IsClient) { ContainerOps.Run(new UiOp { Kind = UiOpKind.ReturnItems }); return; }
             var pending = gm.CurrentWorld.Data.pendingReturns ??= new System.Collections.Generic.List<ItemStack>();
+            ref var held = ref gm.Local.Held;
             if (!held.IsEmpty) { pending.Add(held); held = default; }
             ContainerUI.CollectGrids(pending);
             RestorePendingItems();
@@ -212,7 +214,7 @@ namespace Autonomia
 
         // ---------- inventory ----------
 
-        void DrawInventory(float s) => ContainerUI.Draw(gm, ref held, s);
+        void DrawInventory(float s) => ContainerUI.Draw(gm, ref gm.Local.Held, s);
 
         // ---------- info / pause / death ----------
 
@@ -232,7 +234,7 @@ namespace Autonomia
                 return;
             }
 
-            float w = 440f * s, h = (gm.Player.DevMode ? 532f : 470f) * s;
+            float w = 440f * s, h = (gm.Player.DevMode ? 532f : 470f) * s + (Net.Online ? 124f : 62f) * s;
             var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             UiKit.Panel(r);
             float x = r.x + 30f * s, y = r.y + 18f * s, bw = w - 60f * s, bh = 50f * s, gap = 12f * s;
@@ -243,7 +245,20 @@ namespace Autonomia
             y += bh + gap;
             if (UiKit.Button(new Rect(x, y, bw, bh), "Options")) { OptionsMenu.Reset(); showOptions = true; }
             y += bh + gap;
-            if (UiKit.Button(new Rect(x, y, bw, bh), "Save game")) gm.SaveNow();
+            // Multiplayer (Assets/Scripts/Net/): open this world to friends, or show the code they join with.
+            var net = NetSession.Instance;
+            if (Net.IsClient) GUI.Label(new Rect(x, y, bw, bh), "Playing in a friend's world (the host saves it)", UiKit.Center);
+            else if (Net.IsHost && net != null)
+                GUI.Label(new Rect(x, y, bw, bh), (net.UsingRelay ? "Join code:  <b>" : "Friends join with IP:  <b>") + net.JoinCode + "</b>   (" + (NetServer.Instance?.Count ?? 0) + " joined)", UiKit.Center);
+            else if (net != null && UiKit.Button(new Rect(x, y, bw, bh), net.Busy ? "Opening to friends..." : "Open to friends (host)", !net.Busy)) net.Host();
+            y += bh + gap;
+            // Debugging: make this game's connection slow and lossy (Net/NetSim.cs). Off, 80 ms 2%, 200 ms 5%.
+            if (Net.Online)
+            {
+                if (UiKit.Button(new Rect(x, y, bw, bh), NetSim.Label)) NetSim.Cycle();
+                y += bh + gap;
+            }
+            if (UiKit.Button(new Rect(x, y, bw, bh), "Save game", !Net.IsClient)) gm.SaveNow();
             y += bh + gap;
             bool dev = gm.Player.DevMode;
             if (UiKit.Button(new Rect(x, y, bw, bh), dev ? "Dev mode: ON" : "Dev mode: OFF")) gm.SetDevMode(!dev);
@@ -251,7 +266,7 @@ namespace Autonomia
             if (dev && UiKit.Button(new Rect(x, y, bw, bh), "Dev kit: 64 cheeseburgers + quantum drill")) gm.GiveDevKit();
             if (dev) y += bh + gap;
             y += 10f * s;
-            if (UiKit.Button(new Rect(x, y, bw, bh), "Save and quit to title")) gm.ExitToTitle();
+            if (UiKit.Button(new Rect(x, y, bw, bh), Net.IsClient ? "Leave world" : "Save and quit to title")) gm.ExitToTitle();
             DrawSaveError(y + bh + 6f * s, s);
         }
 

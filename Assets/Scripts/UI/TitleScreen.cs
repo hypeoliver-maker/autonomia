@@ -6,7 +6,11 @@ namespace Autonomia
     /// <summary>Title menu: Play (world list with create / delete), Options, Quit.</summary>
     public sealed class TitleScreen
     {
-        enum Page { Main, Worlds, Create, Options }
+        enum Page { Main, Worlds, Create, Options, Join }
+
+        // Multiplayer (Assets/Scripts/Net/): join a friend's world by code, or host one of your own worlds.
+        string joinCode = "", playerName;
+        bool hostOnEnter;
 
         Page page = Page.Main;
         List<WorldInfo> worlds = new List<WorldInfo>();
@@ -52,7 +56,43 @@ namespace Autonomia
                 case Page.Worlds: DrawWorlds(gm, s); break;
                 case Page.Create: DrawCreate(gm, s); break;
                 case Page.Options: if (OptionsMenu.Draw()) Go(Page.Main); break;
+                case Page.Join: DrawJoin(s); break;
             }
+        }
+
+        /// <summary>Join game: your name and the friend's join code (or IP address). Minimal on purpose; styled later.</summary>
+        void DrawJoin(float s)
+        {
+            var net = NetSession.Instance;
+            playerName ??= NetSession.PlayerName;
+            float w = Mathf.Min(560f * s, Screen.width - 40f), h = 420f * s;
+            var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
+            UiKit.Panel(r);
+            float pad = 28f * s, x = r.x + pad, cw = w - 2 * pad, y = r.y + 14f * s, fh = 40f * s;
+            GUI.Label(new Rect(x, y, cw, 44f * s), "Join game", UiKit.Heading);
+            y += 62f * s;
+            GUI.Label(new Rect(x, y, cw, 26f * s), "Your name", UiKit.Left);
+            y += 28f * s;
+            playerName = GUI.TextField(new Rect(x, y, cw, fh), playerName, 20);
+            y += fh + 14f * s;
+            GUI.Label(new Rect(x, y, cw, 26f * s), "Join code from the host (or their IP address)", UiKit.Left);
+            y += 28f * s;
+            joinCode = GUI.TextField(new Rect(x, y, cw, fh), joinCode, 40);
+            y += fh + 18f * s;
+            float bw = (cw - 10f * s) / 2f, bh = 46f * s;
+            bool busy = net != null && net.Busy;
+            if (UiKit.Button(new Rect(x, y, bw, bh), busy ? "Joining..." : "Join", net != null && !busy && joinCode.Trim().Length > 0))
+            {
+                NetSession.PlayerName = playerName;
+                net.Join(joinCode);
+            }
+            if (UiKit.Button(new Rect(x + bw + 10f * s, y, bw, bh), busy ? "Cancel" : "Back"))
+            {
+                if (busy) net.Stop();
+                Go(Page.Main);
+            }
+            string status = net != null ? net.Status : "Multiplayer is not available";
+            if (status.Length > 0) GUI.Label(new Rect(x, r.yMax - 44f * s, cw, 32f * s), status, UiKit.Dimmed);
         }
 
         void DrawMain(float s)
@@ -64,6 +104,8 @@ namespace Autonomia
             float bw = 360f * s, bh = 54f * s, gap = 14f * s;
             float y = Screen.height * 0.40f;
             if (UiKit.Button(new Rect(cx - bw / 2f, y, bw, bh), "Play")) Go(Page.Worlds);
+            y += bh + gap;
+            if (UiKit.Button(new Rect(cx - bw / 2f, y, bw, bh), "Join game")) Go(Page.Join);   // a friend's world (Net/)
             y += bh + gap;
             if (UiKit.Button(new Rect(cx - bw / 2f, y, bw, bh), "Options")) Go(Page.Options);
             y += bh + gap;
@@ -134,6 +176,13 @@ namespace Autonomia
             else
             {
                 if (UiKit.Button(new Rect(x, y, third, bh), "Delete", has)) confirmDelete = selected;
+                // Host: play the world and open it to friends at once (they join with the code shown in the game menu).
+                if (UiKit.Button(new Rect(x + third + 10f * s, y, third, bh), "Host selected world", has))
+                {
+                    hostOnEnter = true;
+                    Enter(gm, worlds[selected]);
+                    GUIUtility.ExitGUI();
+                }
             }
             if (UiKit.Button(new Rect(x + 2 * (third + 10f * s), y, third, bh), "Back")) Go(Page.Main);
             if (error.Length > 0) GUI.Label(new Rect(x, r.yMax - pad - 4f * s, cw, 24f * s), error, UiKit.Dimmed);
@@ -174,6 +223,8 @@ namespace Autonomia
         {
             page = Page.Main;
             gm.OpenWorld(info);
+            if (hostOnEnter) NetSession.Instance?.Host();
+            hostOnEnter = false;
         }
 
         void DeleteSelected()

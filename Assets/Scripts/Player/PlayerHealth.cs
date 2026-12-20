@@ -36,11 +36,11 @@ namespace Autonomia
         /// A hit from an enemy: damage plus a push away from 'from'. After a hit there is half a second
         /// where further hits do nothing. Returns false if it didn't land (dev mode, dead, just hit).
         /// </summary>
-        public bool Hit(int points, Vector3 from, float push)
+        public bool Hit(int points, Vector3 from, float push, bool force = false)
         {
             if (IsDead || points <= 0) return false;
             if (Controller != null && Controller.DevMode) return false;
-            if (Time.time - LastHurtTime < 0.5f) return false;
+            if (!force && Time.time - LastHurtTime < 0.5f) return false;   // force: a joined game applying the host's hit (the host kept the half second)
             LastHurtTime = Time.time;
             Damage(points);
             Vector3 away = transform.position - from; away.y = 0f;

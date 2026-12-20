@@ -52,7 +52,7 @@ namespace Autonomia
             var world = VoxelWorld.Instance;
             if (gm == null || world == null || world.Generator == null) return;
             if (!gm.InGame || world.Seed != lastSeed) { ClearAll(); lastSeed = world.Seed; if (!gm.InGame) return; }
-            if (gm.Paused) return;
+            if ((gm.Paused && !Net.Online) || Net.IsClient) return;   // goblins live on the host; joined games show copies (Net/NetClient.cs)
             LoadState(gm.CurrentWorld?.Data);
             clock += Time.deltaTime;
 
@@ -61,42 +61,61 @@ namespace Autonomia
             timer = CheckInterval;
             SaveState();
 
-            Vector3 p = gm.Player.transform.position;
+            // Every player counts: the host's own and each joined friend (Net/WorldPlayers.cs). A goblin goes only
+            // when it is far from all of them, and camps, sites and night encounters happen around each of them.
+            var everyone = WorldPlayers.All();
             for (int i = Goblin.All.Count - 1; i >= 0; i--)
             {
                 var g = Goblin.All[i];
-                if (g == null) continue;
-                if ((g.transform.position - p).sqrMagnitude > DespawnDistance * DespawnDistance) Destroy(g.gameObject);
+                if (g == null || g.Remote) continue;
+                if (WorldPlayers.Nearest(everyone, g.transform.position) > DespawnDistance) Destroy(g.gameObject);
             }
-            if (gm.Player.DevMode || gm.Dead) return;
-            if (world.Sites?.Encounter(world, p) == true) { quietNight = 0f; return; }
-
-            int px = Mathf.FloorToInt(p.x), pz = Mathf.FloorToInt(p.z);
-            bool underground = p.y < world.Generator.Height(px, pz) - 6;
             if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
             bool night = sky != null && sky.Night > 0.6f;
-            if (underground)
+            surfaceCandidates.Clear();
+            foreach (var who in everyone)
             {
-                quietNight = 0f;
-                if (Goblin.All.Count < MaxUnderground) SpawnFromCamps(world, gm.Player.CameraPivot != null ? gm.Player.CameraPivot.position : p + Vector3.up * 1.6f, p);
-                return;
+                if (who.Ignored) continue;
+                Vector3 p = who.Feet;
+                if (world.Sites?.Encounter(world, p) == true) continue;
+                int px = Mathf.FloorToInt(p.x), pz = Mathf.FloorToInt(p.z);
+                bool underground = p.y < world.Generator.Height(px, pz) - 6;
+                if (underground)
+                {
+                    if (GoblinsNear(p) < MaxUnderground) SpawnFromCamps(world, who.Eye, p);
+                    continue;
+                }
+                if (night && GoblinsNear(p) < MaxSurface) surfaceCandidates.Add(p);
             }
-            if (!night || Goblin.All.Count >= MaxSurface) { quietNight = 0f; return; }
+            if (surfaceCandidates.Count == 0) { quietNight = 0f; return; }
             quietNight += CheckInterval;
             if (quietNight < SurfaceDelay) return;
             quietNight = 0f;
 
+            var near = surfaceCandidates[rng.Next(surfaceCandidates.Count)];
+            int nx = Mathf.FloorToInt(near.x), nz = Mathf.FloorToInt(near.z);
             for (int attempt = 0; attempt < 12; attempt++)
             {
                 double a = rng.NextDouble() * System.Math.PI * 2.0;
                 float d = 32f + (float)rng.NextDouble() * 20f;
-                int x = px + Mathf.RoundToInt((float)System.Math.Cos(a) * d), z = pz + Mathf.RoundToInt((float)System.Math.Sin(a) * d);
+                int x = nx + Mathf.RoundToInt((float)System.Math.Cos(a) * d), z = nz + Mathf.RoundToInt((float)System.Math.Sin(a) * d);
                 if (x < 2 || z < 2 || x >= WorldSettings.SizeBlocks - 2 || z >= WorldSettings.SizeBlocks - 2) continue;
                 int y = world.Generator.Height(x, z) + 1;
                 if (!Standable(world, x, y, z)) continue;
                 Goblin.Spawn(RandomKind((float)rng.NextDouble()), new Vector3(x + 0.5f, y + 0.01f, z + 0.5f));
                 return;
             }
+        }
+
+        readonly List<Vector3> surfaceCandidates = new List<Vector3>();
+
+        /// <summary>How many goblins are within the despawn distance of a player (each player gets their own share).</summary>
+        static int GoblinsNear(Vector3 p)
+        {
+            int n = 0;
+            foreach (var g in Goblin.All)
+                if (g != null && (g.transform.position - p).sqrMagnitude <= DespawnDistance * DespawnDistance) n++;
+            return n;
         }
 
         static GoblinKind RandomKind(float r) => r < 0.5f ? GoblinKind.Warrior : r < 0.8f ? GoblinKind.Crossbowman : GoblinKind.Bomber;

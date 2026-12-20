@@ -1,0 +1,827 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Automatic two-game check of multiplayer. Start one game with "-mptest host" and a second with
+    /// "-mptest client" (same computer, direct IP, no Relay). The host makes a throwaway world with a flat
+    /// stone yard, a crate and a clay kiln; the client joins and then, only through requests to the host:
+    /// moves, places and breaks a block, picks the drop up, puts planks in the crate, smelts a log in the kiln and
+    /// takes the charcoal out, compares the clock and the host's position with the host's own numbers, leaves and
+    /// rejoins (inventory restored). Both log "[MPTest] PASS ..." / "FAIL ..." and a RESULT line, then quit.
+    /// </summary>
+    public sealed class MultiplayerTest : MonoBehaviour
+    {
+        public static string Mode
+        {
+            get
+            {
+                var args = System.Environment.GetCommandLineArgs();
+                for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-mptest") return args[i + 1];
+                return null;
+            }
+        }
+
+        static string Dir => Path.Combine(Application.persistentDataPath, "mptest");
+        static string HostFile => Path.Combine(Dir, "host.txt");
+        static string DoneFile => Path.Combine(Dir, "client-done.txt");
+
+        readonly List<string> passed = new List<string>(), failed = new List<string>();
+        GameManager gm;
+        Vector3Int S;     // the spawn block both games agree on
+        int L;            // the yard's walking level
+        Vector3Int Crate => new Vector3Int(S.x + 4, L, S.z);
+        Vector3Int Kiln => new Vector3Int(S.x - 4, L, S.z);
+        Vector3Int Target => new Vector3Int(S.x, L, S.z + 3);
+
+        void Pass(string what) { passed.Add(what); Debug.Log("[MPTest] PASS " + what); }
+        void Fail(string what) { failed.Add(what); Debug.Log("[MPTest] FAIL " + what); }
+        void Check(bool ok, string what) { if (ok) Pass(what); else Fail(what); }
+
+        static IEnumerator Until(System.Func<bool> cond, float seconds)
+        {
+            float end = Time.realtimeSinceStartup + seconds;
+            while (!cond() && Time.realtimeSinceStartup < end) yield return null;
+        }
+
+        void Start()
+        {
+            gm = GameManager.Instance;
+            Directory.CreateDirectory(Dir);
+            if (Mode == "host") StartCoroutine(RunHost());
+            else if (Mode == "client") StartCoroutine(RunClient());
+        }
+
+        void Locate()
+        {
+            var sp = gm.World.SpawnPoint();
+            S = new Vector3Int(Mathf.FloorToInt(sp.x), Mathf.FloorToInt(sp.y), Mathf.FloorToInt(sp.z));
+            L = S.y;
+        }
+
+        // ---- host -------------------------------------------------------------------------------------
+
+        IEnumerator RunHost()
+        {
+            yield return null;
+            if (File.Exists(DoneFile)) File.Delete(DoneFile);
+            if (File.Exists(HostFile)) File.Delete(HostFile);
+            if (File.Exists(MobsFile)) File.Delete(MobsFile);
+            if (File.Exists(BoltsFile)) File.Delete(BoltsFile);
+            if (File.Exists(WorkshopFile)) File.Delete(WorkshopFile);
+            if (File.Exists(LevelsFile)) File.Delete(LevelsFile);
+            foreach (var old in SaveSystem.List().Where(w => w.Name == "mptest-temp")) SaveSystem.Delete(old);
+            var info = SaveSystem.Create("mptest-temp", 4242);
+            gm.OpenWorld(info);
+            yield return new WaitForSeconds(1f);
+            Locate();
+            var world = gm.World;
+            // A flat stone yard with room above it, a crate and a clay kiln.
+            world.BeginBatch();
+            for (int dx = -7; dx <= 7; dx++)
+                for (int dz = -7; dz <= 7; dz++)
+                {
+                    world.SetBlock(S.x + dx, L - 1, S.z + dz, BlockType.Stone);
+                    for (int dy = 0; dy < 5; dy++) world.SetBlock(S.x + dx, L + dy, S.z + dz, BlockType.Air);
+                }
+            world.SetBlock(Crate.x, Crate.y, Crate.z, BlockType.Crate);
+            world.SetBlock(Kiln.x, Kiln.y, Kiln.z, BlockType.ClayKiln);
+            world.EndBatch();
+            gm.Player.Teleport(S + new Vector3(0.5f, 0.01f, 0.5f));
+
+            NetSession.Instance.Host(false);
+            yield return Until(() => Net.IsHost, 10f);
+            Check(Net.IsHost, "host started on " + NetSession.Instance.JoinCode);
+            Debug.Log("[MPTest] host ready");
+            WriteHostFile();   // the client starts joining once this file exists
+
+            yield return Until(() => NetServer.Instance != null && NetServer.Instance.Players.Any(p => p.Welcomed), 120f);
+            var friend = NetServer.Instance?.Players.FirstOrDefault(p => p.Welcomed);
+            if (friend == null) { Fail("a client joined"); Finish(); yield break; }
+            Pass("a client joined: " + friend.Name);
+            friend.Inventory.Add(BlockType.Planks, 10);   // the test kit (sent to the client by the normal inventory sync)
+            friend.Inventory.Add(BlockType.Log, 2);
+            friend.Inventory.Add(ItemId.Coal, 2);
+            string friendId = friend.Id;
+            var spawn = friend.Position;
+
+            bool sawMove = false, sawPlace = false, sawBreak = false, sawCrate = false, sawKilnRun = false, sawAvatar = false, sawLeave = false, sawRejoin = false;
+            // Block changes are watched as they happen: the client places and breaks within a fraction of a second.
+            var target = Target;
+            System.Action<int, int, int, BlockType> watch = (x, y, z, t) =>
+            {
+                if (x != target.x || y != target.y || z != target.z) return;
+                if (!sawPlace && t == BlockType.Planks) { sawPlace = true; Pass("client's block placed in the host's world"); }
+                else if (sawPlace && !sawBreak && t == BlockType.Air) { sawBreak = true; Pass("client's block broken in the host's world"); }
+            };
+            VoxelWorld.BlockSet += watch;
+            float end = Time.realtimeSinceStartup + 300f;
+            while (!File.Exists(DoneFile) && Time.realtimeSinceStartup < end)
+            {
+                WriteHostFile();
+                var p = NetServer.Instance.Players.FirstOrDefault(x => x.Id == friendId && x.Welcomed);
+                if (p != null)
+                {
+                    if (!sawMove && (p.Position - spawn).magnitude > 1f) { sawMove = true; Pass("host sees the client move to " + p.Position); }
+                    if (!sawAvatar && NetServer.Instance.Avatars.Any(a => a != null && (a.transform.position - p.Position).magnitude < 1.5f)) { sawAvatar = true; Pass("host shows the client's avatar"); }
+                    if (sawLeave && !sawRejoin) { sawRejoin = true; Pass("client rejoined"); }
+                }
+                else if (sawKilnRun && !sawLeave)
+                {
+                    var saved = gm.CurrentWorld.Data.players?.Find(s => s.id == friendId);
+                    if (saved != null) { sawLeave = true; Check(saved.items.Any(s => s.id == (ushort)ItemId.Charcoal), "host kept the client's inventory when it left (charcoal)"); }
+                }
+                var crate = Machines.Instance.Get(Crate);
+                if (!sawCrate && crate != null && crate.Slots.Any(s => s.id == (ushort)BlockType.Planks)) { sawCrate = true; Pass("planks in the host's crate"); }
+                var kiln = Machines.Instance.Get(Kiln);
+                if (!sawKilnRun && kiln != null && (kiln.Progress > 0f || !kiln.Slots[2].IsEmpty)) { sawKilnRun = true; Pass("the host's kiln smelts the client's log"); }
+                HostFight(p);
+                yield return new WaitForSeconds(0.2f);
+            }
+            VoxelWorld.BlockSet -= watch;
+            if (!sawMove) Fail("host sees the client move");
+            if (!sawAvatar) Fail("host shows the client's avatar");
+            if (!sawPlace) Fail("client's block placed in the host's world");
+            if (!sawBreak) Fail("client's block broken in the host's world");
+            if (!sawCrate) Fail("planks in the host's crate");
+            if (!sawKilnRun) Fail("the host's kiln smelts the client's log");
+            if (!sawLeave) Fail("host kept the client's inventory when it left");
+            if (!sawRejoin) Fail("client rejoined");
+            if (!arena) Fail("host built a yard with a goblin and a chicken next to the far client");
+            if (!sawHunt) Fail("the host's goblin goes after the client, the nearest player");
+            if (!sawHurt) Fail("the host took health off the client");
+            if (!sawBoltHurt) Fail("the host's bolt hurt the client");
+            if (!workshop) Fail("host built pipes, pumps, a crank, an anvil, a quarry and a water source next to the client");
+            if (!sawItemsArrive) Fail("the host's pipe line delivers");
+            if (!sawQuarryMine) Fail("the host's quarry mines");
+            if (File.Exists(DoneFile)) Debug.Log("[MPTest] client says: " + File.ReadAllText(DoneFile).Trim());
+            LogFrames();
+
+            gm.SaveNow(false);
+            string json = File.ReadAllText(Path.Combine(SaveSystem.Root, info.Folder, "world.json"));
+            Check(json.Contains(friendId), "the saved world holds the client's player data");
+            gm.ExitToTitle();
+            SaveSystem.Delete(info);
+            Finish();
+        }
+
+        void WriteHostFile()
+        {
+            var sky = FindAnyObjectByType<DayNightCycle>();
+            var p = gm.Player.transform.position;
+            File.WriteAllText(HostFile, string.Join(";", Time.realtimeSinceStartup.ToString("R"), SharedClock.Seconds.ToString("R"),
+                (sky != null ? sky.timeOfDay : -1f).ToString("R"), p.x.ToString("R"), p.y.ToString("R"), p.z.ToString("R")));
+        }
+
+        // ---- client -----------------------------------------------------------------------------------
+
+        IEnumerator RunClient()
+        {
+            yield return null;
+            yield return Until(() => File.Exists(HostFile), 90f);   // the host writes it once a client is in
+            yield return new WaitForSeconds(1f);
+            for (int attempt = 0; attempt < 10 && !gm.InGame; attempt++)
+            {
+                NetSession.Instance.Join("127.0.0.1");
+                yield return Until(() => gm.InGame || !NetSession.Instance.Busy, 30f);
+                if (!gm.InGame) { Debug.Log("[MPTest] join attempt failed: " + NetSession.Instance.Status); yield return new WaitForSeconds(2f); }
+            }
+            Check(gm.InGame && Net.IsClient, "client joined the host's world");
+            if (!gm.InGame) { Done(); yield break; }
+            Locate();
+            yield return new WaitForSeconds(1f);
+            var world = gm.World;
+            Check(world.GetBlock(Crate.x, Crate.y, Crate.z) == BlockType.Crate && world.GetBlock(Kiln.x, Kiln.y, Kiln.z) == BlockType.ClayKiln,
+                "client's copy of the world has the host's crate and kiln");
+
+            // The host's avatar, where the host really is.
+            yield return Until(() => NetClient.Instance.Avatars.Any(), 10f);
+            yield return new WaitForSeconds(0.5f);
+            var host = ReadHost();
+            var avatar = NetClient.Instance.Avatars.FirstOrDefault();
+            Check(avatar != null && host != null && (avatar.transform.position - host.Value.pos).magnitude < 1.5f, "client sees the host where the host stands");
+
+            // The kit from the host arrives through the inventory sync.
+            var inv = gm.Local.Inventory;
+            yield return Until(() => inv.CountOf((ushort)BlockType.Planks) == 10, 10f);
+            Check(inv.CountOf((ushort)BlockType.Planks) == 10, "client got items from the host");
+
+            // Move.
+            gm.Player.Teleport(new Vector3(S.x + 0.5f, L + 0.01f, S.z - 1.5f));
+            yield return new WaitForSeconds(1f);
+
+            // Place a block (through the host).
+            Select(inv, (ushort)BlockType.Planks);
+            NetClient.SendAct(ActKind.UseOrPlace, Target + Vector3Int.down, Target, false);
+            yield return Until(() => world.GetBlock(Target.x, Target.y, Target.z) == BlockType.Planks, 5f);
+            Check(world.GetBlock(Target.x, Target.y, Target.z) == BlockType.Planks, "client placed a block");
+            yield return Until(() => inv.CountOf((ushort)BlockType.Planks) == 9, 5f);
+            Check(inv.CountOf((ushort)BlockType.Planks) == 9, "the host took the placed plank from the client's inventory");
+
+            // Break it.
+            NetClient.SendAct(ActKind.Break, Target, Target + Vector3Int.up, false);
+            yield return MeasureDrop(Target + new Vector3(0.5f, 0.5f, 0.5f), "near the host");
+            Check(Smooth, "the drop falls smoothly near the host (" + LastDrop.moves + " drawn steps)");
+            yield return Until(() => world.GetBlock(Target.x, Target.y, Target.z) == BlockType.Air, 5f);
+            Check(world.GetBlock(Target.x, Target.y, Target.z) == BlockType.Air, "client broke a block");
+            yield return Until(() => DroppedItems.Count > 0, 5f);
+            Check(DroppedItems.Count > 0, "client sees the drop");
+            gm.Player.Teleport(new Vector3(Target.x + 0.5f, L + 0.01f, Target.z + 0.5f));
+            yield return Until(() => inv.CountOf((ushort)BlockType.Planks) == 10, 8f);
+            Check(inv.CountOf((ushort)BlockType.Planks) == 10, "client picked the drop up");
+            gm.Player.Teleport(new Vector3(S.x + 0.5f, L + 0.01f, S.z - 1.5f));
+            yield return new WaitForSeconds(1f);
+
+            // Crate: open it through the host, move the planks in.
+            NetClient.SendAct(ActKind.UseOrPlace, Crate, Crate + Vector3Int.up, false);
+            yield return Until(() => gm.Screen == UiScreen.Machine, 5f);
+            Check(gm.Screen == UiScreen.Machine && gm.ScreenEntity?.Type == BlockType.Crate, "the host opened the crate for the client");
+            MoveToMachine(inv, (ushort)BlockType.Planks, 0);
+            yield return Until(() => !NetClient.Instance.Pending, 5f);
+            yield return new WaitForSeconds(0.5f);
+            Check(inv.CountOf((ushort)BlockType.Planks) == 0 && Machines.Instance.Get(Crate).Slots[0].id == (ushort)BlockType.Planks,
+                "planks moved into the crate (inventory " + inv.CountOf((ushort)BlockType.Planks) + ")");
+            gm.SetInventoryOpen(false);
+            yield return new WaitForSeconds(0.5f);
+
+            // Kiln: a log to smelt and coal to burn; the host runs it; take the charcoal out.
+            NetClient.SendAct(ActKind.UseOrPlace, Kiln, Kiln + Vector3Int.up, false);
+            yield return Until(() => gm.Screen == UiScreen.Machine && gm.ScreenEntity?.Type == BlockType.ClayKiln, 5f);
+            Check(gm.ScreenEntity?.Type == BlockType.ClayKiln, "the host opened the kiln for the client");
+            MoveToMachine(inv, (ushort)BlockType.Log, 0);
+            yield return new WaitForSeconds(0.3f);
+            MoveToMachine(inv, (ushort)ItemId.Coal, 1);
+            var kiln = Machines.Instance.Get(Kiln);
+            yield return Until(() => kiln.Slots[2].id == (ushort)ItemId.Charcoal, 40f);
+            Check(kiln.Slots[2].id == (ushort)ItemId.Charcoal, "client sees the host's kiln make charcoal");
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Machine, Index = 2 });
+            yield return Until(() => !NetClient.Instance.Pending && inv.CountOf((ushort)ItemId.Charcoal) > 0, 5f);
+            Check(inv.CountOf((ushort)ItemId.Charcoal) > 0, "client took the charcoal out");
+            gm.SetInventoryOpen(false);
+            yield return new WaitForSeconds(0.5f);
+
+            // One clock: the host's world seconds and time of day.
+            yield return new WaitForSeconds(1.2f);
+            host = ReadHost();
+            if (host != null)
+            {
+                Check(System.Math.Abs(SharedClock.Seconds - host.Value.seconds) < 2.5, $"world clock matches the host ({SharedClock.Seconds:0.0} s here, {host.Value.seconds:0.0} s on the host)");
+                var sky = FindAnyObjectByType<DayNightCycle>();
+                Check(sky != null && Mathf.Abs(sky.timeOfDay - host.Value.time) < 0.01f, $"time of day matches the host ({sky?.timeOfDay:0.0000} / {host.Value.time:0.0000})");
+            }
+            else Fail("read the host's clock");
+
+            yield return Screenshot();
+            yield return FarAway(world, inv);
+
+            // Leave and come back: the host gives the inventory and position back.
+            int charcoal = inv.CountOf((ushort)ItemId.Charcoal);
+            var before = gm.Player.transform.position;
+            gm.ExitToTitle();
+            yield return new WaitForSeconds(3f);
+            NetSession.Instance.Join("127.0.0.1");
+            yield return Until(() => gm.InGame, 30f);
+            yield return Until(() => gm.Local.Inventory.CountOf((ushort)ItemId.Charcoal) == charcoal, 5f);
+            Check(gm.InGame && gm.Local.Inventory.CountOf((ushort)ItemId.Charcoal) == charcoal && (gm.Player.transform.position - before).magnitude < 2f,
+                "rejoined with the same inventory and position");
+            yield return new WaitForSeconds(1f);
+            Done();
+        }
+
+        // ---- far from the host ----------------------------------------------------------------------
+
+        /// <summary>The client goes 260 blocks away from the host, breaks a block there and watches the drop fall.</summary>
+        IEnumerator FarAway(VoxelWorld world, Inventory inv)
+        {
+            var cell = FindDiggable(world, S.x + 260, S.z);
+            if (cell == null) { Fail("found a grass or dirt block far from the host"); yield break; }
+            var c = cell.Value;
+            int standY = TopSolid(world, c.x, c.z - 2) + 1;
+            gm.Player.Teleport(new Vector3(c.x + 0.5f, standY + 0.01f, c.z - 2 + 0.5f));
+            NetStats.Reset();
+            yield return new WaitForSeconds(4f);   // the host loads the chunks around the client
+            Debug.Log("[MPTest] TRAFFIC in the first 4 s far away: " + NetStats.Report());
+            NetStats.Reset();
+            NetClient.SendAct(ActKind.Break, c, c + Vector3Int.up, false);
+            yield return MeasureDrop(c + new Vector3(0.5f, 0.5f, 0.5f), "260 blocks from the host");
+            Debug.Log("[MPTest] TRAFFIC while the drop fell: " + NetStats.Report());
+            Check(Smooth, "the drop falls smoothly 260 blocks from the host (" + LastDrop.moves + " drawn steps)");
+
+            // Walk on into new land (the host has to make these chunks while the client walks), 5 blocks a second.
+            Vector3 from = gm.Player.transform.position;
+            float walkStart = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - walkStart < 12f)
+            {
+                float x = from.x + (Time.realtimeSinceStartup - walkStart) * 5f;
+                int top = TopSolid(world, Mathf.FloorToInt(x), Mathf.FloorToInt(from.z));
+                gm.Player.Teleport(new Vector3(x, top + 1.01f, from.z));
+                yield return null;
+            }
+            yield return new WaitForSeconds(1f);
+            yield return Fight(world, inv);
+            yield return BoltTest();
+            yield return WorkshopTest();
+        }
+
+        /// <summary>Samples where the drop is drawn every frame while it falls and logs how smooth that was.</summary>
+        IEnumerator MeasureDrop(Vector3 at, string label)
+        {
+            float wait = Time.realtimeSinceStartup + 5f;
+            Vector3 pos = default;
+            while (!DroppedItems.DrawnNear(at, 2.5f, out pos) && Time.realtimeSinceStartup < wait) yield return null;
+            if (!DroppedItems.DrawnNear(at, 2.5f, out pos)) { Fail("a drop appeared " + label); yield break; }
+            float start = Time.realtimeSinceStartup, lastMove = start;
+            int frames = 0, moves = 0, movingFrames = 0, lastMoveFrame = -1;
+            float maxStep = 0f;
+            Vector3 last = pos;
+            while (Time.realtimeSinceStartup - start < 1.5f)
+            {
+                yield return null;
+                if (!DroppedItems.DrawnNear(at, 2.5f, out pos)) break;
+                frames++;
+                float step = (pos - last).magnitude;
+                if (step > 0.0005f) { moves++; lastMove = Time.realtimeSinceStartup; lastMoveFrame = frames; maxStep = Mathf.Max(maxStep, step); }
+                last = pos;
+            }
+            movingFrames = lastMoveFrame + 1;
+            LastDrop = (moves, maxStep, lastMove - start, movingFrames > 0 ? moves / (float)movingFrames : 0f);
+            Debug.Log($"[MPTest] DROP {label}: {frames} frames, the drawn position changed in {moves} of them ({LastDrop.share:P0} of the frames while it fell), biggest jump {maxStep:0.000} m, moving for {lastMove - start:0.00} s, drawn {DroppedItems.Lead:0.000} s after the last update");
+        }
+
+        (int moves, float maxStep, float fall, float share) LastDrop;
+        // No big jump, and drawn somewhere new on most frames (a slow game) or on very many (a fast one). Before the fix: 1 or 2 jumps of 0.3 to 0.6 m.
+        bool Smooth => LastDrop.maxStep < 0.25f && LastDrop.moves >= 4 && (LastDrop.share > 0.6f || LastDrop.moves >= 100);
+
+
+        static string MobsFile => Path.Combine(Dir, "mobs.txt");
+
+        /// <summary>
+        /// Far from the host: the host builds a small stone yard here with a goblin warrior and a chicken. The goblin must
+        /// come after the client (the nearest player), hurt it, and the client kills both through the host; the chicken's
+        /// meat lands on the ground where the client can see and pick it up.
+        /// </summary>
+        IEnumerator Fight(VoxelWorld world, Inventory inv)
+        {
+            var feet = gm.Player.transform.position;
+            var c = new Vector3Int(Mathf.FloorToInt(feet.x), Mathf.FloorToInt(feet.y + 0.2f), Mathf.FloorToInt(feet.z));
+            File.WriteAllText(MobsFile, c.x + ";" + c.y + ";" + c.z);
+            arenaCentre = c;
+            yield return Until(() => world.GetBlock(c.x + 6, c.y - 1, c.z + 6) == BlockType.Stone && world.GetBlock(c.x - 6, c.y - 1, c.z - 6) == BlockType.Stone, 10f);
+            gm.Player.Teleport(c + new Vector3(0.5f, 0.01f, 0.5f));
+
+            Goblin goblin = null;
+            Chicken chicken = null;
+            yield return Until(() => (goblin = Goblin.All.FirstOrDefault(g => g != null && g.Remote)) != null &&
+                                     (chicken = Chicken.All.FirstOrDefault(x => x != null && x.Remote)) != null, 10f);
+            Check(goblin != null && chicken != null, "client sees a goblin and a chicken far from the host");
+            if (goblin == null || chicken == null) yield break;
+
+            float startDist = Vector3.Distance(goblin.transform.position, gm.Player.transform.position);
+            yield return Until(() => goblin != null && Vector3.Distance(goblin.transform.position, gm.Player.transform.position) < 2.2f, 10f);
+            Check(goblin != null && Vector3.Distance(goblin.transform.position, gm.Player.transform.position) < 2.2f,
+                $"the goblin chases the client (from {startDist:0.0} blocks away)");
+            yield return Until(() => gm.Player.Health.Current < PlayerHealth.Max, 6f);
+            Check(gm.Player.Health.Current < PlayerHealth.Max, "the goblin hurt the client (health " + gm.Player.Health.Current + " of " + PlayerHealth.Max + ")");
+
+            // Kill it with the sword the host gave us.
+            yield return Until(() => inv.CountOf((ushort)ItemId.IronSword) > 0, 5f);
+            Select(inv, (ushort)ItemId.IronSword);
+            float end = Time.realtimeSinceStartup + 10f;
+            while (goblin != null && Time.realtimeSinceStartup < end)
+            {
+                var to = goblin.transform.position - gm.Player.transform.position;
+                if (to.magnitude > 2.5f) gm.Player.Teleport(goblin.transform.position - to.normalized * 1.5f);   // pushed back by its hits
+                NetClient.SendAct(ActKind.HitMob, new Vector3Int(goblin.NetId, 0, 0), Vector3Int.zero, false);
+                yield return new WaitForSeconds(0.5f);
+            }
+            Check(goblin == null, "client killed the goblin");
+
+            // And the chicken: two hits.
+            int meat = inv.CountOf((ushort)ItemId.RawChicken);
+            yield return Until(() => chicken == null || NetClient.Instance.MobCount > 0, 1f);
+            Vector3 lastSeen = chicken != null ? chicken.transform.position : Vector3.zero;
+            end = Time.realtimeSinceStartup + 10f;
+            while (chicken != null && Time.realtimeSinceStartup < end)
+            {
+                lastSeen = chicken.transform.position;
+                gm.Player.Teleport(lastSeen + new Vector3(1.2f, 0.01f, 0f));
+                yield return new WaitForSeconds(0.2f);
+                if (chicken == null) break;
+                NetClient.SendAct(ActKind.HitMob, new Vector3Int(chicken.NetId, 1, 0), Vector3Int.zero, false);
+                yield return new WaitForSeconds(0.5f);
+            }
+            Check(chicken == null, "client killed the chicken");
+            // The meat lands where it died (the goblin's loot may lie close by too): look there, then walk over it.
+            Vector3 drop = default;
+            yield return Until(() => DroppedItems.DrawnNear(lastSeen, 1.5f, out drop) || inv.CountOf((ushort)ItemId.RawChicken) > meat, 5f);
+            Check(DroppedItems.DrawnNear(lastSeen, 1.5f, out drop) || inv.CountOf((ushort)ItemId.RawChicken) > meat, "the chicken's meat lies on the ground where the client sees it");
+            end = Time.realtimeSinceStartup + 8f;
+            while (inv.CountOf((ushort)ItemId.RawChicken) <= meat && Time.realtimeSinceStartup < end)
+            {
+                if (DroppedItems.DrawnNear(lastSeen, 2f, out drop)) gm.Player.Teleport(drop + new Vector3(0f, 0.01f, 0f));
+                Debug.Log($"[MPTest] looking for the meat: chicken died near {lastSeen}, nearest drop {(DroppedItems.DrawnNear(lastSeen, 2f, out var dd) ? dd.ToString() : "none")}, standing at {gm.Player.transform.position}, {DroppedItems.Count} drops here");
+                yield return new WaitForSeconds(0.5f);
+            }
+            Check(inv.CountOf((ushort)ItemId.RawChicken) > meat, "client picked up the meat (" + inv.CountOf((ushort)ItemId.RawChicken) + ")");
+        }
+
+        // Host side of the fight.
+        Goblin testGoblin;
+        bool arena, sawHunt, sawHurt;
+        Vector3Int hostArena;
+
+        void HostFight(PlayerState p)
+        {
+            if (p == null) return;
+            if (!arena && File.Exists(MobsFile))
+            {
+                arena = true;
+                var f = File.ReadAllText(MobsFile).Split(';');
+                var c = new Vector3Int(int.Parse(f[0]), int.Parse(f[1]), int.Parse(f[2]));
+                hostArena = c;
+                var world = gm.World;
+                world.BeginBatch();
+                for (int dx = -6; dx <= 6; dx++)
+                    for (int dz = -6; dz <= 6; dz++)
+                    {
+                        world.SetBlock(c.x + dx, c.y - 1, c.z + dz, BlockType.Stone);
+                        for (int dy = 0; dy < 4; dy++) world.SetBlock(c.x + dx, c.y + dy, c.z + dz, BlockType.Air);
+                    }
+                world.EndBatch();
+                testGoblin = Goblin.Spawn(GoblinKind.Warrior, c + new Vector3(5.5f, 0.01f, 0.5f));
+                Chicken.Spawn(c + new Vector3(-2.5f, 0f, 3.5f), 77);
+                p.Inventory.Add(ItemStack.Of(ItemId.IronSword, 1));
+                Pass("host built a yard with a goblin and a chicken next to the far client");
+            }
+            if (!arena || p == null) return;
+            float hostDist = Vector3.Distance(testGoblin != null ? testGoblin.transform.position : Vector3.zero, gm.Player.transform.position);
+            if (!sawHunt && testGoblin != null && testGoblin.Hunting && Vector3.Distance(testGoblin.transform.position, p.Position) < 2.5f)
+            { sawHunt = true; Pass($"the host's goblin goes after the client, the nearest player (the host is {hostDist:0} blocks away)"); }
+            if (!sawHurt && p.Health < PlayerHealth.Max) { sawHurt = true; Pass("the host took health off the client (" + p.Health + ")"); }
+            if (!boltsFired && File.Exists(BoltsFile)) { boltsFired = true; StartCoroutine(HostBolts(p, hostArena)); }
+            if (!workshop && File.Exists(WorkshopFile)) { workshop = true; StartCoroutine(HostWorkshop(hostArena)); }
+            if (boltsFired && !sawBoltHurt && p.Health < healthBeforeBolts) { sawBoltHurt = true; Pass("the host's bolt hurt the client (" + healthBeforeBolts + " -> " + p.Health + ")"); }
+        }
+
+        // ---- crossbow bolts ---------------------------------------------------------------------------
+
+        static string BoltsFile => Path.Combine(Dir, "bolts.txt");
+        Vector3Int arenaCentre;
+        static readonly Vector3 BoltFrom = new Vector3(5.5f, 1.3f, 0.5f);   // from the yard's middle
+
+        /// <summary>
+        /// The host shoots two bolts at the client standing in the yard: one aimed at its chest, one 2.5 blocks to the side.
+        /// What the client draws must match what the host decided: the first is seen reaching the client and vanishing
+        /// there as the hit lands, the second never comes close and does no harm.
+        /// </summary>
+        IEnumerator BoltTest()
+        {
+            gm.Player.Teleport(arenaCentre + new Vector3(0.5f, 0.01f, 0.5f));
+            yield return new WaitForSeconds(1.5f);
+            var start = gm.Player.transform.position;
+            File.WriteAllText(BoltsFile, "go");
+            var seen = new Dictionary<int, (float closest, Vector3 last, float gone)>();
+            var hurt = new List<float>();
+            int hp = gm.Player.Health.Current;
+            float end = Time.realtimeSinceStartup + 7f;
+            Vector3 from = arenaCentre + BoltFrom;
+            while (Time.realtimeSinceStartup < end)
+            {
+                var feet = gm.Player.transform.position;
+                var live = new HashSet<int>();
+                foreach (var b in NetClient.Instance.Bolts)
+                {
+                    if (b == null) continue;
+                    live.Add(b.NetId);
+                    var p = b.transform.position;
+                    if (!seen.TryGetValue(b.NetId, out var s)) { if ((p - from).magnitude > 6f) continue; s = (float.MaxValue, p, -1f); }
+                    seen[b.NetId] = (Mathf.Min(s.closest, BodyDistance(p, feet)), p, -1f);
+                }
+                foreach (var id in new List<int>(seen.Keys))
+                    if (!live.Contains(id) && seen[id].gone < 0f) seen[id] = (seen[id].closest, seen[id].last, Time.realtimeSinceStartup);
+                if (gm.Player.Health.Current < hp) hurt.Add(Time.realtimeSinceStartup);
+                hp = gm.Player.Health.Current;
+                yield return null;
+            }
+            var ids = new List<int>(seen.Keys);
+            ids.Sort();
+            Check(ids.Count >= 2, "client saw both bolts fly (" + ids.Count + ")");
+            if (ids.Count < 2) yield break;
+            var hit = seen[ids[0]];
+            var miss = seen[ids[1]];
+            Debug.Log($"[MPTest] BOLT aimed at the client: closest {hit.closest:0.00} m, last drawn {hit.last}, gone after {(hit.gone > 0 ? "yes" : "no")}; hurt {hurt.Count}x" +
+                      (hurt.Count > 0 && hit.gone > 0 ? $", hurt {(hurt[0] - hit.gone) * 1000f:0} ms after it vanished" : ""));
+            Debug.Log($"[MPTest] BOLT aimed beside the client: closest {miss.closest:0.00} m");
+            Check(hit.closest < 0.3f && hit.gone > 0f && hurt.Count >= 1 && Mathf.Abs(hurt[0] - hit.gone) < 0.15f,
+                "the bolt that hit the client is seen reaching it, vanishing there as the hit lands");
+            Check(miss.closest > 1.5f && hurt.Count == 1, "the bolt that missed is seen missing, and does no harm");
+        }
+
+        /// <summary>How far a point is from the player's body box (0 inside it).</summary>
+        static float BodyDistance(Vector3 p, Vector3 feet)
+        {
+            float dx = Mathf.Max(0f, Mathf.Abs(p.x - feet.x) - 0.35f), dz = Mathf.Max(0f, Mathf.Abs(p.z - feet.z) - 0.35f);
+            float dy = p.y < feet.y ? feet.y - p.y : Mathf.Max(0f, p.y - feet.y - 1.85f);
+            return Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        // Host side: fire the two bolts when the client asks.
+        bool boltsFired, sawBoltHurt;
+        int healthBeforeBolts;
+
+        IEnumerator HostBolts(PlayerState p, Vector3Int c)
+        {
+            Vector3 from = c + BoltFrom;
+            healthBeforeBolts = p.Health;
+            Vector3 aim = p.Position + Vector3.up * 1.1f - from;
+            aim += Vector3.up * aim.magnitude * 0.04f;
+            Bolt.Fire(from, aim.normalized * 24f);
+            yield return new WaitForSeconds(1.5f);
+            Vector3 beside = p.Position + new Vector3(0f, 1.1f, 2.5f) - from;
+            beside += Vector3.up * beside.magnitude * 0.04f;
+            Bolt.Fire(from, beside.normalized * 24f);
+            Pass("host fired a bolt at the client and one beside it");
+        }
+
+        // ---- machines and liquids ---------------------------------------------------------------------
+
+        static string WorkshopFile => Path.Combine(Dir, "workshop.txt");
+        static string LevelsFile => Path.Combine(Dir, "levels.txt");
+        // Where things stand in the yard (from its middle).
+        static readonly Vector3Int ItemCrateA = new Vector3Int(-5, 0, -4), ItemPump = new Vector3Int(-4, 0, -4), ItemGen = new Vector3Int(-4, 0, -5), ItemCrateB = new Vector3Int(3, 0, -4);
+        static readonly Vector3Int TankA = new Vector3Int(-5, 0, 4), FluidPumpAt = new Vector3Int(-4, 0, 4), FluidGen = new Vector3Int(-4, 0, 5), TankB = new Vector3Int(3, 0, 4);
+        static readonly Vector3Int GrinderAt = new Vector3Int(5, 0, 0), CrankAt = new Vector3Int(5, 1, 0), AnvilAt = new Vector3Int(-5, 0, 0);
+        static readonly Vector3Int QuarryAt = new Vector3Int(0, 0, 6), QuarryBattery = new Vector3Int(1, 0, 6), WaterAt = new Vector3Int(3, 0, -1);
+
+        /// <summary>
+        /// The host builds a small workshop in the far yard: an item pipe line and a fluid pipe line (each with a pump and
+        /// a generator), a crank on a grinder it keeps turning, an anvil it keeps striking, a quarry with a battery and a
+        /// water source that flows over the floor. The client, standing in the middle, must see all of it working.
+        /// </summary>
+        IEnumerator WorkshopTest()
+        {
+            var c = arenaCentre;
+            gm.Player.Teleport(c + new Vector3(0.5f, 0.01f, 0.5f));
+            NetStats.Reset();
+            File.WriteAllText(WorkshopFile, "go");
+            var m = Machines.Instance;
+            int strikesBefore = AnvilView.Shown;
+            bool items = false, itemsMove = false, fluid = false, crank = false, anvil = false, rig = false, quarryWorks = false;
+            Vector3 firstItem = default;
+            float crankStart = -1f;
+            int quarryCursor = int.MinValue;
+            float end = Time.realtimeSinceStartup + 20f;
+            while (Time.realtimeSinceStartup < end && !(itemsMove && fluid && crank && anvil && rig && quarryWorks))
+            {
+                if (m.FirstPipeItem(out var pos))
+                {
+                    if (!items) { items = true; firstItem = pos; }
+                    else if ((pos - firstItem).magnitude > 0.5f) itemsMove = true;
+                }
+                var pump = m.Get(c + FluidPumpAt);
+                var tank = m.Get(c + TankB);
+                if (!fluid && pump != null && pump.Running && m.FluidVertices > 0 && tank != null && tank.FluidAmount > 0f) fluid = true;
+                var ck = m.Get(c + CrankAt);
+                if (ck != null && ck.CrankArm != null)
+                {
+                    if (crankStart < 0f) crankStart = ck.Progress;
+                    else if (ck.Progress != crankStart) crank = true;
+                }
+                if (AnvilView.Shown > strikesBefore + 1) anvil = true;
+                var qe = m.Get(c + QuarryAt);
+                if (qe?.Quarry != null)
+                {
+                    if (qe.Quarry.Rig != null) rig = true;
+                    if (quarryCursor == int.MinValue) quarryCursor = qe.Quarry.Cursor + qe.Quarry.Layer * 1000;
+                    else if (qe.Quarry.Moving && qe.Quarry.Cursor + qe.Quarry.Layer * 1000 != quarryCursor) quarryWorks = true;
+                }
+                yield return null;
+            }
+            Check(itemsMove, "client sees items moving through the host's pipes" + (items ? "" : " (none seen)"));
+            Check(fluid, "client sees the fluid pump run and water in its pipes and tank");
+            Check(crank, "client sees the crank turning");
+            Check(anvil, "client sees the anvil being struck (" + (AnvilView.Shown - strikesBefore) + " strikes)");
+            Check(rig, "client sees the quarry rig");
+            Check(quarryWorks, "client sees the quarry working (moving on block by block)");
+
+            // Flowing water: the client's levels match the host's latest picture (taken every second while it spreads).
+            int same = 0, total = 0, lowered = 0;
+            float until = Time.realtimeSinceStartup + 12f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                yield return new WaitForSeconds(0.5f);
+                string[] lines;
+                try { lines = File.Exists(LevelsFile) ? File.ReadAllLines(LevelsFile) : new string[0]; }
+                catch (IOException) { continue; }   // the host is writing it
+                same = total = lowered = 0;
+                foreach (var line in lines)
+                {
+                    var f = line.Split(';');
+                    if (f.Length < 4) continue;
+                    int x = int.Parse(f[0]), y = int.Parse(f[1]), z = int.Parse(f[2]), raw = int.Parse(f[3]);
+                    total++;
+                    if (LiquidSystem.LevelAt(x, y, z) == raw) same++;
+                    if (raw != 0) lowered++;
+                }
+                if (total >= 4 && lowered >= 3 && same == total) break;
+            }
+            Check(total >= 4 && lowered >= 3 && same == total, $"flowing water stands as high on the client as on the host ({same} of {total} cells, {lowered} flowing)");
+            Debug.Log("[MPTest] TRAFFIC with the workshop running: " + NetStats.Report());
+            File.Delete(WorkshopFile);   // the host stops turning and striking
+        }
+
+        // Host side.
+        bool workshop;
+        int hostCrateBStart = -1;
+        bool sawItemsArrive, sawQuarryMine;
+
+        IEnumerator HostWorkshop(Vector3Int c)
+        {
+            var world = gm.World;
+            var m = Machines.Instance;
+            void Put(Vector3Int at, BlockType t) => world.SetBlock(c.x + at.x, c.y + at.y, c.z + at.z, t);
+            BlockEntity Get(Vector3Int at) => m.Get(c + at);
+            Put(ItemCrateA, BlockType.Crate); Put(ItemPump, BlockType.ItemPump); Put(ItemGen, BlockType.Generator);
+            for (int x = ItemPump.x + 1; x < ItemCrateB.x; x++) Put(new Vector3Int(x, 0, ItemPump.z), BlockType.TransportPipe);
+            Put(ItemCrateB, BlockType.Crate);
+            Get(ItemCrateA).Slots[0] = ItemStack.Of(ItemId.IronIngot, 64);
+            Get(ItemGen).Slots[0] = ItemStack.Of(ItemId.Coal, 32);
+            Get(ItemPump).Interval = 0.5f;
+            Put(TankA, BlockType.FluidTank); Put(FluidPumpAt, BlockType.FluidPump); Put(FluidGen, BlockType.Generator);
+            for (int x = FluidPumpAt.x + 1; x < TankB.x; x++) Put(new Vector3Int(x, 0, FluidPumpAt.z), BlockType.FluidPipe);
+            Put(TankB, BlockType.FluidTank);
+            Get(TankA).Fluid = BlockType.Water; Get(TankA).FluidAmount = Machines.TankLitres;
+            Get(FluidGen).Slots[0] = ItemStack.Of(ItemId.Coal, 32);
+            Put(GrinderAt, BlockType.Grinder); Put(CrankAt, BlockType.Crank);
+            Put(AnvilAt, BlockType.Anvil);
+            Put(QuarryAt, BlockType.Quarry); Put(QuarryBattery, BlockType.BatteryBox);
+            Get(QuarryBattery).Energy = Machines.BatteryWh;
+            // The land in front of the quarry may hold plants, trees or a pond it may not take: clear those first (as
+            // untouched land, not player edits, which a quarry also refuses), then survey.
+            var qe = Get(QuarryAt);
+            var area = Quarry.Survey(world, c + QuarryAt, Vector3Int.forward);
+            world.BeginBatch();
+            for (int i = 0; i < Quarry.Cells; i++)
+            {
+                var col = area.Cell(i);
+                for (int y = Chunk.H - 1; y >= area.Bottom[i]; y--)
+                {
+                    var t = world.GetBlock(col.x, y, col.z);
+                    if (t == BlockType.Air || Quarry.Allowed(t) || t == BlockType.Stone || t == BlockType.HardStone || t == BlockType.OilStone || BlockInfo.IsOre(t)) continue;
+                    world.SetBlock(col.x, y, col.z, BlockType.Air);
+                    world.ForgetEdit(col.x, y, col.z);
+                }
+            }
+            world.EndBatch();
+            qe.Quarry = Quarry.Survey(world, c + QuarryAt, Vector3Int.forward);
+            qe.Quarry.Started = true;
+            LiquidSystem.Instance.PlaceSource(c.x + WaterAt.x, c.y + WaterAt.y, c.z + WaterAt.z, BlockType.Water);
+            Pass("host built pipes, pumps, a crank, an anvil, a quarry and a water source next to the client");
+
+            var hammer = new Inventory();
+            hammer.Slots[0] = ItemStack.Of(ItemId.Hammer, 1);
+            hammer.Selected = 0;
+            var anvil = Get(AnvilAt);
+            float levelsAt = Time.realtimeSinceStartup + 4f;
+            bool levelsWritten = false;
+            for (float t = 0f; t < 30f && File.Exists(WorkshopFile); t += 0.4f)
+            {
+                m.TurnCrank(c + CrankAt);
+                CrankView.Turned(Get(CrankAt));
+                if (anvil.Slots[0].IsEmpty || Anvil.Plate(anvil.Slots[0].id) == ItemId.None) { anvil.Slots[0] = ItemStack.Of(ItemId.IronIngot, 1); anvil.Progress = 0; }
+                else Anvil.Strike(anvil, hammer, true, out _);
+                var crateB = Get(ItemCrateB);
+                if (!sawItemsArrive && crateB != null && crateB.Slots.Any(s => s.id == (ushort)ItemId.IronIngot)) { sawItemsArrive = true; Pass("the host's pipe line delivers"); }
+                if (!sawQuarryMine && qe.Quarry.Mined > 0) { sawQuarryMine = true; Pass("the host's quarry mines (" + qe.Quarry.Status + ")"); }
+                if (Time.realtimeSinceStartup > levelsAt)   // a fresh picture of the water every second
+                {
+                    levelsAt = Time.realtimeSinceStartup + 1f;
+                    if (!levelsWritten) Debug.Log("[MPTest] host quarry: " + qe.Quarry.Status + ", mined " + qe.Quarry.Mined + "; source now " + world.GetBlock(c.x + WaterAt.x, c.y + WaterAt.y, c.z + WaterAt.z) + ", liquid queue " + LiquidSystem.Instance.Queued);
+                    levelsWritten = true;
+                    var lines = new List<string>();
+                    for (int dz = -6; dz <= 6; dz++)
+                        for (int dx = -6; dx <= 6; dx++)
+                        {
+                            int x = c.x + dx, y = c.y, z = c.z + dz;
+                            if (world.GetBlock(x, y, z) == BlockType.Water) lines.Add(x + ";" + y + ";" + z + ";" + LiquidSystem.LevelAt(x, y, z));
+                        }
+                    File.WriteAllLines(LevelsFile, lines);
+                }
+                yield return new WaitForSeconds(0.4f);
+            }
+        }
+        static int TopSolid(VoxelWorld world, int x, int z)
+        {
+            for (int y = WorldSettings.Height - 1; y > 0; y--)
+                if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return y;
+            return 0;
+        }
+
+        static Vector3Int? FindDiggable(VoxelWorld world, int x0, int z0)
+        {
+            for (int r = 0; r < 40; r++)
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != r) continue;
+                        int x = x0 + dx, z = z0 + dz, y = TopSolid(world, x, z);
+                        var t = world.GetBlock(x, y, z);
+                        if ((t == BlockType.Grass || t == BlockType.Dirt || t == BlockType.Sand) && world.GetBlock(x, y + 1, z) == BlockType.Air &&
+                            world.GetBlock(x, y + 2, z) == BlockType.Air && BlockInfo.IsSolid(world.GetBlock(x, y - 1, z)) &&
+                            Mathf.Abs(TopSolid(world, x, z - 2) - y) <= 1)
+                            return new Vector3Int(x, y, z);
+                    }
+            return null;
+        }
+
+        // Host: frame times while the client is near and far (the host also loads the client's chunks).
+        float nearSum, farSum, nearMax, farMax;
+        int nearSlow, farSlow;   // frames over 33 ms
+        int nearFrames, farFrames;
+
+        void Update()
+        {
+            if (Mode != "host" || NetServer.Instance == null || gm == null || !gm.InGame) return;
+            var p = NetServer.Instance.Players.FirstOrDefault(x => x.Welcomed);
+            if (p == null) return;
+            float dt = Time.unscaledDeltaTime;
+            if ((p.Position - gm.Player.transform.position).magnitude > 150f) { farFrames++; farSum += dt; farMax = Mathf.Max(farMax, dt); if (dt > 0.033f) farSlow++; }
+            else { nearFrames++; nearSum += dt; nearMax = Mathf.Max(nearMax, dt); if (dt > 0.033f) nearSlow++; }
+        }
+
+        void LogFrames()
+        {
+            if (nearFrames > 0) Debug.Log($"[MPTest] HOST FRAMES client near: {nearFrames} frames, average {nearSum / nearFrames * 1000f:0.0} ms, slowest {nearMax * 1000f:0} ms, {nearSlow} over 33 ms");
+            if (farFrames > 0) Debug.Log($"[MPTest] HOST FRAMES client far: {farFrames} frames, average {farSum / farFrames * 1000f:0.0} ms, slowest {farMax * 1000f:0} ms, {farSlow} over 33 ms");
+        }
+
+        static void Select(Inventory inv, ushort id)
+        {
+            for (int i = 0; i < Inventory.HotbarSize; i++) if (inv.Slots[i].id == id) { inv.Selected = i; return; }
+        }
+
+        static void MoveToMachine(Inventory inv, ushort id, int slot)
+        {
+            int from = System.Array.FindIndex(inv.Slots, s => !s.IsEmpty && s.id == id);
+            if (from < 0) return;
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.SlotClick, Area = SlotArea.Bag, Index = from, Button = 0 });
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.SlotClick, Area = SlotArea.Machine, Index = slot, Button = 0 });
+        }
+
+        /// <summary>The client looks at the host and saves what its camera sees (also works with -batchmode, without -nographics).</summary>
+        IEnumerator Screenshot()
+        {
+            var avatar = NetClient.Instance.Avatars.FirstOrDefault();
+            if (avatar == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
+            gm.Player.Teleport(avatar.transform.position + new Vector3(2.5f, 0.01f, -3.5f));
+            var d = avatar.transform.position - gm.Player.transform.position;
+            gm.Player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            gm.Player.transform.rotation = Quaternion.Euler(0f, gm.Player.Yaw, 0f);
+            yield return new WaitForSeconds(2f);
+            var cam = Camera.main;
+            var rt = new RenderTexture(1280, 720, 24);
+            var old = cam.targetTexture;
+            cam.targetTexture = rt;
+            cam.Render();
+            cam.targetTexture = old;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            string path = Path.Combine(Dir, "client-view.png");
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex); rt.Release(); Destroy(rt);
+            Debug.Log("[MPTest] screenshot " + path);
+        }
+
+        (float stamp, double seconds, float time, Vector3 pos)? ReadHost()
+        {
+            try
+            {
+                var f = File.ReadAllText(HostFile).Split(';');
+                return (float.Parse(f[0]), double.Parse(f[1]), float.Parse(f[2]), new Vector3(float.Parse(f[3]), float.Parse(f[4]), float.Parse(f[5])));
+            }
+            catch { return null; }
+        }
+
+        void Done()
+        {
+            File.WriteAllText(DoneFile, failed.Count == 0 ? "all passed" : "failed: " + string.Join(", ", failed));
+            if (gm.InGame) gm.ExitToTitle();
+            Finish();
+        }
+
+        void Finish()
+        {
+            Debug.Log($"[MPTest] RESULT {(failed.Count == 0 ? "OK" : "FAILED")}: {passed.Count} passed, {failed.Count} failed");
+            foreach (var f in failed) Debug.Log("[MPTest]   failed: " + f);
+            Debug.Log("[MPTest] FINISHED");
+            Application.Quit(failed.Count == 0 ? 0 : 1);
+        }
+    }
+}
