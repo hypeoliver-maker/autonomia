@@ -358,6 +358,7 @@ namespace Autonomia
         readonly Dictionary<int, Component> mobs = new Dictionary<int, Component>();
         readonly HashSet<int> mobsSeen = new HashSet<int>();
         readonly List<int> mobsGone = new List<int>();
+        readonly Dictionary<int, int> mobMisses = new Dictionary<int, int>();
 
         /// <summary>The goblins and chickens shown here (copies of the host's; for tests).</summary>
         public int MobCount => mobs.Count;
@@ -388,13 +389,23 @@ namespace Autonomia
             // Out of range, despawned or killed on the host: gone here too.
             mobsGone.Clear();
             foreach (var kv in mobs) if (!mobsSeen.Contains(kv.Key)) mobsGone.Add(kv.Key);
-            foreach (var id in mobsGone) RemoveMob(id);
+            foreach (var id in mobsGone)
+            {
+                // Out of range or despawned (a death comes as its own message): gone once three updates in a row leave it
+                // out, so one odd update never replaces it with a fresh copy.
+                mobMisses.TryGetValue(id, out int missed);
+                if (++missed < 3) { mobMisses[id] = missed; continue; }
+                if (MultiplayerTest.Mode != null) Debug.Log($"[Net] mob {id} left (t={t:0.000}, {n} listed)");
+                RemoveMob(id);
+            }
+            foreach (var id in mobsSeen) mobMisses.Remove(id);
         }
 
         void RemoveMob(int id)
         {
             if (mobs.TryGetValue(id, out var m) && m != null) UnityEngine.Object.Destroy(m.gameObject);
             mobs.Remove(id);
+            mobMisses.Remove(id);
         }
 
         void ClearMobs()
@@ -419,7 +430,7 @@ namespace Autonomia
                 case MobEv.Died:
                     if (m is Goblin) Sfx.GoblinDie(at + Vector3.up);
                     else Sfx.ChickenHurt(at + Vector3.up * 0.3f);
-                    RemoveMob(id);
+                    if (MultiplayerTest.Mode != null) Debug.Log($"[Net] mob {id} died at {at}"); RemoveMob(id);
                     break;
                 case MobEv.Blast:
                     Blast.Show(at);

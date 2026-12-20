@@ -376,13 +376,17 @@ namespace Autonomia
             Goblin goblin = null;
             Chicken chicken = null;
             yield return Until(() => (goblin = Goblin.All.FirstOrDefault(g => g != null && g.Remote)) != null &&
-                                     (chicken = Chicken.All.FirstOrDefault(x => x != null && x.Remote)) != null, 10f);
+                                     (chicken = Chicken.All.Where(x => x != null && x.Remote).OrderBy(x => (x.transform.position - (c + new Vector3(-2.5f, 0f, 3.5f))).sqrMagnitude).FirstOrDefault()) != null, 10f);
             Check(goblin != null && chicken != null, "client sees a goblin and a chicken far from the host");
             if (goblin == null || chicken == null) yield break;
+            int goblinId = goblin.NetId, chickenId = chicken.NetId;
+            // Looked up by number each time: the copy shown here belongs to this game, the goblin to the host.
+            Goblin G() => Goblin.All.FirstOrDefault(g => g != null && g.Remote && g.NetId == goblinId);
+            Chicken C() => Chicken.All.FirstOrDefault(x => x != null && x.Remote && x.NetId == chickenId);
 
             float startDist = Vector3.Distance(goblin.transform.position, gm.Player.transform.position);
-            yield return Until(() => goblin != null && Vector3.Distance(goblin.transform.position, gm.Player.transform.position) < 2.2f, 10f);
-            Check(goblin != null && Vector3.Distance(goblin.transform.position, gm.Player.transform.position) < 2.2f,
+            yield return Until(() => (goblin = G()) != null && Vector3.Distance(goblin.transform.position, gm.Player.transform.position) < 2.2f, 10f);
+            Check((goblin = G()) != null && Vector3.Distance(goblin.transform.position, gm.Player.transform.position) < 2.2f,
                 $"the goblin chases the client (from {startDist:0.0} blocks away)");
             yield return Until(() => gm.Player.Health.Current < PlayerHealth.Max, 6f);
             Check(gm.Player.Health.Current < PlayerHealth.Max, "the goblin hurt the client (health " + gm.Player.Health.Current + " of " + PlayerHealth.Max + ")");
@@ -391,30 +395,30 @@ namespace Autonomia
             yield return Until(() => inv.CountOf((ushort)ItemId.IronSword) > 0, 5f);
             Select(inv, (ushort)ItemId.IronSword);
             float end = Time.realtimeSinceStartup + 10f;
-            while (goblin != null && Time.realtimeSinceStartup < end)
+            while ((goblin = G()) != null && Time.realtimeSinceStartup < end)
             {
                 var to = goblin.transform.position - gm.Player.transform.position;
                 if (to.magnitude > 2.5f) gm.Player.Teleport(goblin.transform.position - to.normalized * 1.5f);   // pushed back by its hits
                 NetClient.SendAct(ActKind.HitMob, new Vector3Int(goblin.NetId, 0, 0), Vector3Int.zero, false);
                 yield return new WaitForSeconds(0.5f);
             }
-            Check(goblin == null, "client killed the goblin");
+            Check((goblin = G()) == null, "client killed the goblin");
 
             // And the chicken: two hits.
             int meat = inv.CountOf((ushort)ItemId.RawChicken);
-            yield return Until(() => chicken == null || NetClient.Instance.MobCount > 0, 1f);
-            Vector3 lastSeen = chicken != null ? chicken.transform.position : Vector3.zero;
+            yield return Until(() => (chicken = C()) == null || NetClient.Instance.MobCount > 0, 1f);
+            Vector3 lastSeen = (chicken = C()) != null ? chicken.transform.position : Vector3.zero;
             end = Time.realtimeSinceStartup + 10f;
-            while (chicken != null && Time.realtimeSinceStartup < end)
+            while ((chicken = C()) != null && Time.realtimeSinceStartup < end)
             {
                 lastSeen = chicken.transform.position;
                 gm.Player.Teleport(lastSeen + new Vector3(1.2f, 0.01f, 0f));
                 yield return new WaitForSeconds(0.2f);
-                if (chicken == null) break;
+                if ((chicken = C()) == null) break;
                 NetClient.SendAct(ActKind.HitMob, new Vector3Int(chicken.NetId, 1, 0), Vector3Int.zero, false);
                 yield return new WaitForSeconds(0.5f);
             }
-            Check(chicken == null, "client killed the chicken");
+            Check((chicken = C()) == null && lastSeen != Vector3.zero, "client killed the chicken it saw");
             // The meat lands where it died (the goblin's loot may lie close by too): look there, then walk over it.
             Vector3 drop = default;
             yield return Until(() => DroppedItems.DrawnNear(lastSeen, 1.5f, out drop) || inv.CountOf((ushort)ItemId.RawChicken) > meat, 5f);
