@@ -43,7 +43,7 @@ namespace Autonomia
         // Tier 0 / tier 1 gameplay.
         Planks = 32,
         CraftingTable = 33,
-        Crate = 34,          // small crate, 9 slots (bigger crates come later)
+        Crate = 34,          // basic wooden crate, 9 slots
         BatteryBox = 35,
         RubberLog = 36,      // trunk of a rubber tree: tap it with a tree tap for rubber
         FlintPebble = 37,    // a flint lying on the ground (small, not solid)
@@ -138,6 +138,10 @@ namespace Autonomia
         GroundPump = 112,        // "Pump": finds liquid below it, lays its pipe down, pumps up into waterproof pipes
         PumpPipe = 113,          // the pipe a pump lays down through the rock (part of the pump: drops nothing)
         Refinery = 114,          // takes oil from waterproof pipes and stores it; does nothing else yet
+        IronCrate = 115,
+        BronzeCrate = 116,
+        GoldCrate = 117,
+        ChunkTotem = 118,        // keeps the chunks picked in its screen loaded, so machines and pipes there keep running (Machines/ChunkTotem.cs)
     }
 
     public static class BlockInfo
@@ -166,7 +170,8 @@ namespace Autonomia
         public const int BauxiteTile = Tier2TileStart + 5, SapphireTile = Tier2TileStart + 6, BeaconTile = Tier2TileStart + 7,
                          PumpTopTile = Tier2TileStart + 8, RefineryTile = Tier2TileStart + 9, PumpPipeTile = Tier2TileStart + 10,
                          PumpPipeEndTile = Tier2TileStart + 11;
-        public const int TileCount = Tier2TileStart + Tier2Tiles;
+        public const int CrateTileStart = Tier2TileStart + Tier2Tiles;
+        public const int TileCount = CrateTileStart + 6; // lid and reinforced face per tier
 
         /// <summary>Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel).</summary>
         static int PowerFace(int design, int face) =>
@@ -228,6 +233,8 @@ namespace Autonomia
                 case BlockType.Planks: return 33;
                 case BlockType.CraftingTable: return face == 0 ? 34 : face == 1 ? 33 : 35;
                 case BlockType.Crate: return MachinePanels.Face(7, face);
+                case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate:
+                    return CrateTileStart + 2 * (type - BlockType.IronCrate) + (face < 2 ? 0 : 1);
                 case BlockType.BatteryBox: return MachinePanels.Face(4, face);
                 case BlockType.RubberLog: return face >= 2 ? 38 : 21;
                 case BlockType.FlintPebble: return 39;
@@ -274,6 +281,7 @@ namespace Autonomia
                 case BlockType.GroundPump: return face == 0 ? PumpTopTile : MachinePanels.Face(6, face);
                 case BlockType.PumpPipe: return face < 2 ? PumpPipeEndTile : PumpPipeTile;
                 case BlockType.Refinery: return face == 2 ? RefineryTile : MachinePanels.Face(5, face);
+                case BlockType.ChunkTotem: return face == 2 ? Tile(BlockType.RubyOreT2, 0) : MachinePanels.Face(5, face);   // placeholder: a ruby face on a steel block
                 default: return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
             }
         }

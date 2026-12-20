@@ -29,7 +29,7 @@ namespace Autonomia
             BlockInfo.IsBuildingStone(b);
 
         static bool IsWood(BlockType b) =>
-            BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || b == BlockType.Crate || BlockInfo.IsWoodPiece(b);
+            BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || Crates.IsCrate(b) || BlockInfo.IsWoodPiece(b);
 
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
@@ -37,7 +37,7 @@ namespace Autonomia
             b == BlockType.Anvil || b == BlockType.Quarry || b == BlockType.Grinder || b == BlockType.ItemPump ||
             b == BlockType.FluidPipe || b == BlockType.FluidTank || b == BlockType.FluidPump ||
             b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher ||
-            b == BlockType.GroundPump || b == BlockType.Refinery;
+            b == BlockType.GroundPump || b == BlockType.Refinery || b == BlockType.ChunkTotem;
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)
@@ -62,7 +62,7 @@ namespace Autonomia
                 case BlockType.Snow: return 0.75f;
                 case BlockType.Planks:
                 case BlockType.CraftingTable:
-                case BlockType.Crate: return 2f;
+                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: return 2f;
                 case BlockType.ClayKiln: return 1.5f;
                 case BlockType.RuinBrick:
                 case BlockType.SoftStone: return 1.5f;

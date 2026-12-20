@@ -457,8 +457,8 @@ namespace Autonomia.EditorTools
                       r == null ? "no recipe" : $"{r.Heat} heat");
             }
             Check(Recipes.SmeltFor((ushort)ItemId.CoalDust) == null, "coal dust has no ingot, so it does not smelt", "assumption");
-            Check(Makes(Craft(3, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.BronzePlate, null, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.BronzePlate),
-                  ItemId.BronzeCasing, 1), "8 bronze plates make a bronze casing", "recipe matches");
+            Check(Makes(Craft(3, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.Stick, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.BronzePlate, ItemId.BronzePlate),
+                  ItemId.BronzeCasing, 1), "8 bronze plates and a stick make a bronze casing", "recipe matches");
             Check(Anvil.Plate((ushort)ItemId.BronzeIngot) == ItemId.BronzePlate && Anvil.Plate((ushort)ItemId.RefinedIronIngot) == ItemId.RefinedIronPlate,
                   "bronze and refined iron ingots make plates on the anvil", "anvil");
 

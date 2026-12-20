@@ -45,7 +45,11 @@ namespace Autonomia
 
         // footsteps
         Vector3 lastPos;
-        bool haveLast, wasGround, wasWater, footAlt;
+        bool haveLast, wasWater, footAlt;
+        AudioSource soles, chewing;
+        float soleLevel;
+        int foodSlot;
+        const float EatLevel = .46f;
         float stepDist, airTime, minVy;
 
         // mining
@@ -60,6 +64,11 @@ namespace Autonomia
             voice.transform.SetParent(transform,false);
             taunt = MakeSource(voice,false);
             taunt.minDistance = 4.5f;
+            var feet = new GameObject("Foot contact");
+            feet.transform.SetParent(transform, false);
+            soles = MakeSource(feet, false);
+            chewing = MakeSource(gameObject, false);
+            chewing.spatialBlend = 0f;
             pool = new AudioSource[PoolSize];
             for (int i = 0; i < PoolSize; i++)
             {
@@ -171,8 +180,39 @@ namespace Autonomia
             // Coalesce the many blocks removed in one drill stroke or tree fall.
             float now = Time.unscaledTime;
             if (now < nextContact[(int)k]) return;
-            nextContact[(int)k] = now + (k == SfxKind.Step ? .21f : k == SfxKind.Break ? .105f : .085f);
+            if (k == SfxKind.Step)
+            {
+                FootContact(Pick(m, k), pos, volume, pitch);
+                return;
+            }
+            nextContact[(int)k] = now + (k == SfxKind.Break ? .105f : .085f);
             Play(Pick(m, k), pos, volume * Random.Range(.87f,1f), pitch * Random.Range(.956f,1.034f), true);
+        }
+
+        // Steps and landings share a single source and the same stride cooldown.
+        void FootContact(AudioClip clip, Vector3 pos, float volume, float pitch = 1f)
+        {
+            float now = Time.unscaledTime;
+            if (clip == null || now < nextContact[(int)SfxKind.Step] || GameSettings.SfxVolume <= 0f) return;
+            nextContact[(int)SfxKind.Step] = now + .21f;
+            soleLevel = volume * Random.Range(.87f, 1f);
+            soles.transform.position = pos;
+            soles.clip = clip;
+            soles.pitch = pitch * Random.Range(.956f, 1.034f);
+            soles.volume = soleLevel * GameSettings.SfxVolume;
+            soles.Play();
+        }
+
+        // Food is consumed on click. The three chews are a single interruptible clip.
+        public void Eat()
+        {
+            if (gm == null || !gm.InGame || GameSettings.SfxVolume <= 0f) return;
+            foodSlot = gm.Inventory.Selected;
+            chewing.Stop();
+            chewing.clip = Pick(SfxId.Eat);
+            chewing.pitch = Random.Range(.96f, 1.04f);
+            chewing.volume = EatLevel * GameSettings.SfxVolume;
+            chewing.Play();
         }
 
         public void PlayId(SfxId id, float volume, float pitch = 1f)
@@ -208,12 +248,18 @@ namespace Autonomia
             if (lastVolume != volume)
             {
                 for (int i=0;i<pool.Length;i++) pool[i].volume = levels[i]*volume;
+                soles.volume = soleLevel * volume;
+                chewing.volume = EatLevel * volume;
                 lastVolume = volume;
                 nextLoopCheck = 0;
             }
+            if (chewing.isPlaying && (gm == null || !gm.InGame || gm.Paused || gm.Dead ||
+                gm.InventoryOpen || gm.Inventory.Selected != foodSlot || volume <= 0f))
+                chewing.Stop();
             if (gm == null || !gm.InGame || gm.Paused)
             {
                 haveLast = false;
+                if (soles.isPlaying) soles.Stop();
                 if (taunt.isPlaying) taunt.Stop();
                 StopAllLoops();
                 nextLoopCheck = 0;
@@ -267,6 +313,20 @@ namespace Autonomia
             if (chicken != null && !taunt.isPlaying) Sfx.ChickenCluck(chicken.transform.position + Vector3.up * .3f);
         }
 
+        static SfxId LandingSound(SfxMat surface, float speed)
+        {
+            switch (surface)
+            {
+                case SfxMat.Grass:
+                case SfxMat.Leaves: return SfxId.LandGrass;
+                case SfxMat.Dirt:
+                case SfxMat.Sand:
+                case SfxMat.Clay:
+                case SfxMat.Snow: return SfxId.LandDirt;
+                default: return speed > 12f ? SfxId.LandHard : SfxId.Land;
+            }
+        }
+
         void Footsteps()
         {
             var player = gm.Player;
@@ -276,7 +336,7 @@ namespace Autonomia
             Vector3 p = player.transform.position;
             if (!haveLast || (p - lastPos).sqrMagnitude > 25f)   // first frame, or a teleport
             {
-                lastPos = p; haveLast = true; stepDist = 0f; airTime = 0f; minVy = 0f; wasGround = true;
+                lastPos = p; haveLast = true; stepDist = 0f; airTime = 0f; minVy = 0f;
                 return;
             }
             Vector3 d = p - lastPos;
@@ -288,7 +348,9 @@ namespace Autonomia
             bool inWater = world.GetBlock(bx, footY, bz) == BlockType.Water;
             int underY = Mathf.FloorToInt(p.y - 0.05f);
             BlockType below = world.GetBlock(bx, underY, bz);
-            bool onGround = BlockInfo.IsSolid(below) && p.y - (underY + 1) < 0.06f;
+            // MoveY rests the player 0.001 blocks above the surface. The block
+            // lookup alone can report ground up to 0.05 blocks before contact.
+            bool onGround = BlockInfo.IsSolid(below) && Mathf.Abs(p.y - (underY + 1)) < .002f;
 
             if (inWater && !wasWater)
             {
@@ -299,22 +361,29 @@ namespace Autonomia
             }
             wasWater = inWater;
 
-            if (!onGround)
+            if (inWater)
+            {
+                airTime = minVy = 0f;
+            }
+            else if (!onGround || vy > 2f)
             {
                 airTime += dt;
-                if (vy < minVy) minVy = vy;
-                if (wasGround && vy > 2f && !inWater && !player.DevMode) PlayId(SfxId.Jump, 0.35f);
+                minVy = Mathf.Min(minVy, vy);
+                stepDist = 0f;
+                return;
             }
-            else
+            else if (airTime > 0f)
             {
-                if (airTime > 0.12f && minVy < -6f && !inWater)
+                // Touchdown replaces the stride, including the last frame of horizontal travel.
+                float speed = -Mathf.Min(minVy, vy);
+                if (airTime > .12f && speed > 3f && !player.DevMode)
                 {
-                    bool hard = minVy < -12f;
-                    PlayId(hard ? SfxId.LandHard : SfxId.Land, hard ? 0.9f : 0.55f);
+                    float level = Mathf.Lerp(.16f, .34f, Mathf.InverseLerp(4f, 16f, speed));
+                    FootContact(Pick(LandingSound(Sfx.MaterialOf(below), speed)), p, level);
                 }
-                airTime = 0f; minVy = 0f;
+                airTime = minVy = stepDist = 0f;
+                return;
             }
-            wasGround = onGround;
 
             float horizontal = Mathf.Sqrt(d.x * d.x + d.z * d.z);
             if (inWater)
@@ -323,10 +392,10 @@ namespace Autonomia
                 if (stepDist >= 1.6f && horizontal / dt > 0.8f)
                 {
                     stepDist = 0f;
-                    PlayMat(SfxMat.Water, SfxKind.Step, p, 0.3f);
+                    PlayMat(SfxMat.Water, SfxKind.Step, p, .24f);
                 }
             }
-            else if (onGround)
+            else
             {
                 if (horizontal / dt < .35f) { stepDist = 0f; return; }
                 stepDist += horizontal;
@@ -335,10 +404,9 @@ namespace Autonomia
                 {
                     stepDist %= stride;
                     footAlt = !footAlt;
-                    PlayMat(Sfx.MaterialOf(below), SfxKind.Step, p, .48f, footAlt ? 1f : .966f);
+                    PlayMat(Sfx.MaterialOf(below), SfxKind.Step, p, .38f, footAlt ? 1f : .966f);
                 }
             }
-            else stepDist = Mathf.Min(stepDist, 1f);
         }
 
         // ---------------------------------------------------------------- machines
@@ -475,7 +543,7 @@ namespace Autonomia
             M?.PlayIdAt(SfxId.Forge,pos,finished ? .86f : .72f,finished ? 1.03f : .95f);
         public static void Pickup() => M?.PlayId(SfxId.Pickup,.32f,Random.Range(.97f,1.03f));
         public static void Click() => M?.PlayId(SfxId.Click,.27f);
-        public static void Eat() => M?.PlayId(SfxId.Eat, 0.7f);
+        public static void Eat() => M?.Eat();
         public static void Drink() => M?.PlayId(SfxId.Drink, 0.6f);
         public static void Hurt() => M?.PlayId(SfxId.Hurt, 0.9f);
         public static void Death() => M?.PlayId(SfxId.Death, 1f);

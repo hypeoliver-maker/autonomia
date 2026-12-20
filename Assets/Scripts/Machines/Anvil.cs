@@ -7,6 +7,7 @@ namespace Autonomia
 
         public static ItemId Plate(ushort id) => (ItemId)id switch
         {
+            ItemId.GoldIngot => ItemId.GoldPlate,
             ItemId.IronIngot => ItemId.IronPlate,
             ItemId.CopperIngot => ItemId.CopperPlate,
             ItemId.TinIngot => ItemId.TinPlate,
@@ -17,6 +18,7 @@ namespace Autonomia
 
         public static ItemId Ingot(ushort id) => (ItemId)id switch
         {
+            ItemId.GoldPlate => ItemId.GoldIngot,
             ItemId.IronPlate => ItemId.IronIngot,
             ItemId.CopperPlate => ItemId.CopperIngot,
             ItemId.TinPlate => ItemId.TinIngot,

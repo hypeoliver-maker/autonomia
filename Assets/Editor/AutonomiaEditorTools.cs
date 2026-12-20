@@ -78,10 +78,10 @@ namespace Autonomia.EditorTools
 
             var ring = Grid(3, plate, plate, plate, plate, iron, plate, plate, plate, plate);
             output = default;
-            Check(!Recipes.TryCraft(ring, 3, ref output), "casing needs an empty centre");
-            ring[4] = default;
+            Check(!Recipes.TryCraft(ring, 3, ref output), "casing needs a stick in the centre");
+            ring[4] = ItemStack.Of(ItemId.Stick);
             Check(Recipes.TryCraft(ring, 3, ref output) && output.id == (ushort)ItemId.MachineCasing &&
-                  output.count == 1 && System.Array.TrueForAll(ring, s => s.IsEmpty), "eight iron plates make one casing");
+                  output.count == 1 && System.Array.TrueForAll(ring, s => s.IsEmpty), "eight iron plates and a stick make one casing");
 
             const ItemId casing = ItemId.MachineCasing, cell = ItemId.BatteryCell;
             const BlockType plank = BlockType.Planks;

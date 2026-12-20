@@ -1,11 +1,12 @@
 using UnityEngine;
+using static Autonomia.Workshop;
 
 namespace Autonomia
 {
     /// <summary>
     /// Every panel with slots: the inventory (with a 2 x 2 crafting grid), the crafting table (3 x 3),
     /// crates, the clay kiln, generator, electric furnace, battery box, solar panel, and the recipe
-    /// book. Deliberately rough (IMGUI, coloured squares with a two-letter code) but fully playable.
+    /// book. The workshop and recipe panels share the existing inventory interactions.
     /// Left click picks up / puts down / swaps, right click splits or puts down one. Clicking a
     /// crafting output crafts once (and costs a little food).
     /// </summary>
@@ -15,6 +16,7 @@ namespace Autonomia
         static readonly ItemStack[] grid3 = new ItemStack[9];
         static int bookTab, bookPage;
         static string tooltip;
+        public static void Hint(string message) => tooltip=message;
 
         static GUIStyle text, small, centre, tiny;
 
@@ -31,6 +33,7 @@ namespace Autonomia
                 tiny = new GUIStyle(centre);
             }
             text.fontSize = Mathf.RoundToInt(14 * s);
+            text.normal.textColor = Ink;
             small.fontSize = Mathf.RoundToInt(13 * s);
             centre.fontSize = Mathf.RoundToInt(13 * s);
             tiny.fontSize = Mathf.RoundToInt(9 * s);
@@ -40,7 +43,7 @@ namespace Autonomia
         public static void CollectGrids(System.Collections.Generic.List<ItemStack> pending)
         {
             drag.Clear();
-            ItemBook.ReleaseKeyboard();
+            // The recipe window stays as it was (no auto-close on closing the inventory or on an autosave).
             Collect(grid2);
             Collect(grid3);
 
@@ -56,18 +59,19 @@ namespace Autonomia
 
         // ---- slots -------------------------------------------------------------------------------
 
-        /// <summary>Draws one slot: background, coloured icon, two-letter code, count, tool wear bar.</summary>
+        /// <summary>Shared item art, stacks, wear and charge for the HUD and containers.</summary>
         public static void DrawSlot(Rect r, ItemStack st, bool selected, float s)
         {
             Styles(s);
-            GUI.color = selected ? new Color(1f, 1f, 1f, 0.95f) : new Color(0f, 0f, 0f, 0.55f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = selected ? new Color(0.25f, 0.25f, 0.25f, 1f) : new Color(0.12f, 0.12f, 0.12f, 0.9f);
-            float b = Mathf.Max(1f, 3f * s * r.width / (50f * s));
-            GUI.DrawTexture(new Rect(r.x + b, r.y + b, r.width - 2 * b, r.height - 2 * b), Texture2D.whiteTexture);
+            Workshop.Begin(s);
+            var pointer = Event.current.mousePosition;
+            bool hover = r.Contains(pointer) && GameManager.Instance != null && GameManager.Instance.InventoryOpen;
+            if (selected) Fill(r,Gold);
+            var well = selected ? Inset(r,3) : r;
+            Bevel(well,hover ? Hex(0xe2dfc8) : selected ? Hex(0xa6ada3) : Hex(0x909a9d),true);
             if (!st.IsEmpty)
             {
-                float p = r.width * 0.12f;
+                float p = Mathf.Max(3,r.width * .095f);
                 var icon = new Rect(r.x + p, r.y + p, r.width - 2 * p, r.height - 2 * p);
                 if (ItemIcons.TryGet(st.id, out Rect tc))
                 {
@@ -99,12 +103,19 @@ namespace Autonomia
                     float left = capacity > 0 ? st.ChargeWh / capacity : 1f - st.wear / (float)dur;
                     GUI.color = Color.black;
                     GUI.DrawTexture(new Rect(icon.x, icon.yMax - 4f * s, icon.width, 3f * s), Texture2D.whiteTexture);
-                    GUI.color = Color.Lerp(Color.red, Color.green, left);
+                    GUI.color = capacity>0 ? Green : Color.Lerp(Color.red, Color.green, left);
                     GUI.DrawTexture(new Rect(icon.x, icon.yMax - 4f * s, icon.width * left, 3f * s), Texture2D.whiteTexture);
                 }
                 if (r.Contains(Event.current.mousePosition))
                 {
                     tooltip = ItemInfo.Name(st.id);
+                    if (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id))
+                        tooltip += $"  /  {Crates.Capacity((BlockType)st.id)} slots";
+                    if (Crates.IsKit(st.id))
+                        foreach (var tier in Crates.Upgrades)
+                            if ((ushort)tier.Kit==st.id)
+                                tooltip += "  /  Right-click a placed " + ItemInfo.Name((ushort)tier.From).ToLowerInvariant();
+                    ItemBook.Hover(st.id);
                     if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
                     if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
                 }
@@ -116,6 +127,7 @@ namespace Autonomia
             new System.Collections.Generic.List<(ItemStack[], int)>();
         static int dragButton;
         static BlockEntity machine;
+        const int GoldColumns = 27, GoldPitch = 44;
         static ItemStack[] activeGrid;
 
         static void Slot(Rect r, ItemStack[] arr, int i, ref ItemStack held, float s, bool selected = false)
@@ -182,21 +194,19 @@ namespace Autonomia
             drag.Clear();
         }
 
-        static void Bar(Rect r, float fraction, Color c)
-        {
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = c;
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width * Mathf.Clamp01(fraction), r.height), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-        }
-
-        // ---- main entry -------------------------------------------------------------------------
-
+        // Keep the workstation fixed. Both side panels fit in the reserved margins.
         public static void Draw(GameManager gm, ref ItemStack held, float s)
         {
-            float screenHeight = gm.ScreenEntity?.Type == BlockType.Quarry ? 628f : 540f;
-            s = Mathf.Min(s, Mathf.Min(Screen.width / 1010f, Screen.height / screenHeight));
+            // The largest crate fits in nine complete rows. Only the recipe browser
+            // needs extra side space, so give the grid the full width when it is closed.
+            var type = gm.Screen == UiScreen.Machine ? gm.ScreenEntity?.Type : null;
+            bool wide = type == BlockType.GoldCrate;
+            float width = wide ? GoldColumns * GoldPitch + 40 : 508;
+            float h = wide ? 378 + 9 * GoldPitch : type == BlockType.BronzeCrate ? 846 :
+                type == BlockType.Quarry ? 666 : 542;
+            float sideSpace = wide && !ItemBook.Open ? 32 : 748;
+            s = Mathf.Min(Screen.width / (width + sideSpace), Screen.height / Mathf.Max(766,h+32), 2.6f);
+            Workshop.Begin(s);
             Styles(s);
             tooltip = null;
             var input = Event.current;
@@ -205,90 +215,100 @@ namespace Autonomia
             activeGrid = gm.Screen == UiScreen.CraftingTable ? grid3 : gm.Screen == UiScreen.Inventory ? grid2 : null;
             if (input.type == EventType.MouseDown) drag.Clear();
             if (gm.Screen == UiScreen.Machine && machine == null) { gm.SetInventoryOpen(false); return; }
-            if (gm.Screen == UiScreen.RecipeBook) { DrawBook(gm, s); DrawTooltip(s); return; }
+            if (gm.Screen == UiScreen.RecipeBook) { text.normal.textColor=Color.white; DrawBook(gm, s); DrawTooltip(s); return; }
 
-            float slot = 52f * s, pad = 16f * s;
-            float topH = TopHeight(gm, slot);
-            float w = 9 * slot + 2 * pad, h = topH + 4 * slot + 2 * pad + 54f * s;
-            // Keep the catalogue beside both crafting grids.
-            bool book = ItemBook.Available(gm);
-            float bookGap = book ? 14f * s : 0f, bookW = book ? ItemBook.Width(s) : 0f;
-            if (book && w + bookGap + bookW > Screen.width - 16f * s) bookW = Mathf.Max(300f * s, Screen.width - 16f * s - w - bookGap);
-            var r = new Rect((Screen.width - (w + bookGap + bookW)) / 2f, (Screen.height - h) / 2f, w, h);
-            UiKit.Panel(r);
-            if (book) ItemBook.Draw(new Rect(r.xMax + bookGap, r.y, bookW, h), gm, s, activeGrid);
-            else ItemBook.ReleaseKeyboard();
-            var top = new Rect(r.x + pad, r.y + 8f * s, w - 2 * pad, topH);
-
-            switch (gm.Screen)
+            bool quarry = machine?.Type == BlockType.Quarry;
+            bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
+                machine?.Type == BlockType.IndustrialSolarPanel || machine?.Type == BlockType.Macerator ||
+                machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery ||
+                machine?.Type == BlockType.FluidPump;
+            bool powered = machine != null && Machines.IsPowerBlock(machine.Type);
+            var accent = advanced ? Hex(0x865131) : powered ? Moss : Copper;
+            if (machine?.Type==BlockType.IronCrate) accent=Hex(0x6985a2);
+            if (machine?.Type==BlockType.BronzeCrate) accent=Hex(0xc0773a);
+            if (machine?.Type==BlockType.GoldCrate) accent=Hex(0xe9b33a);
+            var shell = advanced ? Hex(0xa6b1b5) : powered ? Hex(0xbcc9ce) : Hex(0xd2d1c9);
+            var r = new Rect(Mathf.Round((Screen.width-width*s)/2), Mathf.Round((Screen.height-h*s)/2),width*s,h*s);
+            float invY=h-268;
+            var backpack=At(r,(width-508)/2,invY,508,268);
+            Fill(new Rect(0,0,Screen.width,Screen.height),new Color(.06f,.085f,.09f,.48f));
+            if (wide)
             {
-                case UiScreen.CraftingTable: DrawCrafting(gm, top, grid3, 3, ref held, s, "Crafting table"); break;
-                case UiScreen.Machine: DrawMachine(gm, top, ref held, s); break;
-                default: DrawCrafting(gm, top, grid2, 2, ref held, s, "Inventory"); break;
+                // Join the full-width storage panel to the centered nine-column backpack.
+                Panel(At(backpack,0,-10,508,278),shell,accent);
+                Panel(At(r,0,0,width,invY),shell,accent);
+                Fill(At(backpack,4,-10,500,18),shell);
             }
+            else Panel(r,shell,accent);
+            var header = At(r,8,10,width-16,48);
+            Fill(header,advanced ? Hex(0x28383f) : powered ? Hex(0x32484e) : Hex(0x4a4640));
+            string name = machine!=null ? ItemInfo.Name((ushort)machine.Type) :
+                gm.Screen==UiScreen.CraftingTable ? "Crafting table" : "Inventory";
+            if (machine!=null || gm.Screen==UiScreen.CraftingTable)
+                Icon(At(r,19,17,34,34),(ushort)(machine?.Type ?? BlockType.CraftingTable));
+            else
+                Icon(At(r,19,17,34,34),(ushort)BlockType.Crate);
+            Text(At(r,64,10,286,48),name,21,Ivory,-1,true);
+            var toggle=At(r,width-138,15,122,38);
+            if (Button(toggle,"",ItemBook.Open)) ItemBook.Toggle();
+            Icon(At(toggle,8,4,30,30),(ushort)ItemId.RecipeBook);
+            Text(At(toggle,41,0,74,38),"Recipes",15,ItemBook.Open?Gold:Ink,0,true);
 
-            // The player's inventory underneath: main rows first, hotbar last (slot 0 is the recipe book).
-            var inv = gm.Inventory;
-            float gx = r.x + pad, gy = top.yMax + 14f * s;
-            var e = Event.current;
-            for (int i = 0; i < Inventory.Size; i++)
+            var top=At(r,20,69,width-40,invY-80);
+            if (machine!=null) DrawMachine(gm,top,ref held,s);
+            else DrawCrafting(gm,top,activeGrid,activeGrid==grid3?3:2,ref held,s);
+
+            var inv=gm.Inventory;
+            Fill(At(backpack,20,-2,468,1),Shadow);
+            Fill(At(backpack,20,-1,468,1),Ivory);
+            Text(At(backpack,20,1,132,28),"Backpack",16,Ink,-1,true);
+            Text(At(backpack,152,1,240,28),"Shift + click to quick move",13,Muted,1);
+            if (SortButton(At(backpack,404,2,84,26),"Sort backpack   /   Hotbar stays fixed"))
+                inv.SortBackpack();
+            for (int i=0; i<Inventory.Size; i++)
             {
-                int row, col;
-                if (i < 9) { row = 3; col = i; } else { row = (i - 9) / 9; col = (i - 9) % 9; }
-                float yy = gy + row * slot + (row == 3 ? 10f * s : 0f);
-                var sr = new Rect(gx + col * slot, yy, slot - 2f * s, slot - 2f * s);
-                Slot(sr, inv.Slots, i, ref held, s, i == inv.Selected && i < 9);
+                int row = i<9 ? 3 : (i-9)/9;
+                var sr=At(backpack,21+i%9*52,31+row*52+(row==3?9:0),50,50);
+                Slot(sr,inv.Slots,i,ref held,s,i==inv.Selected && i<9);
             }
-            if (e.rawType == EventType.MouseUp && e.button == dragButton && drag.Count > 0)
-                ReleaseDrag(ref held);
-
+            if (input.rawType==EventType.MouseUp && input.button==dragButton && drag.Count>0) ReleaseDrag(ref held);
+            if (ItemBook.Open) ItemBook.Draw(r,gm,s,activeGrid);
             if (!held.IsEmpty)
             {
-                var mp = Event.current.mousePosition;
-                DrawSlot(new Rect(mp.x - slot / 2f, mp.y - slot / 2f, slot - 2f * s, slot - 2f * s), held, false, s);
+                var mp=input.mousePosition;
+                DrawSlot(new Rect(mp.x-24*s,mp.y-24*s,48*s,48*s),held,false,s);
             }
-            DrawTooltip(s);
+            else DrawTooltip(s);
         }
 
         static void DrawTooltip(float s)
         {
             if (string.IsNullOrEmpty(tooltip)) return;
-            var mp = Event.current.mousePosition;
-            var size = text.CalcSize(new GUIContent(tooltip));
-            var tr = new Rect(mp.x + 14f * s, mp.y + 10f * s, size.x + 12f * s, size.y + 6f * s);
-            GUI.color = new Color(0.05f, 0.02f, 0.1f, 0.92f);
-            GUI.DrawTexture(tr, Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(tr.x + 6f * s, tr.y + 3f * s, size.x + 4f * s, size.y), tooltip, text);
+            var mp=Event.current.mousePosition;
+            var size=text.CalcSize(new GUIContent(tooltip));
+            float w=Mathf.Min(Screen.width-8,size.x+22*s), h=size.y+12*s;
+            var tr=new Rect(Mathf.Clamp(mp.x+15*s,4,Screen.width-w-4),
+                mp.y+h+20*s<Screen.height ? mp.y+14*s : mp.y-h-8*s,w,h);
+            Fill(tr,Hex(0x161e23));
+            Fill(Inset(tr,2),Dark);
+            Text(tr,tooltip,14,Ivory);
         }
 
-        static float TopHeight(GameManager gm, float slot)
+        static void DrawCrafting(GameManager gm, Rect top, ItemStack[] grid, int size, ref ItemStack held, float s)
         {
-            switch (gm.Screen)
-            {
-                case UiScreen.CraftingTable: return 3 * slot + 40f;
-                case UiScreen.Machine: return gm.ScreenEntity?.Type == BlockType.Quarry ? 6 * slot : 2 * slot + 70f;
-                default: return 2 * slot + 40f;
-            }
-        }
-
-        // ---- crafting ------------------------------------------------------------------------
-
-        static void DrawCrafting(GameManager gm, Rect top, ItemStack[] grid, int size, ref ItemStack held, float s, string title)
-        {
-            float slot = 52f * s;
-            GUI.Label(new Rect(top.x, top.y, top.width, 26f * s), "<b>" + title + "</b>", text);
-            float gx = top.x + top.width / 2f - (size * slot + 2 * slot) / 2f, gy = top.y + 30f * s;
-            for (int i = 0; i < size * size; i++)
-                Slot(new Rect(gx + (i % size) * slot, gy + (i / size) * slot, slot - 2f * s, slot - 2f * s), grid, i, ref held, s);
-
-            var recipe = Recipes.Match(grid, size);
-            float ox = gx + size * slot + slot * 0.4f, oy = gy + (size - 1) * slot / 2f;
-            GUI.Label(new Rect(ox - slot * 0.4f, oy, slot * 0.4f, slot), "=", centre);
-            var output = recipe == null ? default : ItemStack.Of(recipe.Output, recipe.Count);
-            var orect = new Rect(ox + 8f * s, oy, slot - 2f * s, slot - 2f * s);
-            DrawSlot(orect, output, false, s);
-            var e = Event.current;
+            Text(At(top,0,0,220,23),size==2?"Hand crafting":"Workbench",16,Ink,-1,true);
+            Text(At(top,248,0,218,23),size==2?"2 × 2":"3 × 3",14,Muted,1,true);
+            float gx=234-size*26-67, gy=109-size*26;
+            for (int i=0; i<size*size; i++)
+                Slot(At(top,gx+i%size*52,gy+i/size*52,50,50),grid,i,ref held,s);
+            float end=gx+size*52;
+            Arrow(At(top,end+18,90,42,36));
+            var recipe=Recipes.Match(grid,size);
+            var output=recipe==null ? default : ItemStack.Of(recipe.Output,recipe.Count);
+            var orect=At(top,end+80,76,64,64);
+            DrawSlot(orect,output,false,s);
+            Text(At(top,end+62,141,100,23),"Result",14,Muted);
+            var e=Event.current;
             if (recipe != null && e.type == EventType.MouseDown && e.button <= 1 && orect.Contains(e.mousePosition))
             {
                 int crafts = e.shift && e.button == 0 ? Recipes.CraftAll(grid, size, gm.Inventory)
@@ -300,85 +320,177 @@ namespace Autonomia
             }
         }
 
+        static bool SortButton(Rect rect, string hint)
+        {
+            if (rect.Contains(Event.current.mousePosition)) Hint(hint);
+            return Button(rect,"Sort",false,drag.Count==0);
+        }
+
+        static void DrawCrate(BlockEntity crate, Rect area, ref ItemStack held, float s)
+        {
+            var slots = crate.Slots;
+            bool wide = crate.Type==BlockType.GoldCrate;
+            int columns = wide ? GoldColumns : 9;
+            int pitch = wide ? GoldPitch : 52;
+            var deposit=At(area,columns*pitch-216,1,124,27);
+            if (deposit.Contains(Event.current.mousePosition)) Hint("Deposit matching backpack items   /   Hotbar stays fixed");
+            if (Button(deposit,"Quick Stack",false,drag.Count==0))
+                GameManager.Instance.Inventory.QuickStack(crate);
+            if (SortButton(At(area,columns*pitch-84,1,84,27),"Sort crate   /   Merge matching stacks"))
+                Inventory.SortCrate(crate);
+
+            int used=0;
+            foreach (var stack in slots) if (!stack.IsEmpty) used++;
+            Text(At(area,1,1,242,29),$"Storage   {used} / {slots.Length} slots",15,Ink,-1,true);
+            float y = slots.Length==9 ? 57 : 36;
+            for (int i=0;i<slots.Length;i++)
+                Slot(At(area,1+i%columns*pitch,y+i/columns*pitch,pitch-2,pitch-2),slots,i,ref held,s);
+        }
+
+        static void NetworkReadout(BlockEntity m,Rect r)
+        {
+            var n=m.Net;
+            Fill(r,Dark);
+            if (n==null) { Text(r,"Waiting for network",14,Ivory); return; }
+            Text(At(r,11,0,92,34),"GRID",13,Green,-1,true);
+            Text(At(r,60,0,397,34),$"Supply {n.SupplyW:0} W    Demand {n.DemandW:0} W    Delivered {n.DeliveredW:0} W",14,Ivory,1);
+        }
+
         static void DrawMachine(GameManager gm, Rect top, ref ItemStack held, float s)
         {
-            var m = gm.ScreenEntity;
-            float slot = 52f * s;
-            if (m == null || VoxelWorld.Instance == null || VoxelWorld.Instance.GetBlock(m.Pos.x, m.Pos.y, m.Pos.z) != m.Type)
+            var m=machine;
+            if (gm.World.GetBlock(m.Pos.x,m.Pos.y,m.Pos.z)!=m.Type)
             {
-                GUI.Label(top, "This block is gone.", text);
+                Text(top,"This block is gone.");
                 return;
             }
-            GUI.Label(new Rect(top.x, top.y, top.width, 26f * s), "<b>" + ItemInfo.Name((ushort)m.Type) + "</b>", text);
-            float y = top.y + 34f * s, cx = top.x + top.width / 2f;
+            if (Machines.IsPowerBlock(m.Type) && m.Type!=BlockType.Quarry)
+                NetworkReadout(m,At(top,0,155,468,34));
 
             switch (m.Type)
             {
-                case BlockType.Crate:
-                    for (int i = 0; i < 9; i++)
-                        Slot(new Rect(cx - 4.5f * slot + i * slot, y + 10f * s, slot - 2f * s, slot - 2f * s), m.Slots, i, ref held, s);
+                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate:
+                    DrawCrate(m,top,ref held,s);
                     break;
-
                 case BlockType.ClayKiln:
-                    GUI.Label(new Rect(cx - 3.4f * slot, y - 4f * s, slot * 1.2f, 20f * s), "Smelt", text);
-                    Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s);
-                    GUI.Label(new Rect(cx - 3.4f * slot, y + slot + 18f * s, slot * 1.2f, 20f * s), "Fuel", text);
-                    Slot(new Rect(cx - 2.2f * slot, y + slot + 12f * s, slot - 2f * s, slot - 2f * s), m.Slots, 1, ref held, s);
-                    Bar(new Rect(cx - 2f * slot, y + 30f * s, slot * 2.6f, 12f * s), m.Progress / Machines.SmeltTime(m.Slots[0]), new Color(1f, 0.8f, 0.3f));
-                    Bar(new Rect(cx - 1f * slot, y + slot + 30f * s, slot * 1.6f, 8f * s), m.FuelMax > 0f ? m.Fuel / m.FuelMax : 0f, new Color(1f, 0.4f, 0.1f));
-                    Slot(new Rect(cx + 1.2f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 2, ref held, s);
-                    break;
-
-                case BlockType.Generator:
-                    GUI.Label(new Rect(cx - 3.4f * slot, y - 4f * s, slot * 1.2f, 20f * s), "Fuel", text);
-                    Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s);
-                    Bar(new Rect(cx - 2.2f * slot, y + 36f * s, slot * 2f, 10f * s), m.FuelMax > 0f ? m.Fuel / m.FuelMax : 0f, new Color(1f, 0.4f, 0.1f));
-                    break;
-
                 case BlockType.ElectricFurnace:
-                    GUI.Label(new Rect(cx - 3.4f * slot, y - 4f * s, slot * 1.2f, 20f * s), "Smelt", text);
-                    Slot(new Rect(cx - 3.4f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 0, ref held, s);
-                    Bar(new Rect(cx - 2.2f * slot, y + 36f * s, slot * 2f, 12f * s), m.Progress / Machines.ElectricSmeltTime(m.Slots[0]), new Color(1f, 0.8f, 0.3f));
-                    Slot(new Rect(cx - 0.1f * slot, y + 16f * s, slot - 2f * s, slot - 2f * s), m.Slots, 1, ref held, s);
-                    break;
-
-                case BlockType.Quarry:
-                    var q = m.Quarry;
-                    if (q == null) { GUI.Label(new Rect(top.x,y,top.width,24*s),"Missing survey",text); break; }
-                    if (!q.Complete && UiKit.Button(new Rect(top.xMax-110*s,top.y,110*s,30*s),
-                        !q.Started ? "Start" : q.Paused ? "Resume" : "Pause"))
+                    bool electric=m.Type==BlockType.ElectricFurnace;
+                    float time=electric?Machines.ElectricSmeltTime(m.Slots[0]):Machines.SmeltTime(m.Slots[0]);
+                    Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
+                    Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
+                    Slot(At(top,21,32,50,50),m.Slots,0,ref held,s);
+                    Slot(At(top,397,32,50,50),m.Slots,electric?1:2,ref held,s);
+                    float progress=Mathf.Clamp01(m.Progress/time);   // bars only: no progress or stored-heat text (Oliver, 20 Dec 2026)
+                    Meter(At(top,101,47,215,18),progress,false);
+                    Arrow(At(top,330,38,38,36));
+                    if (electric)
                     {
-                        q.Paused = q.Started && !q.Paused;
-                        q.Started = true;
+                        Text(At(top,4,94,460,24),$"Rated draw   {Machines.FurnaceW:0} W   /   smelts {(PowerSettings.FurnaceSpeed-1)*100:0}% faster",16,Moss,0,true);
+                        if(m.Net!=null && m.Net.DemandW>0)
+                        {
+                            Text(At(top,21,118,160,24),"Grid demand met",14,Muted,-1);
+                            Meter(At(top,181,123,266,14),m.Net.DeliveredW/m.Net.DemandW);
+                        }
                     }
-                    var target = q.Target;
-                    string status = q.Complete ? "Complete" : q.Paused ? "Paused" : q.Status;
-                    GUI.Label(new Rect(top.x,y,top.width,90*s),
-                        $"<b><color=#ffc375>{status}</color></b>     Mining tier {Quarry.MiningTier}     Depth {Mathf.Max(0,q.StartY-q.Layer)}     Mined {q.Mined}\n" +
-                        $"Input {q.InputW:0} W   •   Available {q.AvailableW:0} W   •   Buffer {m.Energy:0.00}/{Quarry.BufferWh:0} Wh\n" +
-                        $"Target  {target.x}, {target.y}, {target.z}     •     Survey {q.Fraction:P1}     •     Up to {q.RemainingEstimate} left\n" +
-                        $"{Quarry.Watts:0} W required     •     Output only",text);
-                    Bar(new Rect(top.x,top.y+127*s,top.width,8*s),q.Fraction,new Color(.89f,.55f,.21f));
-                    for (int i=0; i<m.Slots.Length; i++)
-                        Slot(new Rect(top.x+i%9*slot,top.y+149*s+i/9*slot,slot-2*s,slot-2*s),m.Slots,i,ref held,s);
+                    else
+                    {
+                        Text(At(top,6,94,80,22),"Fuel",14,Ink,0,true);
+                        Slot(At(top,21,119,50,50),m.Slots,1,ref held,s);
+                        Meter(At(top,101,138,267,13),m.FuelMax>0?m.Fuel/m.FuelMax:0,false);
+                    }
+                    break;
+                case BlockType.Generator:
+                    Text(At(top,9,13,80,24),"Fuel",14,Ink,0,true);
+                    Slot(At(top,24,44,50,50),m.Slots,0,ref held,s);
+                    Text(At(top,110,15,338,28),$"Output   {(m.Fuel>0?Machines.GeneratorW:0):0} / {Machines.GeneratorW:0} W",17,Ink,-1,true);
+                    Meter(At(top,110,51,329,20),m.Fuel>0?1:0);
+                    Text(At(top,110,80,329,22),$"Fuel remaining   {Mathf.Max(0,m.Fuel):0.0} s",14,Muted,-1);
+                    Meter(At(top,110,109,329,10),m.FuelMax>0?m.Fuel/m.FuelMax:0,false);
+                    Text(At(top,110,124,338,22),$"Electric furnace speed   +{(PowerSettings.FurnaceSpeed-1)*100:0}%",14,Moss,-1);
+                    break;
+                case BlockType.Grinder:
+                case BlockType.Macerator:
+                case BlockType.IngotSmasher:
+                {
+                    // Machines/Processing.cs. The grinder is turned by its crank; the other two run on power.
+                    bool grinder=m.Type==BlockType.Grinder;
+                    float done=grinder?m.Progress/Machines.GrindClicks:m.Progress/Machines.ProcessSeconds(m.Type);
+                    Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
+                    Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
+                    Slot(At(top,21,32,50,50),m.Slots,0,ref held,s);
+                    Slot(At(top,397,32,50,50),m.Slots,1,ref held,s);
+                    Meter(At(top,101,47,215,18),Mathf.Clamp01(done),false);
+                    Arrow(At(top,330,38,38,36));
+                    if (grinder)
+                    {
+                        bool fitted=gm.World.GetBlock(m.Pos.x,m.Pos.y+1,m.Pos.z)==BlockType.Crank;
+                        Icon(At(top,23,110,46,46),(ushort)BlockType.Crank);
+                        Text(At(top,95,105,365,25),fitted?"Right-click the crank to grind":"Fit a crank on top of the grinder",15,fitted?Moss:Red,-1,true);
+                        Text(At(top,95,132,365,24),$"Ingot or coal to dust   /   {Machines.GrindClicks} clicks per item",14,Muted,-1);
+                    }
+                    else
+                    {
+                        string yieldText=m.Type==BlockType.Macerator ? $"1 ore to {PowerSettings.MaceratorDust} dust" :
+                            $"1 ingot to {PowerSettings.SmasherPlates} plate";
+                        Text(At(top,4,94,460,24),$"{yieldText}   /   {Machines.ProcessSeconds(m.Type):0.#} s at {Machines.ProcessW(m.Type):0} W",14,Moss,0,true);
+                    }
+                    break;
+                }
+                case BlockType.BatteryBox:
+                case BlockType.IndustrialBatteryBox:
+                    float boxWh=Machines.CapacityWh(m.Type);
+                    Text(At(top,0,8,106,23),"Charge tool",14,Ink,0,true);
+                    Slot(At(top,26,38,54,54),m.Slots,0,ref held,s);
+                    Text(At(top,120,7,335,28),"Stored energy",16,Ink,-1,true);
+                    Text(At(top,120,7,335,28),$"{m.Energy:0.##} / {boxWh:0} Wh",16,Moss,1,true);
+                    Meter(At(top,120,42,335,25),m.Energy/boxWh);
+                    Text(At(top,120,73,335,25),$"Charge / discharge limit   {Machines.RateW(m.Type):0} W",14,Muted,-1);
+                    int capacity=ItemInfo.CapacityWh(m.Slots[0].id);
+                    if (capacity>0)
+                    {
+                        Text(At(top,14,108,236,24),$"Tool   {m.Slots[0].ChargeWh:0.##} / {capacity} Wh",14,Moss,-1,true);
+                        Meter(At(top,251,112,204,14),m.Slots[0].ChargeWh/capacity);
+                    }
+                    break;
+                case BlockType.SolarPanel:
+                case BlockType.IndustrialSolarPanel:
+                    Icon(At(top,23,26,80,80),(ushort)m.Type);
+                    Text(At(top,122,22,330,30),$"Peak generation   {Machines.PeakSolarW(m.Type):0} W",18,Ink,-1,true);
+                    Text(At(top,122,60,330,30),"Output varies with daylight and cloud cover.",14,Muted,-1);
+                    if(m.Net!=null && m.Net.StorageWh>0)
+                    {
+                        Text(At(top,122,91,330,22),$"Grid storage   {m.Net.StoredWh:0.#} / {m.Net.StorageWh:0} Wh",14,Moss,-1);
+                        Meter(At(top,122,118,330,14),m.Net.StoredWh/m.Net.StorageWh);
+                    }
                     break;
                 case BlockType.ItemPump:
                 case BlockType.FluidPump:
                 case BlockType.FluidTank:
                 case BlockType.GroundPump:   // tier 2 pump and refinery (Machines/GroundPump.cs)
                 case BlockType.Refinery:
-                    TransportUI.Draw(m, new Rect(top.x, y, top.width, top.yMax - y), s, text);   // Machines/TransportUI.cs
+                case BlockType.ChunkTotem:   // chunk totem screen (Machines/ChunkTotem.cs)
+                    TransportUI.Draw(m,At(top,0,5,468,144),s,text);
                     break;
-                case BlockType.BatteryBox:
-                    Slot(new Rect(cx - 4.4f * slot, y + 12f * s, slot, slot), m.Slots, 0, ref held, s);
-                    Bar(new Rect(cx - 3f * slot, y + 16f * s, slot * 6f, 20f * s), m.Energy / Machines.BatteryWh, new Color(0.3f, 0.9f, 0.35f));
-                    GUI.Label(new Rect(cx - 3f * slot, y + 44f * s, slot * 7f, slot * 1.6f),
-                        $"<b>{m.Energy:0} / {Machines.BatteryWh:0} Wh</b>", text);
-                    break;
-
-                case BlockType.SolarPanel:
-                    GUI.Label(new Rect(cx - 4f * slot, y + 10f * s, slot * 8f, slot * 2f),
-                        $"Up to {Machines.SolarW:0} W in sunlight", text);
+                case BlockType.Quarry:
+                    var q=m.Quarry;
+                    if(q==null) { Text(top,"Missing survey"); break; }
+                    if(!q.Complete && Button(At(top,352,0,116,32),!q.Started?"Start":q.Paused?"Resume":"Pause",true))
+                    {
+                        q.Paused=q.Started && !q.Paused;
+                        q.Started=true;
+                    }
+                    var target=q.Target;
+                    string status=q.Complete?"Complete":q.Paused?"Paused":q.Status;
+                    Text(At(top,1,0,340,31),status,17,Ink,-1,true);
+                    Text(At(top,1,34,466,23),$"Tier {Quarry.MiningTier}   /   Depth {Mathf.Max(0,q.StartY-q.Layer)}   /   Mined {q.Mined}   /   Up to {q.RemainingEstimate} left",14,Muted,-1);
+                    Text(At(top,1,57,466,23),$"Target   {target.x}, {target.y}, {target.z}      Survey   {q.Fraction:P1}",14,Ink,-1,true);
+                    Meter(At(top,1,83,466,10),q.Fraction,false);
+                    Text(At(top,1,97,466,23),$"Input {q.InputW:0} W     Available {q.AvailableW:0} W     Required {Quarry.Watts:0} W",14,Ink,-1);
+                    Text(At(top,1,121,286,23),$"Buffer   {m.Energy:0.##} / {Quarry.BufferWh:0} Wh",14,Moss,-1,true);
+                    Meter(At(top,260,126,207,14),m.Energy/Quarry.BufferWh);
+                    Text(At(top,1,146,466,20),"Output only",13,Muted,-1,true);
+                    for(int i=0;i<m.Slots.Length;i++)
+                        Slot(At(top,1+i%9*52,168+i/9*52,50,50),m.Slots,i,ref held,s);
                     break;
             }
         }

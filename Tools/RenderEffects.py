@@ -1,7 +1,7 @@
 """Render AUTONOMIA's original sound effects from physical and statistical models.
 Run with Python, numpy, scipy and soundfile. No source audio, sample packs or network.
 Output is 16-bit PCM. Re-rendering retains existing Unity .meta files.
-Steps, jumps, landings and eating are checked-in 44.1 kHz exports of SoundLib.Make
+Non-grass steps and unused jump clips are 44.1 kHz exports of SoundLib.Make
 from 69d2ff2 (including its original enum values and variant seeds). Keep those WAVs.
 """
 from pathlib import Path
@@ -448,7 +448,77 @@ def one_shot(kind,v):
         mix(x,contact('Wood','Place',v)*.69,.06)
     return finish(x,.27 if kind=='Click' else .43)
 
+
+def sole(kind, variant):
+    """One shoe rolling through grass, or two soles settling together after a fall."""
+    seed(kind+str(variant))
+    walk = kind == 'GrassStep'
+    grass = walk or kind == 'LandGrass'
+    soil = kind == 'LandDirt'
+    hard = kind == 'LandHard'
+    t = time(.23 if walk else .19)
+    x = np.zeros_like(t)
+    # A finite, noisy compression with no pitched or sub-bass impact.
+    for at, level in ((.009,1), (rand(.069,.096) if walk else rand(.023,.043),rand(.52,.81))):
+        pad = noise(t,150,430 if grass else 610)*env(t,.005,.024)
+        pad += noise(t,390,1150 if grass else 1660)*env(t,.002,.013)*.34
+        if not (grass or soil):
+            pad += noise(t,980,3940)*env(t,.0009,.006)*(.55 if hard else .39)
+        mix(x,pad*level,at)
+    if grass:
+        # Blades bend together, then slide past the sole at different rates.
+        x += noise(t,810,3380)*env(t,.013,.077)*(.32+.14*smooth(t,58))
+        for _ in range(25 if walk else 17):
+            s = time(rand(.023,.059))
+            f = rand(1150,3350)
+            blade = noise(s,f*.75,f*1.52)*env(s,.002,rand(.006,.015))
+            mix(x,blade*rand(.067,.20),rand(.003,.166 if walk else .108))
+        grit(x,.018,.091,44,2250,.14)
+    elif soil:
+        x += noise(t,290,1520)*env(t,.004,.046)*.32
+        grit(x,.009,.087,74,1340,.32,1.4)
+    else:
+        mix(x,noise(t,580,2680)*env(t,.008,.024)*.26,rand(.012,.036))
+    x = band(x,136,5400 if grass else 3600,3)
+    y = finish(space(x,.074,.052),.43,tail=.036)
+    target = .052 if grass else .061 if soil else .068
+    return y*min(1.16,target/np.std(y))
+
+
+def chew(variant):
+    """Short voiced n-to-open-to-closed jaw movements, with a dry bite on closure."""
+    seed('chew'+str(variant))
+    x = np.zeros_like(time(.66))
+    for j, at in enumerate((0,rand(.176,.206),rand(.376,.423))):
+        t = time(rand(.173,.193) if j<2 else .214)
+        jaw = curve(t,[0,.09,.86,1,.48,.06,0,0])
+        pitch = rand(126,154)*curve(t,[.93,rand(1,1.13),1,rand(.78,.97),.81])
+        phase = (np.cumsum(pitch*(1+.052*smooth(t,87)))/RATE)%1
+        pulse = np.sin(np.minimum(phase/.62,1)*np.pi)**2
+        air = np.diff(pulse,prepend=0)*RATE/pitch + noise(t,200,4700)*1.13
+        nasal = formant(air,265+55*jaw,104)
+        vowel = formant(air,310+rand(295,370)*jaw,133)
+        vowel += .41*formant(air,1390-325*jaw,192)
+        voice = unit(1.45*nasal*(1-jaw)+vowel*jaw+.49*(pulse-.30))
+        bite = np.zeros_like(t)
+        grit(bite,.052,.079,76,1510,.84)
+        mix(bite,noise(t,470,2750)*env(t,.008,.037)*.43,rand(.037,.061))
+        bite = unit(band(bite,280,3990))
+        y = voice*curve(t,[0,.43,.74,.72,.68,.85,.67,.42,0]) + bite*rand(.55,.74)
+        mix(x,y*rand(.91,1.04)*(1-.095*j),at)
+    return finish(space(x,.084,.048),.52,tail=.053,drive=.97)
+
+
+def player_effects():
+    for v in range(4):
+        save(f'Grass/Step{v}',sole('GrassStep',v))
+        for name in ('Land','LandHard','LandGrass','LandDirt'):
+            save(f'Events/{name}{v}',sole(name,v))
+        save(f'Events/Eat{v}',chew(v))
+
+
 if __name__ == '__main__':
+    player_effects()
     for mat in SURFACES:
         for action in ('Hit','Break','Place'):
             for v in range(4):

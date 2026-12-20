@@ -20,6 +20,19 @@ Rules that follow from this:
 6. If two areas need to meet (for example a new setting that both UI and world generation use), tell Oliver
    and agree the interface first.
 
+## Automatic publishing
+
+After every completed game update, build, test and publish to Oliver's existing Windows desktop installation
+unless Oliver explicitly asks to skip publishing. This is standing permission for Codex to publish locally.
+
+- Run the Unity self-test, relevant feature checks and the Windows player's `-smoketest` in a temporary world.
+  If a check fails or the game cannot start, keep the current live version and report the blocker.
+- Check for concurrent edits, another pending release and a running game before replacing the installation.
+  Preserve other sessions' work and let Oliver close the game normally.
+- Back up the current installation and world saves. Install the exact tested build at
+  `C:\Users\hypeo\Desktop\AutonomiaGame\Autonomia.exe` and verify the desktop shortcut target starts.
+  Report the live build and rollback locations, or explain what prevented publishing.
+
 ## Who owns what
 
 | Area | Owner | Files |

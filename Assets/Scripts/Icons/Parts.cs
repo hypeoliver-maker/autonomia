@@ -1,0 +1,387 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    // Native 32px item art. Coordinates start at the upper left of one atlas cell.
+    public static partial class ItemIcons
+    {
+        sealed class Parts
+        {
+            readonly int[,] ink = new int[Cell, Cell];
+            const int Edge = 0x221f25, Glint = 0xfff6d7;
+
+            void Dot(int x, int y, int c)
+            {
+                if ((uint)x < Cell && (uint)y < Cell) ink[x,y] = c;
+            }
+
+            void Box(int x, int y, int w, int h, int c)
+            {
+                for (int j = y; j < y+h; j++)
+                    for (int i = x; i < x+w; i++) Dot(i,j,c);
+            }
+
+            // Even-odd fill on pixel centres, keeping the facets sharp at normal HUD scale.
+            void Face(int c, params int[] xy)
+            {
+                for (int y=0; y<Cell; y++)
+                for (int x=0; x<Cell; x++)
+                {
+                    bool inside = false;
+                    for (int i=0, j=xy.Length-2; i<xy.Length; j=i,i+=2)
+                    {
+                        int dy = xy[j+1]-xy[i+1];
+                        if ((xy[i+1]>y) != (xy[j+1]>y) &&
+                            x+.5f < xy[i]+(y+.5f-xy[i+1])*(xy[j]-xy[i])/dy) inside = !inside;
+                    }
+                    if (inside) Dot(x,y,c);
+                }
+            }
+
+            void Metal(bool plate, int dark, int shadow, int mid, int face, int light)
+            {
+                if (plate)
+                {
+                    Face(dark, 2,16, 17,6, 30,13, 30,17, 15,27, 2,20);
+                    Face(shadow, 2,16, 15,23, 15,26, 2,19);
+                    Face(mid, 2,16, 17,6, 30,13, 15,23);
+                    Face(face, 2,16, 17,6, 22,9, 8,19);
+                    Face(light, 2,16, 17,6, 19,7, 4,17);
+                    Face(face, 11,21, 26,11, 28,12, 13,22);
+                    Box(4,17,3,1,Glint);
+                    return;
+                }
+                Face(dark, 3,16, 18,4, 27,8, 30,15, 14,29, 2,24);
+                Face(shadow, 13,20, 27,8, 29,14, 14,27);
+                Face(mid, 3,16, 13,20, 14,27, 2,23);
+                Face(face, 3,16, 18,4, 27,8, 13,21);
+                Face(light, 3,16, 18,4, 20,5, 6,17);
+                Face(light, 7,17, 15,12, 20,13, 12,20);
+                Face(mid, 15,7, 18,4, 27,8, 24,11);
+                Face(light, 13,20, 27,8, 27,10, 14,22);
+                Face(dark, 18,20, 21,17, 24,19, 20,22);
+                Face(face, 3,16, 6,17, 4,24, 2,23);
+                Box(4,15,4,2,Glint); Box(7,17,3,1,light); Box(13,20,2,2,Glint);
+                Box(18,5,3,1,light);
+            }
+
+            void Crystal(bool ruby)
+            {
+                int d=ruby?0x68102a:0x162962, m=ruby?0xbe1839:0x2858ba;
+                int a=ruby?0xef3351:0x3c95eb, h=ruby?0xff8790:0x81dfff;
+                Face(d, 5,11, 13,3, 21,3, 27,10, 26,22, 18,29, 10,27, 4,21);
+                Face(m, 5,11, 13,3, 21,3, 27,10, 20,17, 10,24, 4,21);
+                Face(a, 5,11, 13,3, 21,3, 16,9, 9,15);
+                Face(h, 5,11, 13,3, 11,10, 6,18);
+                Face(h, 13,3, 21,3, 17,7);
+                Face(d, 21,3, 26,10, 19,9);
+                Face(a, 11,11, 18,7, 22,12, 20,21, 14,24, 9,20);
+                Face(m, 11,16, 20,10, 20,20, 14,23);
+                Face(h, 22,12, 27,10, 23,18);
+                Face(a, 26,18, 26,22, 18,28, 20,22);
+                Face(h, 10,23, 16,26, 10,26);
+                Box(9,8,2,6,0xfffcf6); Box(7,10,6,2,0xfffcf6); Box(15,6,3,1,Glint);
+            }
+
+            // A broad step cut with a pointed base, distinct from the rounder cobaltine.
+            void Sapphire()
+            {
+                const int deep=0x141254, shade=0x21248f, blue=0x264ad0, sky=0x4d8aff, light=0x92d9ff;
+                Face(deep, 2,12, 9,5, 23,5, 30,12, 16,29);
+                Face(blue, 2,12, 9,5, 23,5, 30,12);
+                Face(light, 2,12, 9,5, 15,5, 9,12);
+                Face(shade, 9,12, 16,5, 23,12);
+                Face(sky, 16,5, 23,5, 23,12);
+                Face(blue, 3,13, 9,13, 16,28);
+                Face(sky, 3,13, 9,13, 11,21);
+                Face(shade, 10,13, 22,13, 16,28);
+                Face(blue, 10,13, 18,13, 14,21);
+                Face(blue, 22,13, 28,13, 19,23);
+                Face(light, 23,13, 28,13, 22,17);
+                Box(7,11,17,1,sky); Box(10,5,11,1,light);
+                Box(8,8,2,7,0xf5ffff); Box(6,10,6,2,0xf5ffff);
+                Box(17,16,2,2,sky);
+            }
+
+            void Nugget(int baseC, int shade, int bright, bool ore)
+            {
+                Face(0x302b2f, 3,18, 9,7, 18,5, 26,12, 29,22, 22,27, 9,26);
+                Face(shade, 3,18, 9,7, 18,5, 26,12, 25,22, 16,25, 6,22);
+                Face(baseC, 3,18, 9,7, 18,5, 23,10, 12,16, 10,22);
+                Face(bright, 6,12, 9,7, 18,5, 13,9);
+                Face(baseC, 17,17, 23,12, 26,15, 23,18, 23,22, 18,24);
+                Face(shade, 8,18, 12,13, 16,14, 13,19);
+                Face(bright, 14,14, 20,10, 16,15);
+                if (ore)
+                {
+                    Face(Edge, 9,11, 17,6, 21,9, 17,15, 11,16);
+                    Face(baseC, 10,11, 17,6, 21,9, 17,14, 11,15);
+                    Face(bright, 10,11, 17,6, 16,10, 11,13);
+                    Box(18,18,4,4,baseC); Box(18,18,3,2,bright); Box(6,19,3,2,bright);
+                }
+            }
+
+            void CircuitBoard(int board, int track, int lamp)
+            {
+                Box(3,5,26,22,0x263138); Box(3,5,25,19,board);
+                Box(3,5,25,1,track); Box(3,6,1,17,track);
+                for (int i=0; i<5; i++)
+                {
+                    Box(6+i*4,23,2,3,0xe9aa50);
+                    Box(9,9+i*3,14,1,track);
+                }
+                Box(6,9,2,11,track); Box(21,8,5,1,track);
+                Box(23,8,1,12,track); Box(5,16,6,1,track);
+                Box(11,10,10,10,Edge); Box(12,11,8,7,0x454954);
+                Box(12,11,7,1,0x778490); Box(15,13,3,3,lamp);
+                Box(5,8,3,3,lamp); Box(23,17,3,3,lamp); Box(5,8,1,1,Glint);
+            }
+
+            void Gear()
+            {
+                for (int y=1;y<31;y++)
+                for (int x=1;x<31;x++)
+                {
+                    float u=x-15.5f,v=y-15.5f,r=Mathf.Sqrt(u*u+v*v);
+                    bool tooth=Mathf.Cos(Mathf.Atan2(v,u)*8)>.22f;
+                    if (r<4 || r>(tooth?14:11)) continue;
+                    int c=u+v<0?0xc1cccf:0x84939d;
+                    if (r<6 || r> (tooth?12:9)) c=u+v<0?0xe9f1e9:0x525569;
+                    if (r<5) c=u+v<0?0x434456:0xe9eee5;
+                    Dot(x,y,c);
+                }
+            }
+
+            void Winding(bool tin, bool dense)
+            {
+                int rim=tin?0xb76839:0x767c86;
+                int shine=tin?0xf9fcff:dense?0xfbb055:0xffcb89;
+                int wire=tin?0xb9d3dc:dense?0xc25225:0xe37c3f;
+                int shade=tin?0x647e9c:0x81412c;
+                Box(3,8,26,16,Edge);
+                Box(4,8,24,14,rim);
+                Box(5,8,22,2,0xdfd7bd);
+                for (int i=0;i<5;i++)
+                {
+                    int x=6+4*i;
+                    Box(x,6,4,20,shade);
+                    Box(x,7,3,16,wire);
+                    Box(x,9,3,3,shine);
+                    Box(x,13,1,7,shine);
+                    if (dense) { Box(x,15,4,3,shade); Box(x,16,4,1,shine); }
+                }
+                Box(3,10,2,11,0x44424b);
+                Box(27,10,2,11,0x44424b);
+                Box(8,8,2,2,Glint);
+            }
+
+            // Low, asymmetric mound with a broken ridge and individual grains around the foot.
+            void Dust(int dark,int baseC,int mid,int glint)
+            {
+                Face(dark, 3,21, 7,17, 10,16, 15,9, 20,10, 23,15, 26,16, 30,22, 23,25, 12,26, 4,24);
+                Face(baseC, 3,21, 8,17, 11,15, 15,9, 20,10, 24,16, 27,21, 21,23, 8,24);
+                Face(mid, 4,21, 10,16, 15,9, 19,11, 16,13, 19,16, 13,19, 9,22);
+                Face(glint, 8,18, 14,12, 15,9, 18,10, 13,16);
+                for (int i=0;i<34;i++)
+                {
+                    int y=12+i*7%11;
+                    int x=16+(i*19+5)%(2*y-17)-(y-9);
+                    if (ink[x,y]!=0) Dot(x,y,i%3==0?glint:i%3==1?mid:dark);
+                }
+                Box(2,25,2,1,baseC); Dot(6,27,mid); Box(25,26,2,1,baseC);
+                Dot(29,18,mid); Dot(19,27,glint); Dot(4,17,glint);
+            }
+
+            // As with NamedLook, resolve new registrations by name during the parallel power and ore updates.
+            bool RegisteredPart(string name)
+            {
+                switch (name)
+                {
+                    case "Sapphire": Sapphire(); break;
+                    case "CoalDust": Dust(0x171723,0x30303d,0x474853,0x757581); break;
+                    case "IronDust": Dust(0x464653,0x767886,0xa2a5af,0xe2dfd7); break;
+                    case "TinDust": Dust(0x61788b,0x94b2c7,0xc0d8e3,0xf2ffff); break;
+                    case "CopperDust": Dust(0x722d20,0xb8522b,0xe27a39,0xffbb75); break;
+                    case "BronzeDust": Dust(0x674023,0xa37032,0xda9c45,0xffdb82); break;
+                    case "RefinedIronDust": Dust(0x313949,0x505c74,0x798ca6,0xc4d8ed); break;
+                    case "BronzeIngot": case "BronzePlate":
+                        Metal(name=="BronzePlate",0x63401b,0x915c24,0xc38838,0xe1ac56,0xffdf8b); break;
+                    case "RefinedIronIngot": case "RefinedIronPlate":
+                        Metal(name=="RefinedIronPlate",0x26344d,0x3c5174,0x687ea0,0x99b0d1,0xd1e4ff); break;
+                    case "ThinCarbonPlating": Metal(true,0x171a20,0x252930,0x393e47,0x505867,0x8996a3); break;
+                    case "IndustrialCircuit": CircuitBoard(0x763e27,0xe5a553,0xffdd8d); break;
+                    case "BronzeCasing":
+                        Face(0x97552b,3,10,16,4,29,10,29,23,16,29,3,23);
+                        Face(0xf1bd71,3,10,16,4,29,10,16,16);
+                        Face(0x603a22,16,16,29,10,29,23,16,29);
+                        Face(0x202734,6,13,13,16,13,24,6,21);
+                        Face(0xd38f4c,19,17,26,14,26,20,19,23);
+                        Box(6,12,3,1,Glint); Box(11,23,2,1,Glint); break;
+                    default: return false;
+                }
+                return true;
+            }
+
+            void Drill(int paint, int lit)
+            {
+                Face(0x3c414c, 5,11, 17,11, 20,17, 13,20, 10,27, 4,27, 7,18);
+                Box(3,24,10,4,0x202633); Box(5,25,6,1,lit);
+                Box(2,7,16,11,paint); Box(3,7,15,3,lit); Box(3,16,15,2,0x303443);
+                for (int x=5;x<12;x+=3) Box(x,11,2,3,Edge);
+                Box(16,7,5,11,0x4c535e); Box(17,8,2,8,0xaabdc1);
+                Face(0x81919b, 21,9, 31,12, 21,16);
+                Face(0xe4eff5, 21,9, 31,12, 21,12);
+                for (int i=0;i<3;i++) Box(22+2*i,10+i,1,5-i,0x484753);
+                Box(12,18,3,3,0xffbb60);
+            }
+
+            // The block atlas only contains the crank hub and the beacon lens.
+            // Show the whole fitting on the inventory sheet.
+            void Crank()
+            {
+                Box(8,21,5,9,0x434956); Box(9,24,2,6,0xadbcc3);
+                Face(0x454954,3,17,17,17,17,23,10,26,3,23);
+                Face(0x7d8996,3,17,10,20,10,26,3,23);
+                Face(0xb7c5c7,3,17,10,14,17,17,10,21);
+                Box(8,12,5,6,0x536273);
+                Face(0x48515e,6,12,23,5,29,8,29,12,11,19,6,16);
+                Face(0xc0ced2,6,12,23,5,29,8,11,15);
+                Face(0x8e9da8,6,12,11,15,11,19,6,16);
+                Box(9,12,3,2,0x526074); Box(14,11,4,1,Glint);
+                Box(22,2,6,8,0x723e27); Box(22,3,4,6,0xb4652f);
+                Box(22,3,2,5,0xe29d4a); Box(21,2,8,2,0x895436);
+                Box(22,2,5,1,0xffcb71);
+            }
+
+            void Beacon(bool lit)
+            {
+                Box(6,23,20,6,0x383c47); Box(8,25,11,3,0x687785);
+                Box(8,22,16,3,0x754028); Box(9,22,12,2,0xe29d4a);
+                Box(8,9,16,13,0x4b6170); Box(9,9,13,12,0xb0cbcd);
+                Face(0x78162e,10,15,14,10,19,10,22,15,16,21);
+                Face(0xf0354a,10,15,14,10,18,10,16,19);
+                Face(0xff9d91,11,14,14,10,16,10,14,14);
+                Box(9,10,2,4,0xedffff); Box(21,16,1,4,0xe3fbff);
+                Box(7,7,18,3,0x444c57); Box(9,6,14,3,0x8f9da9);
+                Box(9,6,8,1,0xdbe7e7);
+                if (lit)
+                {
+                    Box(14,1,4,9,0xe1243d); Box(15,1,2,9,0xffd5b9);
+                    Box(12,6,8,2,0xff6153);
+                }
+            }
+
+            // A riveted metal frame around an open centre, with an upward arrow.
+            void Upgrade(int shade, int metal, int light)
+            {
+                Box(5,6,24,24,shade);
+                Box(7,4,22,24,metal);
+                Box(7,4,22,2,light); Box(7,6,2,20,light);
+                Box(11,9,14,15,0x293039);
+                Box(11,9,12,13,0x151b27);
+                for(int i=0;i<2;i++)
+                for(int j=0;j<2;j++)
+                {
+                    int x=8+i*18,y=6+j*19;
+                    Box(x,y,2,2,shade); Dot(x,y,Glint);
+                }
+                Face(0x151b27,6,13,16,2,27,13,21,13,21,23,11,23,11,13);
+                Face(Glint,9,12,16,4,24,12,19,12,19,21,13,21,13,12);
+                Box(17,12,2,9,light);
+            }
+
+            public bool Draw(ushort key, Color32[] px, int w, int ox, int oy)
+            {
+                if (ItemInfo.IsBlock(key) && (BlockType)key!=BlockType.Crank && !BlockInfo.IsBeacon((BlockType)key)) return false;
+                System.Array.Clear(ink,0,ink.Length);
+                var id=(ItemId)key;
+                if (ItemInfo.IsBlock(key))
+                {
+                    var block=(BlockType)key;
+                    if (block==BlockType.Crank) Crank();
+                    else Beacon(block==BlockType.BeaconLit);
+                }
+                else switch (id)
+                {
+                    case ItemId.IronCrateUpgrade: Upgrade(0x495466,0x94a7ba,0xdaeaf0); break;
+                    case ItemId.BronzeCrateUpgrade: Upgrade(0x6a3725,0xc0773a,0xffbb75); break;
+                    case ItemId.GoldCrateUpgrade: Upgrade(0x955015,0xe9b33a,0xffef89); break;
+                    case ItemId.GoldIngot: case ItemId.GoldPlate:
+                        Metal(id==ItemId.GoldPlate,0x874719,0xb96813,0xdc9020,0xffc539,0xffef89); break;
+                    case ItemId.IronIngot: case ItemId.IronPlate:
+                        Metal(id==ItemId.IronPlate,0x434956,0x727d8c,0x909eac,0xbcc9d0,0xe8eced); break;
+                    case ItemId.CopperIngot: case ItemId.CopperPlate:
+                        Metal(id==ItemId.CopperPlate,0x793020,0xa8492a,0xd66a38,0xed9155,0xffc583); break;
+                    case ItemId.TinIngot: case ItemId.TinPlate:
+                        Metal(id==ItemId.TinPlate,0x485a78,0x7197b0,0xabc8d7,0xd1e8ed,0xf6ffff); break;
+                    case ItemId.Ruby: Crystal(true); break;
+                    case ItemId.Cobaltine: Crystal(false); break;
+                    case ItemId.Coal: Nugget(0x41414c,0x232433,0x767785,false); break;
+                    case ItemId.Charcoal: Nugget(0x4c3a34,0x332a28,0x87664d,false); break;
+                    case ItemId.IronOreChunk: Nugget(0xbe8060,0x534745,0xf5c298,true); break;
+                    case ItemId.CopperOreChunk: Nugget(0xe37535,0x623835,0xffb76b,true); break;
+                    case ItemId.TinOreChunk: Nugget(0x9ebacb,0x474b5c,0xdff9ff,true); break;
+                    case ItemId.IronGear: Gear(); break;
+                    case ItemId.TinWireCoil:
+                    case ItemId.CopperCoil:
+                    case ItemId.DenseCopperCoil: Winding(id==ItemId.TinWireCoil,id==ItemId.DenseCopperCoil); break;
+                    case ItemId.BatteryCell:
+                        Box(12,2,8,4,0xc57844); Box(13,2,5,1,Glint);
+                        Box(8,6,16,23,0x495158); Box(9,6,13,21,0x97a6a7);
+                        Box(9,7,3,20,0xd3dbcf); Box(8,10,16,14,0x1e493b);
+                        Box(10,10,11,12,0x439258); Box(10,10,2,12,0x7cc68a);
+                        Face(Glint,16,11,20,11,17,15,20,15,14,22,15,17,13,17);
+                        Box(10,25,11,1,Glint);break;
+                    case ItemId.RawRubber:
+                        Face(0x86552c,5,20,11,13,14,6,18,4,22,12,27,19,25,25,16,28,8,26);
+                        Face(0xe9a648,5,20,11,13,14,6,18,4,20,13,24,20,20,24,11,25,7,23);
+                        Face(0xffda73,6,20,13,11,17,7,16,15,12,22,8,22);
+                        Box(10,16,3,3,Glint);Box(13,13,2,2,Glint);break;
+                    case ItemId.Rubber:
+                        Face(0x20202a,3,14,16,6,29,12,29,21,16,28,3,23);
+                        Face(0x454451,3,14,16,6,29,12,16,20);
+                        Face(0x34333e,3,15,16,21,16,26,3,22);
+                        Face(0x777683,4,14,16,6,19,8,7,15);
+                        Face(0x646374,9,17,22,9,25,10,12,18);break;
+                    case ItemId.AdvancedCircuit: CircuitBoard(0x16615d,0xc3a860,0x52e6c6); break;
+                    case ItemId.QuantumCircuit: CircuitBoard(0x4d3580,0x72d0d6,0xf5aaff); break;
+                    case ItemId.ElectronicCircuit: CircuitBoard(0x315e3a,0xd9a04e,0xb1dc68); break;
+                    case ItemId.BasicDrill: Drill(0xa56627,0xffbd55); break;
+                    case ItemId.IndustrialDrill: Drill(0x285387,0x6bbcec); break;
+                    case ItemId.MachineCasing:
+                        Face(0x5b6571,3,10,16,4,29,10,29,23,16,29,3,23);
+                        Face(0xb3c3c6,3,10,16,4,29,10,16,16);
+                        Face(0x333d48,16,16,29,10,29,23,16,29);
+                        Face(0x1e252d,6,13,13,16,13,24,6,21);
+                        Face(0x84969e,19,17,26,14,26,20,19,23);
+                        Box(6,12,3,1,Glint); Box(11,23,2,1,0xb2c5c6); break;
+                    case ItemId.CactusSubstance:
+                        Face(0x305b31,3,23,7,16,11,15,14,8,21,9,25,18,29,21,26,25,13,27,5,25);
+                        Face(0x77ae45,3,23,7,16,11,15,14,8,21,9,24,18,20,21,10,24);
+                        Face(0xbada65,7,18,14,9,19,10,13,17); Box(13,12,3,2,Glint);break;
+                    case ItemId.GoblinRelic:
+                        Face(0x985229,4,10,16,3,28,10,26,21,16,29,6,21);
+                        Face(0xe09b3e,4,10,16,3,28,10,23,20,16,27,7,20);
+                        Face(0xffda73,4,10,16,3,16,27,7,20);
+                        Face(0x653329,7,11,14,14,13,18,8,16);
+                        Face(0x653329,25,11,18,14,19,18,24,16);
+                        Box(13,21,6,2,Edge); Box(10,14,3,1,0x9ef072);Box(19,14,3,1,0x9ef072);break;
+                    default: if (!RegisteredPart(id.ToString())) return false; break;
+                }
+                for (int y=0;y<Cell;y++)
+                for (int x=0;x<Cell;x++)
+                {
+                    int c=ink[x,y];
+                    if (c==0)
+                    {
+                        if ((x==0 || ink[x-1,y]==0) && (x==31 || ink[x+1,y]==0) &&
+                            (y==0 || ink[x,y-1]==0) && (y==31 || ink[x,y+1]==0)) continue;
+                        c=Edge;
+                    }
+                    px[(oy+31-y)*w+ox+x]=new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
+                }
+                return true;
+            }
+        }
+    }
+}

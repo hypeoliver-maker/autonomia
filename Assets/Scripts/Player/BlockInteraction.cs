@@ -249,7 +249,8 @@ namespace Autonomia
             var drops = new List<ItemStack>();
             // Only release machine cargo once removal succeeds, even in developer mode.
             var controller = (type == BlockType.Quarry || type == BlockType.Anvil) ? Machines.Instance.Get(cell) : null;
-            if (controller == null && Machines.IsEntityBlock(type) && Machines.Instance != null)
+            // Crates spill from OnBlockChanged only after the world has actually removed them.
+            if (controller == null && !Crates.IsCrate(type) && Machines.IsEntityBlock(type) && Machines.Instance != null)
                 drops.AddRange(Machines.Instance.TakeContents(cell));
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
             // A crank comes off with the grinder it sits on.
@@ -564,6 +565,16 @@ namespace Autonomia
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             ushort held = gm.Inventory.SelectedId;
 
+            if (Crates.IsCrate(type) && Crates.IsKit(held))
+            {
+                pebbleClick = true;
+                if (Machines.Instance != null && Machines.Instance.TryUpgradeCrate(cell,gm.Inventory))
+                {
+                    Sfx.Place(world.GetBlock(cell.x,cell.y,cell.z),cell + Vector3.one * .5f);
+                    SwingTimer = .25f;
+                }
+                return true;
+            }
             if (type == BlockType.Anvil) { UseAnvil(cell,false); return true; }
             if (type == BlockType.Crank && Machines.Instance != null) { UseCrank(cell); return true; }
             if (!player.DevMode && BlockInfo.IsPebble(type))

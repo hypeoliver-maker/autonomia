@@ -10,7 +10,7 @@ namespace Autonomia
     {
         Pickup, Click, Eat, Hurt, Death, ToolBreak, Craft, Land, LandHard, Splash, Jump,
         TreeFall, GoblinHurt, GoblinDie, GoblinGrowl, ChickenCluck, ChickenHurt, Drink,
-        WarriorLaugh, CrossbowSnicker, Forge,
+        WarriorLaugh, CrossbowSnicker, Forge, LandGrass, LandDirt,
     }
 
     /// <summary>Original effects from Tools/RenderEffects.py and the classic SoundLib (69d2ff2).

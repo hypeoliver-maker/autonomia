@@ -29,7 +29,9 @@ Shader "Autonomia/VoxelUnlit"
             struct v2f
             {
                 float4 pos : SV_POSITION;
-                float2 uv : TEXCOORD0;
+                // At a multisampled silhouette the pixel centre can lie outside this quad.
+                // Keep point samples inside the covered face and its atlas region.
+                centroid float2 uv : TEXCOORD0;
                 fixed4 color : COLOR;
                 float3 wpos : TEXCOORD2;
                 half haze : TEXCOORD3;

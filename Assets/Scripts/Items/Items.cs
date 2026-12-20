@@ -74,10 +74,16 @@ namespace Autonomia
         RefinedIronIngot,
         BronzePlate,
         RefinedIronPlate,
-        BronzeCasing,      // 8 bronze plates: the casing of the bronze machines
+        BronzeCasing,      // 8 bronze plates around a stick: the casing of the bronze machines
         IndustrialCircuit, // the electronic circuit with a tin coil and refined iron
         ThinCarbonPlating, // 2 coal dust pressed together: part of a solar panel
         Sapphire,          // a blue gem from sapphire ore, beside lava in regular stone: a better ruby (what it makes is not decided yet)
+        IronCrateUpgrade,
+        BronzeCrateUpgrade,
+        GoldCrateUpgrade,
+        GoldIngot,
+        GoldPlate,
+        RelicOfWar,        // 1 ruby, 3 gold plates, 2 refined iron: the heart of the chunk totem (Machines/ChunkTotem.cs)
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -150,6 +156,12 @@ namespace Autonomia
                 case ItemId.IndustrialCircuit: return "Industrial electronic circuit";
                 case ItemId.ThinCarbonPlating: return "Thin carbon plating";
                 case ItemId.Sapphire: return "Sapphire";
+                case ItemId.IronCrateUpgrade: return "Iron crate upgrade";
+                case ItemId.BronzeCrateUpgrade: return "Bronze crate upgrade";
+                case ItemId.GoldCrateUpgrade: return "Gold crate upgrade";
+                case ItemId.GoldIngot: return "Gold ingot";
+                case ItemId.GoldPlate: return "Gold plate";
+                case ItemId.RelicOfWar: return "Relic of War";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -158,6 +170,7 @@ namespace Autonomia
         {
             switch (b)
             {
+                case BlockType.Crate: return "Basic crate";
                 case BlockType.RuinBrick: return "Ruin brick";
                 case BlockType.Anvil: return "Anvil";
                 case BlockType.Quarry: return "Tier 2 Quarry";
@@ -250,6 +263,8 @@ namespace Autonomia
                 case ItemId.IndustrialDrill: return new Color(0.24f, 0.42f, 0.81f);
                 case ItemId.Hammer: return new Color(0.45f, 0.40f, 0.34f);
                 case ItemId.Chisel: return new Color(0.70f, 0.71f, 0.74f);
+                case ItemId.GoldIngot: case ItemId.GoldPlate: case ItemId.GoldCrateUpgrade: return new Color(.93f,.68f,.18f);
+                case ItemId.IronCrateUpgrade:
                 case ItemId.IronPlate: return new Color(0.64f, 0.65f, 0.69f);
                 case ItemId.CopperPlate: return new Color(0.84f, 0.43f, 0.23f);
                 case ItemId.TinPlate: return new Color(0.70f, 0.84f, 0.92f);
@@ -282,12 +297,14 @@ namespace Autonomia
                 case ItemId.RefinedIronDust: return new Color(0.42f, 0.45f, 0.52f);
                 case ItemId.BronzeIngot: return new Color(0.80f, 0.56f, 0.26f);
                 case ItemId.RefinedIronIngot: return new Color(0.70f, 0.74f, 0.82f);
+                case ItemId.BronzeCrateUpgrade:
                 case ItemId.BronzePlate: return new Color(0.72f, 0.50f, 0.24f);
                 case ItemId.RefinedIronPlate: return new Color(0.58f, 0.63f, 0.72f);
                 case ItemId.BronzeCasing: return new Color(0.55f, 0.38f, 0.18f);
                 case ItemId.IndustrialCircuit: return new Color(0.50f, 0.30f, 0.12f);
                 case ItemId.ThinCarbonPlating: return new Color(0.10f, 0.10f, 0.12f);
                 case ItemId.Sapphire: return new Color(0.16f, 0.32f, 0.86f);
+                case ItemId.RelicOfWar: return new Color(0.62f, 0.12f, 0.20f);
                 default: return Color.magenta;
             }
         }
@@ -311,6 +328,9 @@ namespace Autonomia
                 case BlockType.RubberLog: return new Color(0.55f, 0.50f, 0.36f);
                 case BlockType.Planks: return new Color(0.66f, 0.50f, 0.30f);
                 case BlockType.CraftingTable: return new Color(0.72f, 0.56f, 0.34f);
+                case BlockType.IronCrate: return Colour((ushort)ItemId.IronPlate);
+                case BlockType.BronzeCrate: return Colour((ushort)ItemId.BronzePlate);
+                case BlockType.GoldCrate: return Colour((ushort)ItemId.GoldPlate);
                 case BlockType.Crate: return new Color(0.58f, 0.42f, 0.24f);
                 case BlockType.ClayKiln: return new Color(0.72f, 0.38f, 0.22f);
                 case BlockType.RuinBrick: return new Color(0.4f, 0.42f, 0.43f);
@@ -358,6 +378,7 @@ namespace Autonomia
                 case BlockType.GroundPump: return new Color(0.40f, 0.46f, 0.48f);
                 case BlockType.PumpPipe: return new Color(0.55f, 0.36f, 0.20f);
                 case BlockType.Refinery: return new Color(0.46f, 0.40f, 0.30f);
+                case BlockType.ChunkTotem: return new Color(0.55f, 0.20f, 0.22f);
                 default: return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }
         }
@@ -419,6 +440,7 @@ namespace Autonomia
                 case ItemId.IndustrialCircuit: return "IC";
                 case ItemId.ThinCarbonPlating: return "CP";
                 case ItemId.Sapphire: return "Sa";
+                case ItemId.RelicOfWar: return "RW";
             }
             if (IsBlock(id))
             {

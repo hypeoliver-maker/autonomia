@@ -31,7 +31,7 @@ namespace Autonomia
         }
 
         /// <summary>Blocks an item pipe connects to (besides pipes and the item pump).</summary>
-        public static bool Compatible(BlockType type) => type == BlockType.Quarry || type == BlockType.Crate || type == BlockType.ClayKiln ||
+        public static bool Compatible(BlockType type) => type == BlockType.Quarry || Crates.IsCrate(type) || type == BlockType.ClayKiln ||
             type == BlockType.ElectricFurnace || type == BlockType.Generator || Machines.IsProcessor(type);
 
         /// <summary>First slot a pump may take items from (finished output only), or -1 if it gives nothing.</summary>
@@ -39,7 +39,7 @@ namespace Autonomia
         {
             switch (type)
             {
-                case BlockType.Crate: return 0;
+                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: return 0;
                 case BlockType.Quarry: return 0;
                 case BlockType.ClayKiln: return 2;
                 case BlockType.ElectricFurnace: return 1;
@@ -72,7 +72,7 @@ namespace Autonomia
             if (e?.Slots == null || item.IsEmpty) return -1;
             switch (e.Type)
             {
-                case BlockType.Crate:
+                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate:
                     int empty = -1;
                     for (int i = 0; i < e.Slots.Length; i++)
                     {
@@ -100,7 +100,7 @@ namespace Autonomia
             if (e?.Slots == null || item.IsEmpty) return 0;
             switch (e.Type)
             {
-                case BlockType.Crate:
+                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate:
                     int room = 0;
                     foreach (var s in e.Slots) room += SlotRoom(s, item);
                     return room;

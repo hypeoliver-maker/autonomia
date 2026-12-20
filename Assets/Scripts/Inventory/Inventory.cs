@@ -178,7 +178,7 @@ namespace Autonomia
         // Every input route (click, drag, hotkey, quick move) uses the same machine filters.
         public static bool Accepts(BlockEntity machine, int index, ushort id)
         {
-            if (machine == null || machine.Type == BlockType.Crate) return true;
+            if (machine == null || Crates.IsCrate(machine.Type)) return true;
             switch (machine.Type)
             {
                 case BlockType.ClayKiln:
@@ -206,6 +206,57 @@ namespace Autonomia
             from.count -= n;
             if (from.count == 0) from = default;
             return n;
+        }
+
+        // Only deposit item types the crate already holds. QuickMove fills compatible
+        // stacks first, then empty slots, leaving overflow in the same backpack slot.
+        public void QuickStack(BlockEntity crate)
+        {
+            if (crate?.Slots == null || !Crates.IsCrate(crate.Type) || crate.Slots == Slots) return;
+            for (int i = HotbarSize; i < Slots.Length; i++)
+            {
+                if (Slots[i].IsEmpty) continue;
+                foreach (var stored in crate.Slots)
+                {
+                    if (stored.IsEmpty || stored.id != Slots[i].id) continue;
+                    QuickMove(Slots, i, crate);
+                    break;
+                }
+            }
+        }
+
+        public void SortBackpack() => SortStorage(Slots, HotbarSize);
+
+        public static void SortCrate(BlockEntity crate)
+        {
+            if (crate != null && Crates.IsCrate(crate.Type)) SortStorage(crate.Slots, 0);
+        }
+
+        // Reorder only the requested range. Keep the array itself so open containers and
+        // pumps still reference the same slots. Move enforces wear, charge and stack limits.
+        static void SortStorage(ItemStack[] slots, int start)
+        {
+            var entries = new (string name, ItemStack stack)[slots.Length - start];
+            int count = 0;
+            for (int i = start; i < slots.Length; i++)
+                if (!slots[i].IsEmpty) entries[count++] = (ItemInfo.Name(slots[i].id), slots[i]);
+
+            Array.Sort(entries, 0, count, System.Collections.Generic.Comparer<(string name, ItemStack stack)>.Create((a,b) =>
+            {
+                int order = StringComparer.OrdinalIgnoreCase.Compare(a.name, b.name);
+                if (order != 0) return order;
+                order = a.stack.id.CompareTo(b.stack.id);
+                return order != 0 ? order : a.stack.wear.CompareTo(b.stack.wear);
+            }));
+
+            int write = start;
+            for (int i = 0; i < count; i++)
+            {
+                var stack = entries[i].stack;
+                if (write > start) Move(ref stack, ref slots[write-1], int.MaxValue);
+                if (!stack.IsEmpty) slots[write++] = stack;
+            }
+            Array.Clear(slots, write, slots.Length - write);
         }
 
         public void QuickMove(ItemStack[] source, int index, BlockEntity machine)

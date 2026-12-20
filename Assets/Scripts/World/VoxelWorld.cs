@@ -40,6 +40,20 @@ namespace Autonomia
 
         static int Key(int cx, int cz) => cx * Side + cz;
 
+        // Chunks a chunk totem keeps loaded (Machines/ChunkTotem.cs): never dropped while far away (only their mesh is),
+        // and they count as streamed, so machines, pipes, quarries and liquids in them keep running.
+        readonly HashSet<int> kept = new HashSet<int>();
+
+        /// <summary>Replaces the set of kept chunks (chunk coordinates; outside the world is ignored).</summary>
+        public void SetKept(IEnumerable<Vector2Int> list)
+        {
+            kept.Clear();
+            foreach (var p in list)
+                if (p.x >= 0 && p.y >= 0 && p.x < Side && p.y < Side) kept.Add(Key(p.x, p.y));
+        }
+
+        public bool IsKept(int cx, int cz) => kept.Contains(Key(cx, cz));
+
         public int LoadedMeshCount
         {
             get
@@ -56,6 +70,7 @@ namespace Autonomia
             foreach (var c in chunks.Values) ReleaseObject(c);
             chunks.Clear();
             edits.Clear();
+            kept.Clear();
             Sites = save == null ? null : new WorldSites(save);
             Seed = seed;
             Mining.Seed = seed;
@@ -115,6 +130,7 @@ namespace Autonomia
         internal bool IsStreamed(int cx, int cz)
         {
             if (!IsLoaded(cx,cz)) return false;
+            if (kept.Contains(Key(cx, cz))) return true;   // a chunk totem keeps it running
             if (viewer == null) return true;
             int radius = WorldSettings.RenderDistanceChunks + 2;
             return Mathf.Abs(cx - Mathf.FloorToInt(viewer.position.x) / S) <= radius &&
@@ -348,6 +364,7 @@ namespace Autonomia
                 {
                     var c = kv.Value;
                     if (Mathf.Max(Mathf.Abs(c.X - pcx), Mathf.Abs(c.Z - pcz)) <= r + 2) continue;
+                    if (kept.Contains(kv.Key)) { ReleaseObject(c); c.HasMesh = false; continue; }   // a totem keeps its data, not its mesh
                     ReleaseObject(c);
                     (remove ?? (remove = new List<int>())).Add(kv.Key);
                 }

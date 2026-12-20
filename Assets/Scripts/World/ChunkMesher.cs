@@ -121,6 +121,30 @@ namespace Autonomia
                 (byte)(colour.b * (light + 7) / 256), colour.a);
         }
 
+        // Only exposed ground gets a leaf shadow. A short scan within this column
+        // is rebuilt automatically when leaves grow or fall, including at a chunk edge.
+        static int LeafCover(Chunk c, int x, int y, int z, int top)
+        {
+            int layers = 0;
+            int end = Mathf.Min(top, y + 12);
+            for (int h = y + 1; h <= end; h++)
+            {
+                if (!BlockInfo.IsLeaves((BlockType)c.Blocks[Chunk.Index(x, h, z)])) continue;
+                if (++layers == 4) break;
+            }
+            return layers;
+        }
+
+        static Color32 UnderLeaves(Color32 colour, int layers, int wx, int wz)
+        {
+            // Shared world-space corners give soft pools of light between the trees.
+            uint h = Noise.Mix(unchecked((uint)wx * 73856093u ^ (uint)wz * 19349663u));
+            int shade = 256 - (12 + (int)(h & 15)) * layers;
+            return new Color32((byte)(colour.r * shade / 256),
+                (byte)(colour.g * (shade + layers * 2) / 256),
+                (byte)(colour.b * (shade + layers * 6) / 256), colour.a);
+        }
+
         /// <summary>Builds the mesh with only the surface (no caves). Used when nobody is looking.</summary>
         public static Mesh Build(Chunk c, VoxelWorld world) => Build(c, world, Chunk.H, Chunk.H);
 
@@ -561,8 +585,20 @@ namespace Autonomia
 
                             if (f >= 2 && front == -2) front = Machines.FrontFace(type, wx, y, wz);
                             int tile = BlockInfo.Tile(type, f < 2 ? f : front >= 0 ? (f == front ? 2 : 3) : f < 4 ? 3 : 2);
-                            float u0 = tile * tileW + pad * tileW;
-                            float u1 = (tile + 1) * tileW - pad * tileW;
+                            var sheet = BlockAtlas.Terrain[tile];
+                            int row = 0;
+                            float inset = pad;
+                            if (sheet.Span != 0)
+                            {
+                                // Follow the winding of QuadUv, including reversed walls and ceilings.
+                                int u = f == 0 || f == 5 ? wx : f == 4 ? -wx - 1 : f == 3 ? -wz - 1 : wz;
+                                int v = f == 0 ? wz : f == 1 ? wx : y;
+                                tile = sheet.X + (u & (sheet.Span - 1));
+                                row = sheet.Y + (v & (sheet.Span - 1));
+                                inset = .002f; // Leave nearly the full texel width on both sides of each join.
+                            }
+                            float u0 = (tile + inset) * tileW;
+                            float u1 = (tile + 1 - inset) * tileW;
                             int ny = y + Dir[f, 1];
                             int depth = DepthAt(c, x + Dir[f, 0], ny, z + Dir[f, 2]);
                             if (depth >= 3 && (ny < viewLo || ny > viewHi)) continue; // a cave face out of view
@@ -570,25 +606,22 @@ namespace Autonomia
                             int edges = f == 0 && BlockInfo.IsOpaque(type) && !BlockInfo.Glows(type)
                                 ? FloorEdges(c, world, x, ny, z) : 0;
 
-                            // Break up repeated ground patterns without extra atlas variants.
-                            // Keep grass caps upright and leave crafted faces, grain and joints alone.
+                            // Ground the banks and tree bases without touching placed equipment.
+                            bool baseShade = f >= 2 && depth < 1 && y > 0 &&
+                                (type == BlockType.Grass || BlockInfo.IsLog(type)) &&
+                                (BlockType)c.Blocks[Chunk.Index(x, y - 1, z)] != type;
+                            int cover = 0;
+                            if (depth < 1 && f == 0 && (type == BlockType.Grass || type == BlockType.Dirt ||
+                                type == BlockType.Sand || type == BlockType.Snow || type == BlockType.Clay))
+                                cover = LeafCover(c, x, y, z, top);
+
+                            // Keep the original variation on individual ore clusters only.
                             int turn = 0;
-                            if (type == BlockType.Grass || type == BlockType.Dirt || type == BlockType.Stone ||
-                                type == BlockType.SoftStone || type == BlockType.HardStone || BlockInfo.IsOre(type) ||
-                                type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles)
+                            if (BlockInfo.IsOre(type))
                             {
                                 uint variation = Noise.Mix(unchecked((uint)wx * 73856093u ^ (uint)wz * 19349663u ^ (uint)y * 83492791u));
                                 if ((variation & 4) != 0) (u0, u1) = (u1, u0);
                                 if (f == 0) turn = (int)(variation & 3);
-                                else if (type == BlockType.Stone || type == BlockType.HardStone || type == BlockType.SoftStone)
-                                    turn = (int)(variation & 2);
-                                if (type == BlockType.Grass && f == 0 && depth < 1)
-                                {
-                                    float warmth = Noise.Gradient(wx * .115f, wz * .115f, 179u);
-                                    col.r = (byte)Mathf.Clamp(225 + (int)(warmth * 57), 0, 255);
-                                    col.g = (byte)Mathf.Clamp(241 + (int)(warmth * 22), 0, 255);
-                                    col.b = (byte)Mathf.Clamp(225 - (int)(warmth * 35), 0, 255);
-                                }
                             }
 
                             int start = Verts.Count;
@@ -596,8 +629,40 @@ namespace Autonomia
                             {
                                 Verts.Add(new Vector3(x + Corners[f, k, 0], y + (Corners[f, k, 1] == 1 ? topY : 0f), z + Corners[f, k, 2]));
                                 var uv = QuadUv[(k + turn) & 3];
-                                Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), Mathf.Lerp(pad, 1f - pad, uv.y)));
-                                Colors.Add(edges == 0 ? col : Contact(col, edges, k));
+                                Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), row + Mathf.Lerp(inset, 1f - inset, uv.y)));
+                                int cx = wx + Corners[f, k, 0], cy = y + Corners[f, k, 1], cz = wz + Corners[f, k, 2];
+                                var colour = col;
+                                if (type == BlockType.Grass && f == 0 && depth < 1)
+                                {
+                                    // Shared corner colours also agree across chunk boundaries.
+                                    float warmth = Noise.Gradient(cx * .115f, cz * .115f, 179u);
+                                    colour.r = (byte)Mathf.Clamp(222 + (int)(warmth * 64), 0, 255);
+                                    colour.g = (byte)Mathf.Clamp(245 + (int)(warmth * 20), 0, 255);
+                                    colour.b = (byte)Mathf.Clamp(239 - (int)(warmth * 44), 0, 255);
+                                }
+                                else if (type == BlockType.Stone || type == BlockType.SoftStone || type == BlockType.HardStone ||
+                                         (depth < 1 && BlockInfo.IsLeaves(type)))
+                                {
+                                    uint variation = Noise.Mix(unchecked((uint)cx * 73856093u ^ (uint)cz * 19349663u ^ (uint)cy * 83492791u));
+                                    int light = (int)((variation >> 8) & 15);
+                                    if (BlockInfo.IsLeaves(type))
+                                    {
+                                        int tone = f == 1 ? 212 : f == 0 ? 255 - light : 241 - light;
+                                        colour.r = (byte)(col.r * tone / 256);
+                                        colour.b = (byte)(col.b * (f == 1 ? 254 : 222 + light * 2) / 256);
+                                    }
+                                    else
+                                    {
+                                        colour.r = (byte)(col.r * (238 + light) / 256);
+                                        colour.b = (byte)(col.b * (254 - light) / 256);
+                                    }
+                                }
+                                if (edges != 0) colour = Contact(colour, edges, k);
+                                if (cover != 0) colour = UnderLeaves(colour, cover, cx, cz);
+                                if (baseShade && Corners[f, k, 1] == 0)
+                                    colour = new Color32((byte)(colour.r * .76f), (byte)(colour.g * .79f),
+                                        (byte)(colour.b * .84f), colour.a);
+                                Colors.Add(colour);
                             }
                             var tris = water || glass ? WaterTris : Tris;
                             tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
@@ -609,6 +674,9 @@ namespace Autonomia
 
             var mesh = new Mesh { name = $"Chunk {c.X},{c.Z}", indexFormat = IndexFormat.UInt32 };
             mesh.SetVertices(Verts);
+            // All model helpers still supply local V in row zero.
+            for (int i = 0; i < Uvs.Count; i++)
+                Uvs[i] = new Vector2(Uvs[i].x, Uvs[i].y / BlockAtlas.Rows);
             mesh.SetUVs(0, Uvs);
             mesh.SetColors(Colors);
             mesh.subMeshCount = 2;

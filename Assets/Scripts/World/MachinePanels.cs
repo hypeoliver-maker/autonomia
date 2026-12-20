@@ -51,6 +51,12 @@ namespace Autonomia
                 Paint(start + 1, PowerDesigns[d], 3);
                 Paint(start + 2, PowerDesigns[d], 2);
             }
+            for (int tier=0; tier<3; tier++)
+            {
+                int start=BlockInfo.CrateTileStart + 2*tier;
+                Paint(start, 102+tier, 0);
+                Paint(start+1, 102+tier, 2);
+            }
             void Paint(int tile, int design, int face)
             {
                 panel.Draw(design, face);
@@ -330,6 +336,41 @@ namespace Autonomia
                 if (face == 2) { Rect(12,1,19,9,Lip); Rect(13,1,18,7,Steel); Rect(15,4,16,6,Ink); }
             }
 
+            void ReinforcedCrate(int tier, int face)
+            {
+                Crate(face);
+                Color metal = Hex(tier==0 ? 0x94a7ba : tier==1 ? 0xc0773a : 0xe9b33a);
+                Color high = Color.Lerp(metal,Color.white,.52f);
+                Color low = Color.Lerp(metal,Ink,.55f);
+                for (int i=0;i<2;i++)
+                {
+                    int x=2+i*23;
+                    Rect(x-1,0,x+5,31,Ink);
+                    Rect(x,1,x+4,30,metal);
+                    Rim(x,1,x+4,30,high,low);
+                }
+                for (int i=0;i<2;i++)
+                {
+                    int y=i*26;
+                    Rect(0,y,31,y+5,Ink);
+                    Rect(1,y+1,30,y+4,metal);
+                    Rim(1,y+1,30,y+4,high,low);
+                    Bolt(4,y+2); Bolt(26,y+2);
+                }
+                if (face==0) return;
+                Rect(7,10,24,11,Ink);
+                Rect(11,2,20,16,Ink);
+                Rect(12,3,19,15,metal);
+                Rim(12,3,19,15,high,low);
+                Rect(14,7,17,10,Ink); Rect(15,10,16,12,Ink);
+                for(int n=0;n<=tier;n++)
+                {
+                    int x=14-3*tier+6*n;
+                    Rect(x,20,x+3,23,low); Rect(x,20,x+3,22,metal);
+                    Rect(x,20,x+3,20,high);
+                }
+            }
+
             void Kiln(int face)
             {
                 for (int y=0;y<N;y++)
@@ -352,7 +393,8 @@ namespace Autonomia
             {
                 bronze = design >= Bronze;
                 int tile = design % Bronze;
-                if (tile == 36) Crate(face);
+                if (tile >= 102 && tile <= 104) ReinforcedCrate(tile-102,face);
+                else if (tile == 36) Crate(face);
                 else if (tile == 17) Kiln(face);
                 else
                 {

@@ -65,7 +65,8 @@ Shader "Autonomia/VoxelWater"
                 float day = (1.0 - _NightDim) * i.color.a;
                 float alpha = _Alpha * tex.a; // iron pipe windows share this transparent pass
                 // Tile 4 is water. Cool steel and glass can also be blue in this shared pass.
-                float tile = floor(i.uv.x * _MainTex_TexelSize.z * _MainTex_TexelSize.y);
+                // The detailed atlas now has additional terrain rows. Each column is still 32 pixels.
+                float tile = floor(i.uv.x * _MainTex_TexelSize.z / 32.0);
                 bool surface = n.y > 0.5 && tile == 4.0;
                 if (surface)
                 {

@@ -145,9 +145,12 @@ namespace Autonomia
 
             if (!gm.InGame) { title.Draw(gm); return; }
 
-            DrawBars(s);
-            DrawHotbar(s);
-            if (gm.Screen != UiScreen.Map) MapSystem.Instance?.DrawMini(s);
+            if (!gm.InventoryOpen)
+            {
+                DrawBars(s);
+                DrawHotbar(s);
+                MapSystem.Instance?.DrawMini(s);
+            }
 
             if (!gm.Paused && !gm.Dead && !gm.InventoryOpen)
             {
@@ -159,7 +162,7 @@ namespace Autonomia
                 // No mining progress bar under the crosshair (Oliver, 20 Dec 2026): the cracks on the block show it.
             }
 
-            if (GameSettings.ShowDebug) DrawInfo(s);
+            if (GameSettings.ShowDebug && !gm.InventoryOpen) DrawInfo(s);
 
 
             if (gm.Dead) DrawDeath(s);

@@ -65,6 +65,7 @@ namespace Autonomia
             incoming.Clear();
             ClearFluids();
             ClearBeacons();   // the beacons' red lines (Machines/GroundPump.cs)
+            ClearTotems();    // kept chunks and their outline (Machines/ChunkTotem.cs)
             transportVersion++;
         }
 
@@ -199,6 +200,7 @@ namespace Autonomia
             }
             TickTanks(dt);
             TickOil(dt);   // pumps lay their pipes, beacons show their lines (Machines/GroundPump.cs)
+            TickTotems();  // chunk totems keep their chunks loaded (Machines/ChunkTotem.cs)
         }
 
         /// <summary>Hands the item to its destination; if that can't take it any more, sends it on. True when it left the pipes.</summary>

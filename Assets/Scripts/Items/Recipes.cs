@@ -91,11 +91,19 @@ namespace Autonomia
             Shaped(0, I(ItemId.RubySword), 1, new[] { "R", "R", "S" }, 'R', I(ItemId.Ruby), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.RubyAxe), 1, new[] { "RR", "RS", ".S" }, 'R', I(ItemId.Ruby), 'S', I(ItemId.Stick));
 
+            // Block items have no inventory. The only filled crates are placed block entities.
+            foreach (var tier in Crates.Upgrades)
+            {
+                int level = tier.Result == BlockType.GoldCrate ? 2 : 1;
+                Shaped(level, B(tier.Result), 1, new[] { "PPP", "PCP", "PPP" }, 'P', I(tier.Plate), 'C', B(tier.From));
+                Shaped(level, I(tier.Kit), 1, new[] { "PPP", "P.P", "PPP" }, 'P', I(tier.Plate));
+            }
+
             // ---- tier 1: metalworking ----
             Shaped(1, I(ItemId.Hammer), 1, new[] { "III", "ISI", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(1, I(ItemId.Chisel), 1, new[] { "P", "S" }, 'P', I(ItemId.IronPlate), 'S', I(ItemId.Stick));
             Shaped(1, B(BlockType.Anvil), 1, new[] { "III", ".I.", "III" }, 'I', I(ItemId.IronIngot));
-            Shaped(1, I(ItemId.MachineCasing), 1, new[] { "PPP", "P.P", "PPP" }, 'P', I(ItemId.IronPlate));
+            Shaped(1, I(ItemId.MachineCasing), 1, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.IronPlate), 'S', I(ItemId.Stick));
 
             Shaped(1, I(ItemId.IronGear), 2, new[] { ".I.", "I.I", ".I." }, 'I', I(ItemId.IronIngot));
             Shaped(1, I(ItemId.AdvancedCircuit), 1, new[] { "TWT", ".E.", "TDT" },
@@ -135,6 +143,13 @@ namespace Autonomia
             Shaped(2, B(BlockType.Refinery), 1, new[] { "PTP", "AMA", "PFP" },
                 'P', I(ItemId.IronPlate), 'T', B(BlockType.FluidTank), 'A', I(ItemId.AdvancedCircuit), 'M', I(ItemId.MachineCasing),
                 'F', B(BlockType.FluidPipe));
+            // Relic of War (Oliver, 20 Dec 2026): 1 ruby, 3 gold plates, 2 refined iron (ingots), at the crafting table.
+            Shaped(2, I(ItemId.RelicOfWar), 1, new[] { "GGG", "IRI" },
+                'G', I(ItemId.GoldPlate), 'I', I(ItemId.RefinedIronIngot), 'R', I(ItemId.Ruby));
+            // PLACEHOLDER (only the relic is decided): the chunk totem, the relic in the middle of iron plates,
+            // an electronic circuit on top and a machine casing below.
+            Shaped(2, B(BlockType.ChunkTotem), 1, new[] { "PCP", "PRP", "PMP" },
+                'P', I(ItemId.IronPlate), 'C', I(ItemId.ElectronicCircuit), 'R', I(ItemId.RelicOfWar), 'M', I(ItemId.MachineCasing));
 
             // ---- tier 1: power ----
             Shaped(1, B(BlockType.CopperWire), 6, new[] { "CCC" }, 'C', I(ItemId.CopperIngot));
@@ -169,8 +184,8 @@ namespace Autonomia
             Shapeless(1, I(ItemId.BronzeDust), PowerSettings.BronzeDustMade, I(ItemId.TinDust), I(ItemId.CopperDust));
             Shapeless(1, I(ItemId.RefinedIronDust), PowerSettings.RefinedIronDustMade, I(ItemId.CoalDust), I(ItemId.IronDust));
             Shaped(1, I(ItemId.ThinCarbonPlating), PowerSettings.ThinCarbonPlatingMade, new[] { "C", "C" }, 'C', I(ItemId.CoalDust));
-            // Bronze casing: 8 bronze plates round an empty middle, like the machine casing.
-            Shaped(1, I(ItemId.BronzeCasing), PowerSettings.BronzeCasingMade, new[] { "PPP", "P.P", "PPP" }, 'P', I(ItemId.BronzePlate));
+            // Bronze casing: 8 bronze plates around a stick, like the machine casing.
+            Shaped(1, I(ItemId.BronzeCasing), PowerSettings.BronzeCasingMade, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.BronzePlate), 'S', I(ItemId.Stick));
             // The electronic circuit with a tin coil instead of tin wire and a refined iron plate instead of the iron plate.
             Shaped(1, I(ItemId.IndustrialCircuit), PowerSettings.IndustrialCircuitMade, new[] { "WWW", "TPT", "WWW" },
                 'W', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinWireCoil), 'P', I(ItemId.RefinedIronPlate));
@@ -201,6 +216,7 @@ namespace Autonomia
             Smelt(B(BlockType.RubberLog), I(ItemId.Rubber), heat: 1f);
             Smelt(B(BlockType.Cactus), I(ItemId.CactusSubstance), heat: 0.6f);   // desert cactus -> waterproofing for pipes
             Smelt(I(ItemId.IronPebble), I(ItemId.IronIngot), heat: 1f);
+            Smelt(B(BlockType.GoldOre), I(ItemId.GoldIngot), heat: 1f);
             Smelt(I(ItemId.IronOreChunk), I(ItemId.IronIngot), heat: 1f);
             Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot), heat: 0.8f);
             Smelt(I(ItemId.TinOreChunk), I(ItemId.TinIngot), heat: 0.6f);

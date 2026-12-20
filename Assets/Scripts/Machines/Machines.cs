@@ -13,6 +13,7 @@ namespace Autonomia
         internal CrankView CrankArm;  // the turning arm of a crank (not saved)
         public Vector3Int TapSupport; // unit offset from the tap to its clicked log, zero for legacy saves
         public Vector3Int Facing;     // the side its front faces (Machines/Facing.cs), zero for older saves
+        public int ChunkMask;         // chunk totem: the chunks it keeps loaded, bit (dz + 1) * 3 + (dx + 1) of the 3 x 3 around it
         public BlockType Type;
         public ItemStack[] Slots;
         public float Fuel, FuelMax;   // seconds of burning left / of the current fuel item
@@ -48,6 +49,7 @@ namespace Autonomia
         public Vector3Int[] route;
         public Vector3Int tapSupport;
         public Vector3Int facing;   // the side a machine's front faces, zero in older saves
+        public int chunkMask;       // chunk totem: which of the 3 x 3 chunks around it it keeps loaded
         public float interval, fluidAmount;
         public byte fluid;
         public string quarryJson; // only the controller carries a survey
@@ -96,14 +98,15 @@ namespace Autonomia
         void Awake() => Instance = this;
 
         public static bool IsEntityBlock(BlockType t) =>
-            t == BlockType.Anvil || t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.Crate || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
+            t == BlockType.Anvil || t == BlockType.Quarry || t == BlockType.ItemPump || Crates.IsCrate(t) || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
             t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
             BlockInfo.IsSapling(t) ||   // a sapling is an entity so its growth time is counted and saved
             t == BlockType.BerryBushPicked ||   // so is a picked berry bush, growing its berries back
             t == BlockType.FluidTank || t == BlockType.FluidPump ||
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel ||
             t == BlockType.Grinder || t == BlockType.Crank || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
-            t == BlockType.GroundPump || t == BlockType.Refinery || BlockInfo.IsBeacon(t);   // tier 2 oil (Machines/GroundPump.cs)
+            t == BlockType.GroundPump || t == BlockType.Refinery || BlockInfo.IsBeacon(t) ||   // tier 2 oil (Machines/GroundPump.cs)
+            t == BlockType.ChunkTotem;   // keeps chunks loaded (Machines/ChunkTotem.cs)
 
         /// <summary>Every placed block entity (read-only use: the light system looks for torches and lanterns here).</summary>
         public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
@@ -116,9 +119,9 @@ namespace Autonomia
 
         static int SlotCount(BlockType t)
         {
+            if (Crates.IsCrate(t)) return Crates.Capacity(t);
             switch (t)
             {
-                case BlockType.Crate: return 9;
                 case BlockType.ClayKiln: return 3;        // input, fuel, output
                 case BlockType.Anvil: return 1;        // one ingot or finished plate, Progress counts blows
                 case BlockType.Quarry: return 27;
@@ -190,15 +193,22 @@ namespace Autonomia
         public void OnBlockChanged(int x, int y, int z, BlockType before, BlockType after)
         {
             var p = new Vector3Int(x, y, z);
+            // A prepared upgrade (or its rollback) has already resized this same entity.
+            // Neither the pipe topology nor its outstanding destination reservations change.
+            if (Crates.IsCrate(before) && Crates.IsCrate(after) &&
+                entities.TryGetValue(p, out var kept) && kept.Type == after) return;
             TransportBlockChanged(p, before, after);
             if (IsEntityBlock(before) && before != after && entities.Remove(p, out var removed))
             {
+                if (Crates.IsCrate(before))
+                    DroppedItems.SpawnAll(new List<ItemStack>(removed.Slots), p + Vector3.one * .5f, true);
                 removed.Quarry?.RemoveRig();
                 AnvilView.Remove(removed);
                 CrankView.Remove(removed);
                 RemoveCargoVisual(removed);
             }
             if (IsEntityBlock(after)) Get(p);
+            if (after == BlockType.ChunkTotem && before != after) TotemPlaced(p);   // a new totem keeps its own chunk loaded
             if (IsPowerBlock(before) || IsPowerBlock(after)) networksDirty = true;
         }
 
@@ -220,7 +230,7 @@ namespace Autonomia
             foreach (var e in entities.Values)
                 list.Add(new EntitySave
                 {
-                    x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport, facing = e.Facing,
+                    x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport, facing = e.Facing, chunkMask = e.ChunkMask,
                     slots = (ItemStack[])e.Slots.Clone(), route = e.Route, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
                     interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount,
                     quarryJson = e.Quarry == null ? null : JsonUtility.ToJson(e.Quarry),
@@ -244,7 +254,7 @@ namespace Autonomia
                 if (!IsEntityBlock(t)) continue;
                 var e = new BlockEntity
                 {
-                    Pos = new Vector3Int(s.x, s.y, s.z), Type = t, TapSupport = s.tapSupport, Facing = s.facing,
+                    Pos = new Vector3Int(s.x, s.y, s.z), Type = t, TapSupport = s.tapSupport, Facing = s.facing, ChunkMask = s.chunkMask,
                     Slots = s.slots != null && s.slots.Length == SlotCount(t) ? (ItemStack[])s.slots.Clone() : new ItemStack[SlotCount(t)],
                     Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                     Interval = s.interval, Fluid = (BlockType)s.fluid, FluidAmount = s.fluidAmount,

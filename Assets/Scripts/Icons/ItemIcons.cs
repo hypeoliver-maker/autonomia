@@ -9,8 +9,8 @@ namespace Autonomia
     /// (32 x 32 pixels per icon, point filtered).
     ///
     /// Blocks are drawn as a little 3D cube cut from their own block textures (top lit, the two
-    /// sides shaded), so a new block gets an icon by itself. Items are hand-drawn 16 x 16 sprites
-    /// drawn at 2x: a few shared shapes (ingot, ore chunk, coil, axe...) each coloured per item.
+    /// sides shaded), so a new block gets an icon by itself. Parts.cs draws resources at native resolution.
+    /// The remaining items use 16 x 16 sprites at 2x with a palette per item.
     ///
     /// Sprite rows are written top row first in a run-length form: "3.o8co" means 3 x '.', 1 x 'o',
     /// 8 x 'c', 1 x 'o'; rows shorter than 16 are padded with '.'. Letters (see Paint):
@@ -36,12 +36,6 @@ namespace Autonomia
         }
 
         // ---- shapes -----------------------------------------------------------------------------
-
-        static readonly string[] Ingot =
-        {
-            "", "", "", "", "",
-            "4.9o", "3.o9co", "2.o2c8abo", ".o2c9a2bo", ".o11a2bo", ".o13bo", ".15o",
-        };
 
         static readonly string[] Pebble =
         {
@@ -70,13 +64,6 @@ namespace Autonomia
         {
             "", "",
             "11.3o", "10.ow2do", "9.ow2do", "8.o2dfo", "7.o2fo", "6.o2ao", "5.oabo", "4.o2ao", "3.oabo", "2.o2ao", "1.oabo", "1.3o",
-        };
-
-        static readonly string[] Chunk =
-        {
-            "", "",
-            "7.4o", "5.2oa2cao", "4.o3a3cao", "3.oa2d4acao", "2.oa2d8ao", "2.o7a2d2ao", ".o9a2d2ao",
-            ".o2ad9abo", ".oa2d5ad3abo", ".o8a2da2bo", "2.ob9a2bo", "2.o3b4a5bo", "3.2o7b2o", "5.7o",
         };
 
         static readonly string[] Stick =
@@ -114,13 +101,6 @@ namespace Autonomia
             ".o3b4o", ".o3bo", ".o3bo", ".5o",
         };
 
-        static readonly string[] Coil =
-        {
-            "", "", "", "",
-            ".14o", "o2d10c2do", "o2dababababab2do", "o2dababababab2do", "o2dababababab2do",
-            "o2dababababab2do", "o2d10b2do", ".14o",
-        };
-
         static readonly string[] Wire =
         {
             "", "", "",
@@ -142,26 +122,6 @@ namespace Autonomia
             "2.13o", "2.ob8aoeo", "2.ob8aoeo", "2.ob3a2d3aoeo", "2.ob2ad2ad2aoeo", "2.obad4adaoeo",
             "2.obad4adaoeo", "2.ob2ad2ad2aoeo", "2.ob3a2d3aoeo", "2.ob8aoeo", "2.oba5c2aoeo",
             "2.ob8aoeo", "2.ob8aoeo", "2.13o",
-        };
-
-        static readonly string[] Battery =
-        {
-            "",
-            "7.2o", "6.o2eo", "4.8o", "4.o6do", "4.oc5ao", "4.oc4abo", "4.oc4abo", "4.oc4abo",
-            "4.oc4wbo", "4.oc4abo", "4.oc4abo", "4.o6do", "4.8o",
-        };
-
-        static readonly string[] Slab =
-        {
-            "", "", "", "", "", "",
-            "3.10o", "2.o10co", "2.o10ao", "2.o10ao", "2.o10bo", "3.10o",
-        };
-
-        static readonly string[] Sap =
-        {
-            "", "",
-            "7.2o", "6.o2ao", "5.o4ao", "4.oc5ao", "3.oc7ao", "3.oc7ao", "3.o8ao", "3.o7abo",
-            "4.o6bo", "5.6o",
         };
 
         static readonly string[] Meat =
@@ -206,7 +166,6 @@ namespace Autonomia
 
         static readonly Color Wood = C(0.55f, 0.40f, 0.22f);
         static readonly Color Steel = C(0.66f, 0.67f, 0.70f);
-        static readonly Color Rock = C(0.40f, 0.39f, 0.38f);
         static readonly Color CopperC = C(0.85f, 0.48f, 0.25f);
         static readonly Color TinC = C(0.80f, 0.83f, 0.87f);
 
@@ -234,17 +193,6 @@ namespace Autonomia
                 case (ushort)ItemId.IronSword: look = new Look(Sword, Steel, C(0.62f, 0.46f, 0.18f), Wood); return true;
                 case (ushort)ItemId.TreeTap:
                 case (ushort)BlockType.TreeTapBlock: look = new Look(Tap, C(0.74f, 0.30f, 0.18f), C(0.60f, 0.63f, 0.66f), Color.white); return true;
-                case (ushort)ItemId.Rubber: look = new Look(Slab, C(0.15f, 0.15f, 0.16f), Color.white, Color.white); return true;
-                case (ushort)ItemId.Charcoal: look = new Look(Chunk, C(0.17f, 0.14f, 0.12f), C(0.32f, 0.27f, 0.22f), Color.white); return true;
-                case (ushort)ItemId.Coal: look = new Look(Chunk, C(0.11f, 0.11f, 0.12f), C(0.38f, 0.38f, 0.44f), Color.white); return true;
-                case (ushort)ItemId.IronOreChunk: look = new Look(Chunk, Rock, C(0.82f, 0.60f, 0.48f), Color.white); return true;
-                case (ushort)ItemId.CopperOreChunk: look = new Look(Chunk, Rock, CopperC, Color.white); return true;
-                case (ushort)ItemId.TinOreChunk: look = new Look(Chunk, Rock, C(0.90f, 0.92f, 0.95f), Color.white); return true;
-                case (ushort)ItemId.Cobaltine: look = new Look(Chunk, C(0.30f, 0.30f, 0.34f), C(0.20f, 0.40f, 0.95f), Color.white); return true;
-                case (ushort)ItemId.IronIngot: look = new Look(Ingot, C(0.58f, 0.59f, 0.62f), Color.white, Color.white); return true;
-                case (ushort)ItemId.CopperIngot: look = new Look(Ingot, CopperC, Color.white, Color.white); return true;
-                case (ushort)ItemId.TinIngot: look = new Look(Ingot, TinC, Color.white, Color.white); return true;
-                case (ushort)ItemId.BatteryCell: look = new Look(Battery, C(0.20f, 0.55f, 0.26f), Steel, CopperC); return true;
                 case (ushort)ItemId.RawChicken: look = new Look(Meat, C(0.92f, 0.62f, 0.58f), C(0.92f, 0.90f, 0.82f), Color.white); return true;
                 case (ushort)ItemId.CookedChicken: look = new Look(Meat, C(0.68f, 0.38f, 0.16f), C(0.92f, 0.90f, 0.82f), Color.white); return true;
                 case (ushort)ItemId.Cheeseburger: look = new Look(Burger, C(0.82f, 0.55f, 0.24f), Color.white, Color.white); return true;
@@ -255,12 +203,7 @@ namespace Autonomia
                 case (ushort)BlockType.FluidPipe: look = new Look(PipeShape, C(0.62f, 0.40f, 0.20f), C(0.80f, 0.76f, 0.62f), C(0.25f, 0.52f, 0.78f)); return true;
                 case (ushort)BlockType.FluidTank: look = new Look(TankShape, C(0.24f, 0.26f, 0.29f), C(0.70f, 0.84f, 0.86f), C(0.10f, 0.09f, 0.12f)); return true;
                 case (ushort)ItemId.TinWire: look = new Look(Wire, TinC, Color.white, Color.white); return true;
-                case (ushort)ItemId.TinWireCoil: look = new Look(Coil, TinC, CopperC, Color.white); return true;
-                case (ushort)ItemId.CopperCoil: look = new Look(Coil, CopperC, C(0.55f, 0.56f, 0.60f), Color.white); return true;
-                case (ushort)ItemId.DenseCopperCoil: look = new Look(Coil, C(0.62f, 0.30f, 0.13f), CopperC, Color.white); return true;
-                case (ushort)ItemId.ElectronicCircuit: look = new Look(null, C(0.12f, 0.40f, 0.18f), C(0.85f, 0.70f, 0.25f), C(0.08f, 0.08f, 0.09f)); return true;
                 case (ushort)ItemId.SiliconWafer: look = new Look(null, C(0.22f, 0.25f, 0.42f), C(0.55f, 0.62f, 0.85f), Color.white); return true;
-                case (ushort)ItemId.RawRubber: look = new Look(Sap, C(0.86f, 0.78f, 0.40f), Color.white, Color.white); return true;
             }
             look = default;
             return false;
@@ -378,15 +321,17 @@ namespace Autonomia
             int blockW = blockTex.width;
             if (Application.isPlaying) UnityEngine.Object.Destroy(blockTex); else UnityEngine.Object.DestroyImmediate(blockTex);
 
+            var parts = new Parts();
             coords.Clear();
             for (int n = 0; n < ids.Count; n++)
             {
                 ushort id = ids[n];
                 int ox = (n % Cols) * Cell, oy = (n / Cols) * Cell;
+                coords[id] = new Rect(ox / (float)w, oy / (float)h, Cell / (float)w, Cell / (float)h);
+                if (parts.Draw(id, px, w, ox, oy)) continue;
                 if (ItemLook(id, out var look) || NamedLook(id, out look)) DrawItem(px, w, ox, oy, id, look);
                 else if (ItemInfo.IsBlock(id)) DrawCube(px, w, ox, oy, (BlockType)id, blockPx, blockW);
                 else DrawPlain(px, w, ox, oy, ItemInfo.Colour(id));
-                coords[id] = new Rect(ox / (float)w, oy / (float)h, Cell / (float)w, Cell / (float)h);
             }
 
             atlas = new Texture2D(w, h, TextureFormat.RGBA32, false)
@@ -414,7 +359,6 @@ namespace Autonomia
                     for (int x = 0; x < 16; x++) g[x, r] = Paint(row[x], look);
                 }
             }
-            else if (id == (ushort)ItemId.ElectronicCircuit) Circuit(g, look);
             else if (!DrawEarly(id, g, look)) Wafer(g, look);
 
             for (int y = 0; y < 16; y++)
@@ -423,23 +367,6 @@ namespace Autonomia
                     if (g[x, y].a <= 0f) continue;
                     int py = (15 - y) * 2;
                     for (int k = 0; k < 4; k++) Put(px, w, ox + x * 2 + (k & 1), oy + py + (k >> 1), g[x, y]);
-                }
-        }
-
-        /// <summary>Electronic circuit: green board, black chip with silver pins, gold traces.</summary>
-        static void Circuit(Color[,] g, Look l)
-        {
-            for (int y = 2; y <= 13; y++)
-                for (int x = 1; x <= 14; x++)
-                {
-                    bool edge = x == 1 || x == 14 || y == 2 || y == 13;
-                    Color c = edge ? Outline : l.main;
-                    if (!edge && (y == 4 || y == 11) && (x <= 4 || x >= 11)) c = l.accent;   // traces
-                    if (!edge && (x == 3 || x == 12) && y >= 4 && y <= 11) c = l.accent;
-                    if (x >= 6 && x <= 9 && y >= 5 && y <= 10) c = l.accent2;                  // chip
-                    if ((x == 5 || x == 10) && y >= 6 && y <= 9 && y % 2 == 0) c = C(0.80f, 0.80f, 0.82f); // pins
-                    if (!edge && y == 3 && x >= 2 && x <= 13) c = Color.Lerp(l.main, Color.white, 0.2f);
-                    g[x, y] = c;
                 }
         }
 

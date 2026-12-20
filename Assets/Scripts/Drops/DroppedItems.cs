@@ -13,7 +13,8 @@ namespace Autonomia
     ///   has landed only checks every quarter second that the block under it is still there;
     /// - meshes are shared per item (and per light level), all drops use two materials;
     /// - equal drops that land close together merge into one stack;
-    /// - drops vanish after 10 minutes, and past 300 drops the oldest goes first.
+    /// - drops vanish after 10 minutes, and past 300 ordinary drops the oldest goes first.
+    /// Crate spills are exempt from count eviction so breaking a second full chest cannot erase the first.
     /// Drops are not saved: they are cleared when you leave the world.
     /// </summary>
     public sealed class DroppedItems : MonoBehaviour
@@ -37,7 +38,7 @@ namespace Autonomia
         {
             public ItemStack stack;
             public Vector3 pos, vel;
-            public bool resting;
+            public bool resting, fromCrate;
             public float age;
             public float half;
             public int light = -1;
@@ -59,15 +60,15 @@ namespace Autonomia
         public static int Count => instance == null ? 0 : instance.drops.Count;
 
         /// <summary>Drops a stack at a world position: it pops up a little, scatters and falls.</summary>
-        public static void Spawn(ItemStack st, Vector3 at)
+        public static void Spawn(ItemStack st, Vector3 at, bool fromCrate = false)
         {
             if (st.IsEmpty) return;
             if (instance == null) instance = new GameObject("DroppedItems").AddComponent<DroppedItems>();
-            instance.Add(st, at);
+            instance.Add(st, at, fromCrate || (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id)));
         }
 
         /// <summary>Drops a list of stacks at one place, joining equal items into as few drops as possible.</summary>
-        public static void SpawnAll(List<ItemStack> stacks, Vector3 at)
+        public static void SpawnAll(List<ItemStack> stacks, Vector3 at, bool fromCrate = false)
         {
             var joined = new List<ItemStack>();
             foreach (var st in stacks)
@@ -88,7 +89,7 @@ namespace Autonomia
                     left -= n;
                 }
             }
-            foreach (var st in joined) Spawn(st, at);
+            foreach (var st in joined) Spawn(st, at, fromCrate);
         }
 
         /// <summary>Removes every drop (leaving a world).</summary>
@@ -99,15 +100,21 @@ namespace Autonomia
 
         // ---- adding and removing ------------------------------------------------------------------
 
-        void Add(ItemStack st, Vector3 at)
+        int ordinaryCount;
+
+        void Add(ItemStack st, Vector3 at, bool fromCrate)
         {
             if (world == null && GameManager.Instance != null) world = GameManager.Instance.World;
-            while (drops.Count >= MaxDrops) Remove(0); // the oldest goes first
+            if (!fromCrate)
+            {
+                if (ordinaryCount >= MaxDrops) Remove(drops.FindIndex(d => !d.fromCrate));
+                ordinaryCount++;
+            }
 
             bool cube = IsCube(st.id);
             var d = new Drop
             {
-                stack = st,
+                stack = st, fromCrate = fromCrate,
                 pos = at,
                 half = cube ? CubeHalf : SpriteHalf,
                 vel = new Vector3(Random.Range(-1.6f, 1.6f), Random.Range(2.5f, 4f), Random.Range(-1.6f, 1.6f)),
@@ -126,6 +133,7 @@ namespace Autonomia
 
         void Remove(int i)
         {
+            if (!drops[i].fromCrate) ordinaryCount--;
             Destroy(drops[i].go);
             drops.RemoveAt(i);
         }
@@ -239,7 +247,7 @@ namespace Autonomia
             for (int j = 0; j < drops.Count; j++)
             {
                 var o = drops[j];
-                if (j == i || !o.resting || o.stack.id != d.stack.id || o.stack.count >= max) continue;
+                if (j == i || !o.resting || o.fromCrate != d.fromCrate || o.stack.wear != d.stack.wear || o.stack.id != d.stack.id || o.stack.count >= max) continue;
                 if ((o.pos - d.pos).sqrMagnitude > MergeRadius * MergeRadius) continue;
                 int n = Mathf.Min(d.stack.count, max - o.stack.count);
                 o.stack.count += n;
