@@ -81,7 +81,8 @@ namespace Autonomia
         {
             world = gm.World;
             foreach (var c in gm.GetComponents<GoblinSpawner>()) c.enabled = false;   // only the goblins put here
-            foreach (var c in gm.GetComponents<WildlifeSpawner>()) c.enabled = false;
+            // Wild animals too, once that spawner exists (named, so this compiles with or without it).
+            foreach (var c in gm.GetComponents<MonoBehaviour>()) if (c.GetType().Name == "WildlifeSpawner") c.enabled = false;
             gm.SetDevMode(false);
             int cx = 5000, cz = 5000, size = WorldSettings.ChunkSize;
             for (int x = (cx - Half - 2) / size; x <= (cx + Half + 2) / size; x++)
