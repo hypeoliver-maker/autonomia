@@ -11,15 +11,24 @@ namespace Autonomia
     /// a second, unreliably (NetServer.SendBolts), and draw it between updates (Remote copies). When the host's bolt ends,
     /// its last spot and time are sent a few more times; the copy flies to that spot and vanishes there, so a hit is seen
     /// as a hit and a miss as a miss.
+    ///
+    /// Rocks (Throw: the wounded goblin swordsman's) use the same code: slower, a high arc, 1 heart, and they break on
+    /// the first block they hit instead of sticking. Joined games still draw a rock as a bolt (the update has no kind).
     /// </summary>
     public sealed class Bolt : MonoBehaviour
     {
-        const int Damage = 3;
+        const int BoltDamage = 3;
+        public const float BoltGravity = 4f, RockGravity = 14f;
+        int damage = BoltDamage;
+        float gravity = BoltGravity;
         Vector3 velocity;
         float life = 5f;
         bool stuck;
 
-        static Mesh mesh;
+        /// <summary>A thrown rock rather than a crossbow bolt.</summary>
+        public bool Rock { get; private set; }
+
+        static Mesh mesh, rockMesh;
         static Material material;
 
         /// <summary>Host (and single player): every bolt in flight or stuck.</summary>
@@ -45,9 +54,14 @@ namespace Autonomia
                 mesh = b.ToMesh("Bolt");
                 material = BoxMesh.WhiteMaterial();
             }
-            var go = new GameObject("Bolt");
+            return Make(from, velocity, mesh, "Bolt");
+        }
+
+        static Bolt Make(Vector3 from, Vector3 velocity, Mesh shape, string name)
+        {
+            var go = new GameObject(name);
             go.transform.SetPositionAndRotation(from, Quaternion.LookRotation(velocity.sqrMagnitude > 0f ? velocity : Vector3.forward));
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshFilter>().sharedMesh = shape;
             go.AddComponent<MeshRenderer>().sharedMaterial = material;
             var bolt = go.AddComponent<Bolt>();
             bolt.velocity = velocity;
@@ -58,6 +72,26 @@ namespace Autonomia
         public static Bolt Fire(Vector3 from, Vector3 velocity)
         {
             var b = Make(from, velocity);
+            b.NetId = nextId++;
+            All.Add(b);
+            return b;
+        }
+
+        /// <summary>Throws a real rock (single player or host): a grey lump in a high arc that breaks where it lands.</summary>
+        public static Bolt Throw(Vector3 from, Vector3 velocity, int damage)
+        {
+            if (rockMesh == null)
+            {
+                if (material == null) material = BoxMesh.WhiteMaterial();
+                var r = new BoxMesh();
+                r.Add(new Vector3(-0.11f, -0.1f, -0.12f), new Vector3(0.11f, 0.1f, 0.12f), new Color(0.48f, 0.47f, 0.45f));
+                r.Add(new Vector3(-0.07f, 0.1f, -0.06f), new Vector3(0.06f, 0.14f, 0.07f), new Color(0.4f, 0.39f, 0.37f));
+                rockMesh = r.ToMesh("Rock");
+            }
+            var b = Make(from, velocity, rockMesh, "Rock");
+            b.Rock = true;
+            b.damage = damage;
+            b.gravity = RockGravity;
             b.NetId = nextId++;
             All.Add(b);
             return b;
@@ -119,7 +153,7 @@ namespace Autonomia
             if (life <= 0f) { Destroy(gameObject); return; }
             if (stuck) return;
 
-            velocity.y -= 4f * dt;
+            velocity.y -= gravity * dt;
             Vector3 p = transform.position, step = velocity * dt;
             int n = Mathf.Max(1, Mathf.CeilToInt(step.magnitude / 0.25f));
             for (int i = 1; i <= n; i++)
@@ -128,6 +162,7 @@ namespace Autonomia
                 if (BlockInfo.IsSolid(world.GetBlock(Mathf.FloorToInt(q.x), Mathf.FloorToInt(q.y), Mathf.FloorToInt(q.z))))
                 {
                     transform.position = q;
+                    if (Rock) { Destroy(gameObject); return; }   // a rock breaks where it lands
                     stuck = true;
                     velocity = velocity.normalized * 0.001f;   // still points the way it flew
                     life = Mathf.Min(life, 3f);
@@ -143,7 +178,7 @@ namespace Autonomia
         bool HitsPlayer(Vector3 q)
         {
             foreach (var who in WorldPlayers.All())
-                if (Inside(q, who.Feet)) { WorldPlayers.Hit(who, Damage, q - velocity.normalized, 3f); return true; }
+                if (Inside(q, who.Feet)) { WorldPlayers.Hit(who, damage, q - velocity.normalized, 3f); return true; }
             return false;
         }
 
