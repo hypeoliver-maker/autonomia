@@ -17,6 +17,8 @@ namespace Autonomia
 
         public bool Empty => count == 0;
         public Vector3 Latest => count == 0 ? Vector3.zero : buf[newest].pos;
+        /// <summary>Host time of the newest update (0 when there is none).</summary>
+        public double NewestTime => count == 0 ? 0 : buf[newest].t;
 
         /// <summary>Adds the host's position at host time t. Older or repeated times are ignored.</summary>
         public void Add(double t, Vector3 pos, float yaw = 0f)

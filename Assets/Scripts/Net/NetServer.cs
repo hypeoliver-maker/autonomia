@@ -350,7 +350,7 @@ namespace Autonomia
             if ((poseTimer -= dt) <= 0f) { poseTimer = 0.05f; SendPoses(gm); }
             if ((clockTimer -= dt) <= 0f) { clockTimer = 1f; SendClock(); }
             if ((dropTimer -= dt) <= 0f) { dropTimer = 0.05f; SendDrops(); }
-            if ((mobTimer -= dt) <= 0f) { mobTimer = 0.05f; SendMobs(); }
+            if ((mobTimer -= dt) <= 0f) { mobTimer = 0.05f; SendMobs(); SendBolts(); }
 
             foreach (var kv in avatars)
                 if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
@@ -476,10 +476,48 @@ namespace Autonomia
 
         public const byte MobChicken = 10;   // goblin kinds are 0..2
 
+
+        // ---- crossbow bolts -----------------------------------------------------------------------------
+
+        const int BoltsPerMessage = 24;
+
+        /// <summary>
+        /// 20 times a second, each friend gets the bolts within 64 blocks of their own player (where, which way) and the ones
+        /// that ended in the last 0.3 s (the spot and the host time), unreliably: an end is repeated about six times, so a
+        /// lost message only costs one update. Nothing is sent while there are no bolts near them.
+        /// </summary>
+        void SendBolts()
+        {
+            double now = Now;
+            Bolt.Ended.RemoveAll(e => now - e.t > 0.3);
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed) continue;
+                boltLive.Clear(); boltEnded.Clear();
+                foreach (var b in Bolt.All)
+                    if (b != null && boltLive.Count < BoltsPerMessage && (b.transform.position - p.Position).sqrMagnitude <= MobRange * MobRange) boltLive.Add(b);
+                foreach (var e in Bolt.Ended)
+                    if (boltEnded.Count < BoltsPerMessage && (e.pos - p.Position).sqrMagnitude <= MobRange * MobRange) boltEnded.Add(e);
+                bool any = boltLive.Count > 0 || boltEnded.Count > 0;
+                if (!any && !p.BoltsShown) continue;
+                p.BoltsShown = any;   // one empty message after the last, so their game knows they are all gone
+                Send(p.ClientId, Msg.Bolts, w =>
+                {
+                    w.Write(now);
+                    w.Write((byte)boltLive.Count);
+                    foreach (var b in boltLive) { w.Write(b.NetId); w.Write(b.transform.position); w.Write(b.Velocity); }
+                    w.Write((byte)boltEnded.Count);
+                    foreach (var e in boltEnded) { w.Write(e.id); w.Write(e.pos); w.Write(e.t); }
+                }, NetworkDelivery.UnreliableSequenced);
+            }
+        }
+
+        readonly List<Bolt> boltLive = new List<Bolt>();
+        readonly List<(int id, Vector3 pos, double t)> boltEnded = new List<(int, Vector3, double)>();
         /// <summary>Tells the friends near 'at' that a goblin or chicken was hurt or died, a bomber blew up or a bolt flew.</summary>
         public void MobEvent(MobEv kind, int id, Vector3 at, Vector3 extra)
         {
-            if (kind != MobEv.Bolt && kind != MobEv.Blast && id == 0) return;   // never sent to anyone: nobody has it
+            if (kind != MobEv.Blast && id == 0) return;   // never sent to anyone: nobody has it
             foreach (var p in players.Values)
             {
                 if (!p.Welcomed || (p.Position - at).sqrMagnitude > (MobRange + 16f) * (MobRange + 16f)) continue;
@@ -497,7 +535,7 @@ namespace Autonomia
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
             p.Health = Mathf.Max(0, p.Health - points);
-            Send(p.ClientId, Msg.Hurt, w => { w.Write(points); w.Write(from); w.Write(push); });
+            Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); });
             return true;
         }
 

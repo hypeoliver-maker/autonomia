@@ -40,6 +40,8 @@ namespace Autonomia
         public bool Welcomed;
         /// <summary>Host: when an enemy last hurt this friend (half a second of safety after a hit, as for the host).</summary>
         public float LastHurt = -10f;
+        /// <summary>Host: this friend was sent bolts last time (so one empty message follows when they are gone).</summary>
+        public bool BoltsShown;
         /// <summary>Host: the drops this friend has been told about, as last sent (only changes are sent).</summary>
         public readonly System.Collections.Generic.Dictionary<int, (Vector3 pos, int count, ushort item, bool moving)> SentDrops =
             new System.Collections.Generic.Dictionary<int, (Vector3, int, ushort, bool)>();

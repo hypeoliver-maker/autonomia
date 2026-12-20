@@ -71,6 +71,7 @@ namespace Autonomia
             if (File.Exists(DoneFile)) File.Delete(DoneFile);
             if (File.Exists(HostFile)) File.Delete(HostFile);
             if (File.Exists(MobsFile)) File.Delete(MobsFile);
+            if (File.Exists(BoltsFile)) File.Delete(BoltsFile);
             foreach (var old in SaveSystem.List().Where(w => w.Name == "mptest-temp")) SaveSystem.Delete(old);
             var info = SaveSystem.Create("mptest-temp", 4242);
             gm.OpenWorld(info);
@@ -151,6 +152,7 @@ namespace Autonomia
             if (!arena) Fail("host built a yard with a goblin and a chicken next to the far client");
             if (!sawHunt) Fail("the host's goblin goes after the client, the nearest player");
             if (!sawHurt) Fail("the host took health off the client");
+            if (!sawBoltHurt) Fail("the host's bolt hurt the client");
             if (File.Exists(DoneFile)) Debug.Log("[MPTest] client says: " + File.ReadAllText(DoneFile).Trim());
             LogFrames();
 
@@ -316,6 +318,7 @@ namespace Autonomia
             }
             yield return new WaitForSeconds(1f);
             yield return Fight(world, inv);
+            yield return BoltTest();
         }
 
         /// <summary>Samples where the drop is drawn every frame while it falls and logs how smooth that was.</summary>
@@ -360,6 +363,7 @@ namespace Autonomia
             var feet = gm.Player.transform.position;
             var c = new Vector3Int(Mathf.FloorToInt(feet.x), Mathf.FloorToInt(feet.y + 0.2f), Mathf.FloorToInt(feet.z));
             File.WriteAllText(MobsFile, c.x + ";" + c.y + ";" + c.z);
+            arenaCentre = c;
             yield return Until(() => world.GetBlock(c.x + 6, c.y - 1, c.z + 6) == BlockType.Stone && world.GetBlock(c.x - 6, c.y - 1, c.z - 6) == BlockType.Stone, 10f);
             gm.Player.Teleport(c + new Vector3(0.5f, 0.01f, 0.5f));
 
@@ -422,6 +426,7 @@ namespace Autonomia
         // Host side of the fight.
         Goblin testGoblin;
         bool arena, sawHunt, sawHurt;
+        Vector3Int hostArena;
 
         void HostFight(PlayerState p)
         {
@@ -431,6 +436,7 @@ namespace Autonomia
                 arena = true;
                 var f = File.ReadAllText(MobsFile).Split(';');
                 var c = new Vector3Int(int.Parse(f[0]), int.Parse(f[1]), int.Parse(f[2]));
+                hostArena = c;
                 var world = gm.World;
                 world.BeginBatch();
                 for (int dx = -6; dx <= 6; dx++)
@@ -450,6 +456,88 @@ namespace Autonomia
             if (!sawHunt && testGoblin != null && testGoblin.Hunting && Vector3.Distance(testGoblin.transform.position, p.Position) < 2.5f)
             { sawHunt = true; Pass($"the host's goblin goes after the client, the nearest player (the host is {hostDist:0} blocks away)"); }
             if (!sawHurt && p.Health < PlayerHealth.Max) { sawHurt = true; Pass("the host took health off the client (" + p.Health + ")"); }
+            if (!boltsFired && File.Exists(BoltsFile)) { boltsFired = true; StartCoroutine(HostBolts(p, hostArena)); }
+            if (boltsFired && !sawBoltHurt && p.Health < healthBeforeBolts) { sawBoltHurt = true; Pass("the host's bolt hurt the client (" + healthBeforeBolts + " -> " + p.Health + ")"); }
+        }
+
+        // ---- crossbow bolts ---------------------------------------------------------------------------
+
+        static string BoltsFile => Path.Combine(Dir, "bolts.txt");
+        Vector3Int arenaCentre;
+        static readonly Vector3 BoltFrom = new Vector3(5.5f, 1.3f, 0.5f);   // from the yard's middle
+
+        /// <summary>
+        /// The host shoots two bolts at the client standing in the yard: one aimed at its chest, one 2.5 blocks to the side.
+        /// What the client draws must match what the host decided: the first is seen reaching the client and vanishing
+        /// there as the hit lands, the second never comes close and does no harm.
+        /// </summary>
+        IEnumerator BoltTest()
+        {
+            gm.Player.Teleport(arenaCentre + new Vector3(0.5f, 0.01f, 0.5f));
+            yield return new WaitForSeconds(1.5f);
+            var start = gm.Player.transform.position;
+            File.WriteAllText(BoltsFile, "go");
+            var seen = new Dictionary<int, (float closest, Vector3 last, float gone)>();
+            var hurt = new List<float>();
+            int hp = gm.Player.Health.Current;
+            float end = Time.realtimeSinceStartup + 7f;
+            Vector3 from = arenaCentre + BoltFrom;
+            while (Time.realtimeSinceStartup < end)
+            {
+                var feet = gm.Player.transform.position;
+                var live = new HashSet<int>();
+                foreach (var b in NetClient.Instance.Bolts)
+                {
+                    if (b == null) continue;
+                    live.Add(b.NetId);
+                    var p = b.transform.position;
+                    if (!seen.TryGetValue(b.NetId, out var s)) { if ((p - from).magnitude > 6f) continue; s = (float.MaxValue, p, -1f); }
+                    seen[b.NetId] = (Mathf.Min(s.closest, BodyDistance(p, feet)), p, -1f);
+                }
+                foreach (var id in new List<int>(seen.Keys))
+                    if (!live.Contains(id) && seen[id].gone < 0f) seen[id] = (seen[id].closest, seen[id].last, Time.realtimeSinceStartup);
+                if (gm.Player.Health.Current < hp) hurt.Add(Time.realtimeSinceStartup);
+                hp = gm.Player.Health.Current;
+                yield return null;
+            }
+            var ids = new List<int>(seen.Keys);
+            ids.Sort();
+            Check(ids.Count >= 2, "client saw both bolts fly (" + ids.Count + ")");
+            if (ids.Count < 2) yield break;
+            var hit = seen[ids[0]];
+            var miss = seen[ids[1]];
+            Debug.Log($"[MPTest] BOLT aimed at the client: closest {hit.closest:0.00} m, last drawn {hit.last}, gone after {(hit.gone > 0 ? "yes" : "no")}; hurt {hurt.Count}x" +
+                      (hurt.Count > 0 && hit.gone > 0 ? $", hurt {(hurt[0] - hit.gone) * 1000f:0} ms after it vanished" : ""));
+            Debug.Log($"[MPTest] BOLT aimed beside the client: closest {miss.closest:0.00} m");
+            Check(hit.closest < 0.3f && hit.gone > 0f && hurt.Count >= 1 && Mathf.Abs(hurt[0] - hit.gone) < 0.15f,
+                "the bolt that hit the client is seen reaching it, vanishing there as the hit lands");
+            Check(miss.closest > 1.5f && hurt.Count == 1, "the bolt that missed is seen missing, and does no harm");
+        }
+
+        /// <summary>How far a point is from the player's body box (0 inside it).</summary>
+        static float BodyDistance(Vector3 p, Vector3 feet)
+        {
+            float dx = Mathf.Max(0f, Mathf.Abs(p.x - feet.x) - 0.35f), dz = Mathf.Max(0f, Mathf.Abs(p.z - feet.z) - 0.35f);
+            float dy = p.y < feet.y ? feet.y - p.y : Mathf.Max(0f, p.y - feet.y - 1.85f);
+            return Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        // Host side: fire the two bolts when the client asks.
+        bool boltsFired, sawBoltHurt;
+        int healthBeforeBolts;
+
+        IEnumerator HostBolts(PlayerState p, Vector3Int c)
+        {
+            Vector3 from = c + BoltFrom;
+            healthBeforeBolts = p.Health;
+            Vector3 aim = p.Position + Vector3.up * 1.1f - from;
+            aim += Vector3.up * aim.magnitude * 0.04f;
+            Bolt.Fire(from, aim.normalized * 24f);
+            yield return new WaitForSeconds(1.5f);
+            Vector3 beside = p.Position + new Vector3(0f, 1.1f, 2.5f) - from;
+            beside += Vector3.up * beside.magnitude * 0.04f;
+            Bolt.Fire(from, beside.normalized * 24f);
+            Pass("host fired a bolt at the client and one beside it");
         }
         static int TopSolid(VoxelWorld world, int x, int z)
         {

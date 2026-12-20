@@ -55,13 +55,14 @@ namespace Autonomia
             Register(m, Msg.Mobs, OnMobs);
             Register(m, Msg.MobEvent, OnMobEvent);
             Register(m, Msg.Hurt, OnHurt);
+            Register(m, Msg.Bolts, OnBolts);
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt };
+        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
-            bool reliable = name != Msg.Poses && name != Msg.Mobs && name != Msg.DropMoves;   // these travel unreliably (a newer one follows)
+            bool reliable = name != Msg.Poses && name != Msg.Mobs && name != Msg.DropMoves && name != Msg.Bolts;   // these travel unreliably (a newer one follows)
             m.RegisterNamedMessageHandler(name, (sender, reader) =>
             {
                 if (Instance != this) return;
@@ -84,6 +85,7 @@ namespace Autonomia
             foreach (var a in avatars.Values) if (a != null) UnityEngine.Object.Destroy(a.gameObject);
             avatars.Clear();
             ClearMobs();
+            ClearBolts();
             if (Instance == this) Instance = null;
         }
 
@@ -148,6 +150,7 @@ namespace Autonomia
         {
             var gm = GameManager.Instance;
             if (!inWorld || gm == null || !gm.InGame) return;
+            ApplyHurts();
             if ((poseTimer -= Time.unscaledDeltaTime) <= 0f)
             {
                 poseTimer = 0.05f;
@@ -419,20 +422,82 @@ namespace Autonomia
                     Blast.Show(at);
                     RemoveMob(id);
                     break;
-                case MobEv.Bolt:
-                    Bolt.Fire(at, extra, true);   // only to see and dodge: the host's bolt does the damage
-                    break;
             }
         }
 
-        /// <summary>An enemy hit us (the host decided): the hit, the red flash and the push back, as in single player.</summary>
+        readonly List<(double t, float wait, int points, Vector3 from, float push)> hurts = new List<(double, float, int, Vector3, float)>();
+
+        /// <summary>
+        /// An enemy hit us (the host decided). It is shown when this game draws that moment (enemies and bolts are drawn a
+        /// little in the past, RenderTime), so a bolt is seen arriving as it hurts and a sword hurts as it swings.
+        /// </summary>
         void OnHurt(BinaryReader r)
         {
+            double t = r.ReadDouble();
             int points = r.ReadInt32();
             var from = r.ReadVector3();
             float push = r.ReadSingle();
-            GameManager.Instance.Player?.Health.Hit(points, from, push, true);
+            hurts.Add((t, Time.realtimeSinceStartup + 0.5f, points, from, push));
         }
+
+        void ApplyHurts()
+        {
+            for (int i = 0; i < hurts.Count; i++)
+            {
+                var h = hurts[i];
+                if (RenderTime < h.t && Time.realtimeSinceStartup < h.wait) continue;   // never later than half a second
+                GameManager.Instance.Player?.Health.Hit(h.points, h.from, h.push, true);
+                hurts.RemoveAt(i--);
+            }
+        }
+
+        // ---- crossbow bolts -----------------------------------------------------------------------------
+
+        readonly Dictionary<int, Bolt> bolts = new Dictionary<int, Bolt>();
+        readonly HashSet<int> boltsSeen = new HashSet<int>(), boltsEnded = new HashSet<int>();
+        readonly List<int> boltsGone = new List<int>();
+
+        /// <summary>The bolts shown here (copies of the host's; for tests).</summary>
+        public IEnumerable<Bolt> Bolts => bolts.Values;
+
+        void OnBolts(BinaryReader r)
+        {
+            double t = r.ReadDouble();
+            SeeHostTime(t);
+            boltsSeen.Clear();
+            int live = r.ReadByte();
+            for (int i = 0; i < live; i++)
+            {
+                int id = r.ReadInt32();
+                var pos = r.ReadVector3();
+                var vel = r.ReadVector3();
+                boltsSeen.Add(id);
+                if (boltsEnded.Contains(id)) continue;
+                if (!bolts.TryGetValue(id, out var b) || b == null) bolts[id] = b = Bolt.SpawnRemote(id, pos, vel);
+                b.ApplyRemote(t, pos, vel);
+            }
+            int ended = r.ReadByte();
+            for (int i = 0; i < ended; i++)
+            {
+                int id = r.ReadInt32();
+                var pos = r.ReadVector3();
+                double at = r.ReadDouble();
+                boltsSeen.Add(id);
+                if (boltsEnded.Add(id) && bolts.TryGetValue(id, out var b) && b != null) b.EndRemote(at, pos);
+            }
+            // Not mentioned any more (its end got lost): it ends where it was last seen.
+            boltsGone.Clear();
+            foreach (var kv in bolts) if (kv.Value == null || !boltsSeen.Contains(kv.Key)) boltsGone.Add(kv.Key);
+            foreach (var id in boltsGone) { if (bolts[id] != null) bolts[id].LostRemote(); else bolts.Remove(id); }
+            if (boltsEnded.Count > 500) boltsEnded.Clear();
+        }
+
+        void ClearBolts()
+        {
+            foreach (var b in bolts.Values) if (b != null) UnityEngine.Object.Destroy(b.gameObject);
+            bolts.Clear();
+        }
+
         /// <summary>Names over the other players' heads.</summary>
         public void DrawNames() { foreach (var a in avatars.Values) if (a != null) a.DrawName(); }
     }
