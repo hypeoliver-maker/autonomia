@@ -20,7 +20,7 @@ namespace Autonomia
     /// is not set up for the project, hosting falls back to a direct IP address (same network, or a forwarded port 7777).
     ///
     /// The host owns the world (NetServer); a joined game shows it and sends requests (NetClient).
-    /// Command line for testing: -mphost (host a fresh test world over IP), -mpjoin 127.0.0.1, -playerid name.
+    /// Testing two games on one computer: -mptest host and -mptest client (Net/MultiplayerTest.cs); -playerid name sets the id.
     /// </summary>
     public sealed class NetSession : MonoBehaviour
     {
@@ -108,7 +108,8 @@ namespace Autonomia
             }
             if (!UsingRelay)
             {
-                transport.SetConnectionData("127.0.0.1", Net.DefaultPort, "0.0.0.0");
+                // The automatic test listens on this computer only (no firewall prompt); real hosting listens on the network.
+                transport.SetConnectionData("127.0.0.1", Net.DefaultPort, MultiplayerTest.Mode != null ? "127.0.0.1" : "0.0.0.0");
                 JoinCode = LocalAddress();
             }
             if (!gm.InGame) { Busy = false; Status = ""; return; }   // left the world while Relay was answering
@@ -165,8 +166,8 @@ namespace Autonomia
                 }
                 nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(Net.Version + "|" + PlayerId.Replace("|", "") + "|" + PlayerName.Replace("|", ""));
                 Net.Role = NetRole.Client;
-                client = new NetClient(nm);
                 if (!nm.StartClient()) throw new Exception("could not start");
+                client = new NetClient(nm);   // after StartClient: the message manager exists from then on
                 joinDeadline = Time.unscaledTime + 20f;
                 Status = "Joining world...";
             }

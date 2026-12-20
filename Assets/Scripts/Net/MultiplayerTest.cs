@@ -253,7 +253,7 @@ namespace Autonomia
             }
             else Fail("read the host's clock");
 
-            if (!Application.isBatchMode) yield return Screenshot();
+            yield return Screenshot();
 
             // Leave and come back: the host gives the inventory and position back.
             int charcoal = inv.CountOf((ushort)ItemId.Charcoal);
@@ -282,18 +282,30 @@ namespace Autonomia
             ContainerOps.Run(new UiOp { Kind = UiOpKind.SlotClick, Area = SlotArea.Machine, Index = slot, Button = 0 });
         }
 
-        /// <summary>The client looks at the host and saves a picture (windowed runs only).</summary>
+        /// <summary>The client looks at the host and saves what its camera sees (also works with -batchmode, without -nographics).</summary>
         IEnumerator Screenshot()
         {
             var avatar = NetClient.Instance.Avatars.FirstOrDefault();
-            if (avatar == null) yield break;
+            if (avatar == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
+            gm.Player.Teleport(avatar.transform.position + new Vector3(2.5f, 0.01f, -3.5f));
             var d = avatar.transform.position - gm.Player.transform.position;
             gm.Player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
             gm.Player.transform.rotation = Quaternion.Euler(0f, gm.Player.Yaw, 0f);
-            yield return new WaitForSeconds(1f);
+            yield return new WaitForSeconds(2f);
+            var cam = Camera.main;
+            var rt = new RenderTexture(1280, 720, 24);
+            var old = cam.targetTexture;
+            cam.targetTexture = rt;
+            cam.Render();
+            cam.targetTexture = old;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
             string path = Path.Combine(Dir, "client-view.png");
-            ScreenCapture.CaptureScreenshot(path);
-            yield return new WaitForSeconds(1f);
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex); rt.Release(); Destroy(rt);
             Debug.Log("[MPTest] screenshot " + path);
         }
 
