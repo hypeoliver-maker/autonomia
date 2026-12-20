@@ -382,7 +382,7 @@ namespace Autonomia
                 mobs.TryGetValue(id, out var m);
                 if (m == null)
                 {
-                    m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, 2), id, pos);
+                    m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Elite), id, pos);
                     mobs[id] = m;
                 }
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f);
