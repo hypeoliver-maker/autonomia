@@ -413,6 +413,7 @@ namespace Autonomia
             while (inv.CountOf((ushort)ItemId.RawChicken) <= meat && Time.realtimeSinceStartup < end)
             {
                 if (DroppedItems.DrawnNear(lastSeen, 2f, out drop)) gm.Player.Teleport(drop + new Vector3(0f, 0.01f, 0f));
+                Debug.Log($"[MPTest] looking for the meat: chicken died near {lastSeen}, nearest drop {(DroppedItems.DrawnNear(lastSeen, 2f, out var dd) ? dd.ToString() : "none")}, standing at {gm.Player.transform.position}, {DroppedItems.Count} drops here");
                 yield return new WaitForSeconds(0.5f);
             }
             Check(inv.CountOf((ushort)ItemId.RawChicken) > meat, "client picked up the meat (" + inv.CountOf((ushort)ItemId.RawChicken) + ")");

@@ -75,25 +75,51 @@ namespace Autonomia
             instance.Mirror(t, changed, removed);
         }
 
+        /// <summary>
+        /// A friend's game: where falling drops are now (sent unreliably, so one may be missing or come before the drop's
+        /// own reliable "new drop" message: then it starts here). A drop the host said is gone never comes back this way.
+        /// </summary>
+        public static void MoveRemote(double t, List<(int id, ushort item, Vector3 pos)> moves)
+        {
+            if (instance == null) instance = new GameObject("DroppedItems").AddComponent<DroppedItems>();
+            var self = instance;
+            if (self.world == null && GameManager.Instance != null) self.world = GameManager.Instance.World;
+            foreach (var m in moves)
+            {
+                if (self.goneIds.Contains(m.id)) continue;
+                if (!self.byNetId.TryGetValue(m.id, out var d)) d = self.AddRemote(m.id, new ItemStack { id = m.item, count = 1 }, m.pos);
+                d.path.Add(t, m.pos);
+            }
+        }
+
+        readonly HashSet<int> goneIds = new HashSet<int>();   // a friend's game: drops the host removed
+
+        Drop AddRemote(int id, ItemStack stack, Vector3 pos)
+        {
+            Add(stack, pos, true);
+            var d = drops[drops.Count - 1];
+            d.netId = id;
+            d.vel = Vector3.zero;
+            d.resting = true;
+            d.path = new Interp();
+            byNetId[id] = d;
+            return d;
+        }
+
         void Mirror(double t, List<(int id, ItemStack stack, Vector3 pos)> changed, List<int> removed)
         {
             Lead = NetClient.RenderTime - t;   // debugging: how far the drawing is ahead of (+) or behind (-) this update
             if (world == null && GameManager.Instance != null) world = GameManager.Instance.World;
             foreach (var id in removed)
+            {
+                goneIds.Add(id);
                 if (byNetId.TryGetValue(id, out var gone)) Remove(drops.IndexOf(gone));
+            }
             foreach (var e in changed)
             {
+                goneIds.Remove(e.id);   // back in range
                 if (byNetId.TryGetValue(e.id, out var d) && d.stack.id != e.stack.id) { Remove(drops.IndexOf(d)); d = null; }
-                if (d == null)
-                {
-                    Add(e.stack, e.pos, true);
-                    d = drops[drops.Count - 1];
-                    d.netId = e.id;
-                    d.vel = Vector3.zero;
-                    d.resting = true;
-                    d.path = new Interp();
-                    byNetId[e.id] = d;
-                }
+                if (d == null) d = AddRemote(e.id, e.stack, e.pos);
                 d.stack = e.stack;
                 d.path.Add(t, e.pos);
             }
@@ -210,6 +236,7 @@ namespace Autonomia
         void Clear()
         {
             for (int i = drops.Count - 1; i >= 0; i--) Remove(i);
+            goneIds.Clear();
         }
 
         void OnDestroy()

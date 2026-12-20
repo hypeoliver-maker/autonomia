@@ -25,7 +25,7 @@ namespace Autonomia
 
         public const int MaxPlayers = 4;
         public const ushort DefaultPort = 7777;
-        public const string Version = "mp3";   // host and client must match (change when the protocol changes)
+        public const string Version = "mp4";   // host and client must match (change when the protocol changes)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -64,7 +64,8 @@ namespace Autonomia
         public const string Open = "s.open";       // the host opened a panel for you (crafting table, crate, machine)
         public const string Vitals = "s.vitals";   // food eaten, healing, crafting tiredness
         public const string Clock = "s.clock";     // time of day, weather and world time
-        public const string Drops = "s.drops";     // items lying on the ground near you (only what changed)
+        public const string Drops = "s.drops";     // items on the ground near you: new, changed, came to rest, gone
+        public const string DropMoves = "s.dropmv"; // where the falling ones are now (unreliable, 20 per second)
         public const string Mobs = "s.mobs";       // goblins and chickens near you: where they are and what they do (20 per second)
         public const string MobEvent = "s.mobev";  // a goblin or chicken was hurt or died, a bomber blew up, a bolt was fired
         public const string Hurt = "s.hurt";       // an enemy hit you (the host decides)

@@ -39,9 +39,9 @@ namespace Autonomia
             this.nm = nm;
             Instance = this;
             var m = nm.CustomMessagingManager;
-            m.RegisterNamedMessageHandler(Msg.Pose, OnPose);
-            m.RegisterNamedMessageHandler(Msg.Act, OnAct);
-            m.RegisterNamedMessageHandler(Msg.Ui, OnUi);
+            m.RegisterNamedMessageHandler(Msg.Pose, (s, r) => Receive(s, r, OnPose, false));
+            m.RegisterNamedMessageHandler(Msg.Act, (s, r) => Receive(s, r, OnAct, true));
+            m.RegisterNamedMessageHandler(Msg.Ui, (s, r) => Receive(s, r, OnUi, true));
             nm.OnClientConnectedCallback += OnConnected;
             VoxelWorld.BlockSet += OnBlockSet;
         }
@@ -175,10 +175,13 @@ namespace Autonomia
 
         bool Find(ulong sender, out PlayerState p) => players.TryGetValue(sender, out p) && p.Welcomed;
 
-        static BinaryReader Open(FastBufferReader reader)
+        static BinaryReader Open(byte[] data) => new BinaryReader(new MemoryStream(data));
+
+        /// <summary>Copies a request out of Netcode's buffer and handles it (later, while the lag test is on: NetSim).</summary>
+        void Receive(ulong sender, FastBufferReader reader, Action<ulong, byte[]> handle, bool reliable)
         {
             reader.ReadValueSafe(out byte[] data);
-            return new BinaryReader(new MemoryStream(data));
+            NetSim.In(() => { if (Instance == this) handle(sender, data); }, reliable);
         }
 
         static void ReadPose(BinaryReader r, PlayerState p)
@@ -196,19 +199,19 @@ namespace Autonomia
             p.Drill = (DrillMode)Mathf.Clamp(r.ReadByte(), 0, 2);
         }
 
-        void OnPose(ulong sender, FastBufferReader reader)
+        void OnPose(ulong sender, byte[] data)
         {
             if (!Find(sender, out var p)) return;
-            using (var r = Open(reader)) ReadPose(r, p);
+            using (var r = Open(data)) ReadPose(r, p);
         }
 
-        void OnAct(ulong sender, FastBufferReader reader)
+        void OnAct(ulong sender, byte[] data)
         {
             if (!Find(sender, out var p)) return;
             var gm = GameManager.Instance;
             if (gm == null || !gm.InGame) return;
             ActKind kind; Vector3Int cell, before; bool crouchPlace;
-            using (var r = Open(reader))
+            using (var r = Open(data))
             {
                 kind = (ActKind)r.ReadByte();
                 cell = r.ReadVector3Int();
@@ -220,13 +223,13 @@ namespace Autonomia
             if (hands != null) hands.RunRemote(p, kind, cell, before, crouchPlace);
         }
 
-        void OnUi(ulong sender, FastBufferReader reader)
+        void OnUi(ulong sender, byte[] data)
         {
             if (!Find(sender, out var p)) return;
             var gm = GameManager.Instance;
             if (gm == null || !gm.InGame) return;
             int seq; UiOp op;
-            using (var r = Open(reader)) { seq = r.ReadInt32(); op = UiOp.Read(r); }
+            using (var r = Open(data)) { seq = r.ReadInt32(); op = UiOp.Read(r); }
             using (gm.ActAs(p)) ContainerOps.Apply(p, op, false);
             p.AckSeq = seq;
             SendInv(p);   // always answer, so their game knows this operation is done
@@ -243,8 +246,14 @@ namespace Autonomia
                 using (var w = new BinaryWriter(ms)) write(w);
                 data = ms.ToArray();
             }
-            var m = nm.CustomMessagingManager;
-            if (m == null) return;
+            bool reliable = delivery != NetworkDelivery.Unreliable && delivery != NetworkDelivery.UnreliableSequenced;
+            NetSim.Out(() => SendBytes(client, msg, data, delivery), reliable);
+        }
+
+        void SendBytes(ulong client, string msg, byte[] data, NetworkDelivery delivery)
+        {
+            var m = nm != null ? nm.CustomMessagingManager : null;
+            if (m == null || Instance != this || !players.ContainsKey(client)) return;   // left while it waited (lag test)
             using (var fw = new FastBufferWriter(data.Length + 16, Allocator.Temp, data.Length + 64))
             {
                 fw.WriteValueSafe(data);
@@ -354,9 +363,13 @@ namespace Autonomia
         readonly List<int> dropGone = new List<int>();
         readonly HashSet<int> dropSeen = new HashSet<int>();
 
+        readonly List<(int id, ItemStack stack, Vector3 pos)> dropMoves = new List<(int, ItemStack, Vector3)>();
+
         /// <summary>
-        /// 20 times a second, each friend gets the drops near their own player that are new, moved or changed since
-        /// the last time, and the ones that are gone or out of range. Drops lying still cost nothing.
+        /// 20 times a second, each friend hears about the drops near their own player. Drops lying still cost nothing.
+        /// Reliable (s.drops): new drops, a changed stack, where a drop came to rest, and the ones that are gone or out of
+        /// range. Unreliable (s.dropmv): where falling drops are now. A lost position is simply skipped (the friend's game
+        /// draws between the ones it got), so a bad connection never holds the other updates back.
         /// </summary>
         void SendDrops()
         {
@@ -365,25 +378,35 @@ namespace Autonomia
             {
                 if (!p.Welcomed) continue;
                 DroppedItems.Near(p.Position, 48f, dropBuffer);
-                dropChanges.Clear(); dropGone.Clear(); dropSeen.Clear();
+                dropChanges.Clear(); dropMoves.Clear(); dropGone.Clear(); dropSeen.Clear();
                 foreach (var d in dropBuffer)
                 {
                     dropSeen.Add(d.id);
-                    if (p.SentDrops.TryGetValue(d.id, out var s) && (s.pos - d.pos).sqrMagnitude < 1e-6f && s.count == d.stack.count && s.item == d.stack.id) continue;
-                    p.SentDrops[d.id] = (d.pos, d.stack.count, d.stack.id);
-                    dropChanges.Add(d);
+                    bool known = p.SentDrops.TryGetValue(d.id, out var s);
+                    bool moved = known && (s.pos - d.pos).sqrMagnitude >= 1e-6f;
+                    if (!known || s.count != d.stack.count || s.item != d.stack.id) { dropChanges.Add(d); p.SentDrops[d.id] = (d.pos, d.stack.count, d.stack.id, true); }
+                    else if (moved) { dropMoves.Add(d); p.SentDrops[d.id] = (d.pos, d.stack.count, d.stack.id, true); }
+                    else if (s.moving) { dropChanges.Add(d); p.SentDrops[d.id] = (d.pos, d.stack.count, d.stack.id, false); }   // came to rest: make sure they have the spot
                 }
                 foreach (var id in p.SentDrops.Keys) if (!dropSeen.Contains(id)) dropGone.Add(id);
                 foreach (var id in dropGone) p.SentDrops.Remove(id);
-                if (dropChanges.Count == 0 && dropGone.Count == 0) continue;
-                Send(p.ClientId, Msg.Drops, w =>
-                {
-                    w.Write(now);
-                    w.Write(dropChanges.Count);
-                    foreach (var d in dropChanges) { w.Write(d.id); w.Write(d.stack); w.Write(d.pos); }
-                    w.Write(dropGone.Count);
-                    foreach (var id in dropGone) w.Write(id);
-                });
+                if (dropChanges.Count > 0 || dropGone.Count > 0)
+                    Send(p.ClientId, Msg.Drops, w =>
+                    {
+                        w.Write(now);
+                        w.Write(dropChanges.Count);
+                        foreach (var d in dropChanges) { w.Write(d.id); w.Write(d.stack); w.Write(d.pos); }
+                        w.Write(dropGone.Count);
+                        foreach (var id in dropGone) w.Write(id);
+                    });
+                if (dropMoves.Count > 0)
+                    Send(p.ClientId, Msg.DropMoves, w =>
+                    {
+                        w.Write(now);
+                        int n = Mathf.Min(dropMoves.Count, 60);   // about 1 KB: one packet
+                        w.Write((byte)n);
+                        for (int i = 0; i < n; i++) { w.Write(dropMoves[i].id); w.Write(dropMoves[i].stack.id); w.Write(dropMoves[i].pos); }
+                    }, NetworkDelivery.UnreliableSequenced);
             }
         }
 

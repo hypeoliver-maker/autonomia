@@ -234,7 +234,7 @@ namespace Autonomia
                 return;
             }
 
-            float w = 440f * s, h = (gm.Player.DevMode ? 532f : 470f) * s + 62f * s;
+            float w = 440f * s, h = (gm.Player.DevMode ? 532f : 470f) * s + (Net.Online ? 124f : 62f) * s;
             var r = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
             UiKit.Panel(r);
             float x = r.x + 30f * s, y = r.y + 18f * s, bw = w - 60f * s, bh = 50f * s, gap = 12f * s;
@@ -252,6 +252,12 @@ namespace Autonomia
                 GUI.Label(new Rect(x, y, bw, bh), (net.UsingRelay ? "Join code:  <b>" : "Friends join with IP:  <b>") + net.JoinCode + "</b>   (" + (NetServer.Instance?.Count ?? 0) + " joined)", UiKit.Center);
             else if (net != null && UiKit.Button(new Rect(x, y, bw, bh), net.Busy ? "Opening to friends..." : "Open to friends (host)", !net.Busy)) net.Host();
             y += bh + gap;
+            // Debugging: make this game's connection slow and lossy (Net/NetSim.cs). Off, 80 ms 2%, 200 ms 5%.
+            if (Net.Online)
+            {
+                if (UiKit.Button(new Rect(x, y, bw, bh), NetSim.Label)) NetSim.Cycle();
+                y += bh + gap;
+            }
             if (UiKit.Button(new Rect(x, y, bw, bh), "Save game", !Net.IsClient)) gm.SaveNow();
             y += bh + gap;
             bool dev = gm.Player.DevMode;

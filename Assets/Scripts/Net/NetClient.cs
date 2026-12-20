@@ -51,23 +51,29 @@ namespace Autonomia
             Register(m, Msg.Vitals, OnVitals);
             Register(m, Msg.Clock, OnClock);
             Register(m, Msg.Drops, OnDrops);
+            Register(m, Msg.DropMoves, OnDropMoves);
             Register(m, Msg.Mobs, OnMobs);
             Register(m, Msg.MobEvent, OnMobEvent);
             Register(m, Msg.Hurt, OnHurt);
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.Mobs, Msg.MobEvent, Msg.Hurt };
+        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
+            bool reliable = name != Msg.Poses && name != Msg.Mobs && name != Msg.DropMoves;   // these travel unreliably (a newer one follows)
             m.RegisterNamedMessageHandler(name, (sender, reader) =>
             {
                 if (Instance != this) return;
-                if (!inWorld && name != Msg.World) return;   // nothing applies before the world has arrived
                 reader.ReadValueSafe(out byte[] data);
-                NetStats.Count(name, data.Length);
-                try { using (var r = new BinaryReader(new MemoryStream(data))) handle(r); }
-                catch (Exception e) { Debug.LogWarning("[Net] bad " + name + " message: " + e.Message); }
+                NetSim.In(() =>   // at once, or later while the lag test is on
+                {
+                    if (Instance != this) return;
+                    if (!inWorld && name != Msg.World) return;   // nothing applies before the world has arrived
+                    NetStats.Count(name, data.Length);
+                    try { using (var r = new BinaryReader(new MemoryStream(data))) handle(r); }
+                    catch (Exception e) { Debug.LogWarning("[Net] bad " + name + " message: " + e.Message); }
+                }, reliable);
             });
         }
 
@@ -93,11 +99,16 @@ namespace Autonomia
                 using (var w = new BinaryWriter(ms)) write(w);
                 data = ms.ToArray();
             }
-            using (var fw = new FastBufferWriter(data.Length + 16, Allocator.Temp, data.Length + 64))
+            bool reliable = delivery != NetworkDelivery.Unreliable && delivery != NetworkDelivery.UnreliableSequenced;
+            NetSim.Out(() =>   // at once, or later while the lag test is on
             {
-                fw.WriteValueSafe(data);
-                c.nm.CustomMessagingManager.SendNamedMessage(msg, NetworkManager.ServerClientId, fw, delivery);
-            }
+                if (Instance != c || c.nm == null || !c.nm.IsConnectedClient) return;
+                using (var fw = new FastBufferWriter(data.Length + 16, Allocator.Temp, data.Length + 64))
+                {
+                    fw.WriteValueSafe(data);
+                    c.nm.CustomMessagingManager.SendNamedMessage(msg, NetworkManager.ServerClientId, fw, delivery);
+                }
+            }, reliable);
         }
 
         static void WritePose(BinaryWriter w)
@@ -299,6 +310,18 @@ namespace Autonomia
             int gone = r.ReadInt32();
             for (int i = 0; i < gone; i++) dropGone.Add(r.ReadInt32());
             DroppedItems.ApplyRemote(t, dropBuffer, dropGone);
+        }
+
+        readonly List<(int id, ushort item, Vector3 pos)> dropMoves = new List<(int, ushort, Vector3)>();
+
+        void OnDropMoves(BinaryReader r)
+        {
+            double t = r.ReadDouble();
+            SeeHostTime(t);
+            int n = r.ReadByte();
+            dropMoves.Clear();
+            for (int i = 0; i < n; i++) dropMoves.Add((r.ReadInt32(), r.ReadUInt16(), r.ReadVector3()));
+            DroppedItems.MoveRemote(t, dropMoves);
         }
 
         // ---- the host's clock -------------------------------------------------------------------------

@@ -41,7 +41,7 @@ namespace Autonomia
 
         bool backgroundBefore;
 
-        void Awake() { Instance = this; backgroundBefore = Application.runInBackground; }
+        void Awake() { Instance = this; backgroundBefore = Application.runInBackground; NetSim.ReadCommandLine(); }
 
         /// <summary>
         /// While a session runs, the game keeps going when its window is not in front (Unity pauses it otherwise): a host
@@ -225,6 +225,7 @@ namespace Autonomia
             WeatherSystem.Remote = null;
             Net.Role = NetRole.Offline;
             KeepRunning(false);
+            NetSim.Clear();
             Busy = false;
             JoinCode = "";
             Status = "";
@@ -232,6 +233,7 @@ namespace Autonomia
 
         void Update()
         {
+            NetSim.Flush();   // lag test: messages whose time has come
             server?.Tick();
             client?.Tick();
             if (joinDeadline > 0f && Time.unscaledTime > joinDeadline && Busy) { joinDeadline = 0f; Fail("The host did not answer"); }
@@ -241,6 +243,13 @@ namespace Autonomia
         {
             server?.DrawNames();
             client?.DrawNames();
+            // A reminder that the lag test is on, so it is never left on by mistake.
+            if (NetSim.On && Net.Online)
+            {
+                GUI.color = new Color(1f, 0.8f, 0.3f);
+                GUI.Label(new Rect(10f, Screen.height - 28f, 400f, 24f), NetSim.Label);
+                GUI.color = Color.white;
+            }
         }
 
         // ---- helpers ------------------------------------------------------------------------------
