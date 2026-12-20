@@ -82,15 +82,21 @@ namespace Autonomia
         public int RichMultiplier = 3;
 
         [Header("Cave bonus (ore you can see in cave walls)")]
-        [Tooltip("Chance per bare cave-wall block to start a vein of that layer's ore (same size and shape rules as the ore's normal veins). 0.025 = 2.5%. Strip-mine-only ores (tin, cobaltine) are never picked; 19 Dec 2026 it went from 0.0123 to 0.0097 when tin left the caves, then to 0.0141 when tin came back (balance pass), so coal, iron and copper keep the same cave ore.")]
+        [Tooltip("Chance per bare cave-wall block to start a vein of that layer's ore (same size and shape rules as the ore's normal veins). 0.025 = 2.5%. Strip-mine-only ores (cobaltine) are never picked; 19 Dec 2026 it went from 0.0123 to 0.0097 when tin left the caves, then to 0.0141 when tin came back (balance pass), so coal, iron and copper keep the same cave ore.")]
         [Range(0f, 0.2f)] public float CaveWallChance = 0.0141f;
         [Tooltip("The same chance in regular stone (tier 2). Its caves are far bigger, so at the soft stone's chance most tier 2 ore came from cave walls (tier 2 coal was 129% of tier 1). Set so the cave bonus adds about as much on top of the veins as in soft stone (Oliver, 19 Dec 2026).")]
         [Range(0f, 0.2f)] public float CaveWallChanceRegular = 0.003f;
 
+        [Header("Solid wall mining")]
+        [Tooltip("Target wall discoveries relative to two-layer cave mining, calibrated with the default budgets and reach. Zero disables the extra veins. Verify with Autonomia > Wall and cave mining.")]
+        [Range(0f, 1f)] public float WallTarget = 0.70f;
+        [Tooltip("Clearance in blocks from air or liquid for added wall veins and the tunnel survey.")]
+        [Range(1, 4)] public int WallReach = 2;
+
         [Header("Placement")]
         [Tooltip("How many spots a vein tries before it is skipped, when it would come out below its minimum size.")]
         public int PlaceTries = 8;
-        [Tooltip("Strip-mine-only ores (tin, cobaltine): how many spots a vein tries before it is skipped. More than PlaceTries, because every spot next to a cave is off limits, and no ore may be lost.")]
+        [Tooltip("Strip-mine-only ores (cobaltine): how many spots a vein tries before it is skipped. More than PlaceTries, because every spot next to a cave is off limits, and no ore may be lost.")]
         public int StripMineTries = 40;
 
         [Header("Guaranteed ore (the game needs it: cobaltine for the industrial drill)")]
@@ -107,7 +113,7 @@ namespace Autonomia
         public float Tier2Copper = 0.65f, Tier2Tin = 0.65f, Tier2Coal = 0.65f, Tier2Ruby = 0.65f;
         [Tooltip("Zinc and nickel: share of tier 1 copper (they spawn like copper).")]
         public float Tier2Zinc = 0.65f, Tier2Nickel = 0.65f;
-        [Tooltip("Bauxite: share of tier 1 iron (it behaves like iron, in long veins, almost only next to lava).")]
+        [Tooltip("Bauxite: share of tier 1 iron (it behaves like iron, in long veins next to lava).")]
         public float Tier2Bauxite = 0.4f;
         [Tooltip("Gold: share of tier 1 copper.")]
         public float Tier2Gold = 0.2f;
@@ -216,7 +222,7 @@ namespace Autonomia
             T2("Ruby (tier 2): rare gem",      BlockType.RubyOreT2,   BlockType.RubyOre,   VeinShape.Lump,   2, 4,  3f,   6, 230),
             T2("Zinc: like copper",            BlockType.ZincOre,     BlockType.CopperOre, VeinShape.Lump,   3, 6,  4.5f, 6, 231),
             T2("Nickel: like copper",          BlockType.NickelOre,   BlockType.CopperOre, VeinShape.Lump,   3, 6,  4.5f, 6, 232),
-            T2("Bauxite: long ribbons, almost only next to lava", BlockType.BauxiteOre, BlockType.IronOre, VeinShape.Ribbon, 6, 14, 10f, 12, 233, LavaRule.Near, 0.1f, 1.55f),
+            T2("Bauxite: long ribbons next to lava", BlockType.BauxiteOre, BlockType.IronOre, VeinShape.Ribbon, 6, 14, 10f, 12, 233, LavaRule.Near, 0f, 1.55f),
             T2("Gold: rare, 2-4 a vein",       BlockType.GoldOre,     BlockType.CopperOre, VeinShape.Lump,   2, 4,  3f,   6, 234),
             T2("Sapphire: in the wall beside lava", BlockType.SapphireOre, BlockType.RubyOre, VeinShape.Lump, 2, 4, 3f, 6, 235, LavaRule.Wall, 0f, 1.45f),
         };

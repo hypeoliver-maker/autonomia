@@ -7,12 +7,13 @@ namespace Autonomia
     /// Puts ore into the stone. Called at the end of WorldGenerator.Fill for each chunk, after the caves.
     /// All numbers come from OreSettings (Assets/Resources/OreSettings.asset).
     ///
-    /// Two passes:
+    /// Three passes:
     ///  1. Veins (the baseline a branch miner digs for): VeinsPerChunk veins of each ore, anywhere in its
     ///     height band, shaped by the ore's VeinShape (round blob, ribbon into the wall, or small lump).
     ///  2. Cave bonus: bare cave-wall blocks have a small chance to start a vein of that layer's ore (same
     ///     size and shape rules; ribbons run away from the cave, into the wall), so exploring caves pays off.
-    /// Every vein (both passes) has a RichChance to hold exactly one rich ore block (drops several times).
+    ///  3. Additional buried veins, after the cave rolls so they can't displace cave ore.
+    /// Every vein has a RichChance to hold exactly one rich ore block (drops several times).
     ///
     /// Hard rules:
     ///  - A vein only grows through its own layer's stone, so it never crosses into another layer, a cave,
@@ -21,7 +22,7 @@ namespace Autonomia
     ///    chunk can cut it later).
     ///  - A vein that would come out below its MinSize is never placed: it tries another spot (PlaceTries)
     ///    and is skipped if none fits.
-    ///  - Strip-mine-only ores (tin, cobaltine): no block of the vein, nor any of its 6 neighbours, is air or
+    ///  - Strip-mine-only ores (cobaltine): no block of the vein, nor any of its 6 neighbours, is air or
     ///    liquid; such spots are re-rolled (StripMineTries). They never come from the cave bonus, and structures
     ///    dug in later clear any such vein they touch (ClearStripOre), so they are only found by digging.
     ///  - DepthByLayer ores stay in a share of their layer at each column (cobaltine: the lower half).
@@ -55,7 +56,7 @@ namespace Autonomia
             public long Guaranteed;
             /// <summary>Normal veins skipped per ore (no spot gave them their minimum size, or every spot touched a cave).</summary>
             public readonly Dictionary<BlockType, int> SkippedBy = new Dictionary<BlockType, int>();
-            /// <summary>Every placed vein's size, per base ore (both passes together).</summary>
+            /// <summary>Every placed vein's size, per base ore (all passes together).</summary>
             public readonly Dictionary<BlockType, VeinSizes> Sizes = new Dictionary<BlockType, VeinSizes>();
             /// <summary>Placed veins per base ore with at least one block touching lava (6 sides).</summary>
             public readonly Dictionary<BlockType, int> LavaVeins = new Dictionary<BlockType, int>();
@@ -147,12 +148,13 @@ namespace Autonomia
         /// minimum size (and, for strip-mine-only ores, keeps all of it away from air and liquid). Returns the
         /// blocks placed, 0 if every spot failed (the vein is skipped, never placed small).
         /// </summary>
-        static int PlaceVein(Chunk c, OreSettings cfg, OreSettings.OreEntry e, uint seed, int j, int size)
+        static int PlaceVein(Chunk c, OreSettings cfg, OreSettings.OreEntry e, uint seed, int j, int size,
+                             int clearance = 0, bool behindFace = false)
         {
             byte stone = (byte)OreSettings.StoneOf(e.Layer);
             int min = MinOf(e);
             bool fewerInCaves = !e.StripMineOnly && e.CaveChance < 1f;
-            int tries = Mathf.Max(1, e.StripMineOnly || fewerInCaves ? Mathf.Max(cfg.PlaceTries, cfg.StripMineTries) : cfg.PlaceTries);
+            int tries = Mathf.Max(1, e.StripMineOnly || fewerInCaves || behindFace ? Mathf.Max(cfg.PlaceTries, cfg.StripMineTries) : cfg.PlaceTries);
             int lo = Mathf.Clamp(e.MinY, 1, Chunk.H - 2), hi = Mathf.Clamp(e.MaxY, lo, Chunk.H - 2);
             // Lava ores (bauxite, sapphire): most veins start on a stone block beside lava; AwayFromLava of them anywhere.
             // A chunk without lava only gets that share.
@@ -168,7 +170,12 @@ namespace Autonomia
                 uint r = Hash(Noise.Mix(seed + (uint)t * 0x9E3779B9u), c.X, j + 0x100, c.Z);
                 int x, y, z;
                 var away = Vector3Int.zero;
-                if (spots != null)
+                if (behindFace)
+                {
+                    var p = backing[(int)(r % (uint)backing.Count)];
+                    x = p.x; y = p.y; z = p.z;
+                }
+                else if (spots != null)
                 {
                     int k = (int)(r % (uint)spots.Count);
                     x = spots[k].x; y = spots[k].y; z = spots[k].z;
@@ -188,6 +195,8 @@ namespace Autonomia
                 Build(c, e, x, y, z, size, stone, away, Noise.Mix(r + 0x68e31da4u));
                 if (vein.Count < min) continue;
                 if (e.StripMineOnly && TouchesOpen(c)) continue;   // the explicit check (Free already keeps it away)
+                if (clearance > 0 && !Buried(c, clearance)) continue;
+                if (behindFace && TouchesOpen(c)) continue;
                 // CaveChance below 1 (tin): a vein touching a cave stays only with that chance, else it moves into solid stone.
                 if (fewerInCaves && Unit(Hash(Noise.Mix(r ^ 0x3C6EF372u), c.X, j + 0x300, c.Z)) >= e.CaveChance && TouchesOpen(c)) continue;
                 Write(c, e.Ore, cfg, Noise.Mix(r ^ 0xB5297A4Du), Counter?.Vein);
@@ -251,7 +260,7 @@ namespace Autonomia
 
         /// <summary>
         /// For structures dug into the ground after the ore is placed (goblin sites, dungeons): every vein of a
-        /// strip-mine-only ore (tin, cobaltine) with a block inside this box (chunk-local, inclusive) turns back into
+        /// strip-mine-only ore (cobaltine) with a block inside this box (chunk-local, inclusive) turns back into
         /// its layer's stone, whole. Call it with the structure's box grown by one block, before the structure is
         /// written, so no strip-mine-only ore is ever opened to the air or cut below its minimum size.
         /// Returns the blocks removed.
@@ -506,6 +515,85 @@ namespace Autonomia
         public static void StampCaveBonus(Chunk c, int worldSeed)
         {
             var cfg = OreSettings.Current;
+            CaveVeins(c, worldSeed, cfg);
+            WallVeins(c, worldSeed, cfg);
+        }
+
+        static bool Buried(Chunk c, int reach)
+        {
+            foreach (var p in vein)
+            {
+                // Never assume an ungenerated neighbour is solid.
+                if (p.x < reach || p.z < reach || p.x >= S-reach || p.z >= S-reach ||
+                    p.y < reach || p.y >= Chunk.H-reach) return false;
+                for (int y = p.y-reach; y <= p.y+reach; y++)
+                for (int z = p.z-reach; z <= p.z+reach; z++)
+                for (int x = p.x-reach; x <= p.x+reach; x++)
+                    if (Open(c.Blocks[Chunk.Index(x,y,z)])) return false;
+            }
+            return true;
+        }
+
+        // Tier two already has plentiful deep ore. Some of its extra budget goes
+        // behind intact rock. Only digging reveals it, never a walk through a cave.
+        static readonly List<Vector3Int> backing = new List<Vector3Int>();
+        static void FindBacking(Chunk c)
+        {
+            backing.Clear();
+            for (int y = 3; y < Chunk.H - 3; y++)
+            {
+                if (!c.Open[y]) continue;
+                for (int z = 1; z < S-1; z++)
+                for (int x = 1; x < S-1; x++)
+                {
+                    if (c.Blocks[Chunk.Index(x,y,z)] != (byte)BlockType.Stone) continue;
+                    var side = AirSide(c,x,y,z);
+                    if (side.HasValue) backing.Add(new Vector3Int(x,y,z) - side.Value);
+                }
+            }
+        }
+
+        static void WallVeins(Chunk c, int worldSeed, OreSettings cfg)
+        {
+            // MiningReport, 600 chunks: existing soft-stone cuts find 0.905 per 100
+            // versus 2.614 in caves. Scale only the shortfall, never the cave weights.
+            float target = Mathf.Clamp01(cfg.WallTarget);
+            float deficit = target * 2.614f - 0.905f;
+            if (deficit <= 0f) return;
+            // Empirical tier-two yields per unit of deficit. Solve for the share f
+            // behind rock: deep + 2.23*d*(1-f) = target * (cave + 2.05*d*f).
+            // Deep includes the small allowance for bulky veins that need a retry.
+            float behindShare = Mathf.Clamp01((1.36f - target * 0.91f + 2.23f * deficit) /
+                                               (deficit * (2.23f + target * 2.05f)));
+            FindBacking(c);
+            lavaFound = false;
+            foreach (var e in cfg.Ores)
+            {
+                if (!Usable(cfg, e)) continue;
+                // Preserve the rare progression ores and the existing tin budget.
+                // Carry the extra base blocks through each configured tier-two share.
+                var source = e.RateOf == BlockType.Air ? e.Ore : e.RateOf;
+                if (source != BlockType.CoalOre && source != BlockType.CopperOre && source != BlockType.IronOre) continue;
+                float slots = cfg.VeinsOf(e) * deficit * (e.Layer == StoneLayer.Soft ? 1.46f : 1.35f);
+                uint seed = Noise.SubSeed(worldSeed, e.NoiseId ^ 0x74616C6Cu);
+                int count = Mathf.FloorToInt(slots + Unit(Hash(seed, c.X, -1, c.Z)));
+                if (e.Lava != LavaRule.None && !lavaFound) { FindLava(c); lavaFound = true; }
+                for (int j = 0; j < count; j++)
+                {
+                    int size = RollSize(e, Noise.Mix(Hash(seed, c.X, j, c.Z) ^ 0x51ED2701u));
+                    bool behind = e.Layer == StoneLayer.Regular && e.Lava == LavaRule.None &&
+                                  backing.Count > 0 && Unit(Hash(seed, c.X, -j-2, c.Z)) < behindShare;
+                    int reach = behind || e.Lava != LavaRule.None ? 0 : Mathf.Clamp(cfg.WallReach, 1, 4);
+                    // Large coal blobs often cannot fit behind the face without
+                    // breaking through. Retry the same size in clear stone.
+                    if (PlaceVein(c, cfg, e, seed, j, size, reach, behind) == 0 && behind)
+                        PlaceVein(c, cfg, e, seed, j, size, Mathf.Clamp(cfg.WallReach, 1, 4));
+                }
+            }
+        }
+
+        static void CaveVeins(Chunk c, int worldSeed, OreSettings cfg)
+        {
             if (cfg.CaveWallChance <= 0f && cfg.CaveWallChanceRegular <= 0f) return;
             uint seed = Noise.SubSeed(worldSeed, CaveBonusNoise);
             float maxCave = 1f;
@@ -559,7 +647,7 @@ namespace Autonomia
 
         /// <summary>
         /// An ore from this layer's table whose band holds y, weighted by its budget (veins x size). Strip-mine-only
-        /// ores (tin, cobaltine) are never picked: they are never found in caves.
+        /// ores (cobaltine) are never picked: they are never found in caves.
         /// </summary>
         static OreSettings.OreEntry PickOre(OreSettings cfg, StoneLayer layer, int y, uint r)
         {

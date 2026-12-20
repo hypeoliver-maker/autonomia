@@ -16,6 +16,8 @@ MonoBehaviour:
   RichMultiplier: 3
   CaveWallChance: 0.0141
   CaveWallChanceRegular: 0.003
+  WallTarget: 0.7
+  WallReach: 2
   PlaceTries: 8
   StripMineTries: 40
   GuaranteedOre: 15
@@ -305,7 +307,7 @@ MonoBehaviour:
     AwayFromLava: 0
     RateBoost: 1
     CaveChance: 1
-  - Note: 'Bauxite: long ribbons, almost only next to lava'
+  - Note: 'Bauxite: long ribbons next to lava'
     Ore: 108
     Layer: 1
     Shape: 2
@@ -323,7 +325,7 @@ MonoBehaviour:
     LayerTo: 1
     RateOf: 9
     Lava: 1
-    AwayFromLava: 0.1
+    AwayFromLava: 0
     RateBoost: 1.55
     CaveChance: 1
   - Note: 'Gold: rare, 2-4 a vein'
