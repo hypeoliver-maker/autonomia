@@ -310,9 +310,11 @@ namespace Autonomia
         {
             foreach (var p in players.Values)
             {
-                if (!p.Welcomed || p.Dead || ((p.Position + Vector3.up * 0.9f) - pos).sqrMagnitude > 1.4f * 1.4f) continue;
+                float far = ((p.Position + Vector3.up * 0.9f) - pos).magnitude;
+                if (MultiplayerTest.Mode != null && far < 3f && far > 1.4f && Time.frameCount % 120 == 0) Debug.Log($"[Net] drop at {pos} is {far:0.00} from {p.Name} at {p.Position} (dead {p.Dead})");
+                if (!p.Welcomed || p.Dead || far > 1.4f) continue;
                 int left = p.Inventory.Add(stack);
-                if (left >= stack.count) continue;
+                if (left >= stack.count) { if (MultiplayerTest.Mode != null && Time.frameCount % 120 == 0) Debug.Log($"[Net] {p.Name} has no room for {stack.count} x {ItemInfo.Name(stack.id)}"); continue; }
                 stack.count = left;
                 return true;
             }
