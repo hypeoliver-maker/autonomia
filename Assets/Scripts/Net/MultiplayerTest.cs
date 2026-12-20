@@ -38,6 +38,103 @@ namespace Autonomia
         Vector3Int Kiln => new Vector3Int(S.x - 4, L, S.z);
         Vector3Int Target => new Vector3Int(S.x, L, S.z + 3);
 
+        // Real hut in seed 4242, also used by StructureTests. All world changes still go through the host.
+        const int HutX = 228, HutZ = 276, HutKey = HutX * WorldSettings.ChunksPerSide + HutZ;
+        static string ClearFile => Path.Combine(Dir, "clear-hut.txt");
+        Vector3Int Beacon => S + Vector3Int.right * 2;
+        Vector3Int DarkBeacon => S + Vector3Int.left * 2;
+        static bool Beam(Vector3Int p, bool on)
+        {
+            var type = VoxelWorld.Instance.GetBlock(p.x, p.y, p.z);
+            var beam = Machines.Instance.BeamAt(p);
+            if (!on) return type == BlockType.Beacon && beam == null;
+            var foot = p + new Vector3(0.5f, 0.45f, 0.5f);
+            return type == BlockType.BeaconLit && beam != null && beam.enabled && beam.gameObject.activeInHierarchy &&
+                   beam.startColor.r > 0.9f && beam.startColor.g < 0.2f && beam.useWorldSpace &&
+                   beam.GetPosition(0) == foot && beam.GetPosition(1) == foot + Vector3.up * 64;
+        }
+
+        IEnumerator ClientBeacon(Inventory inv)
+        {
+            Select(inv, (ushort)BlockType.Beacon);
+            NetClient.SendAct(ActKind.UseOrPlace, Beacon + Vector3Int.down, Beacon, false);
+            yield return Until(() => Beam(Beacon, true), 5f);
+            Check(Beam(Beacon, true), "client sees 64-block red line on placement at " + Beacon);
+            foreach (bool on in new[] { false, true })
+            {
+                yield return new WaitForSeconds(0.7f);
+                NetClient.SendAct(ActKind.UseOrPlace, Beacon, Beacon + Vector3Int.up, false);
+                yield return Until(() => Beam(Beacon, on), 5f);
+                Check(Beam(Beacon, on) && inv.CountOf((ushort)BlockType.Beacon) == 1, "client toggle, line on = " + on);
+            }
+            NetClient.SendAct(ActKind.UseOrPlace, DarkBeacon + Vector3Int.down, DarkBeacon, false);
+            yield return Until(() => Beam(DarkBeacon, true), 5f);
+            NetClient.SendAct(ActKind.UseOrPlace, DarkBeacon, DarkBeacon + Vector3Int.up, false);
+            yield return Until(() => Beam(DarkBeacon, false), 5f);
+            Check(Beam(DarkBeacon, false), "client leaves second beacon off");
+        }
+
+        Vector3 HutCentre()
+        {
+            var c = gm.World.GetChunk(HutX, HutZ);
+            return new Vector3(HutX * Chunk.S + 9.5f, c.GroundAt(10, 6) + 1.01f, HutZ * Chunk.S + 9.5f);
+        }
+
+        static bool HutGuard(Goblin g) => g != null && g.GuardId >= HutKey * 4 && g.GuardId < HutKey * 4 + 2;
+
+        IEnumerator ClientHut()
+        {
+            var centre = HutCentre();
+            // Join the chunk directly inside the building. A second player must never trigger
+            // materialization beside the occupant. Then retreat beyond the old 30-block trigger.
+            gm.Player.Teleport(centre);
+            yield return Until(() => gm.CurrentWorld.Data.guardRosters.Any(r => r.key == HutKey), 10f);
+            yield return new WaitForSeconds(2.5f);
+            Check(gm.CurrentWorld.Data.guardRosters.Any(r => r.key == HutKey && r.living == 3) && Seen() == 0,
+                  "both guards assigned but none spawned beside the player inside");
+            int x = Mathf.FloorToInt(centre.x) + 38, z = Mathf.FloorToInt(centre.z);
+            gm.Player.Teleport(new Vector3(x + 0.5f, TopSolid(gm.World, x, z) + 1.01f, z + 0.5f));
+            int Seen() => Goblin.All.Count(g => g != null && g.Remote && Vector3.Distance(g.transform.position, centre) < 7f);
+            yield return Until(() => Seen() == 2, 15f);
+            Check(Seen() == 2 && !gm.World.Sites.Guards.Cleared(HutKey), "client sees both hut guards before approach");
+            File.WriteAllText(ClearFile, "ready");
+            yield return Until(() => gm.World.Sites.Guards.Cleared(HutKey) && Seen() == 0, 10f);
+            Check(gm.World.Sites.Guards.Cleared(HutKey) && Seen() == 0, "client received host hut clear");
+            gm.Player.Teleport(centre);
+            yield return new WaitForSeconds(3f);
+            Check(Seen() == 0, "no guards beside the player inside the cleared hut");
+        }
+
+        IEnumerator ReloadHut(WorldInfo info)
+        {
+            yield return null;
+            yield return null;
+            var saved = SaveSystem.List().First(w => w.Folder == info.Folder);
+            gm.OpenWorld(saved);
+            yield return new WaitForSeconds(1f);
+            Check(Beam(Beacon, true) && Beam(DarkBeacon, false), "disk reload restores both beacon states");
+            var centre = HutCentre();
+            gm.Player.Teleport(centre);
+            var sky = FindAnyObjectByType<DayNightCycle>();
+            foreach (float time in new[] { 0.5f, 0f })
+            {
+                sky.timeOfDay = time;
+                yield return new WaitForSeconds(3f);
+                Check((sky.Night > 0.6f) == (time == 0f) &&
+                      gm.World.Sites.Guards.Cleared(HutKey) && !Goblin.All.Any(HutGuard) &&
+                      !Goblin.All.Any(g => g != null && Vector3.Distance(g.transform.position, centre) < 5f),
+                      "cleared hut stays empty after reload at " + (sky.Night > 0.6f ? "night" : "day"));
+            }
+            gm.Player.Teleport(S + Vector3.up);
+            yield return Until(() => !gm.World.IsLoaded(HutX, HutZ), 10f);
+            Check(!gm.World.IsLoaded(HutX, HutZ), "hut unloaded");
+            gm.Player.Teleport(centre + Vector3.right * 20f + Vector3.up * 3);
+            gm.World.GetChunk(HutX, HutZ);
+            yield return new WaitForSeconds(3f);
+            Check(gm.World.Sites.Guards.Cleared(HutKey) && !Goblin.All.Any(HutGuard), "cleared hut still empty on return");
+            gm.ExitToTitle();
+        }
+
         void Pass(string what) { passed.Add(what); Debug.Log("[MPTest] PASS " + what); }
         void Fail(string what) { failed.Add(what); Debug.Log("[MPTest] FAIL " + what); }
         void Check(bool ok, string what) { if (ok) Pass(what); else Fail(what); }
@@ -69,6 +166,7 @@ namespace Autonomia
         {
             yield return null;
             if (File.Exists(DoneFile)) File.Delete(DoneFile);
+            if (File.Exists(ClearFile)) File.Delete(ClearFile);
             if (File.Exists(HostFile)) File.Delete(HostFile);
             if (File.Exists(MobsFile)) File.Delete(MobsFile);
             if (File.Exists(BoltsFile)) File.Delete(BoltsFile);
@@ -107,6 +205,9 @@ namespace Autonomia
             friend.Inventory.Add(BlockType.Planks, 10);   // the test kit (sent to the client by the normal inventory sync)
             friend.Inventory.Add(BlockType.Log, 2);
             friend.Inventory.Add(ItemId.Coal, 2);
+            friend.Inventory.Add(BlockType.Beacon, 2);
+            int beamStage = 0;
+            bool cleared = false;
             string friendId = friend.Id;
             var spawn = friend.Position;
 
@@ -141,9 +242,29 @@ namespace Autonomia
                 var kiln = Machines.Instance.Get(Kiln);
                 if (!sawKilnRun && kiln != null && (kiln.Progress > 0f || !kiln.Slots[2].IsEmpty)) { sawKilnRun = true; Pass("the host's kiln smelts the client's log"); }
                 HostFight(p);
+                if (beamStage < 3 && Beam(Beacon, beamStage != 1))
+                {
+                    Pass("host beacon line on = " + (beamStage != 1) + " at " + Beacon);
+                    beamStage++;
+                }
+                if (!cleared && File.Exists(ClearFile))
+                {
+                    var guards = Goblin.All.Where(HutGuard).ToArray();
+                    Check(guards.Length == 2, "both generated guards alive before the fight");
+                    foreach (var guard in guards)
+                    {
+                        guard.Hurt(100, Vector3.zero);
+                        if (guard == guards[0]) Check(!world.Sites.Guards.Cleared(HutKey), "first kill does not clear a hut");
+                    }
+                    cleared = world.Sites.Guards.Cleared(HutKey);
+                    Check(cleared, "last kill cleared hut on host");
+                    File.Delete(ClearFile);
+                }
                 yield return new WaitForSeconds(0.2f);
             }
             VoxelWorld.BlockSet -= watch;
+            Check(beamStage == 3 && Beam(DarkBeacon, false), "host followed both clicks and second beacon off");
+            Check(cleared, "host recorded the clear");
             if (!sawMove) Fail("host sees the client move");
             if (!sawAvatar) Fail("host shows the client's avatar");
             if (!sawPlace) Fail("client's block placed in the host's world");
@@ -166,6 +287,7 @@ namespace Autonomia
             string json = File.ReadAllText(Path.Combine(SaveSystem.Root, info.Folder, "world.json"));
             Check(json.Contains(friendId), "the saved world holds the client's player data");
             gm.ExitToTitle();
+            yield return ReloadHut(info);
             SaveSystem.Delete(info);
             Finish();
         }
@@ -215,6 +337,7 @@ namespace Autonomia
             gm.Player.Teleport(new Vector3(S.x + 0.5f, L + 0.01f, S.z - 1.5f));
             yield return new WaitForSeconds(1f);
 
+            yield return ClientBeacon(inv);
             // Place a block (through the host).
             Select(inv, (ushort)BlockType.Planks);
             NetClient.SendAct(ActKind.UseOrPlace, Target + Vector3Int.down, Target, false);
@@ -278,6 +401,7 @@ namespace Autonomia
 
             yield return Screenshot();
             yield return FarAway(world, inv);
+            yield return ClientHut();
 
             // Leave and come back: the host gives the inventory and position back.
             int charcoal = inv.CountOf((ushort)ItemId.Charcoal);
@@ -290,6 +414,8 @@ namespace Autonomia
             Check(gm.InGame && gm.Local.Inventory.CountOf((ushort)ItemId.Charcoal) == charcoal && (gm.Player.transform.position - before).magnitude < 2f,
                 "rejoined with the same inventory and position");
             yield return new WaitForSeconds(1f);
+            Check(gm.InGame && gm.World.Sites.Guards.Cleared(HutKey) && Beam(Beacon, true) && Beam(DarkBeacon, false),
+                "rejoin restores both beacon states and the cleared hut");
             Done();
         }
 

@@ -262,11 +262,14 @@ namespace Autonomia
             }
             if ((lookTimer -= dt) > 0f) return;
             lookTimer = 0.1f;
+            // The normal block stream and join snapshot carry BeaconLit. Clients never run TickOil.
+            litBeacons.Clear();
             var world = VoxelWorld.Instance;
             foreach (var e in entities.Values)
             {
                 switch (e.Type)
                 {
+                    case BlockType.BeaconLit: litBeacons.Add(e.Pos); break;
                     case BlockType.Anvil: AnvilView.Refresh(e); break;
                     case BlockType.Crank: CrankView.Refresh(e); break;
                     case BlockType.Quarry:
@@ -281,6 +284,7 @@ namespace Autonomia
                         break;
                 }
             }
+            SyncBeacons();
             if (tanksVersion != transportVersion)
             {
                 tanksVersion = transportVersion;

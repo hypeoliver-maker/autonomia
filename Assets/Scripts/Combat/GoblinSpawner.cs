@@ -11,7 +11,7 @@ namespace Autonomia
     /// only gets one goblin back every RefillSeconds of play. That is saved with the world.
     ///
     /// On the surface, one distant encounter after a quiet stretch of night, as before. Never in water, lava or
-    /// dev mode. Goblins far away (over 64 blocks) are removed; camp goblins removed that way are still alive and
+    /// dev mode. Ambient goblins over 64 blocks away are removed; camp goblins removed that way are still alive and
     /// come back when you return. Mix: half warriors, 30% crossbowmen, 20% bombers.
     /// </summary>
     public sealed class GoblinSpawner : MonoBehaviour
@@ -56,18 +56,18 @@ namespace Autonomia
             LoadState(gm.CurrentWorld?.Data);
             clock += Time.deltaTime;
 
+            var everyone = WorldPlayers.All();
+            world.Sites?.Guards.FinishGeneration(world, everyone);
             timer -= Time.deltaTime;
             if (timer > 0f) return;
             timer = CheckInterval;
             SaveState();
 
-            // Every player counts: the host's own and each joined friend (Net/WorldPlayers.cs). A goblin goes only
-            // when it is far from all of them, and camps, sites and night encounters happen around each of them.
-            var everyone = WorldPlayers.All();
+            // Structure guards live until death or chunk unload. Only ambient mobs despawn at distance.
             for (int i = Goblin.All.Count - 1; i >= 0; i--)
             {
                 var g = Goblin.All[i];
-                if (g == null || g.Remote) continue;
+                if (g == null || g.Remote || g.SiteGuard) continue;
                 if (WorldPlayers.Nearest(everyone, g.transform.position) > DespawnDistance) Destroy(g.gameObject);
             }
             if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
@@ -77,12 +77,12 @@ namespace Autonomia
             {
                 if (who.Ignored) continue;
                 Vector3 p = who.Feet;
-                if (world.Sites?.Encounter(world, p) == true) continue;
+                if (world.Sites?.Encounter(p) == true) continue;
                 int px = Mathf.FloorToInt(p.x), pz = Mathf.FloorToInt(p.z);
                 bool underground = p.y < world.Generator.Height(px, pz) - 6;
                 if (underground)
                 {
-                    if (GoblinsNear(p) < MaxUnderground) SpawnFromCamps(world, who.Eye, p);
+                    if (GoblinsNear(p) < MaxUnderground) SpawnFromCamps(world, who.Eye, p, everyone);
                     continue;
                 }
                 if (night && GoblinsNear(p) < MaxSurface) surfaceCandidates.Add(p);
@@ -102,7 +102,9 @@ namespace Autonomia
                 if (x < 2 || z < 2 || x >= WorldSettings.SizeBlocks - 2 || z >= WorldSettings.SizeBlocks - 2) continue;
                 int y = world.Generator.Height(x, z) + 1;
                 if (!Standable(world, x, y, z)) continue;
-                Goblin.Spawn(RandomKind((float)rng.NextDouble()), new Vector3(x + 0.5f, y + 0.01f, z + 0.5f));
+                var spot = new Vector3(x + 0.5f, y + 0.01f, z + 0.5f);
+                if (world.Sites?.Guards.BlocksAmbient(spot, everyone) == true) continue;
+                Goblin.Spawn(RandomKind((float)rng.NextDouble()), spot);
                 return;
             }
         }
@@ -123,7 +125,7 @@ namespace Autonomia
         static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);
 
         /// <summary>Brings one missing goblin back to the nearest camp in range that you can't see. At most one per check.</summary>
-        void SpawnFromCamps(VoxelWorld world, Vector3 eye, Vector3 feet)
+        void SpawnFromCamps(VoxelWorld world, Vector3 eye, Vector3 feet, List<WorldPlayer> everyone)
         {
             int cx = FloorDiv(Mathf.FloorToInt(feet.x), CampCell), cz = FloorDiv(Mathf.FloorToInt(feet.z), CampCell);
             for (int dz = -2; dz <= 2; dz++)
@@ -143,6 +145,7 @@ namespace Autonomia
                     // spread the camp's goblins out a little around the fire
                     var spot = home + new Vector3((freeSlot % 2) * 1.2f - 0.6f, 0f, (freeSlot / 2) * 1.2f - 0.6f);
                     if (!Standable(world, Mathf.FloorToInt(spot.x), camp.Pos.y, Mathf.FloorToInt(spot.z))) spot = home;
+                    if (world.Sites?.Guards.BlocksAmbient(spot, everyone) == true) continue;
                     var g = Goblin.Spawn(RandomKind((float)rng.NextDouble()), spot);
                     g.GuardId = id;
                     g.Post = home;

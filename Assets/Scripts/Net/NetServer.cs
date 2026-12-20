@@ -652,6 +652,13 @@ namespace Autonomia
             return true;
         }
 
+        // Joining players already have the full roster in Welcome. Send later changes reliably.
+        public void SendGuards(int key, int living)
+        {
+            foreach (var p in players.Values)
+                if (p.Welcomed) Send(p.ClientId, Msg.Guards, w => { w.Write(key); w.Write(living); });
+        }
+
         void FlushBlocks()
         {
             if (changed.Count == 0) return;

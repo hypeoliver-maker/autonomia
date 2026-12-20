@@ -21,6 +21,7 @@ namespace Autonomia
         public GoblinKind Kind { get; private set; }
         public int Health { get; private set; }
         public int GuardId = -1;
+        public bool SiteGuard => GuardId >= 0 && GuardId < 0x20000000;   // camp ids start here
         public Vector3 Post;
         /// <summary>A guard wanders this far from its Post while it hasn't seen you (2 = stands guard, 10 = roams).</summary>
         public float Leash = 2f;
@@ -251,6 +252,9 @@ namespace Autonomia
             if (gm == null || world == null || !gm.InGame) return;
             if (Remote) { UpdateRemote(); return; }
             if (gm.Paused && !Net.Online) return;   // a host's pause menu does not stop the friends' world
+            // Sleeping distant guards keep their identity without simulating or loading terrain.
+            var players = WorldPlayers.All();
+            if (SiteGuard && WorldPlayers.Nearest(players, transform.position) > 64f) return;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             attackCooldown -= dt; reload -= dt; hurtFlash -= dt;
 
@@ -262,7 +266,7 @@ namespace Autonomia
             var prey = default(WorldPlayer);
             float best = range * range;
             hunting = false;
-            foreach (var who in WorldPlayers.All())
+            foreach (var who in players)
             {
                 if (who.Ignored) continue;
                 float sq = (who.Feet - me).sqrMagnitude;

@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)7787 : (ushort)7777;
-        public const string Version = "mp6";   // host and client must match (change when the protocol changes)
+        public const string Version = "mp7";   // host and client must match (change when the protocol changes)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -57,6 +57,7 @@ namespace Autonomia
         public const string Act = "a.act";         // break, use, place, eat, anvil
         public const string Ui = "a.ui";           // one inventory / crafting / machine panel operation
         public const string World = "s.world";     // the world on joining, in pieces
+        public const string Guards = "s.guards";   // site key and surviving guard slots
         public const string Blocks = "s.blocks";   // blocks that changed
         public const string Ents = "s.ents";       // block entity snapshots (open panels, new machines)
         public const string Inv = "s.inv";         // your inventory, cursor and crafting grids

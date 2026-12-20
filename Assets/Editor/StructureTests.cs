@@ -162,9 +162,80 @@ namespace Autonomia.EditorTools
                     }
             Check(withCircuit >= 25 && withCircuit < total, "prison loot: circuit boards in " + withCircuit + " of " + total + " crates");
 
+            CheckGuardSaves(Check);
+            CheckDungeonGuards(Check);
             if (dumpTo != null) File.WriteAllText(dumpTo, dump.ToString());
             Debug.Log(ok ? "[Autonomia] STRUCTURE TESTS PASSED" : "[Autonomia] STRUCTURE TESTS FAILED");
             EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        static void CheckDungeonGuards(System.Action<bool, string> check)
+        {
+            const int seed = 4242;
+            var generator = new WorldGenerator(seed);
+            for (int x = 200; x < 300; x++)
+            for (int z = 200; z < 300; z++)
+            {
+                if (!DungeonPlacer.Pick(seed, x, z, out var pick) || pick.Kind != StructureKind.GoblinFort) continue;
+                int key = x * WorldSettings.ChunksPerSide + z;
+                var c = new Chunk(x, z);
+                generator.Fill(c);
+                var data = new SaveData { seed = seed };
+                var sites = new WorldSites(data);
+                if (!sites.Dungeons.Stamp(c, key, false)) continue;
+                foreach (var fort in sites.Dungeons.Loaded)
+                {
+                    int count = Mathf.Min(fort.Guards.Count, DungeonSettings.FortGuards);
+                    check(data.guardRosters[0].living == (1 << count) - 1, $"fort {x},{z} gets its full crew at generation");
+                    var pos = fort.Guards[0].Pos;
+                    var players = new List<WorldPlayer> { new WorldPlayer { Feet = pos } };
+                    check(sites.Guards.BlocksAmbient(pos, players), "ambient spawns blocked inside an uncleared fort");
+                    sites.Guards.Receive(key, 0);
+                    check(sites.Guards.Cleared(key) && sites.Guards.BlocksAmbient(pos, players),
+                          "a cleared fort remains protected from ambient spawns");
+                    check(!sites.Guards.BlocksAmbient(pos + Vector3.right * 30f, players), "open land remains available");
+                    return;
+                }
+            }
+            check(false, "generated a test fort");
+        }
+
+        static void CheckGuardSaves(System.Action<bool, string> check)
+        {
+            // Use an actual generated hut without a loot crate (no machine manager in editor tests).
+            const int seed = 4242;
+            var generator = new WorldGenerator(seed);
+            for (int x = 200; x < 300; x++)
+            for (int z = 200; z < 300; z++)
+            {
+                uint h = WorldSites.SiteSeed(seed, x, z, out bool buried);
+                if (h == 0 || buried || (h & 0x20000) != 0 || DungeonPlacer.Pick(seed, x, z, out _)) continue;
+                int key = x * WorldSettings.ChunksPerSide + z;
+                WorldSites Generate(SaveData save)
+                {
+                    var c = new Chunk(x, z);
+                    generator.Fill(c);
+                    var sites = new WorldSites(save);
+                    sites.Stamp(c, key, false);
+                    return sites;
+                }
+                var data = new SaveData { seed = seed };
+                Generate(data);
+                if (!data.sites.Contains(key)) continue;
+                check(data.guardRosters.Count == 1 && data.guardRosters[0].living == 3,
+                    $"hut {x},{z} gets both guards at generation");
+                var legacy = new SaveData { seed = seed, sites = data.sites, defeatedGuards = new List<int> { key * 4 } };
+                Generate(legacy);
+                check(legacy.guardRosters[0].living == 2, "legacy partial clear keeps exactly the surviving guard");
+                legacy.guardRosters.Clear();
+                legacy.defeatedGuards.Add(key * 4 + 1);
+                check(Generate(legacy).Guards.Cleared(key), "legacy full clear stays clear");
+                var saved = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(legacy));
+                saved.defeatedGuards.Clear();
+                check(Generate(saved).Guards.Cleared(key), "saved empty roster survives independently of legacy ids");
+                return;
+            }
+            check(false, "generated a test hut");
         }
 
         static readonly Vector3Int[] Dirs =

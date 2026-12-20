@@ -43,6 +43,7 @@ namespace Autonomia
             var m = nm.CustomMessagingManager;
             Register(m, Msg.World, OnWorld);
             Register(m, Msg.Blocks, OnBlocks);
+            Register(m, Msg.Guards, r => VoxelWorld.Instance.Sites?.Guards.Receive(r.ReadInt32(), r.ReadInt32()));
             Register(m, Msg.Ents, OnEnts);
             Register(m, Msg.Inv, OnInv);
             Register(m, Msg.Poses, OnPoses);
@@ -61,7 +62,7 @@ namespace Autonomia
             Register(m, Msg.Levels, OnLevels);
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels };
+        static readonly string[] Names = { Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {

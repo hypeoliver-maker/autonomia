@@ -761,9 +761,9 @@ namespace Autonomia
             }
             if (BlockInfo.IsBeacon(type))
             {
-                // Tier 2 beacon (Machines/GroundPump.cs): fires its red line straight up; it stays until the beacon is broken.
+                // Consume the whole click, including held placement after the toggle.
                 pebbleClick = true;
-                if (Machines.FireBeacon(world, cell)) { Sfx.Place(BlockType.Glass, cell + new Vector3(0.5f, 0.5f, 0.5f)); SwingTimer = 0.25f; }
+                if (Machines.ToggleBeacon(world, cell)) { Sfx.Place(BlockType.Glass, cell + new Vector3(0.5f, 0.5f, 0.5f)); SwingTimer = 0.25f; }
                 return true;
             }
             if (BlockInfo.IsLight(type) || BlockInfo.IsSapling(type)) return false;   // nothing to open: right click keeps placing what you hold
@@ -888,7 +888,7 @@ namespace Autonomia
             if (BlockInfo.IsLight(type) && !BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z))) return;
             // The beacon is placed like a torch, the pump on the ground: both need something solid below.
             if ((BlockInfo.IsBeacon(type) || type == BlockType.GroundPump) && !BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z))) return;
-            if (type == BlockType.BeaconLit) type = BlockType.Beacon;   // a beacon always starts with its line off
+            if (BlockInfo.IsBeacon(type)) type = BlockType.BeaconLit;
             if (type == BlockType.Crank && world.GetBlock(at.x, at.y - 1, at.z) != BlockType.Grinder)
             {
                 if (firstClick) Message("The crank goes on top of a grinder");

@@ -7,8 +7,8 @@ namespace Autonomia
     public sealed class WorldSites
     {
         readonly SaveData data;
-        readonly HashSet<int> placed, defeated;
-        readonly Dictionary<int, List<Vector3Int>> guards = new Dictionary<int, List<Vector3Int>>();
+        readonly HashSet<int> placed;
+        public readonly SiteGuards Guards;
         internal readonly Dictionary<int, List<Vector3Int>> Lamps = new Dictionary<int, List<Vector3Int>>();
         /// <summary>The bigger dungeons (forts, ship crashes, mineshafts, hideouts): see DungeonSites.</summary>
         public readonly DungeonSites Dungeons;
@@ -18,7 +18,7 @@ namespace Autonomia
         {
             data = save;
             placed = new HashSet<int>(data.sites ??= new List<int>());
-            defeated = new HashSet<int>(data.defeatedGuards ??= new List<int>());
+            Guards = new SiteGuards(save);
             Dungeons = new DungeonSites(save, this);
         }
 
@@ -86,7 +86,7 @@ namespace Autonomia
             return false;
         }
 
-        public void Unload(int key) { guards.Remove(key); Lamps.Remove(key); Dungeons.Unload(key); }
+        public void Unload(int key) { Guards.Unload(key); Lamps.Remove(key); Dungeons.Unload(key); }
 
         // Only use untouched generated terrain. Player edits are always applied afterwards.
         public void Stamp(Chunk c, int key, bool edited)
@@ -195,36 +195,21 @@ namespace Autonomia
                         GoblinLoot.Roll(new System.Random((int)h), 2, false));
                 }
             }
-            guards[key] = markers;
+            var posts = new List<StructureMarker>();
+            foreach (var pos in markers)
+                posts.Add(new StructureMarker { Pos = pos, Guard = posts.Count == 0 ? GoblinKind.Warrior : GoblinKind.Crossbowman });
+            var stairs = buried ? new BoundsInt(c.X * S + 9, floor, c.Z * S, 2, surface + 3 - floor, oz + 1) : default;
+            Guards.Register(key, kind, new BoundsInt(origin, bp.Size), posts, false, stairs);
             Lamps[key] = lamps;
             c.MaxY = Mathf.Max(c.MaxY, floor + bp.Size.y - 1);
             c.UpdateOpenSlices();
         }
 
-        public bool Encounter(VoxelWorld world, Vector3 player)
+        // Keep the old exclusion zones for ambient encounters. Distance never creates a guard.
+        public bool Encounter(Vector3 player)
         {
-            bool near = false;
-            foreach (var site in guards)
-            for (int i = 0; i < site.Value.Count; i++)
-            {
-                var p = site.Value[i];
-                var feet = (Vector3)p + new Vector3(0.5f, 0.01f, 0.5f);
-                float distance = (feet - player).sqrMagnitude;
-                if (distance > 30 * 30) continue;
-                near = true;
-                int id = site.Key * 4 + i;
-                if (distance < 9 * 9 || defeated.Contains(id) || Goblin.All.Count >= 6) continue;
-                bool alive = false;
-                foreach (var g in Goblin.All) if (g != null && g.GuardId == id) { alive = true; break; }
-                if (alive || world.GetBlock(p.x, p.y, p.z) != BlockType.Air ||
-                    world.GetBlock(p.x, p.y + 1, p.z) != BlockType.Air ||
-                    !BlockInfo.IsSolid(world.GetBlock(p.x, p.y - 1, p.z))) continue;
-                var guard = Goblin.Spawn(i == 0 ? GoblinKind.Warrior : GoblinKind.Crossbowman, feet);
-                guard.GuardId = id;
-                guard.Post = feet;
-                guard.OnDefeat = () => { if (defeated.Add(id)) data.defeatedGuards.Add(id); };
-            }
-            return Dungeons.Encounter(world, player) | near;
+            Dungeons.ReleaseChickens(player);
+            return Guards.NearPost(player);
         }
     }
 }
