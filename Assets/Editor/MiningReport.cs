@@ -7,117 +7,154 @@ namespace Autonomia.EditorTools
     {
         const int S = Chunk.S, Plane = S * S;
         static readonly int[] Steps = { 1, -1, S, -S, Plane, -Plane };
+        static readonly int[] Seeds = { 12345, -5, 777, 2024 };
+
+        sealed class Sample
+        {
+            public int Faces, Digs, Visible, Found, Tunnels, Hits;
+            public readonly int[] Cave = new int[256], Wall = new int[256], Total = new int[256];
+        }
+
+        static int Band(Chunk c, int t, int x, int y, int z)
+        {
+            OreGenerator.LayerBounds(c, (StoneLayer)t, x, z, out int bottom, out int top);
+            return 2*t + (2*y > bottom+top ? 1 : 0);
+        }
 
         [MenuItem("Autonomia/Wall and cave mining")]
         public static void Run()
         {
             var cfg = OreSettings.Current;
             int reach = Mathf.Clamp(cfg.WallReach, 1, 4);
-            var gen = new WorldGenerator(12345);
-            var wall = new int[256];
-            var cave = new int[256];
-            var wallDigs = new int[2];
-            var caveDigs = new int[2];
             var layer = new int[256];
             System.Array.Fill(layer, -1);
             layer[(byte)BlockType.SoftStone] = 0;
             layer[(byte)BlockType.Stone] = 1;
             foreach (var e in cfg.Ores)
                 layer[(byte)e.Ore] = layer[(byte)BlockInfo.RichOf(e.Ore)] = (int)e.Layer;
-            var seen = new bool[Plane * Chunk.H];
-            int cobalt = 0, exposed = 0, wrongDepth = 0;
             var stats = new OreGenerator.Stats();
             var previous = OreGenerator.Counter;
-            for (int n = 0; n < 600; n++)
+            int cobalt = 0;
+            var sums = new[] { new Sample(), new Sample() };
+            foreach (int seed in Seeds)
             {
-                var c = new Chunk(300 + n % 20, 300 + n / 20);
-                OreGenerator.Counter = stats;
-                try { gen.Fill(c); }
-                finally { OreGenerator.Counter = previous; }
-                var b = c.Blocks;
-                System.Array.Clear(seen, 0, seen.Length);
-                // Peel the first two layers of cave wall. Count intersecting cuts once.
-                for (int y = 2; y < Chunk.H - 2; y++)
-                for (int z = 1; z < S - 1; z++)
-                for (int x = 1; x < S - 1; x++)
+                var gen = new WorldGenerator(seed);
+                var bands = new[] { new Sample(), new Sample(), new Sample(), new Sample() };
+                for (int n = 0; n < 150; n++)
                 {
-                    int i = Chunk.Index(x, y, z);
-                    int t = layer[b[i]];
-                    if (t < 0 || t > 1 || y >= c.GroundAt(x,z) - 4) continue;
-                    if (BlockInfo.BaseOre((BlockType)b[i]) == BlockType.CobaltineOre)
+                    // Disperse samples across the map, independent of both ore and cave rolls.
+                    var c = new Chunk(30 + n*73 % 440, 30 + n*157 % 440);
+                    OreGenerator.Counter = stats;
+                    try { gen.Fill(c); }
+                    finally { OreGenerator.Counter = previous; }
+                    var b = c.Blocks;
+                    // Sample the chunk interior so all six neighbours are known. A corner
+                    // contributes multiple faces to area but only one collectible ore block.
+                    for (int y = 2; y < Chunk.H-2; y++)
+                    for (int z = 1; z < S-1; z++)
+                    for (int x = 1; x < S-1; x++)
                     {
+                        int i = Chunk.Index(x,y,z);
+                        int t = layer[b[i]];
+                        if (t < 0 || t > 1 || y >= c.GroundAt(x,z)-4) continue;
+                        int faces = 0;
+                        foreach (int d in Steps) if (b[i+d] == 0) faces++;
+                        var ore = BlockInfo.BaseOre((BlockType)b[i]);
+                        bool mineral = BlockInfo.IsOre(ore);
+                        if (!mineral && faces == 0) continue;
+                        int band = Band(c,t,x,y,z);
+                        var s = bands[band];
+                        s.Faces += faces;
+                        if (!mineral) continue;
+                        s.Total[(byte)ore]++;
+                        if (faces > 0) { s.Visible++; s.Cave[(byte)ore]++; }
+                        if (ore != BlockType.CobaltineOre) continue;
                         cobalt++;
-                        OreGenerator.LayerBounds(c, StoneLayer.Soft, x, z, out int bottom, out int top);
-                        if (y < bottom || 2 * y > top + bottom) wrongDepth++;
+                        OreGenerator.LayerBounds(c, StoneLayer.Soft, x,z, out int bottom, out _);
+                        if (band != 0 || y < bottom || faces != 0) throw new System.Exception("Cobaltine depth or exposure");
                         foreach (int d in Steps)
-                            if (b[i+d] == 0 || BlockInfo.IsLiquid((BlockType)b[i+d])) exposed++;
+                            if (BlockInfo.IsLiquid((BlockType)b[i+d])) throw new System.Exception("Wet cobaltine");
                     }
-                    foreach (int d in Steps)
+
+                    // One direction per chunk. Non-overlapping cuts count struck ore and
+                    // fresh side, floor and ceiling discoveries, never an entire unseen vein.
+                    bool alongX = n % 2 == 0;
+                    int side = alongX ? S : 1;
+                    int Index(int x, int y, int z) => alongX ? Chunk.Index(x,y,z) : Chunk.Index(z,y,x);
+                    for (int y = reach+1+n%5; y < Chunk.H-reach-2; y += 5)
+                    for (int z = reach+n/5%3; z < S-reach; z += 3)
                     {
-                        if (b[i + d] != 0) continue;
-                        Cut(i);
-                        Cut(i - d);
-                    }
-                    void Cut(int k)
-                    {
-                        if (seen[k] || layer[b[k]] != t) return;
-                        seen[k] = true;
-                        caveDigs[t]++;
-                        cave[(byte)BlockInfo.BaseOre((BlockType)b[k])]++;
+                        int t = layer[b[Index(reach,y,z)]];
+                        if (t < 0 || t > 1) continue;
+                        bool solid = true;
+                        for (int h = y-reach; solid && h <= y+1+reach; h++)
+                        for (int a = z-reach; solid && a <= z+reach; a++)
+                        for (int x = 0; x < S; x++)
+                            if (layer[b[Index(x,h,a)]] != t) { solid = false; break; }
+                        if (!solid) continue;
+                        var s = bands[Band(c,t,alongX ? S/2 : z,y,alongX ? z : S/2)];
+                        int before = s.Found;
+                        s.Tunnels++;
+                        for (int x = reach; x < S-reach; x++)
+                        for (int dy = 0; dy < 2; dy++)
+                        {
+                            int i = Index(x,y+dy,z);
+                            s.Digs++;
+                            Find(i);
+                            Find(i-side);
+                            Find(i+side);
+                            Find(dy == 0 ? i-Plane : i+Plane);
+                        }
+                        if (s.Found != before) s.Hits++;
+                        void Find(int i)
+                        {
+                            var ore = BlockInfo.BaseOre((BlockType)b[i]);
+                            if (!BlockInfo.IsOre(ore)) return;
+                            s.Wall[(byte)ore]++;
+                            s.Found++;
+                        }
                     }
                 }
-                // Independent straight two-high cuts. Leave room for the entire clearance box.
-                for (int y = reach + 1 + n % 5; y < Chunk.H - reach - 2; y += 5)
-                for (int z = reach + n / 5 % 3; z < S - reach; z += 3)
+                for (int k = 0; k < bands.Length; k++)
                 {
-                    int t = layer[b[Chunk.Index(reach,y,z)]];
-                    if (t < 0 || t > 1) continue;
-                    bool solid = true;
-                    for (int h = y - reach; solid && h <= y + 1 + reach; h++)
-                    for (int a = z - reach; solid && a <= z + reach; a++)
-                    for (int x = 0; x < S; x++)
-                        if (layer[b[Chunk.Index(x,h,a)]] != t) { solid = false; break; }
-                    if (!solid) continue;
-                    for (int x = reach; x < S - reach; x++)
-                    for (int dy = 0; dy < 2; dy++)
+                    var s = bands[k];
+                    var all = sums[k/2];
+                    all.Faces += s.Faces; all.Visible += s.Visible;
+                    all.Digs += s.Digs; all.Found += s.Found;
+                    all.Hits += s.Hits; all.Tunnels += s.Tunnels;
+                    Debug.Log($"SURVEY {seed} {k} {s.Faces} {s.Visible} {s.Digs} {s.Found} {s.Hits} {s.Tunnels}");
+                    foreach (var e in cfg.Ores)
                     {
-                        int i = Chunk.Index(x,y+dy,z);
-                        wallDigs[t]++;
-                        Find(i);
-                        Find(i-S);
-                        Find(i+S);
-                        Find(dy == 0 ? i-Plane : i+Plane);
+                        if ((int)e.Layer != k/2) continue;
+                        int j = (byte)e.Ore;
+                        Debug.Log($"MINERAL {seed} {k} {e.Ore} {s.Total[j]} {s.Cave[j]} {s.Wall[j]}");
                     }
                 }
-                void Find(int i) => wall[(byte)BlockInfo.BaseOre((BlockType)b[i])]++;
             }
-            Debug.Log($"MINING cobaltine {cobalt}, exposed faces {exposed}, outside lower half {wrongDepth}");
-            if (cobalt == 0 || exposed != 0 || wrongDepth != 0)
-                throw new System.Exception("Cobaltine placement failed");
-            foreach (var ore in new[] { BlockType.SapphireOre, BlockType.BauxiteOre })
-                if (!stats.Sizes.TryGetValue(ore, out var sizes) ||
-                    !stats.LavaVeins.TryGetValue(ore, out int touched) || touched != sizes.Count)
-                    throw new System.Exception(ore + " missing or away from lava");
-            bool passed = true;
+            Debug.Log($"MINING cobaltine {cobalt}, zero exposed or outside lower half");
+            if (cobalt == 0) throw new System.Exception("Missing cobaltine");
+            foreach (var e in cfg.Ores)
+            {
+                if (!stats.Sizes.TryGetValue(e.Ore, out var sizes) || sizes.Min < e.MinSize || sizes.Max > e.MaxSize)
+                    throw new System.Exception("Missing or invalid vein size for " + e.Ore);
+                if (e.Lava != LavaRule.None && (!stats.LavaVeins.TryGetValue(e.Ore, out int touched) || touched != sizes.Count))
+                    throw new System.Exception(e.Ore + " away from lava");
+            }
             for (int t = 0; t < 2; t++)
             {
-                double w = 0, v = 0;
-                foreach (var e in cfg.Ores)
-                {
-                    if ((int)e.Layer != t) continue;
-                    double a = 100.0 * wall[(byte)e.Ore] / wallDigs[t];
-                    double b = 100.0 * cave[(byte)e.Ore] / caveDigs[t];
-                    w += a;
-                    v += b;
-                    Debug.Log($"MINING {e.Ore} {a:F5} {b:F5}");
-                }
-                Debug.Log($"MINING T{t+1} {wallDigs[t]} {caveDigs[t]} {w:F5} {v:F5} {w/v:P2}");
-                // Reference rates on the same grid at 630b068, before the wall pass.
-                double baseline = t == 0 ? 2.61361 : 0.90999;
-                passed &= wallDigs[t] > 0 && caveDigs[t] > 0 && v >= baseline - 0.00001
-                          && w/v >= cfg.WallTarget;
+                var s = sums[t];
+                double wall = 100.0*s.Found/s.Digs, cave = 100.0*s.Visible/s.Faces;
+                Debug.Log($"MINING T{t+1} {s.Digs} digs {s.Faces} faces wall {wall:F6} cave {cave:F6} hits {s.Hits}/{s.Tunnels}");
+                // Raw counts from 602d2f8 with these same four seeds and cuts.
+                double oldCave = t == 0 ? 9179.0/405930 : 11390.0/1787669;
+                double oldWall = t == 0 ? 60217.0/3265024 : 52072.0/1949056;
+                double reduction = 1 - cave / (100 * oldCave);
+                double yieldRatio = wall / (100 * oldWall);
+                Debug.Log($"MINING T{t+1} exposed reduction {reduction:P2}, strip yield {yieldRatio:F3}x");
+                if (s.Faces == 0 || s.Digs == 0 || reduction < 0.33 || reduction > 0.40 ||
+                    yieldRatio < 2.85 || yieldRatio > 3.15)
+                    throw new System.Exception("Mining balance outside the target range for tier " + (t+1));
             }
-            if (!passed) throw new System.Exception("Cave yield dropped or wall yield below the configured minimum");
         }
     }
 }

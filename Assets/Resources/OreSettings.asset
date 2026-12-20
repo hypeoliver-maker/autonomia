@@ -16,6 +16,12 @@ MonoBehaviour:
   RichMultiplier: 3
   CaveWallChance: 0.0141
   CaveWallChanceRegular: 0.003
+  CaveExposure: 0.65
+  BuriedCopper: 210
+  BuriedIron: 190
+  BuriedCoal: 120
+  TinBlockBudget: 128
+  RegularBuriedScale: 0.80
   WallTarget: 0.7
   WallReach: 2
   PlaceTries: 8

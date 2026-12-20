@@ -88,10 +88,34 @@ namespace Autonomia
         [Range(0f, 0.2f)] public float CaveWallChanceRegular = 0.003f;
 
         [Header("Solid wall mining")]
-        [Tooltip("Minimum wall discoveries relative to two-layer cave mining, calibrated with the default budgets and reach. Zero disables the extra veins. Verify with Autonomia > Wall and cave mining.")]
+        [Tooltip("Share of the old cave bonus and naturally exposed veins to keep. Rejected natural veins retry in stone.")]
+        [Range(0f,1f)] public float CaveExposure = 0.65f;
+        [Tooltip("Extra buried blocks per chunk before placement losses. Tin includes its ordinary vein budget because some cave tin was already reassigned to stone. Tier two uses the corresponding ore shares. Rare gems and cobaltine keep their original budgets.")]
+        [Min(0)] public float BuriedCopper = 210f, BuriedIron = 190f, BuriedCoal = 120f, TinBlockBudget = 128f;
+        [Tooltip("Regular stone has more ore kinds and less solid space. Adjust the extra budget independently.")]
+        [Min(0)] public float RegularBuriedScale = 0.80f;
+        [HideInInspector]
         [Range(0f, 1f)] public float WallTarget = 0.70f;
         [Tooltip("Clearance in blocks from air or liquid for added wall veins and the tunnel survey.")]
         [Range(1, 4)] public int WallReach = 2;
+
+        public float BuriedVeins(OreEntry e)
+        {
+            bool derived = e.RateOf != BlockType.Air;
+            float blocks = (derived ? e.RateOf : e.Ore) switch
+            {
+                BlockType.CopperOre => BuriedCopper,
+                BlockType.IronOre => BuriedIron,
+                BlockType.CoalOre => BuriedCoal,
+                BlockType.TinOre => TinBlockBudget,
+                _ => 0f
+            };
+            if (derived) blocks *= Tier2Share(e.Ore) * (e.Lava == LavaRule.None ? RegularBuriedScale : 1f) * e.RateBoost;
+            // Tin already includes veins moved from the caves. Count them once.
+            if (e.Ore == BlockType.TinOre || e.Ore == BlockType.TinOreT2)
+                blocks -= VeinsOf(e) * e.AverageSize;
+            return e.AverageSize > 0 ? Mathf.Max(0, blocks / e.AverageSize) : 0f;
+        }
 
         [Header("Placement")]
         [Tooltip("How many spots a vein tries before it is skipped, when it would come out below its minimum size.")]

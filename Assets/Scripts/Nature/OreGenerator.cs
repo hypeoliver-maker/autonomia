@@ -117,7 +117,7 @@ namespace Autonomia
 
         // ---- pass 1: veins ----------------------------------------------------------------------------
 
-        public static void Stamp(Chunk c, int worldSeed)
+        public static void Stamp(Chunk c, int worldSeed, bool legacy = false)
         {
             var cfg = OreSettings.Current;
             int guaranteed = 0;
@@ -136,7 +136,8 @@ namespace Autonomia
                 {
                     uint h = Hash(seed, c.X, j, c.Z);
                     if (Unit(h) >= chance) continue;
-                    int placed = PlaceVein(c, cfg, e, seed, j, RollSize(e, Noise.Mix(h ^ 0x51ED2701u)));
+                    int placed = PlaceVein(c, cfg, e, seed, j, RollSize(e, Noise.Mix(h ^ 0x51ED2701u)),
+                                           exposure: legacy ? 1f : cfg.CaveExposure);
                     if (e.Ore == cfg.GuaranteedOre) guaranteed += placed;
                 }
             }
@@ -149,7 +150,7 @@ namespace Autonomia
         /// blocks placed, 0 if every spot failed (the vein is skipped, never placed small).
         /// </summary>
         static int PlaceVein(Chunk c, OreSettings cfg, OreSettings.OreEntry e, uint seed, int j, int size,
-                             int clearance = 0)
+                             int clearance = 0, float exposure = 1f)
         {
             byte stone = (byte)OreSettings.StoneOf(e.Layer);
             int min = MinOf(e);
@@ -187,10 +188,15 @@ namespace Autonomia
                     y = lo + (int)((r >> 16) % (uint)(hi - lo + 1));
                 }
                 if (c.Blocks[Chunk.Index(x, y, z)] != stone) continue;
+                // Don't grow a full vein when its origin already fails clearance.
+                if (clearance > 0 && !ClearAt(c, x,y,z, clearance)) continue;
                 Build(c, e, x, y, z, size, stone, away, Noise.Mix(r + 0x68e31da4u));
                 if (vein.Count < min) continue;
                 if (e.StripMineOnly && TouchesOpen(c)) continue;   // the explicit check (Free already keeps it away)
                 if (clearance > 0 && !Buried(c, clearance)) continue;
+                // Decide once per candidate vein. Do not penalise lava contact or
+                // reject individual blocks, which could split a minimum-size vein.
+                if (exposure < 1f && Unit(Noise.Mix(r ^ 0xDC1974ABu)) >= exposure && TouchesAir(c)) continue;
 
                 // CaveChance below 1 (tin): a vein touching a cave stays only with that chance, else it moves into solid stone.
                 if (fewerInCaves && Unit(Hash(Noise.Mix(r ^ 0x3C6EF372u), c.X, j + 0x300, c.Z)) >= e.CaveChance && TouchesOpen(c)) continue;
@@ -507,47 +513,64 @@ namespace Autonomia
         /// an ore from its layer's table (picked by each ore's budget and height band), with that ore's own
         /// size and shape rules. Too small to reach the minimum: skipped.
         /// </summary>
-        public static void StampCaveBonus(Chunk c, int worldSeed)
+        public static void StampCaveBonus(Chunk c, int worldSeed, bool legacy = false)
         {
             var cfg = OreSettings.Current;
-            CaveVeins(c, worldSeed, cfg);
-            WallVeins(c, worldSeed, cfg);
+            CaveVeins(c, worldSeed, cfg, legacy ? 1f : cfg.CaveExposure);
+            WallVeins(c, worldSeed, cfg, legacy);
         }
 
-        static bool Buried(Chunk c, int reach)
+        static bool TouchesAir(Chunk c)
         {
             foreach (var p in vein)
+                if (AirSide(c, p.x, p.y, p.z).HasValue) return true;
+            return false;
+        }
+
+        static bool ClearAt(Chunk c, int x, int y, int z, int reach)
+        {
+            // Never assume an ungenerated neighbour is solid.
+            if (x < reach || z < reach || x >= S-reach || z >= S-reach ||
+                y < reach || y >= Chunk.H-reach) return false;
+            for (int h = y-reach; h <= y+reach; h++)
+            for (int row = z-reach; row <= z+reach; row++)
             {
-                // Never assume an ungenerated neighbour is solid.
-                if (p.x < reach || p.z < reach || p.x >= S-reach || p.z >= S-reach ||
-                    p.y < reach || p.y >= Chunk.H-reach) return false;
-                for (int y = p.y-reach; y <= p.y+reach; y++)
-                for (int z = p.z-reach; z <= p.z+reach; z++)
-                for (int x = p.x-reach; x <= p.x+reach; x++)
-                    if (Open(c.Blocks[Chunk.Index(x,y,z)])) return false;
+                int first = Chunk.Index(x-reach,h,row);
+                for (int i = first; i <= first + 2*reach; i++)
+                    if (Open(c.Blocks[i])) return false;
             }
             return true;
         }
 
-        static void WallVeins(Chunk c, int worldSeed, OreSettings cfg)
+        static bool Buried(Chunk c, int reach)
         {
-            // MiningReport, 600 chunks: existing soft-stone cuts find 0.905 per 100
-            // versus 2.614 in caves. Scale only the shortfall, never the cave weights.
+            // Build always adds the already checked origin first.
+            for (int i = 1; i < vein.Count; i++)
+            {
+                var p = vein[i];
+                if (!ClearAt(c, p.x,p.y,p.z, reach)) return false;
+            }
+            return true;
+        }
+
+        static void WallVeins(Chunk c, int worldSeed, OreSettings cfg, bool legacy)
+        {
+            // Reproduce the 602d2f8 rolls for pre-update terrain.
             float target = Mathf.Clamp01(cfg.WallTarget);
             float deficit = target * 2.614f - 0.905f;
-            if (deficit <= 0f) return;
+            if (legacy && deficit <= 0f) return;
             lavaFound = false;
             foreach (var e in cfg.Ores)
             {
                 if (!Usable(cfg, e)) continue;
-                // Preserve the rare progression ores and the existing tin budget.
-                // Carry the extra base blocks through each configured tier-two share.
-                var source = e.RateOf == BlockType.Air ? e.Ore : e.RateOf;
-                if (source != BlockType.CoalOre && source != BlockType.CopperOre && source != BlockType.IronOre) continue;
-                // One extra set of soft-stone veins yields about 0.68 discoveries
-                // per 100 cuts. Regular stone already beats the floor, so add only
-                // enough to keep its totals higher and within the configured shares.
-                float slots = cfg.VeinsOf(e) * deficit * (e.Layer == StoneLayer.Soft ? 1.50f : 1.15f);
+                float slots = cfg.BuriedVeins(e);
+                if (legacy)
+                {
+                    var source = e.RateOf == BlockType.Air ? e.Ore : e.RateOf;
+                    if (source != BlockType.CoalOre && source != BlockType.CopperOre && source != BlockType.IronOre) continue;
+                    slots = cfg.VeinsOf(e) * deficit * (e.Layer == StoneLayer.Soft ? 1.50f : 1.15f);
+                }
+                if (slots <= 0f) continue;
                 uint seed = Noise.SubSeed(worldSeed, e.NoiseId ^ 0x74616C6Cu);
                 int count = Mathf.FloorToInt(slots + Unit(Hash(seed, c.X, -1, c.Z)));
                 if (e.Lava != LavaRule.None && !lavaFound) { FindLava(c); lavaFound = true; }
@@ -555,12 +578,12 @@ namespace Autonomia
                 {
                     int size = RollSize(e, Noise.Mix(Hash(seed, c.X, j, c.Z) ^ 0x51ED2701u));
                     int reach = e.Lava == LavaRule.None ? Mathf.Clamp(cfg.WallReach, 1, 4) : 0;
-                    PlaceVein(c, cfg, e, seed, j, size, reach);
+                    PlaceVein(c, cfg, e, seed, j, size, reach, legacy || reach > 0 ? 1f : 0f);
                 }
             }
         }
 
-        static void CaveVeins(Chunk c, int worldSeed, OreSettings cfg)
+        static void CaveVeins(Chunk c, int worldSeed, OreSettings cfg, float exposure)
         {
             if (cfg.CaveWallChance <= 0f && cfg.CaveWallChanceRegular <= 0f) return;
             uint seed = Noise.SubSeed(worldSeed, CaveBonusNoise);
@@ -585,6 +608,8 @@ namespace Autonomia
                         int wx = c.X * S + x, wz = c.Z * S + z;
                         uint r = Hash(seed, wx, y, wz);
                         float chance = layer == StoneLayer.Regular ? cfg.CaveWallChanceRegular : cfg.CaveWallChance;
+                        // Thin whole eligible veins independently of the ore-specific roll.
+                        if (exposure < 1f && Unit(Noise.Mix(r ^ 0xDC1974ABu)) >= exposure) continue;
                         if (Unit(r) >= chance * maxCave) continue;
                         var e = PickOre(cfg, layer, y, Noise.Mix(r + 0x632BE5ABu));
                         if (e == null || !Usable(cfg, e)) continue;
