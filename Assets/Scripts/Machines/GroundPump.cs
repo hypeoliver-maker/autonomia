@@ -13,8 +13,7 @@ namespace Autonomia
     /// tanks or a refinery (the same pipe search as the fluid pump). It drains the lake from the top: the highest source
     /// block connected to the pipe's end goes first, and the pipe follows the liquid down. Lava in the way stops it.
     ///
-    /// Beacon: placed like a torch, a very faint red light. Right click fires a straight red line upward (BeaconLineLength
-    /// blocks, through blocks) that stays until the beacon is broken (the beacon becomes BeaconLit, so it is saved).
+    /// Beacon: a faint light. Its block type stores the switch for saves and multiplayer.
     ///
     /// Refinery: takes oil from waterproof pipes and stores it (RefineryLitres). It does nothing else yet.
     /// </summary>
@@ -263,11 +262,12 @@ namespace Autonomia
             pumpInfo.Clear();
         }
 
-        /// <summary>The beacon's right click: fires its red line (it stays until the beacon is broken). False if it was already on.</summary>
-        public static bool FireBeacon(VoxelWorld world, Vector3Int p)
+        public static bool ToggleBeacon(VoxelWorld world, Vector3Int p)
         {
-            if (world == null || world.GetBlock(p.x, p.y, p.z) != BlockType.Beacon) return false;
-            return world.SetBlock(p.x, p.y, p.z, BlockType.BeaconLit);
+            if (world == null || !Net.IsAuthority) return false;
+            var type = world.GetBlock(p.x, p.y, p.z);
+            return BlockInfo.IsBeacon(type) && world.SetBlock(p.x, p.y, p.z,
+                type == BlockType.BeaconLit ? BlockType.Beacon : BlockType.BeaconLit);
         }
     }
 }

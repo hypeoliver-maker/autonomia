@@ -370,15 +370,20 @@ namespace Autonomia.EditorTools
                 var dry = machines.Get(noPower + new Vector3Int(-2, 0, 0));
                 Check(machines.PumpStatus(noPower).Reached && dry.FluidAmount == 0f, "without power the pump lays its pipe but pumps nothing");
 
-                // The beacon: placed on stone, right click fires the red line, breaking it takes the line away.
                 var b = o + new Vector3Int(3, 12, 3);
-                Put(b, BlockType.Beacon);
+                Put(b, BlockType.BeaconLit);
                 Step(0.2f);
-                Check(machines.BeamAt(b) == null, "a new beacon shows no line");
-                var before = world.GetBlock(b.x, b.y, b.z);
-                Check(Machines.FireBeacon(world, b), "right click fires the beacon");
-                if (Machines.Instance != machines) machines.OnBlockChanged(b.x, b.y, b.z, before, BlockType.BeaconLit);
-                Step(0.2f);
+                Check(machines.BeamAt(b) != null, "lit beacon shows a line");
+                void Toggle(BlockType expected)
+                {
+                    var before = world.GetBlock(b.x, b.y, b.z);
+                    Check(Machines.ToggleBeacon(world, b) && world.GetBlock(b.x, b.y, b.z) == expected, "right click toggles to " + expected);
+                    if (Machines.Instance != machines) machines.OnBlockChanged(b.x, b.y, b.z, before, expected);
+                    Step(0.2f);
+                }
+                Toggle(BlockType.Beacon);
+                Check(machines.BeamAt(b) == null, "turning off removes the line");
+                Toggle(BlockType.BeaconLit);
                 var beam = machines.BeamAt(b);
                 Check(beam != null && Mathf.Abs(beam.GetPosition(1).y - beam.GetPosition(0).y - Tier2Settings.BeaconLineLength) < 0.01f && beam.startColor.r > 0.9f && beam.startColor.g < 0.2f,
                     $"its red line goes straight up {Tier2Settings.BeaconLineLength} blocks");

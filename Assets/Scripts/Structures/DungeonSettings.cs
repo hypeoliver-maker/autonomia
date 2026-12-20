@@ -35,10 +35,28 @@ namespace Autonomia
         public static int ShipRegion = 16;
         public static float ShipChance = 0.12f;
 
-        /// <summary>Most dungeon guards alive at once (all sites together).</summary>
-        public static int MaxGuards = 10;
-        /// <summary>Guards appear when you come within this many blocks, but never closer than SpawnMinDistance.</summary>
-        public static float GuardRange = 32f, SpawnMinDistance = 9f;
+        // A new site's crew uses the first N authored posts, up to the number in that layout.
+        // Shipwrecks and abandoned mines have no guard posts. Existing rosters never grow.
+        public static int HutGuards = 2, PrisonGuards = 2, BunkerGuards = 2;
+        public static int FortGuards = 8, MineGuards = 6, HideoutGuards = 3;
+        public static int GuardCount(StructureKind kind)
+        {
+            switch (kind)
+            {
+                case StructureKind.GoblinHut: return HutGuards;
+                case StructureKind.GoblinPrison: return PrisonGuards;
+                case StructureKind.GoblinBunker: return BunkerGuards;
+                case StructureKind.GoblinFort: return FortGuards;
+                case StructureKind.GoblinMineshaft: return MineGuards;
+                case StructureKind.GoblinHideout: return HideoutGuards;
+                default: return 0;
+            }
+        }
+
+        // Protect every player, including a friend already inside when the host loads the chunk.
+        public static float SpawnMinDistance = 9f;
+        // Keep the original quiet zones for random encounters.
+        public static float SiteRange = 30f, GuardRange = 32f;
         /// <summary>Caged chickens appear when you come this close.</summary>
         public static float ChickenRange = 48f;
 
