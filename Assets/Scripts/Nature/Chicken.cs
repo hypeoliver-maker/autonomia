@@ -35,14 +35,53 @@ namespace Autonomia
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
-        /// <summary>Hit by the player. Returns true when this hit killed it (then it is gone).</summary>
+        /// <summary>Hit by a player (on the host for a friend's hit). Returns true when this hit killed it (then it is gone).</summary>
         public bool Hit()
         {
+            if (Remote) return false;
             hits--;
             Sfx.ChickenHurt(transform.position + Vector3.up * 0.3f);
+            NetServer.Instance?.MobEvent(hits > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
             if (hits > 0) { timer = 0f; return false; } // it runs off
             Destroy(gameObject);
             return true;
+        }
+
+        // ---- multiplayer (Assets/Scripts/Net/) ------------------------------------------------------
+        // The host runs every chicken; a joined game has mirrors drawn where the host says (Interp), walking when it walks.
+
+        /// <summary>The host's number for this chicken (0 until it is first sent to a friend).</summary>
+        public int NetId;
+        /// <summary>A joined game's copy of a chicken the host runs.</summary>
+        public bool Remote { get; private set; }
+        public bool Walking => walking;
+        Interp path;
+
+        public static Chicken SpawnRemote(int netId, Vector3 position)
+        {
+            var c = Spawn(position, netId);
+            c.Remote = true;
+            c.NetId = netId;
+            c.path = new Interp();
+            return c;
+        }
+
+        /// <summary>A joined game: the host's state of this chicken at host time t.</summary>
+        public void ApplyRemote(double t, Vector3 pos, float yaw, bool isWalking)
+        {
+            path.Add(t, pos, yaw);
+            if (isWalking != walking) { walking = isWalking; pecking = false; }
+        }
+
+        /// <summary>A joined game: the host says it was hit.</summary>
+        public void RemoteHurt() => Sfx.ChickenHurt(transform.position + Vector3.up * 0.3f);
+
+        void UpdateRemote()
+        {
+            path.Sample(NetClient.RenderTime, out var p, out float yaw);
+            transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
+            if (walking) walkPhase += Time.deltaTime * walkSpeed * 9f;
+            Animate();
         }
 
         public static Chicken Spawn(Vector3 position, int seed = 0)
@@ -134,6 +173,7 @@ namespace Autonomia
         void Update()
         {
             if (rng == null) return;
+            if (Remote) { UpdateRemote(); return; }
             timer -= Time.deltaTime;
 
             if (walking)

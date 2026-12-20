@@ -1,0 +1,71 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>One player in the world as goblins, chickens and spawners see them: the host's own or a joined friend.</summary>
+    public struct WorldPlayer
+    {
+        public Vector3 Feet, Eye;
+        /// <summary>The joined friend, or null for this game's own player.</summary>
+        public PlayerState Remote;
+        /// <summary>Dev mode or dead: goblins leave them alone and nothing spawns for them.</summary>
+        public bool Ignored;
+    }
+
+    /// <summary>
+    /// Every player in the world, on the game that owns it (single player: just you; host: you and every joined friend).
+    /// Goblins go after the nearest one they can see, spawners work around each of them, and damage goes to the right
+    /// one: the host's own player directly, a friend through the host (NetServer.HitPlayer).
+    /// </summary>
+    public static class WorldPlayers
+    {
+        static readonly List<WorldPlayer> list = new List<WorldPlayer>();
+
+        /// <summary>All players now. The list is reused: read it straight away.</summary>
+        public static List<WorldPlayer> All()
+        {
+            list.Clear();
+            var gm = GameManager.Instance;
+            if (gm == null || gm.Player == null) return list;
+            var me = gm.Player.transform.position;
+            list.Add(new WorldPlayer
+            {
+                Feet = me,
+                Eye = gm.Player.CameraPivot != null ? gm.Player.CameraPivot.position : me + Vector3.up * 1.62f,
+                Ignored = gm.Player.DevMode || gm.Dead,
+            });
+            if (NetServer.Instance != null)
+                foreach (var p in NetServer.Instance.Players)
+                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead });
+            return list;
+        }
+
+        /// <summary>An enemy's hit: damage in half-hearts and a push away from 'from'. False if it didn't land.</summary>
+        public static bool Hit(WorldPlayer who, int points, Vector3 from, float push)
+        {
+            if (who.Remote == null) return GameManager.Instance.Player.Health.Hit(points, from, push);
+            return NetServer.Instance != null && NetServer.Instance.HitPlayer(who.Remote, points, from, push);
+        }
+
+        /// <summary>How far (flat, ignoring height) the nearest player of the list is from a point.</summary>
+        public static float NearestFlat(List<WorldPlayer> players, Vector3 at)
+        {
+            float best = float.MaxValue;
+            foreach (var p in players)
+            {
+                float dx = p.Feet.x - at.x, dz = p.Feet.z - at.z;
+                best = Mathf.Min(best, dx * dx + dz * dz);
+            }
+            return Mathf.Sqrt(best);
+        }
+
+        /// <summary>How far the nearest player of the list is from a point.</summary>
+        public static float Nearest(List<WorldPlayer> players, Vector3 at)
+        {
+            float best = float.MaxValue;
+            foreach (var p in players) best = Mathf.Min(best, (p.Feet - at).sqrMagnitude);
+            return Mathf.Sqrt(best);
+        }
+    }
+}

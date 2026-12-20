@@ -147,14 +147,67 @@ namespace Autonomia
             if (texWhite == null) { texWhite = Pixel(Color.white); texHurt = Pixel(new Color(1f, 0.3f, 0.3f)); texFlash = Pixel(new Color(1f, 0.55f, 0.2f)); }
         }
 
+        // ---- multiplayer (Assets/Scripts/Net/) ------------------------------------------------------
+        // The host runs every goblin. A joined game has mirrors (Remote): they are drawn where the host says, between its
+        // updates (Interp), with the host's walk, swing, fuse and health; hits on them are sent to the host.
+
+        /// <summary>The host's number for this goblin (0 until it is first sent to a friend).</summary>
+        public int NetId;
+        /// <summary>A joined game's copy of a goblin the host runs.</summary>
+        public bool Remote { get; private set; }
+        Interp path;
+        bool remoteWalking, remoteSwing;
+
+        /// <summary>For the host's updates: walking, swinging its sword, hunting someone; the fuse (-1 when none).</summary>
+        public bool Walking { get; private set; }
+        public bool Swinging => Kind == GoblinKind.Warrior && attackCooldown > 0.7f;
+        public bool Hunting => hunting;
+        public float Fuse => fuse;
+
+        public static Goblin SpawnRemote(GoblinKind kind, int netId, Vector3 feet)
+        {
+            var g = Spawn(kind, feet);
+            g.Remote = true;
+            g.NetId = netId;
+            g.path = new Interp();
+            return g;
+        }
+
+        /// <summary>A joined game: the host's state of this goblin at host time t.</summary>
+        public void ApplyRemote(double t, Vector3 feet, float yaw, bool walking, bool swinging, bool hunt, int health, float fuseLeft)
+        {
+            path.Add(t, feet, yaw);
+            remoteWalking = walking;
+            if (swinging && !remoteSwing) attackCooldown = 1f;   // the swing starts here too
+            remoteSwing = swinging;
+            if (hunt && !hunting && Time.time >= nextTaunt) { nextTaunt = Time.time + 32f; SoundManager.Instance?.Spotted(this); }
+            hunting = hunt;
+            if (health < Health) { hurtFlash = 0.25f; lastSeenHurt = Time.time; }
+            Health = health;
+            fuse = fuseLeft;
+        }
+
+        /// <summary>A joined game: the host says this goblin was hit (sound and red flash; dying is RemoteDie).</summary>
+        public void RemoteHurt() { hurtFlash = 0.25f; lastSeenHurt = Time.time; Sfx.GoblinHurt(transform.position + Vector3.up); }
+
+        void UpdateRemote()
+        {
+            float dt = Time.deltaTime;
+            attackCooldown -= dt; hurtFlash -= dt;
+            path.Sample(NetClient.RenderTime, out var p, out float yaw);
+            transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
+            Animate(dt, remoteWalking);
+        }
+
         // ---- being hit --------------------------------------------------------------------------
 
-        /// <summary>Hit by the player. Returns true if it died.</summary>
+        /// <summary>Hit by a player (on the host for a friend's hit, see BlockInteraction.RunRemote). Returns true if it died.</summary>
         public bool Hurt(int amount, Vector3 knock)
         {
-            if (Health <= 0) return false;
+            if (Health <= 0 || Remote) return false;
             Health -= amount;
             if (Health > 0) Sfx.GoblinHurt(transform.position + Vector3.up); else Sfx.GoblinDie(transform.position + Vector3.up);
+            NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
             hurtFlash = 0.25f;
             lastSeenHurt = Time.time;
             push = new Vector3(knock.x, 0f, knock.z);
@@ -195,20 +248,30 @@ namespace Autonomia
         {
             var gm = GameManager.Instance;
             var world = VoxelWorld.Instance;
-            if (gm == null || world == null || !gm.InGame || gm.Paused) return;
+            if (gm == null || world == null || !gm.InGame) return;
+            if (Remote) { UpdateRemote(); return; }
+            if (gm.Paused && !Net.Online) return;   // a host's pause menu does not stop the friends' world
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             attackCooldown -= dt; reload -= dt; hurtFlash -= dt;
 
-            var player = gm.Player;
+            // The nearest player it can see: the host's own or a joined friend (Net/WorldPlayers.cs).
             Vector3 me = transform.position;
-            Vector3 target = player.transform.position;
-            Vector3 to = target - me; to.y = 0f;
-            float dist = to.magnitude;
             // A longer pursuit range lets crossbowmen back away without losing their target.
             bool spotted = !hunting;
             float range = hunting ? PursuitRange : NoticeRange;
-            hunting = !player.DevMode && !gm.Dead && (target - me).sqrMagnitude <= range * range
-                && CanSee(world, me + Vector3.up * 1.45f, player.CameraPivot.position);
+            var prey = default(WorldPlayer);
+            float best = range * range;
+            hunting = false;
+            foreach (var who in WorldPlayers.All())
+            {
+                if (who.Ignored) continue;
+                float sq = (who.Feet - me).sqrMagnitude;
+                if (sq > best || !CanSee(world, me + Vector3.up * 1.45f, who.Eye)) continue;
+                prey = who; best = sq; hunting = true;
+            }
+            Vector3 target = hunting ? prey.Feet : me;
+            Vector3 to = target - me; to.y = 0f;
+            float dist = to.magnitude;
             if (spotted && hunting && Time.time >= nextTaunt)
             {
                 nextTaunt = Time.time + 32f;
@@ -246,7 +309,7 @@ namespace Autonomia
                         if (dist < 1.8f && Mathf.Abs(target.y - me.y) < 1.6f && attackCooldown <= 0f)
                         {
                             attackCooldown = 1.0f;
-                            player.Health.Hit(4, me, 6f);
+                            WorldPlayers.Hit(prey, 4, me, 6f);
                         }
                         break;
 
@@ -258,7 +321,7 @@ namespace Autonomia
                         {
                             reload = 2.4f;
                             Vector3 from = me + Vector3.up * 1.3f + dir * 0.4f;
-                            Vector3 aim = player.transform.position + Vector3.up * 1.2f - from;
+                            Vector3 aim = prey.Feet + Vector3.up * 1.2f - from;
                             aim += Vector3.up * aim.magnitude * 0.04f;            // a little lob against gravity
                             Bolt.Fire(from, aim.normalized * 24f);
                         }
@@ -274,7 +337,7 @@ namespace Autonomia
                         {
                             fuse -= dt;
                             if (dist > 4.5f) fuse = -1f;                          // you got away: chase again
-                            else if (fuse <= 0f) { Explode(player); return; }
+                            else if (fuse <= 0f) { Explode(); return; }
                         }
                         break;
                 }
@@ -303,7 +366,8 @@ namespace Autonomia
             if (world.GetBlock(Mathf.FloorToInt(transform.position.x), Mathf.FloorToInt(transform.position.y + 0.2f), Mathf.FloorToInt(transform.position.z)) == BlockType.Lava)
                 Hurt(1, Vector3.zero);
 
-            Animate(dt, wish.sqrMagnitude > 0.01f);
+            Walking = wish.sqrMagnitude > 0.01f;
+            Animate(dt, Walking);
         }
 
         int GetInstanceHash() => GetHashCode() & 7;
@@ -321,13 +385,18 @@ namespace Autonomia
             return true;
         }
 
-        void Explode(PlayerController player)
+        /// <summary>Blows up: hurts every player within 5 blocks (the host's and the joined friends), less further away.</summary>
+        void Explode()
         {
             Vector3 centre = transform.position + Vector3.up * 0.8f;
-            float d = Vector3.Distance(centre, player.transform.position + Vector3.up * 0.9f);
-            if (d < 5f) player.Health.Hit(Mathf.Max(1, Mathf.RoundToInt(16f * (1f - d / 5f))), centre, 11f);
+            foreach (var who in WorldPlayers.All())
+            {
+                float d = Vector3.Distance(centre, who.Feet + Vector3.up * 0.9f);
+                if (d < 5f) WorldPlayers.Hit(who, Mathf.Max(1, Mathf.RoundToInt(16f * (1f - d / 5f))), centre, 11f);
+            }
             OnDefeat?.Invoke();
             Blast.Show(centre);
+            NetServer.Instance?.MobEvent(MobEv.Blast, NetId, centre, Vector3.zero);
             Destroy(gameObject);
         }
 

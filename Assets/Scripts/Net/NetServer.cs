@@ -24,7 +24,7 @@ namespace Autonomia
         readonly Dictionary<ulong, RemoteAvatar> avatars = new Dictionary<ulong, RemoteAvatar>();
         readonly List<(int x, int y, int z, BlockType t)> changed = new List<(int, int, int, BlockType)>();
         readonly List<(int id, ItemStack stack, Vector3 pos)> dropBuffer = new List<(int, ItemStack, Vector3)>();
-        float poseTimer, clockTimer, dropTimer, entityTimer;
+        float poseTimer, clockTimer, dropTimer, entityTimer, mobTimer;
         DayNightCycle sky;
         WeatherSystem weather;
 
@@ -341,6 +341,7 @@ namespace Autonomia
             if ((poseTimer -= dt) <= 0f) { poseTimer = 0.05f; SendPoses(gm); }
             if ((clockTimer -= dt) <= 0f) { clockTimer = 1f; SendClock(); }
             if ((dropTimer -= dt) <= 0f) { dropTimer = 0.05f; SendDrops(); }
+            if ((mobTimer -= dt) <= 0f) { mobTimer = 0.05f; SendMobs(); }
 
             foreach (var kv in avatars)
                 if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
@@ -384,6 +385,97 @@ namespace Autonomia
                     foreach (var id in dropGone) w.Write(id);
                 });
             }
+        }
+
+        // ---- goblins and chickens -----------------------------------------------------------------------
+
+        public const float MobRange = 64f;
+        const int MobsPerMessage = 32;   // about 800 bytes: one unreliable packet
+        int nextMobId = 1;
+        readonly List<(float d, Component m)> mobBuffer = new List<(float, Component)>();
+
+        /// <summary>
+        /// 20 times a second, each friend gets the goblins and chickens near their own player (the nearest 32 within
+        /// 64 blocks): where they are, which way they face, walking, swinging, hunting, health and fuse. Unreliable: a lost
+        /// one is simply replaced by the next. A goblin or chicken that is not in the message is gone from their game.
+        /// </summary>
+        void SendMobs()
+        {
+            double now = Now;
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed) continue;
+                mobBuffer.Clear();
+                foreach (var g in Goblin.All)
+                {
+                    if (g == null || g.Health <= 0) continue;
+                    float d = (g.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, g));
+                }
+                foreach (var c in Chicken.All)
+                {
+                    if (c == null) continue;
+                    float d = (c.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, c));
+                }
+                if (mobBuffer.Count > MobsPerMessage) { mobBuffer.Sort((a, b) => a.d.CompareTo(b.d)); mobBuffer.RemoveRange(MobsPerMessage, mobBuffer.Count - MobsPerMessage); }
+                Send(p.ClientId, Msg.Mobs, w =>
+                {
+                    w.Write(now);
+                    w.Write((byte)mobBuffer.Count);
+                    foreach (var (_, m) in mobBuffer)
+                    {
+                        var t = m.transform;
+                        if (m is Goblin g)
+                        {
+                            if (g.NetId == 0) g.NetId = nextMobId++;
+                            w.Write(g.NetId);
+                            w.Write((byte)g.Kind);
+                            w.Write(t.position); w.Write(t.eulerAngles.y);
+                            w.Write((byte)((g.Walking ? 1 : 0) | (g.Swinging ? 2 : 0) | (g.Hunting ? 4 : 0)));
+                            w.Write((byte)Mathf.Clamp(g.Health, 0, 255));
+                            w.Write((byte)(g.Fuse < 0f ? 255 : Mathf.Clamp(Mathf.RoundToInt(g.Fuse * 100f), 0, 254)));
+                        }
+                        else
+                        {
+                            var c = (Chicken)m;
+                            if (c.NetId == 0) c.NetId = nextMobId++;
+                            w.Write(c.NetId);
+                            w.Write(MobChicken);
+                            w.Write(t.position); w.Write(t.eulerAngles.y);
+                            w.Write((byte)(c.Walking ? 1 : 0));
+                            w.Write((byte)0); w.Write((byte)255);
+                        }
+                    }
+                }, NetworkDelivery.UnreliableSequenced);
+            }
+        }
+
+        public const byte MobChicken = 10;   // goblin kinds are 0..2
+
+        /// <summary>Tells the friends near 'at' that a goblin or chicken was hurt or died, a bomber blew up or a bolt flew.</summary>
+        public void MobEvent(MobEv kind, int id, Vector3 at, Vector3 extra)
+        {
+            if (kind != MobEv.Bolt && kind != MobEv.Blast && id == 0) return;   // never sent to anyone: nobody has it
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed || (p.Position - at).sqrMagnitude > (MobRange + 16f) * (MobRange + 16f)) continue;
+                Send(p.ClientId, Msg.MobEvent, w => { w.Write((byte)kind); w.Write(id); w.Write(at); w.Write(extra); });
+            }
+        }
+
+        /// <summary>
+        /// An enemy hit a friend: the host decides (half a second of safety after a hit, nothing in dev mode or when dead),
+        /// takes the health off its own copy and tells their game, which shows the hit and the push back.
+        /// </summary>
+        public bool HitPlayer(PlayerState p, int points, Vector3 from, float push)
+        {
+            if (!p.Welcomed || p.Dead || p.DevMode || points <= 0 || p.Health <= 0) return false;
+            if (Time.time - p.LastHurt < 0.5f) return false;
+            p.LastHurt = Time.time;
+            p.Health = Mathf.Max(0, p.Health - points);
+            Send(p.ClientId, Msg.Hurt, w => { w.Write(points); w.Write(from); w.Write(push); });
+            return true;
         }
 
         void FlushBlocks()

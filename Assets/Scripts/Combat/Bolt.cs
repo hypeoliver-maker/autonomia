@@ -11,12 +11,13 @@ namespace Autonomia
         const int Damage = 3;
         Vector3 velocity;
         float life = 5f;
-        bool stuck;
+        bool stuck, harmless;
 
         static Mesh mesh;
         static Material material;
 
-        public static void Fire(Vector3 from, Vector3 velocity)
+        /// <summary>Shoots a bolt. On the host it hurts whoever it hits; harmless ones are the copies a joined game shows.</summary>
+        public static void Fire(Vector3 from, Vector3 velocity, bool harmless = false)
         {
             if (mesh == null)
             {
@@ -33,6 +34,8 @@ namespace Autonomia
             go.AddComponent<MeshRenderer>().sharedMaterial = material;
             var bolt = go.AddComponent<Bolt>();
             bolt.velocity = velocity;
+            bolt.harmless = harmless;
+            if (!harmless) NetServer.Instance?.MobEvent(MobEv.Bolt, 0, from, velocity);   // friends see it fly
             go.transform.rotation = Quaternion.LookRotation(velocity);
         }
 
@@ -49,7 +52,6 @@ namespace Autonomia
             velocity.y -= 4f * dt;
             Vector3 p = transform.position, step = velocity * dt;
             int n = Mathf.Max(1, Mathf.CeilToInt(step.magnitude / 0.25f));
-            var player = gm.Player;
             for (int i = 1; i <= n; i++)
             {
                 Vector3 q = p + step * (i / (float)n);
@@ -60,17 +62,23 @@ namespace Autonomia
                     life = Mathf.Min(life, 3f);
                     return;
                 }
-                Vector3 pp = player.transform.position;
-                if (q.x > pp.x - 0.35f && q.x < pp.x + 0.35f && q.z > pp.z - 0.35f && q.z < pp.z + 0.35f && q.y > pp.y && q.y < pp.y + 1.85f)
-                {
-                    player.Health.Hit(Damage, q - velocity.normalized, 3f);
-                    Destroy(gameObject);
-                    return;
-                }
+                if (HitsPlayer(q)) { Destroy(gameObject); return; }
             }
             transform.position = p + step;
             transform.rotation = Quaternion.LookRotation(velocity);
         }
+
+        /// <summary>Did it reach a player? The host's bolt hurts the host or a friend; a joined game's copy just stops at us.</summary>
+        bool HitsPlayer(Vector3 q)
+        {
+            if (harmless) return Inside(q, GameManager.Instance.Player.transform.position);
+            foreach (var who in WorldPlayers.All())
+                if (Inside(q, who.Feet)) { WorldPlayers.Hit(who, Damage, q - velocity.normalized, 3f); return true; }
+            return false;
+        }
+
+        static bool Inside(Vector3 q, Vector3 feet) =>
+            q.x > feet.x - 0.35f && q.x < feet.x + 0.35f && q.z > feet.z - 0.35f && q.z < feet.z + 0.35f && q.y > feet.y && q.y < feet.y + 1.85f;
     }
 
     /// <summary>The bomber's explosion: a quick orange ball that swells and fades, and a few sparks. Breaks no blocks.</summary>

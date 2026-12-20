@@ -70,6 +70,7 @@ namespace Autonomia
             yield return null;
             if (File.Exists(DoneFile)) File.Delete(DoneFile);
             if (File.Exists(HostFile)) File.Delete(HostFile);
+            if (File.Exists(MobsFile)) File.Delete(MobsFile);
             foreach (var old in SaveSystem.List().Where(w => w.Name == "mptest-temp")) SaveSystem.Delete(old);
             var info = SaveSystem.Create("mptest-temp", 4242);
             gm.OpenWorld(info);
@@ -135,6 +136,7 @@ namespace Autonomia
                 if (!sawCrate && crate != null && crate.Slots.Any(s => s.id == (ushort)BlockType.Planks)) { sawCrate = true; Pass("planks in the host's crate"); }
                 var kiln = Machines.Instance.Get(Kiln);
                 if (!sawKilnRun && kiln != null && (kiln.Progress > 0f || !kiln.Slots[2].IsEmpty)) { sawKilnRun = true; Pass("the host's kiln smelts the client's log"); }
+                HostFight(p);
                 yield return new WaitForSeconds(0.2f);
             }
             VoxelWorld.BlockSet -= watch;
@@ -146,6 +148,9 @@ namespace Autonomia
             if (!sawKilnRun) Fail("the host's kiln smelts the client's log");
             if (!sawLeave) Fail("host kept the client's inventory when it left");
             if (!sawRejoin) Fail("client rejoined");
+            if (!arena) Fail("host built a yard with a goblin and a chicken next to the far client");
+            if (!sawHunt) Fail("the host's goblin goes after the client, the nearest player");
+            if (!sawHurt) Fail("the host took health off the client");
             if (File.Exists(DoneFile)) Debug.Log("[MPTest] client says: " + File.ReadAllText(DoneFile).Trim());
             LogFrames();
 
@@ -310,6 +315,7 @@ namespace Autonomia
                 yield return null;
             }
             yield return new WaitForSeconds(1f);
+            yield return Fight(world, inv);
         }
 
         /// <summary>Samples where the drop is drawn every frame while it falls and logs how smooth that was.</summary>
@@ -341,6 +347,109 @@ namespace Autonomia
         // No big jump, and drawn somewhere new on most frames (a slow game) or on very many (a fast one). Before the fix: 1 or 2 jumps of 0.3 to 0.6 m.
         bool Smooth => LastDrop.maxStep < 0.25f && LastDrop.moves >= 4 && (LastDrop.share > 0.6f || LastDrop.moves >= 100);
 
+
+        static string MobsFile => Path.Combine(Dir, "mobs.txt");
+
+        /// <summary>
+        /// Far from the host: the host builds a small stone yard here with a goblin warrior and a chicken. The goblin must
+        /// come after the client (the nearest player), hurt it, and the client kills both through the host; the chicken's
+        /// meat lands on the ground where the client can see and pick it up.
+        /// </summary>
+        IEnumerator Fight(VoxelWorld world, Inventory inv)
+        {
+            var feet = gm.Player.transform.position;
+            var c = new Vector3Int(Mathf.FloorToInt(feet.x), Mathf.FloorToInt(feet.y + 0.2f), Mathf.FloorToInt(feet.z));
+            File.WriteAllText(MobsFile, c.x + ";" + c.y + ";" + c.z);
+            yield return Until(() => world.GetBlock(c.x + 6, c.y - 1, c.z + 6) == BlockType.Stone && world.GetBlock(c.x - 6, c.y - 1, c.z - 6) == BlockType.Stone, 10f);
+            gm.Player.Teleport(c + new Vector3(0.5f, 0.01f, 0.5f));
+
+            Goblin goblin = null;
+            Chicken chicken = null;
+            yield return Until(() => (goblin = Goblin.All.FirstOrDefault(g => g != null && g.Remote)) != null &&
+                                     (chicken = Chicken.All.FirstOrDefault(x => x != null && x.Remote)) != null, 10f);
+            Check(goblin != null && chicken != null, "client sees a goblin and a chicken far from the host");
+            if (goblin == null || chicken == null) yield break;
+
+            float startDist = Vector3.Distance(goblin.transform.position, gm.Player.transform.position);
+            yield return Until(() => goblin != null && Vector3.Distance(goblin.transform.position, gm.Player.transform.position) < 2.2f, 10f);
+            Check(goblin != null && Vector3.Distance(goblin.transform.position, gm.Player.transform.position) < 2.2f,
+                $"the goblin chases the client (from {startDist:0.0} blocks away)");
+            yield return Until(() => gm.Player.Health.Current < PlayerHealth.Max, 6f);
+            Check(gm.Player.Health.Current < PlayerHealth.Max, "the goblin hurt the client (health " + gm.Player.Health.Current + " of " + PlayerHealth.Max + ")");
+
+            // Kill it with the sword the host gave us.
+            yield return Until(() => inv.CountOf((ushort)ItemId.IronSword) > 0, 5f);
+            Select(inv, (ushort)ItemId.IronSword);
+            float end = Time.realtimeSinceStartup + 10f;
+            while (goblin != null && Time.realtimeSinceStartup < end)
+            {
+                var to = goblin.transform.position - gm.Player.transform.position;
+                if (to.magnitude > 2.5f) gm.Player.Teleport(goblin.transform.position - to.normalized * 1.5f);   // pushed back by its hits
+                NetClient.SendAct(ActKind.HitMob, new Vector3Int(goblin.NetId, 0, 0), Vector3Int.zero, false);
+                yield return new WaitForSeconds(0.5f);
+            }
+            Check(goblin == null, "client killed the goblin");
+
+            // And the chicken: two hits.
+            int meat = inv.CountOf((ushort)ItemId.RawChicken);
+            yield return Until(() => chicken == null || NetClient.Instance.MobCount > 0, 1f);
+            Vector3 lastSeen = chicken != null ? chicken.transform.position : Vector3.zero;
+            end = Time.realtimeSinceStartup + 10f;
+            while (chicken != null && Time.realtimeSinceStartup < end)
+            {
+                lastSeen = chicken.transform.position;
+                gm.Player.Teleport(lastSeen + new Vector3(1.2f, 0.01f, 0f));
+                yield return new WaitForSeconds(0.2f);
+                if (chicken == null) break;
+                NetClient.SendAct(ActKind.HitMob, new Vector3Int(chicken.NetId, 1, 0), Vector3Int.zero, false);
+                yield return new WaitForSeconds(0.5f);
+            }
+            Check(chicken == null, "client killed the chicken");
+            // The meat lands where it died (the goblin's loot may lie close by too): look there, then walk over it.
+            Vector3 drop = default;
+            yield return Until(() => DroppedItems.DrawnNear(lastSeen, 1.5f, out drop) || inv.CountOf((ushort)ItemId.RawChicken) > meat, 5f);
+            Check(DroppedItems.DrawnNear(lastSeen, 1.5f, out drop) || inv.CountOf((ushort)ItemId.RawChicken) > meat, "the chicken's meat lies on the ground where the client sees it");
+            end = Time.realtimeSinceStartup + 8f;
+            while (inv.CountOf((ushort)ItemId.RawChicken) <= meat && Time.realtimeSinceStartup < end)
+            {
+                if (DroppedItems.DrawnNear(lastSeen, 2f, out drop)) gm.Player.Teleport(drop + new Vector3(0f, 0.01f, 0f));
+                yield return new WaitForSeconds(0.5f);
+            }
+            Check(inv.CountOf((ushort)ItemId.RawChicken) > meat, "client picked up the meat (" + inv.CountOf((ushort)ItemId.RawChicken) + ")");
+        }
+
+        // Host side of the fight.
+        Goblin testGoblin;
+        bool arena, sawHunt, sawHurt;
+
+        void HostFight(PlayerState p)
+        {
+            if (p == null) return;
+            if (!arena && File.Exists(MobsFile))
+            {
+                arena = true;
+                var f = File.ReadAllText(MobsFile).Split(';');
+                var c = new Vector3Int(int.Parse(f[0]), int.Parse(f[1]), int.Parse(f[2]));
+                var world = gm.World;
+                world.BeginBatch();
+                for (int dx = -6; dx <= 6; dx++)
+                    for (int dz = -6; dz <= 6; dz++)
+                    {
+                        world.SetBlock(c.x + dx, c.y - 1, c.z + dz, BlockType.Stone);
+                        for (int dy = 0; dy < 4; dy++) world.SetBlock(c.x + dx, c.y + dy, c.z + dz, BlockType.Air);
+                    }
+                world.EndBatch();
+                testGoblin = Goblin.Spawn(GoblinKind.Warrior, c + new Vector3(5.5f, 0.01f, 0.5f));
+                Chicken.Spawn(c + new Vector3(-2.5f, 0f, 3.5f), 77);
+                p.Inventory.Add(ItemStack.Of(ItemId.IronSword, 1));
+                Pass("host built a yard with a goblin and a chicken next to the far client");
+            }
+            if (!arena || p == null) return;
+            float hostDist = Vector3.Distance(testGoblin != null ? testGoblin.transform.position : Vector3.zero, gm.Player.transform.position);
+            if (!sawHunt && testGoblin != null && testGoblin.Hunting && Vector3.Distance(testGoblin.transform.position, p.Position) < 2.5f)
+            { sawHunt = true; Pass($"the host's goblin goes after the client, the nearest player (the host is {hostDist:0} blocks away)"); }
+            if (!sawHurt && p.Health < PlayerHealth.Max) { sawHurt = true; Pass("the host took health off the client (" + p.Health + ")"); }
+        }
         static int TopSolid(VoxelWorld world, int x, int z)
         {
             for (int y = WorldSettings.Height - 1; y > 0; y--)

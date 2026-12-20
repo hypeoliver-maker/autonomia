@@ -31,22 +31,34 @@ namespace Autonomia
         {
             if (gm == null || gm.World == null || gm.World.Generator == null) return;
             if (gm.World.Seed != lastSeed) { ClearChickens(); lastSeed = gm.World.Seed; }
-            if (!gm.InGame || Net.IsClient) { ClearChickens(); return; }   // none behind the title screen; chickens live on the host only for now (Net/)
+            if (!gm.InGame || Net.IsClient) { ClearChickens(); return; }   // none behind the title screen; chickens live on the host, joined games show copies (Net/NetClient.cs)
 
             timer -= Time.deltaTime;
             if (timer > 0f) return;
             timer = 1.5f;
 
-            Vector3 p = gm.Player.transform.position;
+            // Every player gets chickens around them (the host's own and each joined friend, Net/WorldPlayers.cs);
+            // a chicken goes only when it is far from all of them.
+            var everyone = WorldPlayers.All();
             for (int i = chickens.Count - 1; i >= 0; i--)
             {
                 if (chickens[i] == null) { chickens.RemoveAt(i); continue; }
-                Vector3 d = chickens[i].transform.position - p;
-                d.y = 0f;
-                if (d.sqrMagnitude > DespawnDist * DespawnDist) { Destroy(chickens[i].gameObject); chickens.RemoveAt(i); }
+                if (WorldPlayers.NearestFlat(everyone, chickens[i].transform.position) > DespawnDist) { Destroy(chickens[i].gameObject); chickens.RemoveAt(i); }
             }
-            if (chickens.Count < MaxChickens) TrySpawnGroup(p);
+            cap = MaxChickens * everyone.Count;
+            foreach (var who in everyone)
+            {
+                int near = 0;
+                foreach (var c in chickens)
+                {
+                    Vector3 d = c.transform.position - who.Feet; d.y = 0f;
+                    if (d.sqrMagnitude <= DespawnDist * DespawnDist) near++;
+                }
+                if (near < MaxChickens && chickens.Count < cap) TrySpawnGroup(who.Feet);
+            }
         }
+
+        int cap = MaxChickens;
 
         void ClearChickens()
         {
@@ -63,7 +75,7 @@ namespace Autonomia
             int cz = Mathf.FloorToInt(player.z + Mathf.Sin(ang) * dist);
 
             int want = rng.Next(2, 5);
-            for (int i = 0; i < want && chickens.Count < MaxChickens; i++)
+            for (int i = 0; i < want && chickens.Count < cap; i++)
             {
                 int x = cx + rng.Next(-3, 4), z = cz + rng.Next(-3, 4);
                 BlockType surface; int y;

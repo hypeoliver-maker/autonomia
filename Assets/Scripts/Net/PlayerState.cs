@@ -38,6 +38,8 @@ namespace Autonomia
         public float NextEntitySync;
         public bool PebbleClick;          // a right click was used up by Use (no placing until the button is pressed again)
         public bool Welcomed;
+        /// <summary>Host: when an enemy last hurt this friend (half a second of safety after a hit, as for the host).</summary>
+        public float LastHurt = -10f;
         /// <summary>Host: the drops this friend has been told about, as last sent (only changes are sent).</summary>
         public readonly System.Collections.Generic.Dictionary<int, (Vector3 pos, int count, ushort item)> SentDrops =
             new System.Collections.Generic.Dictionary<int, (Vector3, int, ushort)>();

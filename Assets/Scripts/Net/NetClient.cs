@@ -51,9 +51,12 @@ namespace Autonomia
             Register(m, Msg.Vitals, OnVitals);
             Register(m, Msg.Clock, OnClock);
             Register(m, Msg.Drops, OnDrops);
+            Register(m, Msg.Mobs, OnMobs);
+            Register(m, Msg.MobEvent, OnMobEvent);
+            Register(m, Msg.Hurt, OnHurt);
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops };
+        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.Mobs, Msg.MobEvent, Msg.Hurt };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
@@ -74,6 +77,7 @@ namespace Autonomia
             if (m != null) foreach (var n in Names) m.UnregisterNamedMessageHandler(n);
             foreach (var a in avatars.Values) if (a != null) UnityEngine.Object.Destroy(a.gameObject);
             avatars.Clear();
+            ClearMobs();
             if (Instance == this) Instance = null;
         }
 
@@ -319,6 +323,93 @@ namespace Autonomia
             else clockOffset = System.Math.Max(off, clockOffset - 0.0005);
         }
 
+
+        // ---- goblins and chickens -----------------------------------------------------------------------
+
+        readonly Dictionary<int, Component> mobs = new Dictionary<int, Component>();
+        readonly HashSet<int> mobsSeen = new HashSet<int>();
+        readonly List<int> mobsGone = new List<int>();
+
+        /// <summary>The goblins and chickens shown here (copies of the host's; for tests).</summary>
+        public int MobCount => mobs.Count;
+
+        void OnMobs(BinaryReader r)
+        {
+            double t = r.ReadDouble();
+            SeeHostTime(t);
+            int n = r.ReadByte();
+            mobsSeen.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                int id = r.ReadInt32();
+                byte kind = r.ReadByte();
+                var pos = r.ReadVector3();
+                float yaw = r.ReadSingle();
+                byte flags = r.ReadByte(), health = r.ReadByte(), fuse = r.ReadByte();
+                mobsSeen.Add(id);
+                mobs.TryGetValue(id, out var m);
+                if (m == null)
+                {
+                    m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, 2), id, pos);
+                    mobs[id] = m;
+                }
+                if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f);
+                else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0);
+            }
+            // Out of range, despawned or killed on the host: gone here too.
+            mobsGone.Clear();
+            foreach (var kv in mobs) if (!mobsSeen.Contains(kv.Key)) mobsGone.Add(kv.Key);
+            foreach (var id in mobsGone) RemoveMob(id);
+        }
+
+        void RemoveMob(int id)
+        {
+            if (mobs.TryGetValue(id, out var m) && m != null) UnityEngine.Object.Destroy(m.gameObject);
+            mobs.Remove(id);
+        }
+
+        void ClearMobs()
+        {
+            foreach (var m in mobs.Values) if (m != null) UnityEngine.Object.Destroy(m.gameObject);
+            mobs.Clear();
+        }
+
+        void OnMobEvent(BinaryReader r)
+        {
+            var kind = (MobEv)r.ReadByte();
+            int id = r.ReadInt32();
+            var at = r.ReadVector3();
+            var extra = r.ReadVector3();
+            mobs.TryGetValue(id, out var m);
+            switch (kind)
+            {
+                case MobEv.Hurt:
+                    if (m is Goblin g) g.RemoteHurt();
+                    else if (m is Chicken c) c.RemoteHurt();
+                    break;
+                case MobEv.Died:
+                    if (m is Goblin) Sfx.GoblinDie(at + Vector3.up);
+                    else Sfx.ChickenHurt(at + Vector3.up * 0.3f);
+                    RemoveMob(id);
+                    break;
+                case MobEv.Blast:
+                    Blast.Show(at);
+                    RemoveMob(id);
+                    break;
+                case MobEv.Bolt:
+                    Bolt.Fire(at, extra, true);   // only to see and dodge: the host's bolt does the damage
+                    break;
+            }
+        }
+
+        /// <summary>An enemy hit us (the host decided): the hit, the red flash and the push back, as in single player.</summary>
+        void OnHurt(BinaryReader r)
+        {
+            int points = r.ReadInt32();
+            var from = r.ReadVector3();
+            float push = r.ReadSingle();
+            GameManager.Instance.Player?.Health.Hit(points, from, push, true);
+        }
         /// <summary>Names over the other players' heads.</summary>
         public void DrawNames() { foreach (var a in avatars.Values) if (a != null) a.DrawName(); }
     }

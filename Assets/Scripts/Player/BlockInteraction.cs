@@ -116,7 +116,7 @@ namespace Autonomia
         {
             var world = VoxelWorld.Instance;
             if (world == null || p.Dead) return;
-            if (kind != ActKind.UseAir && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
+            if (kind != ActKind.UseAir && kind != ActKind.HitMob && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
             // This component's own state belongs to the host's player: keep it and put it back afterwards.
             bool savedPebble = pebbleClick;
             float savedCooldown = cooldown, savedMessage = messageCooldown, savedSwing = SwingTimer;
@@ -150,6 +150,9 @@ namespace Autonomia
                             break;
                         case ActKind.Place:
                             if (!p.PebbleClick) Place(world, cell, before, false);
+                            break;
+                        case ActKind.HitMob:
+                            if (cell.x > 0) RemoteHitMob(p, cell.x, cell.y);
                             break;
                         case ActKind.UseAir:
                             UseItemInAir();
@@ -568,14 +571,21 @@ namespace Autonomia
                 best = g; bestT = t;
             }
             if (best == null) return false;
-            ushort held = gm.Inventory.SelectedId;
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
+            // A joined friend hits the goblin it sees; the host checks the reach and does the rest (RunRemote, HitMob).
+            if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(best.NetId, 0, 0), Vector3Int.zero, false);
+            else StrikeGoblin(best, dir);
+            return true;
+        }
+
+        void StrikeGoblin(Goblin g, Vector3 dir)
+        {
+            ushort held = gm.Inventory.SelectedId;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
-            best.Hurt(Combat.WeaponDamage(held), knock);
+            g.Hurt(Combat.WeaponDamage(held), knock);
             if (!Dev && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 ToolBroke(held);
-            return true;
         }
 
         bool TryHitChicken(Vector3 origin, Vector3 dir, float maxDist)
@@ -594,9 +604,32 @@ namespace Autonomia
             if (best == null) return false;
             hitCooldown = 0.35f;
             SwingTimer = 0.25f;
-            if (best.Hit() && !Dev)
-                DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, best.transform.position + Vector3.up * 0.3f);
+            if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(best.NetId, 1, 0), Vector3Int.zero, false);
+            else StrikeChicken(best);
             return true;
+        }
+
+        void StrikeChicken(Chicken c)
+        {
+            if (c.Hit() && !Dev)
+                DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, c.transform.position + Vector3.up * 0.3f);
+        }
+
+        /// <summary>Host: a friend hit goblin or chicken number id (kind 0 goblin, 1 chicken) that it saw within reach.</summary>
+        void RemoteHitMob(PlayerState p, int id, int kind)
+        {
+            // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
+            const float Slack = 2.5f;
+            if (kind == 0)
+            {
+                var g = Goblin.All.Find(x => x != null && x.NetId == id);
+                if (g != null && Vector3.Distance(p.Eye, g.transform.position + Vector3.up * 0.9f) <= Combat.AttackReach + Slack) StrikeGoblin(g, p.Look);
+            }
+            else
+            {
+                var c = Chicken.All.Find(x => x != null && x.NetId == id);
+                if (c != null && Vector3.Distance(p.Eye, c.transform.position + Vector3.up * 0.35f) <= Reach + Slack) StrikeChicken(c);
+            }
         }
 
         // ---- right mouse --------------------------------------------------------------------

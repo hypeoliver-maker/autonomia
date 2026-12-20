@@ -25,7 +25,7 @@ namespace Autonomia
 
         public const int MaxPlayers = 4;
         public const ushort DefaultPort = 7777;
-        public const string Version = "mp2";   // host and client must match (change when the protocol changes)
+        public const string Version = "mp3";   // host and client must match (change when the protocol changes)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -64,10 +64,16 @@ namespace Autonomia
         public const string Open = "s.open";       // the host opened a panel for you (crafting table, crate, machine)
         public const string Vitals = "s.vitals";   // food eaten, healing, crafting tiredness
         public const string Clock = "s.clock";     // time of day, weather and world time
-        public const string Drops = "s.drops";     // items lying on the ground near you
+        public const string Drops = "s.drops";     // items lying on the ground near you (only what changed)
+        public const string Mobs = "s.mobs";       // goblins and chickens near you: where they are and what they do (20 per second)
+        public const string MobEvent = "s.mobev";  // a goblin or chicken was hurt or died, a bomber blew up, a bolt was fired
+        public const string Hurt = "s.hurt";       // an enemy hit you (the host decides)
     }
 
-    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6 }
+    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7 }
+
+    /// <summary>Something that happened to a goblin or chicken (s.mobev): sounds, flashes and effects on joined games.</summary>
+    public enum MobEv : byte { Hurt = 1, Died = 2, Blast = 3, Bolt = 4 }
 
     /// <summary>Small binary writer and reader helpers for the messages (payloads travel as byte arrays).</summary>
     public static class NetIO
