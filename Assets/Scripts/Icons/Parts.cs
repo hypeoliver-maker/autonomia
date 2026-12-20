@@ -152,12 +152,12 @@ namespace Autonomia
                 }
             }
 
-            void Winding(bool tin, bool dense)
+            void Winding(bool tin, bool dense, bool gold = false)
             {
                 int rim=tin?0xb76839:0x767c86;
-                int shine=tin?0xf9fcff:dense?0xfbb055:0xffcb89;
-                int wire=tin?0xb9d3dc:dense?0xc25225:0xe37c3f;
-                int shade=tin?0x647e9c:0x81412c;
+                int shine=gold?0xffef89:tin?0xf9fcff:dense?0xfbb055:0xffcb89;
+                int wire=gold?0xdc9020:tin?0xb9d3dc:dense?0xc25225:0xe37c3f;
+                int shade=gold?0x874719:tin?0x647e9c:0x81412c;
                 Box(3,8,26,16,Edge);
                 Box(4,8,24,14,rim);
                 Box(5,8,22,2,0xdfd7bd);
@@ -210,6 +210,17 @@ namespace Autonomia
                         Metal(name=="RefinedIronPlate",0x26344d,0x3c5174,0x687ea0,0x99b0d1,0xd1e4ff); break;
                     case "ThinCarbonPlating": Metal(true,0x171a20,0x252930,0x393e47,0x505867,0x8996a3); break;
                     case "IndustrialCircuit": CircuitBoard(0x763e27,0xe5a553,0xffdd8d); break;
+                    // Grid monitor parts (placeholders in the style of their neighbours).
+                    case "BauxiteIngot": case "BauxitePlate":
+                        Metal(name=="BauxitePlate",0x5e2a17,0x8c4326,0xb8653a,0xd98a5a,0xf7c29a); break;
+                    case "GoldCoil": Winding(false,false,true); break;
+                    case "BauxiteCasing":
+                        Face(0x8c4326,3,10,16,4,29,10,29,23,16,29,3,23);
+                        Face(0xd98a5a,3,10,16,4,29,10,16,16);
+                        Face(0x5e2a17,16,16,29,10,29,23,16,29);
+                        Face(0x202734,6,13,13,16,13,24,6,21);
+                        Face(0xb8653a,19,17,26,14,26,20,19,23);
+                        Box(6,12,3,1,Glint); Box(11,23,2,1,Glint); break;
                     case "BronzeCasing":
                         Face(0x97552b,3,10,16,4,29,10,29,23,16,29,3,23);
                         Face(0xf1bd71,3,10,16,4,29,10,16,16);

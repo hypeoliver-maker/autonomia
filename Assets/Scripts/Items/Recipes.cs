@@ -201,6 +201,15 @@ namespace Autonomia
             Shaped(1, B(BlockType.IngotSmasher), 1, new[] { "PEP", "GMG", ".A." },
                 'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing), 'A', B(BlockType.Anvil));
 
+            // ---- tier 2: the grid monitor (Machines/GridMonitor.cs; it only reads its network) ----
+            // Bauxite plate casing: 8 bauxite plates around a stick, like the bronze casing.
+            Shaped(2, I(ItemId.BauxiteCasing), 1, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.BauxitePlate), 'S', I(ItemId.Stick));
+            // Gold coil: 4 gold plates around a copper coil (gold is rare: 2-4 ore a vein).
+            Shaped(2, I(ItemId.GoldCoil), 1, new[] { ".G.", "GCG", ".G." }, 'G', I(ItemId.GoldPlate), 'C', I(ItemId.CopperCoil));
+            // Oliver: 1 bauxite plate casing, 1 industrial electronic circuit, 1 gold coil and 6 refined iron plates.
+            Shaped(2, B(BlockType.GridMonitor), 1, new[] { "PEP", "PMP", "PGP" },
+                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'M', I(ItemId.BauxiteCasing), 'G', I(ItemId.GoldCoil));
+
             // ---- smelting (clay kiln and electric furnace) ----
             // Every dust smelts into its ingot (coal dust has no ingot). Same heat as the ore; refined iron costs more.
             Smelt(I(ItemId.IronDust), I(ItemId.IronIngot), heat: 1f);
@@ -217,6 +226,7 @@ namespace Autonomia
             Smelt(B(BlockType.Cactus), I(ItemId.CactusSubstance), heat: 0.6f);   // desert cactus -> waterproofing for pipes
             Smelt(I(ItemId.IronPebble), I(ItemId.IronIngot), heat: 1f);
             Smelt(B(BlockType.GoldOre), I(ItemId.GoldIngot), heat: 1f);
+            Smelt(B(BlockType.BauxiteOre), I(ItemId.BauxiteIngot), heat: 1f);   // like iron (bauxite behaves like iron)
             Smelt(I(ItemId.IronOreChunk), I(ItemId.IronIngot), heat: 1f);
             Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot), heat: 0.8f);
             Smelt(I(ItemId.TinOreChunk), I(ItemId.TinIngot), heat: 0.6f);

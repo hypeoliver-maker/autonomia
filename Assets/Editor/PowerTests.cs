@@ -529,7 +529,7 @@ namespace Autonomia.EditorTools
             }
 
             // ---- blocks are complete -------------------------------------------------------------
-            foreach (var b in new[] { BlockType.IndustrialBatteryBox, BlockType.Crank, BlockType.Macerator, BlockType.IngotSmasher, BlockType.IndustrialSolarPanel, BlockType.Grinder })
+            foreach (var b in new[] { BlockType.IndustrialBatteryBox, BlockType.Crank, BlockType.Macerator, BlockType.IngotSmasher, BlockType.IndustrialSolarPanel, BlockType.Grinder, BlockType.GridMonitor })
             {
                 bool tiles = true;
                 for (int f = 0; f < 4; f++) tiles &= BlockInfo.Tile(b, f) >= 0 && BlockInfo.Tile(b, f) < BlockInfo.TileCount;
@@ -537,8 +537,132 @@ namespace Autonomia.EditorTools
                       ItemInfo.Name((ushort)b) + " is a working block (entity, textures, icon)", $"tiles {BlockInfo.Tile(b, 0)}/{BlockInfo.Tile(b, 2)} of {BlockInfo.TileCount}");
             }
 
+            GridMonitorChecks();
             ProgressionCheck();
         }
+
+        /// <summary>
+        /// The grid monitor: its recipe and parts, the three sections adding up to the grid line in every case (surplus,
+        /// short of power, on batteries), that it never changes the grid, and that the report a joined friend gets is the same.
+        /// </summary>
+        static void GridMonitorChecks()
+        {
+            report.Append("Grid monitor:\n");
+            var R = ItemId.RefinedIronPlate;
+            Check(Makes(Craft(3, R, ItemId.IndustrialCircuit, R, R, ItemId.BauxiteCasing, R, R, ItemId.GoldCoil, R), BlockType.GridMonitor, 1),
+                  "grid monitor: a bauxite plate casing, an industrial circuit, a gold coil and 6 refined iron plates", "PEP / PMP / PGP");
+            var B = ItemId.BauxitePlate;
+            Check(Makes(Craft(3, B, B, B, B, ItemId.Stick, B, B, B, B), ItemId.BauxiteCasing, 1), "bauxite plate casing: 8 bauxite plates around a stick, like the bronze casing", "recipe matches");
+            Check(Makes(Craft(3, null, ItemId.GoldPlate, null, ItemId.GoldPlate, ItemId.CopperCoil, ItemId.GoldPlate, null, ItemId.GoldPlate), ItemId.GoldCoil, 1),
+                  "gold coil: 4 gold plates around a copper coil", "recipe matches");
+            Check(Recipes.SmeltFor((ushort)BlockType.BauxiteOre)?.Output == (ushort)ItemId.BauxiteIngot && Anvil.Plate((ushort)ItemId.BauxiteIngot) == ItemId.BauxitePlate &&
+                  Machines.ProcessResult(BlockType.IngotSmasher, (ushort)ItemId.BauxiteIngot, out var smashed, out _) && smashed == (ushort)ItemId.BauxitePlate,
+                  "bauxite ore smelts into an ingot; the anvil and the ingot smasher make the plate", "smelt + anvil + smasher");
+            Check(Machines.IsPowerBlock(BlockType.GridMonitor) && Machines.IsEntityBlock(BlockType.GridMonitor) && ItemIcons.TryGet((ushort)BlockType.GridMonitor, out _) &&
+                  ItemBook.Catalogue().Contains((ushort)BlockType.GridMonitor), "the grid monitor joins power networks, has an icon and is in the item browser",
+                  $"tiles {BlockInfo.Tile(BlockType.GridMonitor, 0)}/{BlockInfo.Tile(BlockType.GridMonitor, 3)}/{BlockInfo.Tile(BlockType.GridMonitor, 2)} of {BlockInfo.TileCount}");
+
+            // A network with everything: generator, solar, industrial solar, two batteries, two furnaces (one idle), a macerator.
+            BlockEntity mon = null;
+            BlockEntity Build(Vector3Int p, bool withMonitor, float batteryWh, bool coal)
+            {
+                var gen = Put(p, BlockType.Generator);
+                if (coal) gen.Slots[0] = ItemStack.Of(ItemId.Coal, 4);
+                Put(p + new Vector3Int(1, 0, 0), BlockType.SolarPanel);
+                Put(p + new Vector3Int(2, 0, 0), BlockType.IndustrialSolarPanel);
+                Put(p + new Vector3Int(0, 0, 1), BlockType.BatteryBox).Energy = batteryWh;
+                Put(p + new Vector3Int(1, 0, 1), BlockType.IndustrialBatteryBox).Energy = batteryWh;
+                Put(p + new Vector3Int(2, 0, 1), BlockType.ElectricFurnace).Slots[0] = ItemStack.Of(ItemId.CopperOreChunk, 64);
+                Put(p + new Vector3Int(3, 0, 1), BlockType.ElectricFurnace);   // nothing to smelt: idle
+                Put(p + new Vector3Int(3, 0, 0), BlockType.Macerator).Slots[0] = ItemStack.Of(ItemId.IronOreChunk, 64);
+                if (withMonitor) mon = Put(p + new Vector3Int(0, 1, 0), BlockType.GridMonitor);
+                return gen;
+            }
+            void Totals(GridReport g, string when)
+            {
+                Check(g.connected && Near(g.ProducedW, g.supplyW, 0.001f) && Near(g.UsedW, g.deliveredW, 0.001f) && Near(g.HeldWh, g.storedWh, 0.001f) &&
+                      Near(g.HoldableWh, g.storageWh, 0.001f) && Near(Wanted(g), g.demandW, 0.001f),
+                      "grid monitor totals match the grid line " + when,
+                      $"made {g.ProducedW:0.0} / supply {g.supplyW:0.0} W, used {g.UsedW:0.0} / delivered {g.deliveredW:0.0} W, wanted {Wanted(g):0} / demand {g.demandW:0} W, " +
+                      $"stored {g.HeldWh:0.00} / {g.storedWh:0.00} Wh of {g.storageWh:0} Wh");
+            }
+            {
+                var p = NextSite();
+                Build(p, true, 100f, true);
+                Run(2f);
+                var g = machines.GridReportFor(mon, true);
+                var n = mon.Net;
+                Check(g.supplyW == n.SupplyW && g.demandW == n.DemandW && g.deliveredW == n.DeliveredW && g.storedWh == n.StoredWh && g.storageWh == n.StorageWh,
+                      "the grid monitor's grid line is the network's own numbers", $"Supply {g.supplyW:0} W  Demand {g.demandW:0} W  Delivered {g.deliveredW:0} W");
+                Totals(g, "(surplus: batteries charging)");
+                string made = Lines(g.producers), used = Lines(g.consumers);
+                Check(made.Contains("Generator x1") && made.Contains("SolarPanel x1") && made.Contains("IndustrialSolarPanel x1") && g.storage.Count == 2 &&
+                      used.Contains("ElectricFurnace x1") && used.Contains("Macerator x1") && g.consumers.Exists(c => c.type == (byte)BlockType.ElectricFurnace && c.wantW == 0f),
+                      "production, storage and consumption list each machine (the idle furnace too)", $"made [{made}] stored [{Lines(g.storage)}] used [{used}]");
+                Check(g.storage.Exists(s => s.w > 0f) && g.storage.Exists(s => s.capacityWh == PowerSettings.IndustrialBatteryWh),
+                      "storage shows what each battery holds and that it is charging", string.Join(", ", g.storage.ConvertAll(s => $"{s.wh:0.00}/{s.capacityWh:0} Wh +{s.w:0} W")));
+            }
+            {
+                var p = NextSite();
+                Build(p, true, 0f, false);   // no coal, empty batteries: the sun only, short of power
+                Run(2f);
+                var g = machines.GridReportFor(mon, true);
+                Totals(g, "(short of power)");
+                Check(g.deliveredW < g.demandW && g.consumers.Exists(c => c.w > 0f && c.w < c.wantW), "short of power the machines show less than they asked for",
+                      string.Join(", ", g.consumers.ConvertAll(c => $"{(BlockType)c.type} {c.w:0}/{c.wantW:0} W")));
+            }
+            {
+                var p = NextSite();
+                Build(p, true, 300f, false);   // no coal, batteries carry it
+                Run(2f);
+                var g = machines.GridReportFor(mon, true);
+                Totals(g, "(on batteries)");
+                Check(g.storage.Exists(s => s.w < 0f), "storage shows a battery discharging", string.Join(", ", g.storage.ConvertAll(s => $"{s.w:0} W")));
+            }
+            {
+                var p = NextSite();
+                mon = Put(p, BlockType.GridMonitor);
+                Run(0.5f);
+                var g = machines.GridReportFor(mon, true);
+                Check(!g.connected && g.producers.Count == 0 && g.consumers.Count == 0, "a grid monitor on its own says it is not connected", $"connected {g.connected}");
+            }
+
+            // Never changes the grid: the same network with and without a monitor ends in exactly the same state.
+            {
+                var a = NextSite(); var b = NextSite();
+                var genA = Build(a, false, 100f, true);
+                var genB = Build(b, true, 100f, true);
+                Run(30f);
+                var fa = machines.Get(a + new Vector3Int(2, 0, 1)); var fb = machines.Get(b + new Vector3Int(2, 0, 1));
+                var ba = machines.Get(a + new Vector3Int(1, 0, 1)); var bb = machines.Get(b + new Vector3Int(1, 0, 1));
+                var ma = machines.Get(a + new Vector3Int(3, 0, 0)); var mb = machines.Get(b + new Vector3Int(3, 0, 0));
+                bool same = genA.Fuel == genB.Fuel && genA.Slots[0].count == genB.Slots[0].count && fa.Progress == fb.Progress && fa.Slots[1].count == fb.Slots[1].count &&
+                            ba.Energy == bb.Energy && ma.Progress == mb.Progress && ma.Slots[1].count == mb.Slots[1].count &&
+                            genA.Net.SupplyW == genB.Net.SupplyW && genA.Net.DemandW == genB.Net.DemandW && genA.Net.DeliveredW == genB.Net.DeliveredW;
+                Check(same, "the grid monitor only reads: the same grid with and without it runs exactly the same",
+                      $"furnace {fa.Progress:0.000}/{fb.Progress:0.000} s, battery {ba.Energy:0.0000}/{bb.Energy:0.0000} Wh, coal {genA.Slots[0].count}/{genB.Slots[0].count}");
+
+                // Multiplayer: the report travels as JSON with the panel contents; the friend's copy draws the same numbers.
+                var batch = new EntityBatch();
+                batch.list.Add(machines.ExportOne(mon));
+                batch.grids.Add(machines.BuildGridReport(mon, true));
+                var back = JsonUtility.FromJson<EntityBatch>(JsonUtility.ToJson(batch)).grids[0];
+                var host = batch.grids[0];
+                bool equal = back.supplyW == host.supplyW && back.demandW == host.demandW && back.deliveredW == host.deliveredW && back.storedWh == host.storedWh &&
+                             back.storageWh == host.storageWh && back.connected == host.connected && Lines(back.producers) == Lines(host.producers) &&
+                             Lines(back.storage) == Lines(host.storage) && Lines(back.consumers) == Lines(host.consumers) && back.UsedW == host.UsedW &&
+                             back.ProducedW == host.ProducedW && back.HeldWh == host.HeldWh && back.Pos == mon.Pos;
+                Check(equal, "the report a joined friend gets is the host's, number for number",
+                      $"{JsonUtility.ToJson(host).Length} bytes, Supply {back.supplyW:0} W, Demand {back.demandW:0} W, Delivered {back.deliveredW:0} W");
+                var own = machines.BuildGridReport(fb, false);
+                Check(!own.full && own.producers.Count == 0 && Near(own.selfW, fb.PowerW, 0.001f) && own.selfW > 0f,
+                      "a furnace's panel gets only its own power (no grid line)", $"{own.selfW:0} W of {own.selfWantW:0} W");
+            }
+        }
+
+        static float Wanted(GridReport g) { float t = 0f; foreach (var c in g.consumers) t += c.wantW; return t; }
+
+        static string Lines(List<GridEntry> lines) => string.Join(", ", lines.ConvertAll(l => (BlockType)l.type + " x" + l.count));
 
         static float furnaceWh(float seconds) => Mathf.Min(Machines.FurnaceW, Machines.BatteryRateW) * seconds / 3600f;
 
@@ -553,7 +677,7 @@ namespace Autonomia.EditorTools
             void Add(object o) => have.Add(o is ItemId i ? (ushort)i : (ushort)(BlockType)o);
             foreach (var o in new object[] { BlockType.Log, BlockType.RubberLog, BlockType.Clay, BlockType.Sand, BlockType.SoftStone, BlockType.Cactus, BlockType.Dirt,
                          ItemId.Flint, ItemId.Stick, ItemId.Coal, ItemId.IronOreChunk, ItemId.CopperOreChunk, ItemId.TinOreChunk, ItemId.IronPebble,
-                         ItemId.Cobaltine, ItemId.RawRubber, ItemId.Ruby, ItemId.RawChicken, ItemId.Berries })
+                         ItemId.Cobaltine, ItemId.RawRubber, ItemId.Ruby, ItemId.RawChicken, ItemId.Berries, BlockType.BauxiteOre, BlockType.GoldOre })
                 Add(o);
             bool Has(object o) => have.Contains(o is ItemId i ? (ushort)i : (ushort)(BlockType)o);
             for (bool grew = true; grew;)
@@ -582,7 +706,8 @@ namespace Autonomia.EditorTools
                          ItemId.RefinedIronDust, ItemId.BronzeIngot, ItemId.RefinedIronIngot, ItemId.BronzePlate, ItemId.RefinedIronPlate, ItemId.BronzeCasing,
                          ItemId.IndustrialCircuit, ItemId.ThinCarbonPlating, ItemId.ElectronicCircuit, BlockType.SolarPanel, BlockType.IndustrialSolarPanel,
                          BlockType.BatteryBox, BlockType.IndustrialBatteryBox, BlockType.Macerator, BlockType.IngotSmasher, BlockType.Quarry, BlockType.ItemPump,
-                         BlockType.FluidPump, ItemId.BasicDrill, ItemId.IndustrialDrill })
+                         BlockType.FluidPump, ItemId.BasicDrill, ItemId.IndustrialDrill,
+                         ItemId.BauxiteIngot, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.GoldCoil, BlockType.GridMonitor })
                 if (!Has(o)) missing.Add(o.ToString());
             Check(missing.Count == 0, "the whole chain can be made from what the world gives (no item needs itself)",
                   missing.Count == 0 ? have.Count + " things reachable" : "cannot be made: " + string.Join(", ", missing));

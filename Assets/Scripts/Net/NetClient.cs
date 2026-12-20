@@ -225,6 +225,7 @@ namespace Autonomia
                 if (Pending && gm.ScreenEntity != null && gm.ScreenEntity.Pos == new Vector3Int(s.x, s.y, s.z)) continue;
                 m.ApplySnapshot(s);
             }
+            if (batch.grids != null) foreach (var g in batch.grids) m.ApplyGridReport(g);   // grid monitor and power panels
         }
 
         void OnInv(BinaryReader r)

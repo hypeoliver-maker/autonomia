@@ -789,7 +789,7 @@ namespace Autonomia
             {
                 var n = Machines.Instance.NetworkAt(cell);
                 Message(n == null ? "Wire: not connected to any machine"
-                    : $"Network: {n.SupplyW:0} W made, {n.DemandW:0} W wanted, {n.StoredWh:0}/{n.StorageWh:0} Wh stored, carries up to {n.CapacityW:0} W");
+                    : $"Wire: connected, carries up to {n.CapacityW:0} W. A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
                 return true;
             }
             if (held == (ushort)ItemId.TreeTap)

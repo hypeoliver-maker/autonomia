@@ -27,6 +27,9 @@ namespace Autonomia
         public float FluidAmount;     // litres of it
         public bool Running;          // pumps: moved something in the last tick (sound and looks)
         internal PumpJob Job;         // item pump: the next item it will send (not saved)
+        // Power this tick, written by the grid tick only for the grid monitor and the panels to read (not saved).
+        // Makers: watts made; batteries: + charging, - discharging; machines: watts used. PowerWantW: peak or watts asked for.
+        public float PowerW, PowerWantW;
     }
 
     /// <summary>Power blocks joined by wire (or touching each other). Watts are worked out per network.</summary>
@@ -106,7 +109,8 @@ namespace Autonomia
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel ||
             t == BlockType.Grinder || t == BlockType.Crank || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
             t == BlockType.GroundPump || t == BlockType.Refinery || BlockInfo.IsBeacon(t) ||   // tier 2 oil (Machines/GroundPump.cs)
-            t == BlockType.ChunkTotem;   // keeps chunks loaded (Machines/ChunkTotem.cs)
+            t == BlockType.ChunkTotem ||   // keeps chunks loaded (Machines/ChunkTotem.cs)
+            t == BlockType.GridMonitor;    // shows its power network (Machines/GridMonitor.cs)
 
         /// <summary>Every placed block entity (read-only use: the light system looks for torches and lanterns here).</summary>
         public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
@@ -115,7 +119,7 @@ namespace Autonomia
             t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
             t == BlockType.ElectricFurnace || t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.FluidPump ||
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
-            t == BlockType.GroundPump;
+            t == BlockType.GroundPump || t == BlockType.GridMonitor;
 
         static int SlotCount(BlockType t)
         {
@@ -494,22 +498,24 @@ namespace Autonomia
             List<BlockEntity> pumps = null, processors = null;
             foreach (var e in n.Members)
             {
+                e.PowerW = e.PowerWantW = 0f;   // the grid monitor's numbers (written below, never read by the grid)
                 switch (e.Type)
                 {
                     case BlockType.SolarPanel:
                     case BlockType.IndustrialSolarPanel:
                         if (daylight < 0f) daylight = Daylight();
+                        e.PowerWantW = PeakSolarW(e.Type); e.PowerW = PeakSolarW(e.Type) * daylight;
                         solar += PeakSolarW(e.Type) * daylight;
                         break;
                     case BlockType.Generator: generators.Add(e); break;
                     case BlockType.ElectricFurnace:
-                        if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += FurnaceW; furnaces.Add(e); }
+                        if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += FurnaceW; furnaces.Add(e); e.PowerWantW = FurnaceW; }
                         else e.Progress = 0f;
                         break;
                     case BlockType.Macerator:
                     case BlockType.IngotSmasher:
                         // Like the furnace: asks for power only while it has work it can finish (Machines/Processing.cs).
-                        if (CanProcess(e)) { demand += ProcessW(e.Type); (processors ??= new List<BlockEntity>()).Add(e); }
+                        if (CanProcess(e)) { demand += ProcessW(e.Type); (processors ??= new List<BlockEntity>()).Add(e); e.PowerWantW = ProcessW(e.Type); }
                         else e.Progress = 0f;
                         break;
                     case BlockType.ItemPump:
@@ -517,7 +523,7 @@ namespace Autonomia
                     case BlockType.GroundPump:
                         // A pump only asks for power while it has something to move (see ItemTransport, FluidTransport).
                         float pumpW = PumpDemand(e, dt);
-                        if (pumpW > 0f) { demand += pumpW; (pumps ??= new List<BlockEntity>()).Add(e); }
+                        if (pumpW > 0f) { demand += pumpW; (pumps ??= new List<BlockEntity>()).Add(e); e.PowerWantW = pumpW; }
                         else e.Running = false;
                         break;
                     case BlockType.BatteryBox:
@@ -540,7 +546,8 @@ namespace Autonomia
                     g.Slots[0].count--;
                     if (g.Slots[0].count <= 0) g.Slots[0] = default;
                 }
-                if (g.Fuel > 0f) { g.Fuel -= dt; gen += GeneratorW; }
+                g.PowerWantW = GeneratorW;
+                if (g.Fuel > 0f) { g.Fuel -= dt; gen += GeneratorW; g.PowerW = GeneratorW; }
             }
 
             float supply = gen + solar;
@@ -557,6 +564,7 @@ namespace Autonomia
                     float capacity = CapacityWh(b.Type);
                     float w = Mathf.Min(surplus, RateW(b.Type), (capacity - b.Energy) * 3600f / dt);
                     b.Energy = Mathf.Min(capacity, b.Energy + w * dt / 3600f);
+                    b.PowerW = w;
                     surplus -= w;
                 }
             }
@@ -568,6 +576,7 @@ namespace Autonomia
                     if (deficit <= 0f) break;
                     float w = Mathf.Min(deficit, RateW(b.Type), b.Energy * 3600f / dt);
                     b.Energy = Mathf.Max(0f, b.Energy - w * dt / 3600f);
+                    b.PowerW = -w;
                     deficit -= w; fromBatteries += w;
                 }
                 delivered = Mathf.Min(supply + fromBatteries, cap);
@@ -582,6 +591,11 @@ namespace Autonomia
             // Short of power, macerators, ingot smashers and pumps (like furnaces) run slower instead of stopping.
             if (processors != null) foreach (var p in processors) RunProcessor(p, dt * share);
             if (pumps != null) foreach (var p in pumps) RunPump(p, dt * share);
+            // What each machine got, for the grid monitor: its share of what it asked for (these add up to the delivered power).
+            foreach (var f in furnaces) f.PowerW = f.PowerWantW * share;
+            if (processors != null) foreach (var p in processors) p.PowerW = p.PowerWantW * share;
+            if (pumps != null) foreach (var p in pumps) p.PowerW = p.PowerWantW * share;
+            foreach (var q in readyQuarries) q.PowerW *= share;
             n.SupplyW = supply; n.DemandW = requested; n.DeliveredW = delivered;
             n.StorageWh = storage;
             n.StoredWh = 0f;

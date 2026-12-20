@@ -84,6 +84,11 @@ namespace Autonomia
         GoldIngot,
         GoldPlate,
         RelicOfWar,        // 1 ruby, 3 gold plates, 2 refined iron: the heart of the chunk totem (Machines/ChunkTotem.cs)
+        // Grid monitor parts (Machines/GridMonitor.cs).
+        BauxiteIngot,      // smelted from bauxite ore
+        BauxitePlate,      // a bauxite ingot on the anvil or in the ingot smasher
+        BauxiteCasing,     // "Bauxite plate casing": 8 bauxite plates around a stick, like the bronze casing
+        GoldCoil,          // 4 gold plates around a copper coil
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -162,6 +167,10 @@ namespace Autonomia
                 case ItemId.GoldIngot: return "Gold ingot";
                 case ItemId.GoldPlate: return "Gold plate";
                 case ItemId.RelicOfWar: return "Relic of War";
+                case ItemId.BauxiteIngot: return "Bauxite ingot";
+                case ItemId.BauxitePlate: return "Bauxite plate";
+                case ItemId.BauxiteCasing: return "Bauxite plate casing";
+                case ItemId.GoldCoil: return "Gold coil";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -305,6 +314,10 @@ namespace Autonomia
                 case ItemId.ThinCarbonPlating: return new Color(0.10f, 0.10f, 0.12f);
                 case ItemId.Sapphire: return new Color(0.16f, 0.32f, 0.86f);
                 case ItemId.RelicOfWar: return new Color(0.62f, 0.12f, 0.20f);
+                case ItemId.BauxiteIngot: return new Color(0.78f, 0.45f, 0.28f);
+                case ItemId.BauxitePlate: return new Color(0.72f, 0.42f, 0.26f);
+                case ItemId.BauxiteCasing: return new Color(0.56f, 0.32f, 0.20f);
+                case ItemId.GoldCoil: return new Color(0.86f, 0.62f, 0.20f);
                 default: return Color.magenta;
             }
         }
@@ -379,6 +392,7 @@ namespace Autonomia
                 case BlockType.PumpPipe: return new Color(0.55f, 0.36f, 0.20f);
                 case BlockType.Refinery: return new Color(0.46f, 0.40f, 0.30f);
                 case BlockType.ChunkTotem: return new Color(0.55f, 0.20f, 0.22f);
+                case BlockType.GridMonitor: return new Color(0.30f, 0.42f, 0.40f);
                 default: return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }
         }
@@ -441,6 +455,10 @@ namespace Autonomia
                 case ItemId.ThinCarbonPlating: return "CP";
                 case ItemId.Sapphire: return "Sa";
                 case ItemId.RelicOfWar: return "RW";
+                case ItemId.BauxiteIngot: return "Al";
+                case ItemId.BauxitePlate: return "AlP";
+                case ItemId.BauxiteCasing: return "AC";
+                case ItemId.GoldCoil: return "GC";
             }
             if (IsBlock(id))
             {

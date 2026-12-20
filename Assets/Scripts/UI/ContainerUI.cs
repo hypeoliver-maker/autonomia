@@ -14,8 +14,8 @@ namespace Autonomia
     {
         // The crafting grids belong to the local player (Net/PlayerState.cs); every slot change goes through ContainerOps,
         // so in multiplayer the host does it too, for the real inventory.
-        static ItemStack[] grid2 => GameManager.Instance.Local.Grid2;
-        static ItemStack[] grid3 => GameManager.Instance.Local.Grid3;
+        static ItemStack[] grid2 => GameManager.Instance?.Local?.Grid2;   // null with no game (the batch checks)
+        static ItemStack[] grid3 => GameManager.Instance?.Local?.Grid3;
 
         static SlotArea AreaOf(ItemStack[] arr) =>
             arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : machine != null && arr == machine.Slots ? SlotArea.Machine : SlotArea.Bag;
@@ -54,6 +54,7 @@ namespace Autonomia
 
             void Collect(ItemStack[] grid)
             {
+                if (grid == null) return;
                 for (int i = 0; i < grid.Length; i++)
                 {
                     if (!grid[i].IsEmpty) pending.Add(grid[i]);
@@ -195,7 +196,7 @@ namespace Autonomia
             bool wide = type == BlockType.GoldCrate;
             float width = wide ? GoldColumns * GoldPitch + 40 : 508;
             float h = wide ? 378 + 9 * GoldPitch : type == BlockType.BronzeCrate ? 846 :
-                type == BlockType.Quarry ? 666 : 542;
+                type == BlockType.Quarry ? 666 : type == BlockType.GridMonitor ? 846 : 542;
             float sideSpace = wide && !ItemBook.Open ? 32 : 748;
             s = Mathf.Min(Screen.width / (width + sideSpace), Screen.height / Mathf.Max(766,h+32), 2.6f);
             Workshop.Begin(s);
@@ -213,7 +214,7 @@ namespace Autonomia
             bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
                 machine?.Type == BlockType.IndustrialSolarPanel || machine?.Type == BlockType.Macerator ||
                 machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery ||
-                machine?.Type == BlockType.FluidPump;
+                machine?.Type == BlockType.FluidPump || machine?.Type == BlockType.GridMonitor;
             bool powered = machine != null && Machines.IsPowerBlock(machine.Type);
             var accent = advanced ? Hex(0x865131) : powered ? Moss : Copper;
             if (machine?.Type==BlockType.IronCrate) accent=Hex(0x6985a2);
@@ -336,13 +337,75 @@ namespace Autonomia
                 Slot(At(area,1+i%columns*pitch,y+i/columns*pitch,pitch-2,pitch-2),slots,i,ref held,s);
         }
 
-        static void NetworkReadout(BlockEntity m,Rect r)
+        // ---- power: a machine's own power, and the grid monitor (Machines/GridMonitor.cs) -------------------
+        // The grid line (supply, demand, delivered) is only on the grid monitor; other power panels show their own power.
+
+        static void OwnPower(BlockEntity m,Rect r)
         {
-            var n=m.Net;
+            float want=m.PowerWantW>0?m.PowerWantW:Machines.IsProcessor(m.Type)?Machines.ProcessW(m.Type):Machines.FurnaceW;
+            Text(At(r,0,0,160,24),m.PowerWantW>0?$"Power in   {m.PowerW:0} W":"Power in   idle",14,Muted,-1);
+            Meter(At(r,160,5,r.width/Workshop.Scale-160,14),m.PowerW/want);
+        }
+
+        static void GridLine(GridReport g,Rect r)
+        {
             Fill(r,Dark);
-            if (n==null) { Text(r,"Waiting for network",14,Ivory); return; }
             Text(At(r,11,0,92,34),"GRID",13,Green,-1,true);
-            Text(At(r,60,0,397,34),$"Supply {n.SupplyW:0} W    Demand {n.DemandW:0} W    Delivered {n.DeliveredW:0} W",14,Ivory,1);
+            Text(At(r,60,0,397,34),$"Supply {g.supplyW:0} W    Demand {g.demandW:0} W    Delivered {g.deliveredW:0} W",14,Ivory,1);
+        }
+
+        const int MonitorRows=5;   // lines per section; past that the last line sums up the rest
+
+        static void DrawGridMonitor(BlockEntity m,Rect top)
+        {
+            var g=Machines.Instance?.GridReportFor(m,true);
+            if (g==null) { Fill(At(top,0,0,468,34),Dark); Text(At(top,0,0,468,34),"Waiting for the host's grid...",14,Ivory); return; }
+            GridLine(g,At(top,0,0,468,34));
+            if (!g.connected)
+            {
+                Text(At(top,0,44,468,24),"Not connected to any machine",16,Red,-1,true);
+                Text(At(top,0,70,468,22),"Join it to generators, batteries and machines",14,Muted,-1);
+                Text(At(top,0,92,468,22),"with copper wire to see their power.",14,Muted,-1);
+                return;
+            }
+            Text(At(top,0,38,468,22),$"Wires carry up to {g.capacityW:0} W   /   the monitor only reads the grid",13,Muted,-1);
+            float y=62;
+            y=Section(top,y,"Production",$"{g.ProducedW:0} W",g.producers,e=>$"{e.w:0} / {e.wantW:0} W",
+                e=>e.w<=0.5f?Muted:Ink);
+            y=Section(top,y,"Storage",$"{g.HeldWh:0.#} / {g.HoldableWh:0} Wh",g.storage,
+                e=>$"{e.wh:0.#} / {e.capacityWh:0} Wh"+(e.w>0.5f?$"   +{e.w:0} W":e.w<-0.5f?$"   -{-e.w:0} W":""),e=>Ink);
+            Section(top,y,"Consumption",$"{g.UsedW:0} W",g.consumers,
+                e=>e.wantW<=0.5f?"idle":e.w+0.5f<e.wantW?$"{e.w:0} W of {e.wantW:0} W":$"{e.w:0} W",e=>e.wantW<=0.5f?Muted:Ink);
+        }
+
+        static float Section(Rect top,float y,string title,string total,System.Collections.Generic.List<GridEntry> lines,
+            System.Func<GridEntry,string> value,System.Func<GridEntry,Color> colour)
+        {
+            Fill(At(top,0,y,468,1),Shadow);
+            Text(At(top,0,y+2,240,26),title,16,Ink,-1,true);
+            Text(At(top,228,y+2,240,26),total,16,Moss,1,true);
+            y+=30;
+            if (lines.Count==0) { Text(At(top,30,y,438,21),"none",14,Muted,-1); return y+21+8; }
+            int shown=lines.Count>MonitorRows?MonitorRows-1:lines.Count;
+            for (int i=0;i<shown;i++)
+            {
+                var e=lines[i];
+                Icon(At(top,4,y+1,19,19),e.type);
+                string name=ItemInfo.Name(e.type)+(e.count>1?$"  x {e.count}":"");
+                Text(At(top,30,y,220,21),name,14,colour(e),-1);
+                Text(At(top,228,y,240,21),value(e),14,colour(e),1);
+                y+=21;
+            }
+            if (shown<lines.Count)
+            {
+                int more=0; float w=0f, wh=0f;
+                for (int i=shown;i<lines.Count;i++) { more+=lines[i].count; w+=lines[i].w; wh+=lines[i].wh; }
+                bool batteries=lines[shown].capacityWh>0;
+                Text(At(top,30,y,220,21),$"and {more} more",14,Muted,-1);
+                Text(At(top,228,y,240,21),batteries?$"{wh:0.#} Wh":$"{w:0} W",14,Muted,1);
+                y+=21;
+            }
+            return y+8;
         }
 
         static void DrawMachine(GameManager gm, Rect top, ref ItemStack held, float s)
@@ -353,9 +416,6 @@ namespace Autonomia
                 Text(top,"This block is gone.");
                 return;
             }
-            if (Machines.IsPowerBlock(m.Type) && m.Type!=BlockType.Quarry)
-                NetworkReadout(m,At(top,0,155,468,34));
-
             switch (m.Type)
             {
                 case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate:
@@ -375,11 +435,7 @@ namespace Autonomia
                     if (electric)
                     {
                         Text(At(top,4,94,460,24),$"Rated draw   {Machines.FurnaceW:0} W   /   smelts {(PowerSettings.FurnaceSpeed-1)*100:0}% faster",16,Moss,0,true);
-                        if(m.Net!=null && m.Net.DemandW>0)
-                        {
-                            Text(At(top,21,118,160,24),"Grid demand met",14,Muted,-1);
-                            Meter(At(top,181,123,266,14),m.Net.DeliveredW/m.Net.DemandW);
-                        }
+                        OwnPower(m,At(top,21,118,426,24));
                     }
                     else
                     {
@@ -422,6 +478,7 @@ namespace Autonomia
                         string yieldText=m.Type==BlockType.Macerator ? $"1 ore to {PowerSettings.MaceratorDust} dust" :
                             $"1 ingot to {PowerSettings.SmasherPlates} plate";
                         Text(At(top,4,94,460,24),$"{yieldText}   /   {Machines.ProcessSeconds(m.Type):0.#} s at {Machines.ProcessW(m.Type):0} W",14,Moss,0,true);
+                        OwnPower(m,At(top,21,118,426,24));
                     }
                     break;
                 }
@@ -434,6 +491,7 @@ namespace Autonomia
                     Text(At(top,120,7,335,28),$"{m.Energy:0.##} / {boxWh:0} Wh",16,Moss,1,true);
                     Meter(At(top,120,42,335,25),m.Energy/boxWh);
                     Text(At(top,120,73,335,25),$"Charge / discharge limit   {Machines.RateW(m.Type):0} W",14,Muted,-1);
+                    Text(At(top,14,142,441,24),m.PowerW>0.05f?$"Charging   {m.PowerW:0} W":m.PowerW<-0.05f?$"Discharging   {-m.PowerW:0} W":"Idle",14,Moss,-1,true);
                     int capacity=ItemInfo.CapacityWh(m.Slots[0].id);
                     if (capacity>0)
                     {
@@ -446,11 +504,8 @@ namespace Autonomia
                     Icon(At(top,23,26,80,80),(ushort)m.Type);
                     Text(At(top,122,22,330,30),$"Peak generation   {Machines.PeakSolarW(m.Type):0} W",18,Ink,-1,true);
                     Text(At(top,122,60,330,30),"Output varies with daylight and cloud cover.",14,Muted,-1);
-                    if(m.Net!=null && m.Net.StorageWh>0)
-                    {
-                        Text(At(top,122,91,330,22),$"Grid storage   {m.Net.StoredWh:0.#} / {m.Net.StorageWh:0} Wh",14,Moss,-1);
-                        Meter(At(top,122,118,330,14),m.Net.StoredWh/m.Net.StorageWh);
-                    }
+                    Text(At(top,122,91,330,22),$"Generating now   {m.PowerW:0} W",14,Moss,-1,true);
+                    Meter(At(top,122,118,330,14),m.PowerW/Machines.PeakSolarW(m.Type));
                     break;
                 case BlockType.ItemPump:
                 case BlockType.FluidPump:
@@ -459,6 +514,9 @@ namespace Autonomia
                 case BlockType.Refinery:
                 case BlockType.ChunkTotem:   // chunk totem screen (Machines/ChunkTotem.cs)
                     TransportUI.Draw(m,At(top,0,5,468,144),s,text);
+                    break;
+                case BlockType.GridMonitor:
+                    DrawGridMonitor(m,top);
                     break;
                 case BlockType.Quarry:
                     var q=m.Quarry;

@@ -142,6 +142,7 @@ namespace Autonomia
         BronzeCrate = 116,
         GoldCrate = 117,
         ChunkTotem = 118,        // keeps the chunks picked in its screen loaded, so machines and pipes there keep running (Machines/ChunkTotem.cs)
+        GridMonitor = 119,       // reads its power network: what makes, stores and uses power (UI/ContainerUI.cs, Machines/GridMonitor.cs)
     }
 
     public static class BlockInfo
@@ -171,7 +172,9 @@ namespace Autonomia
                          PumpTopTile = Tier2TileStart + 8, RefineryTile = Tier2TileStart + 9, PumpPipeTile = Tier2TileStart + 10,
                          PumpPipeEndTile = Tier2TileStart + 11;
         public const int CrateTileStart = Tier2TileStart + Tier2Tiles;
-        public const int TileCount = CrateTileStart + 6; // lid and reinforced face per tier
+        /// <summary>Grid monitor (World/MachinePanels.cs, design 105): lid, side, front, after the crates.</summary>
+        public const int MonitorTileStart = CrateTileStart + 6;
+        public const int TileCount = MonitorTileStart + 3; // crates: lid and reinforced face per tier; then the grid monitor
 
         /// <summary>Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel).</summary>
         static int PowerFace(int design, int face) =>
@@ -282,6 +285,7 @@ namespace Autonomia
                 case BlockType.PumpPipe: return face < 2 ? PumpPipeEndTile : PumpPipeTile;
                 case BlockType.Refinery: return face == 2 ? RefineryTile : MachinePanels.Face(5, face);
                 case BlockType.ChunkTotem: return face == 2 ? Tile(BlockType.RubyOreT2, 0) : MachinePanels.Face(5, face);   // placeholder: a ruby face on a steel block
+                case BlockType.GridMonitor: return face == 1 ? MachinePanels.Face(0, 1) : MonitorTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 default: return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
             }
         }

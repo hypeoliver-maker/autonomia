@@ -44,7 +44,7 @@ namespace Autonomia
             readyQuarries.Clear();
             foreach (var e in network.Members)
                 if (e.Type == BlockType.Quarry && e.Quarry != null && e.Quarry.Prepare(e,VoxelWorld.Instance))
-                    readyQuarries.Add(e);
+                { readyQuarries.Add(e); e.PowerWantW = Quarry.Watts; }   // PowerWantW: for the grid monitor
             return readyQuarries.Count * Quarry.Watts;
         }
 
@@ -61,7 +61,9 @@ namespace Autonomia
             for (int i=0; i<count; i++)
             {
                 var e = readyQuarries[(i+network.FirstQuarry)%count];
-                used += e.Quarry.DrawPower(e,Mathf.Max(0,budget-used),dt);
+                float got = e.Quarry.DrawPower(e,Mathf.Max(0,budget-used),dt);
+                e.PowerW = got;   // for the grid monitor (scaled by the network's share after the tick)
+                used += got;
             }
             network.QuarryTime += dt;
             if (network.QuarryTime >= Quarry.Seconds)

@@ -37,7 +37,7 @@ namespace Autonomia
             b == BlockType.Anvil || b == BlockType.Quarry || b == BlockType.Grinder || b == BlockType.ItemPump ||
             b == BlockType.FluidPipe || b == BlockType.FluidTank || b == BlockType.FluidPump ||
             b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher ||
-            b == BlockType.GroundPump || b == BlockType.Refinery || b == BlockType.ChunkTotem;
+            b == BlockType.GroundPump || b == BlockType.Refinery || b == BlockType.ChunkTotem || b == BlockType.GridMonitor;
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)

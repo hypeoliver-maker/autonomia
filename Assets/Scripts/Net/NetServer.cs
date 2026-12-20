@@ -285,6 +285,8 @@ namespace Autonomia
             if (e == null) return;
             var batch = new EntityBatch();
             batch.list.Add(m.ExportOne(e));
+            // Power panels: the grid numbers only the host works out (the grid monitor gets its whole network).
+            if (Machines.IsPowerBlock(e.Type)) batch.grids.Add(m.BuildGridReport(e, e.Type == BlockType.GridMonitor));
             byte[] json = Encoding.UTF8.GetBytes(JsonUtility.ToJson(batch));
             foreach (var p in players.Values)
                 if (p.Welcomed && (force || (p.Screen == UiScreen.Machine && p.OpenEntity == pos)))

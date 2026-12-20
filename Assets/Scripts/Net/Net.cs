@@ -24,7 +24,8 @@ namespace Autonomia
         public static bool Online => Role != NetRole.Offline;
 
         public const int MaxPlayers = 4;
-        public const ushort DefaultPort = 7777;
+        // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
+        public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)7787 : (ushort)7777;
         public const string Version = "mp6";   // host and client must match (change when the protocol changes)
     }
 
@@ -119,6 +120,10 @@ namespace Autonomia
 
     /// <summary>Block entity snapshots travel as JSON (they carry quarry surveys and the like).</summary>
     [System.Serializable]
-    public class EntityBatch { public List<EntitySave> list = new List<EntitySave>(); }
+    public class EntityBatch
+    {
+        public List<EntitySave> list = new List<EntitySave>();
+        public List<GridReport> grids = new List<GridReport>();   // open power panels: the host's grid numbers (Machines/GridMonitor.cs)
+    }
 
 }

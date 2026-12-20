@@ -14,7 +14,7 @@ namespace Autonomia
         // Designs of the power pass machines (BlockInfo.PowerFace): 1000 + a design = that design in bronze.
         // Industrial battery box = the battery box in bronze, macerator = the grinder in bronze, 101 = the ingot
         // smasher's own press, industrial solar panel = the solar panel in a bronze frame.
-        const int Bronze = 1000, Smasher = 101;
+        const int Bronze = 1000, Smasher = 101, Monitor = 105;   // 105: the grid monitor (BlockInfo.MonitorTileStart)
         static readonly int[] PowerDesigns = { Bronze + 37, Bronze + 42, Smasher, Bronze + 29 };
 
         // Preserve the original front indices. The icon renderer also uses faces 0 and 2.
@@ -57,6 +57,9 @@ namespace Autonomia
                 Paint(start, 102+tier, 0);
                 Paint(start+1, 102+tier, 2);
             }
+            Paint(BlockInfo.MonitorTileStart, Monitor, 0);
+            Paint(BlockInfo.MonitorTileStart + 1, Monitor, 3);
+            Paint(BlockInfo.MonitorTileStart + 2, Monitor, 2);
             void Paint(int tile, int design, int face)
             {
                 panel.Draw(design, face);
@@ -312,6 +315,22 @@ namespace Autonomia
                         Rect(10,25,21,25,Edge);
                         Rect(7,28,16,28,Lip); Lamp(21,27,Amber);
                         break;
+                    case Monitor: // Grid monitor: a dark screen with three bar charts (made, stored, used) over a grid trace.
+                        Port(3,3,28,24);
+                        Rect(5,5,26,22,Hex(0x0d1a17));
+                        for (int x=6;x<=25;x+=4) Rect(x,5,x,22,Hex(0x14271f));
+                        for (int y=9;y<=21;y+=4) Rect(5,y,26,y,Hex(0x14271f));
+                        int[] bars = { 9, 13, 6, 11, 8, 12, 4, 10, 7 };
+                        for (int i=0;i<9;i++)
+                        {
+                            int x=6+i*2+(i/3)*2;
+                            Color bar = i<3 ? Hex(0x63d67c) : i<6 ? Teal : Amber;
+                            Rect(x,20-bars[i],x,20,bar);
+                            art[x,20-bars[i]] = Color.Lerp(bar,Light,0.5f);
+                        }
+                        Rect(6,21,25,21,Hex(0x2f5f46));
+                        Slots(5,26,14,1); Lamp(22,26,Hex(0x63d67c));
+                        break;
                 }
             }
 
@@ -398,7 +417,7 @@ namespace Autonomia
                 else if (tile == 17) Kiln(face);
                 else
                 {
-                    Shell(face == 1 ? Edge : bronze ? Hex(0xb27a42) : tile == Smasher ? Hex(0x7f8788) : tile == 37 ? Hex(0x85969a) :
+                    Shell(face == 1 ? Edge : bronze ? Hex(0xb27a42) : tile == Smasher ? Hex(0x7f8788) : tile == Monitor ? Hex(0x63777c) : tile == 37 ? Hex(0x85969a) :
                           tile == 28 ? Hex(0x666464) : tile == 46 ? Hex(0x77938b) :
                           tile == 26 ? Hex(0x858c87) : tile == 42 ? Hex(0x898680) : Steel);
                     if (face == 0) Lid(tile);

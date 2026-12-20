@@ -74,6 +74,7 @@ namespace Autonomia
             if (File.Exists(BoltsFile)) File.Delete(BoltsFile);
             if (File.Exists(WorkshopFile)) File.Delete(WorkshopFile);
             if (File.Exists(LevelsFile)) File.Delete(LevelsFile);
+            if (File.Exists(GridFile)) File.Delete(GridFile);
             foreach (var old in SaveSystem.List().Where(w => w.Name == "mptest-temp")) SaveSystem.Delete(old);
             var info = SaveSystem.Create("mptest-temp", 4242);
             gm.OpenWorld(info);
@@ -555,11 +556,14 @@ namespace Autonomia
 
         static string WorkshopFile => Path.Combine(Dir, "workshop.txt");
         static string LevelsFile => Path.Combine(Dir, "levels.txt");
+        static string GridFile => Path.Combine(Dir, "grid.txt");   // the host's grid monitor report, for the client to compare
         // Where things stand in the yard (from its middle).
         static readonly Vector3Int ItemCrateA = new Vector3Int(-5, 0, -4), ItemPump = new Vector3Int(-4, 0, -4), ItemGen = new Vector3Int(-4, 0, -5), ItemCrateB = new Vector3Int(3, 0, -4);
         static readonly Vector3Int TankA = new Vector3Int(-5, 0, 4), FluidPumpAt = new Vector3Int(-4, 0, 4), FluidGen = new Vector3Int(-4, 0, 5), TankB = new Vector3Int(3, 0, 4);
         static readonly Vector3Int GrinderAt = new Vector3Int(5, 0, 0), CrankAt = new Vector3Int(5, 1, 0), AnvilAt = new Vector3Int(-5, 0, 0);
         static readonly Vector3Int QuarryAt = new Vector3Int(0, 0, 6), QuarryBattery = new Vector3Int(1, 0, 6), WaterAt = new Vector3Int(3, 0, -1);
+        // A grid monitor on its own network: a battery beside it, a furnace on top of it, a solar panel on the battery.
+        static readonly Vector3Int MonitorAt = new Vector3Int(-2, 0, 6), GridBattery = new Vector3Int(-3, 0, 6), GridFurnace = new Vector3Int(-2, 1, 6), GridSolar = new Vector3Int(-3, 1, 6);
 
         /// <summary>
         /// The host builds a small workshop in the far yard: an item pipe line and a fluid pipe line (each with a pump and
@@ -634,8 +638,64 @@ namespace Autonomia
                 if (total >= 4 && lowered >= 3 && same == total) break;
             }
             Check(total >= 4 && lowered >= 3 && same == total, $"flowing water stands as high on the client as on the host ({same} of {total} cells, {lowered} flowing)");
+            yield return GridMonitorTest(c);
             Debug.Log("[MPTest] TRAFFIC with the workshop running: " + NetStats.Report());
             File.Delete(WorkshopFile);   // the host stops turning and striking
+        }
+
+        /// <summary>
+        /// The client opens the host's grid monitor: it must show the same numbers as the host's (the host writes its report
+        /// to GridFile), add up to its own grid line, and keep updating while the furnace draws the battery down.
+        /// </summary>
+        IEnumerator GridMonitorTest(Vector3Int c)
+        {
+            var m = Machines.Instance;
+            var at = c + MonitorAt;
+            NetClient.SendAct(ActKind.UseOrPlace, at, at + Vector3Int.back, false);
+            yield return Until(() => gm.Screen == UiScreen.Machine && gm.ScreenEntity?.Type == BlockType.GridMonitor, 5f);
+            if (gm.ScreenEntity?.Type != BlockType.GridMonitor) { Fail("the host opened the grid monitor for the client"); yield break; }
+            var e = gm.ScreenEntity;
+            yield return Until(() => m.GridReportFor(e, true) != null && m.GridReportFor(e, true).consumers.Count > 0, 5f);
+            var mine = m.GridReportFor(e, true);
+            if (mine == null) { Fail("the client gets the host's grid monitor report"); yield break; }
+            Pass("the client gets the host's grid monitor report");
+            bool same = false;
+            string why = "no host report";
+            float until = Time.realtimeSinceStartup + 8f;
+            while (!same && Time.realtimeSinceStartup < until)
+            {
+                yield return new WaitForSeconds(0.25f);
+                GridReport host = null;
+                try { if (File.Exists(GridFile)) host = JsonUtility.FromJson<GridReport>(File.ReadAllText(GridFile)); }
+                catch (IOException) { continue; }
+                catch (System.ArgumentException) { continue; }   // caught it half written
+                if (host == null) continue;
+                mine = m.GridReportFor(e, true);
+                same = SameGrid(mine, host, out why);
+            }
+            Check(same, "client's grid monitor shows the host's values: " + why);
+            Check(Mathf.Abs(mine.ProducedW - mine.supplyW) < 1f && Mathf.Abs(mine.UsedW - mine.deliveredW) < 1f && Mathf.Abs(mine.HeldWh - mine.storedWh) < 0.05f,
+                $"client's grid monitor totals match its grid line (made {mine.ProducedW:0}/{mine.supplyW:0} W, used {mine.UsedW:0}/{mine.deliveredW:0} W, stored {mine.HeldWh:0.00}/{mine.storedWh:0.00} Wh)");
+            float before = mine.storedWh;
+            yield return new WaitForSeconds(2f);
+            float after = m.GridReportFor(e, true).storedWh;
+            Check(after < before - 0.05f, $"client's grid monitor updates live (battery {before:0.00} -> {after:0.00} Wh in 2 s)");
+            gm.SetInventoryOpen(false);
+            yield return new WaitForSeconds(0.3f);
+        }
+
+        /// <summary>Same machines, same lines; numbers within what changes in half a second (the battery drains, the sun moves).</summary>
+        static bool SameGrid(GridReport a, GridReport b, out string why)
+        {
+            bool Close(float x, float y, float abs) => Mathf.Abs(x - y) <= abs + 0.02f * Mathf.Abs(y);
+            string Lines(List<GridEntry> l) => string.Join(",", l.Select(g => (BlockType)g.type + "x" + g.count));
+            why = $"supply {a.supplyW:0}/{b.supplyW:0} W, demand {a.demandW:0}/{b.demandW:0} W, delivered {a.deliveredW:0}/{b.deliveredW:0} W, " +
+                  $"stored {a.storedWh:0.00}/{b.storedWh:0.00} of {a.storageWh:0}/{b.storageWh:0} Wh, made [{Lines(a.producers)}]/[{Lines(b.producers)}], " +
+                  $"stored [{Lines(a.storage)}]/[{Lines(b.storage)}], used [{Lines(a.consumers)}]/[{Lines(b.consumers)}] (client/host)";
+            return a.connected == b.connected && a.storageWh == b.storageWh && a.capacityW == b.capacityW &&
+                   Lines(a.producers) == Lines(b.producers) && Lines(a.storage) == Lines(b.storage) && Lines(a.consumers) == Lines(b.consumers) &&
+                   Close(a.supplyW, b.supplyW, 1f) && Close(a.demandW, b.demandW, 1f) && Close(a.deliveredW, b.deliveredW, 1f) &&
+                   Close(a.storedWh, b.storedWh, 0.5f) && a.consumers.Count > 0 && a.storage.Count > 0;
         }
 
         // Host side.
@@ -684,6 +744,9 @@ namespace Autonomia
             qe.Quarry = Quarry.Survey(world, c + QuarryAt, Vector3Int.forward);
             qe.Quarry.Started = true;
             LiquidSystem.Instance.PlaceSource(c.x + WaterAt.x, c.y + WaterAt.y, c.z + WaterAt.z, BlockType.Water);
+            Put(MonitorAt, BlockType.GridMonitor); Put(GridBattery, BlockType.BatteryBox); Put(GridFurnace, BlockType.ElectricFurnace); Put(GridSolar, BlockType.SolarPanel);
+            Get(GridBattery).Energy = Machines.BatteryWh;
+            Get(GridFurnace).Slots[0] = ItemStack.Of(ItemId.CopperOreChunk, 64);
             Pass("host built pipes, pumps, a crank, an anvil, a quarry and a water source next to the client");
 
             var hammer = new Inventory();
@@ -692,7 +755,7 @@ namespace Autonomia
             var anvil = Get(AnvilAt);
             float levelsAt = Time.realtimeSinceStartup + 4f;
             bool levelsWritten = false;
-            for (float t = 0f; t < 30f && File.Exists(WorkshopFile); t += 0.4f)
+            for (float t = 0f; t < 60f && File.Exists(WorkshopFile); t += 0.4f)
             {
                 m.TurnCrank(c + CrankAt);
                 CrankView.Turned(Get(CrankAt));
@@ -701,6 +764,7 @@ namespace Autonomia
                 var crateB = Get(ItemCrateB);
                 if (!sawItemsArrive && crateB != null && crateB.Slots.Any(s => s.id == (ushort)ItemId.IronIngot)) { sawItemsArrive = true; Pass("the host's pipe line delivers"); }
                 if (!sawQuarryMine && qe.Quarry.Mined > 0) { sawQuarryMine = true; Pass("the host's quarry mines (" + qe.Quarry.Status + ")"); }
+                try { File.WriteAllText(GridFile, JsonUtility.ToJson(m.BuildGridReport(Get(MonitorAt), true))); } catch (IOException) { }   // the client is reading it
                 if (Time.realtimeSinceStartup > levelsAt)   // a fresh picture of the water every second
                 {
                     levelsAt = Time.realtimeSinceStartup + 1f;
