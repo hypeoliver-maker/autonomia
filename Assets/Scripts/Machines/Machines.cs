@@ -294,8 +294,9 @@ namespace Autonomia
             e.Interval = s.interval; e.Fluid = (BlockType)s.fluid; e.FluidAmount = s.fluidAmount;
             if (!string.IsNullOrEmpty(s.quarryJson))
             {
-                if (e.Quarry == null) e.Quarry = Quarry.Restore(s.quarryJson, p);
-                else JsonUtility.FromJsonOverwrite(s.quarryJson, e.Quarry);
+                // The host checked the site; Restore would refuse it here (this quarry's own block already stands on it).
+                if (e.Quarry == null) e.Quarry = new Quarry();
+                JsonUtility.FromJsonOverwrite(s.quarryJson, e.Quarry);
             }
             if (reshape) VoxelWorld.Instance?.MarkChanged(p.x, p.y, p.z);   // a machine's front or a tap's side is drawn by the mesher
         }
@@ -308,7 +309,8 @@ namespace Autonomia
         {
             var gm = GameManager.Instance;
             // Machines only run where the world is owned: single player or the host. A friend's copy just shows them.
-            if (gm == null || !gm.InGame || (gm.Paused && !Net.Online) || Net.IsClient) return;
+            if (gm == null || !gm.InGame || (gm.Paused && !Net.Online)) return;
+            if (Net.IsClient) { UpdateFriendView(Time.deltaTime); return; }   // a friend's copy only shows them (MachinesNet.cs)
             tickTimer += Time.deltaTime;
             if (tickTimer < 0.1f) return;
             float dt = tickTimer;

@@ -104,6 +104,7 @@ namespace Autonomia
                 levels.Remove(k);
                 if (fresh.Remove(k) && after == BlockType.Air) world?.ForgetEdit(x, y, z); // back to the generated air
             }
+            if (Net.IsClient) return;   // a friend's copy never flows itself: the host sends the levels
             ScheduleAround(x, y, z);
         }
 
@@ -229,6 +230,8 @@ namespace Autonomia
             byte old = levels.TryGetValue(k, out var o) ? o : (byte)0;
             var before = Get(x, y, z);
             if (BlockInfo.IsLiquid(t) && raw != 0) levels[k] = raw; else levels.Remove(k);
+            byte now = BlockInfo.IsLiquid(t) ? raw : (byte)0;
+            if (old != now) LevelSet?.Invoke(x, y, z, now);   // host: joined friends near it get the new level (Net/NetServer.cs)
             if (before == BlockType.Air && BlockInfo.IsLiquid(t) && !world.HasEdit(new Vector3Int(x, y, z))) fresh.Add(k);
             if (before != t) world.SetBlock(x, y, z, t);   // wakes the neighbours through OnBlockChanged
             else if (old != raw) { world.MarkChanged(x, y, z); ScheduleAround(x, y, z); }
@@ -368,7 +371,7 @@ namespace Autonomia
         {
             world = VoxelWorld.Instance;
             if (world == null) return;
-            levels.Remove(Pack(x, y, z));
+            if (levels.Remove(Pack(x, y, z))) LevelSet?.Invoke(x, y, z, 0);
             if (world.GetBlock(x, y, z) == BlockType.Air && !world.HasEdit(new Vector3Int(x, y, z))) fresh.Add(Pack(x, y, z));
             world.SetBlock(x, y, z, t);
             ScheduleAround(x, y, z);
@@ -383,6 +386,58 @@ namespace Autonomia
             levels.Remove(Pack(x, y, z));
             world.SetBlock(x, y, z, BlockType.Air);
             return t;
+        }
+
+        // ---- multiplayer (Assets/Scripts/Net/) ------------------------------------------------------
+        // Liquids flow on the host only. Joined friends get the blocks like any other block change, and the levels (how
+        // high flowing liquid stands) for the chunks near their own player: every change, and all of a chunk's levels
+        // when it comes into their range.
+
+        /// <summary>Host: a liquid block's level changed (0 = a source, or no longer a liquid).</summary>
+        public static event System.Action<int, int, int, byte> LevelSet;
+
+        public static int ChunkKeyOf(int x, int z) => ChunkKey(x, z);
+
+        /// <summary>Host: every level in these chunks (for a friend who just came near them).</summary>
+        public void LevelsIn(HashSet<int> chunkKeys, List<(int x, int y, int z, byte raw)> into)
+        {
+            into.Clear();
+            foreach (var kv in levels)
+            {
+                Unpack(kv.Key, out int x, out int y, out int z);
+                if (chunkKeys.Contains(ChunkKey(x, z))) into.Add((x, y, z, kv.Value));
+            }
+        }
+
+        /// <summary>A friend's game: forgets the levels of a chunk (the host's full list for it follows).</summary>
+        public void ClearChunkLevels(int chunkKey)
+        {
+            List<long> drop = null;
+            foreach (var k in levels.Keys)
+            {
+                Unpack(k, out int x, out _, out int z);
+                if (ChunkKey(x, z) == chunkKey) (drop ??= new List<long>()).Add(k);
+            }
+            if (drop == null) return;
+            if (world == null) world = VoxelWorld.Instance;
+            foreach (var k in drop)
+            {
+                levels.Remove(k);
+                Unpack(k, out int x, out int y, out int z);
+                world?.MarkChanged(x, y, z);
+            }
+        }
+
+        /// <summary>A friend's game: the host's level for one liquid block; it is drawn again at that height.</summary>
+        public void ApplyRemoteLevel(int x, int y, int z, byte raw)
+        {
+            if (world == null) world = VoxelWorld.Instance;
+            if (world == null || !world.TryGetBlock(x, y, z, out var b)) return;
+            long k = Pack(x, y, z);
+            byte old = levels.TryGetValue(k, out var o) ? o : (byte)0;
+            if (raw != 0 && BlockInfo.IsLiquid(b)) levels[k] = raw; else levels.Remove(k);
+            byte now = levels.TryGetValue(k, out var v) ? v : (byte)0;
+            if (old != now) world.MarkChanged(x, y, z);
         }
 
         public long[] ExportLevels()

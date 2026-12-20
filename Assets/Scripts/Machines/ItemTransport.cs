@@ -31,6 +31,8 @@ namespace Autonomia
             public Vector3Int[] Path;
             public int Seg;      // index of the cell it last passed
             public float T;      // 0..1 along the step from Path[Seg] to Path[Seg + 1]
+            public int NetId;    // multiplayer: its number for joined friends (Machines/MachinesNet.cs)
+            public int Version;  // goes up when it takes a new route (friends get the new one)
         }
 
         /// <summary>The rates the pump panel offers: seconds between two items.</summary>
@@ -214,6 +216,7 @@ namespace Autonomia
             if (route == null) { Drop(it.Stack, from); return true; }
             Reserve(route[route.Length - 1]);
             it.Path = route;
+            it.Version++;
             it.Seg = 0;
             it.T = 0f;
             return false;

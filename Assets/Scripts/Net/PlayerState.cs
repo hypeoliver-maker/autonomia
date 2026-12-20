@@ -42,6 +42,10 @@ namespace Autonomia
         public float LastHurt = -10f;
         /// <summary>Host: this friend was sent bolts last time (so one empty message follows when they are gone).</summary>
         public bool BoltsShown;
+        /// <summary>Host: what this friend knows of the machines near them (Machines/MachinesNet.cs) and which chunks' liquid levels.</summary>
+        public readonly System.Collections.Generic.Dictionary<int, int> SentPipeItems = new System.Collections.Generic.Dictionary<int, int>();
+        public readonly System.Collections.Generic.Dictionary<Vector3Int, int> SentLooks = new System.Collections.Generic.Dictionary<Vector3Int, int>();
+        public readonly System.Collections.Generic.HashSet<int> LevelChunks = new System.Collections.Generic.HashSet<int>();
         /// <summary>Host: the drops this friend has been told about, as last sent (only changes are sent).</summary>
         public readonly System.Collections.Generic.Dictionary<int, (Vector3 pos, int count, ushort item, bool moving)> SentDrops =
             new System.Collections.Generic.Dictionary<int, (Vector3, int, ushort, bool)>();

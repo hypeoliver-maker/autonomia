@@ -25,7 +25,7 @@ namespace Autonomia
 
         public const int MaxPlayers = 4;
         public const ushort DefaultPort = 7777;
-        public const string Version = "mp5";   // host and client must match (change when the protocol changes)
+        public const string Version = "mp6";   // host and client must match (change when the protocol changes)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -70,6 +70,9 @@ namespace Autonomia
         public const string MobEvent = "s.mobev";  // a goblin or chicken was hurt or died, a bomber blew up, a bolt was fired
         public const string Hurt = "s.hurt";       // an enemy hit you (the host decides; shown when your game draws that moment)
         public const string Bolts = "s.bolts";     // crossbow bolts near you: flying, and just ended (unreliable, 20 per second)
+        public const string Pipes = "s.pipes";     // items in pipes near you: started on a route, ended
+        public const string Looks = "s.looks";     // pumps, tanks, quarries, cranks, anvils near you: their visible state when it changes
+        public const string Levels = "s.levels";   // how high flowing liquid stands, in the chunks near you
     }
 
     public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7 }

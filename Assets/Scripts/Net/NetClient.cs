@@ -56,9 +56,12 @@ namespace Autonomia
             Register(m, Msg.MobEvent, OnMobEvent);
             Register(m, Msg.Hurt, OnHurt);
             Register(m, Msg.Bolts, OnBolts);
+            Register(m, Msg.Pipes, r => { double t = r.ReadDouble(); SeeHostTime(t); Machines.Instance?.ApplyPipeChanges(t, r); });
+            Register(m, Msg.Looks, r => { int n = r.ReadInt32(); Machines.Instance?.ApplyLooks(r, n); });
+            Register(m, Msg.Levels, OnLevels);
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts };
+        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
@@ -451,6 +454,24 @@ namespace Autonomia
             }
         }
 
+
+        /// <summary>Liquid levels near us: chunks that came into range (all their levels), then changes.</summary>
+        void OnLevels(BinaryReader r)
+        {
+            var liquids = LiquidSystem.Instance;
+            if (liquids == null) return;
+            int chunks = r.ReadInt32();
+            for (int i = 0; i < chunks; i++) liquids.ClearChunkLevels(r.ReadInt32());
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int n = r.ReadInt32();
+                for (int i = 0; i < n; i++)
+                {
+                    int x = r.ReadInt32(), y = r.ReadInt16(), z = r.ReadInt32();
+                    liquids.ApplyRemoteLevel(x, y, z, r.ReadByte());
+                }
+            }
+        }
         // ---- crossbow bolts -----------------------------------------------------------------------------
 
         readonly Dictionary<int, Bolt> bolts = new Dictionary<int, Bolt>();

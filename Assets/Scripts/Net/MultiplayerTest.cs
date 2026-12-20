@@ -72,6 +72,8 @@ namespace Autonomia
             if (File.Exists(HostFile)) File.Delete(HostFile);
             if (File.Exists(MobsFile)) File.Delete(MobsFile);
             if (File.Exists(BoltsFile)) File.Delete(BoltsFile);
+            if (File.Exists(WorkshopFile)) File.Delete(WorkshopFile);
+            if (File.Exists(LevelsFile)) File.Delete(LevelsFile);
             foreach (var old in SaveSystem.List().Where(w => w.Name == "mptest-temp")) SaveSystem.Delete(old);
             var info = SaveSystem.Create("mptest-temp", 4242);
             gm.OpenWorld(info);
@@ -153,6 +155,9 @@ namespace Autonomia
             if (!sawHunt) Fail("the host's goblin goes after the client, the nearest player");
             if (!sawHurt) Fail("the host took health off the client");
             if (!sawBoltHurt) Fail("the host's bolt hurt the client");
+            if (!workshop) Fail("host built pipes, pumps, a crank, an anvil, a quarry and a water source next to the client");
+            if (!sawItemsArrive) Fail("the host's pipe line delivers");
+            if (!sawQuarryMine) Fail("the host's quarry mines");
             if (File.Exists(DoneFile)) Debug.Log("[MPTest] client says: " + File.ReadAllText(DoneFile).Trim());
             LogFrames();
 
@@ -319,6 +324,7 @@ namespace Autonomia
             yield return new WaitForSeconds(1f);
             yield return Fight(world, inv);
             yield return BoltTest();
+            yield return WorkshopTest();
         }
 
         /// <summary>Samples where the drop is drawn every frame while it falls and logs how smooth that was.</summary>
@@ -457,6 +463,7 @@ namespace Autonomia
             { sawHunt = true; Pass($"the host's goblin goes after the client, the nearest player (the host is {hostDist:0} blocks away)"); }
             if (!sawHurt && p.Health < PlayerHealth.Max) { sawHurt = true; Pass("the host took health off the client (" + p.Health + ")"); }
             if (!boltsFired && File.Exists(BoltsFile)) { boltsFired = true; StartCoroutine(HostBolts(p, hostArena)); }
+            if (!workshop && File.Exists(WorkshopFile)) { workshop = true; StartCoroutine(HostWorkshop(hostArena)); }
             if (boltsFired && !sawBoltHurt && p.Health < healthBeforeBolts) { sawBoltHurt = true; Pass("the host's bolt hurt the client (" + healthBeforeBolts + " -> " + p.Health + ")"); }
         }
 
@@ -538,6 +545,174 @@ namespace Autonomia
             beside += Vector3.up * beside.magnitude * 0.04f;
             Bolt.Fire(from, beside.normalized * 24f);
             Pass("host fired a bolt at the client and one beside it");
+        }
+
+        // ---- machines and liquids ---------------------------------------------------------------------
+
+        static string WorkshopFile => Path.Combine(Dir, "workshop.txt");
+        static string LevelsFile => Path.Combine(Dir, "levels.txt");
+        // Where things stand in the yard (from its middle).
+        static readonly Vector3Int ItemCrateA = new Vector3Int(-5, 0, -4), ItemPump = new Vector3Int(-4, 0, -4), ItemGen = new Vector3Int(-4, 0, -5), ItemCrateB = new Vector3Int(3, 0, -4);
+        static readonly Vector3Int TankA = new Vector3Int(-5, 0, 4), FluidPumpAt = new Vector3Int(-4, 0, 4), FluidGen = new Vector3Int(-4, 0, 5), TankB = new Vector3Int(3, 0, 4);
+        static readonly Vector3Int GrinderAt = new Vector3Int(5, 0, 0), CrankAt = new Vector3Int(5, 1, 0), AnvilAt = new Vector3Int(-5, 0, 0);
+        static readonly Vector3Int QuarryAt = new Vector3Int(0, 0, 6), QuarryBattery = new Vector3Int(1, 0, 6), WaterAt = new Vector3Int(3, 0, -1);
+
+        /// <summary>
+        /// The host builds a small workshop in the far yard: an item pipe line and a fluid pipe line (each with a pump and
+        /// a generator), a crank on a grinder it keeps turning, an anvil it keeps striking, a quarry with a battery and a
+        /// water source that flows over the floor. The client, standing in the middle, must see all of it working.
+        /// </summary>
+        IEnumerator WorkshopTest()
+        {
+            var c = arenaCentre;
+            gm.Player.Teleport(c + new Vector3(0.5f, 0.01f, 0.5f));
+            NetStats.Reset();
+            File.WriteAllText(WorkshopFile, "go");
+            var m = Machines.Instance;
+            int strikesBefore = AnvilView.Shown;
+            bool items = false, itemsMove = false, fluid = false, crank = false, anvil = false, rig = false, quarryWorks = false;
+            Vector3 firstItem = default;
+            float crankStart = -1f;
+            int quarryCursor = int.MinValue;
+            float end = Time.realtimeSinceStartup + 20f;
+            while (Time.realtimeSinceStartup < end && !(itemsMove && fluid && crank && anvil && rig && quarryWorks))
+            {
+                if (m.FirstPipeItem(out var pos))
+                {
+                    if (!items) { items = true; firstItem = pos; }
+                    else if ((pos - firstItem).magnitude > 0.5f) itemsMove = true;
+                }
+                var pump = m.Get(c + FluidPumpAt);
+                var tank = m.Get(c + TankB);
+                if (!fluid && pump != null && pump.Running && m.FluidVertices > 0 && tank != null && tank.FluidAmount > 0f) fluid = true;
+                var ck = m.Get(c + CrankAt);
+                if (ck != null && ck.CrankArm != null)
+                {
+                    if (crankStart < 0f) crankStart = ck.Progress;
+                    else if (ck.Progress != crankStart) crank = true;
+                }
+                if (AnvilView.Shown > strikesBefore + 1) anvil = true;
+                var qe = m.Get(c + QuarryAt);
+                if (qe?.Quarry != null)
+                {
+                    if (qe.Quarry.Rig != null) rig = true;
+                    if (quarryCursor == int.MinValue) quarryCursor = qe.Quarry.Cursor + qe.Quarry.Layer * 1000;
+                    else if (qe.Quarry.Moving && qe.Quarry.Cursor + qe.Quarry.Layer * 1000 != quarryCursor) quarryWorks = true;
+                }
+                yield return null;
+            }
+            Check(itemsMove, "client sees items moving through the host's pipes" + (items ? "" : " (none seen)"));
+            Check(fluid, "client sees the fluid pump run and water in its pipes and tank");
+            Check(crank, "client sees the crank turning");
+            Check(anvil, "client sees the anvil being struck (" + (AnvilView.Shown - strikesBefore) + " strikes)");
+            Check(rig, "client sees the quarry rig");
+            Check(quarryWorks, "client sees the quarry working (moving on block by block)");
+
+            // Flowing water: the client's levels match the host's latest picture (taken every second while it spreads).
+            int same = 0, total = 0, lowered = 0;
+            float until = Time.realtimeSinceStartup + 12f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                yield return new WaitForSeconds(0.5f);
+                string[] lines;
+                try { lines = File.Exists(LevelsFile) ? File.ReadAllLines(LevelsFile) : new string[0]; }
+                catch (IOException) { continue; }   // the host is writing it
+                same = total = lowered = 0;
+                foreach (var line in lines)
+                {
+                    var f = line.Split(';');
+                    if (f.Length < 4) continue;
+                    int x = int.Parse(f[0]), y = int.Parse(f[1]), z = int.Parse(f[2]), raw = int.Parse(f[3]);
+                    total++;
+                    if (LiquidSystem.LevelAt(x, y, z) == raw) same++;
+                    if (raw != 0) lowered++;
+                }
+                if (total >= 4 && lowered >= 3 && same == total) break;
+            }
+            Check(total >= 4 && lowered >= 3 && same == total, $"flowing water stands as high on the client as on the host ({same} of {total} cells, {lowered} flowing)");
+            Debug.Log("[MPTest] TRAFFIC with the workshop running: " + NetStats.Report());
+            File.Delete(WorkshopFile);   // the host stops turning and striking
+        }
+
+        // Host side.
+        bool workshop;
+        int hostCrateBStart = -1;
+        bool sawItemsArrive, sawQuarryMine;
+
+        IEnumerator HostWorkshop(Vector3Int c)
+        {
+            var world = gm.World;
+            var m = Machines.Instance;
+            void Put(Vector3Int at, BlockType t) => world.SetBlock(c.x + at.x, c.y + at.y, c.z + at.z, t);
+            BlockEntity Get(Vector3Int at) => m.Get(c + at);
+            Put(ItemCrateA, BlockType.Crate); Put(ItemPump, BlockType.ItemPump); Put(ItemGen, BlockType.Generator);
+            for (int x = ItemPump.x + 1; x < ItemCrateB.x; x++) Put(new Vector3Int(x, 0, ItemPump.z), BlockType.TransportPipe);
+            Put(ItemCrateB, BlockType.Crate);
+            Get(ItemCrateA).Slots[0] = ItemStack.Of(ItemId.IronIngot, 64);
+            Get(ItemGen).Slots[0] = ItemStack.Of(ItemId.Coal, 32);
+            Get(ItemPump).Interval = 0.5f;
+            Put(TankA, BlockType.FluidTank); Put(FluidPumpAt, BlockType.FluidPump); Put(FluidGen, BlockType.Generator);
+            for (int x = FluidPumpAt.x + 1; x < TankB.x; x++) Put(new Vector3Int(x, 0, FluidPumpAt.z), BlockType.FluidPipe);
+            Put(TankB, BlockType.FluidTank);
+            Get(TankA).Fluid = BlockType.Water; Get(TankA).FluidAmount = Machines.TankLitres;
+            Get(FluidGen).Slots[0] = ItemStack.Of(ItemId.Coal, 32);
+            Put(GrinderAt, BlockType.Grinder); Put(CrankAt, BlockType.Crank);
+            Put(AnvilAt, BlockType.Anvil);
+            Put(QuarryAt, BlockType.Quarry); Put(QuarryBattery, BlockType.BatteryBox);
+            Get(QuarryBattery).Energy = Machines.BatteryWh;
+            // The land in front of the quarry may hold plants, trees or a pond it may not take: clear those first (as
+            // untouched land, not player edits, which a quarry also refuses), then survey.
+            var qe = Get(QuarryAt);
+            var area = Quarry.Survey(world, c + QuarryAt, Vector3Int.forward);
+            world.BeginBatch();
+            for (int i = 0; i < Quarry.Cells; i++)
+            {
+                var col = area.Cell(i);
+                for (int y = Chunk.H - 1; y >= area.Bottom[i]; y--)
+                {
+                    var t = world.GetBlock(col.x, y, col.z);
+                    if (t == BlockType.Air || Quarry.Allowed(t) || t == BlockType.Stone || t == BlockType.HardStone || t == BlockType.OilStone || BlockInfo.IsOre(t)) continue;
+                    world.SetBlock(col.x, y, col.z, BlockType.Air);
+                    world.ForgetEdit(col.x, y, col.z);
+                }
+            }
+            world.EndBatch();
+            qe.Quarry = Quarry.Survey(world, c + QuarryAt, Vector3Int.forward);
+            qe.Quarry.Started = true;
+            LiquidSystem.Instance.PlaceSource(c.x + WaterAt.x, c.y + WaterAt.y, c.z + WaterAt.z, BlockType.Water);
+            Pass("host built pipes, pumps, a crank, an anvil, a quarry and a water source next to the client");
+
+            var hammer = new Inventory();
+            hammer.Slots[0] = ItemStack.Of(ItemId.Hammer, 1);
+            hammer.Selected = 0;
+            var anvil = Get(AnvilAt);
+            float levelsAt = Time.realtimeSinceStartup + 4f;
+            bool levelsWritten = false;
+            for (float t = 0f; t < 30f && File.Exists(WorkshopFile); t += 0.4f)
+            {
+                m.TurnCrank(c + CrankAt);
+                CrankView.Turned(Get(CrankAt));
+                if (anvil.Slots[0].IsEmpty || Anvil.Plate(anvil.Slots[0].id) == ItemId.None) { anvil.Slots[0] = ItemStack.Of(ItemId.IronIngot, 1); anvil.Progress = 0; }
+                else Anvil.Strike(anvil, hammer, true, out _);
+                var crateB = Get(ItemCrateB);
+                if (!sawItemsArrive && crateB != null && crateB.Slots.Any(s => s.id == (ushort)ItemId.IronIngot)) { sawItemsArrive = true; Pass("the host's pipe line delivers"); }
+                if (!sawQuarryMine && qe.Quarry.Mined > 0) { sawQuarryMine = true; Pass("the host's quarry mines (" + qe.Quarry.Status + ")"); }
+                if (Time.realtimeSinceStartup > levelsAt)   // a fresh picture of the water every second
+                {
+                    levelsAt = Time.realtimeSinceStartup + 1f;
+                    if (!levelsWritten) Debug.Log("[MPTest] host quarry: " + qe.Quarry.Status + ", mined " + qe.Quarry.Mined + "; source now " + world.GetBlock(c.x + WaterAt.x, c.y + WaterAt.y, c.z + WaterAt.z) + ", liquid queue " + LiquidSystem.Instance.Queued);
+                    levelsWritten = true;
+                    var lines = new List<string>();
+                    for (int dz = -6; dz <= 6; dz++)
+                        for (int dx = -6; dx <= 6; dx++)
+                        {
+                            int x = c.x + dx, y = c.y, z = c.z + dz;
+                            if (world.GetBlock(x, y, z) == BlockType.Water) lines.Add(x + ";" + y + ";" + z + ";" + LiquidSystem.LevelAt(x, y, z));
+                        }
+                    File.WriteAllLines(LevelsFile, lines);
+                }
+                yield return new WaitForSeconds(0.4f);
+            }
         }
         static int TopSolid(VoxelWorld world, int x, int z)
         {

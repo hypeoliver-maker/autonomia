@@ -24,7 +24,7 @@ namespace Autonomia
         readonly Dictionary<ulong, RemoteAvatar> avatars = new Dictionary<ulong, RemoteAvatar>();
         readonly List<(int x, int y, int z, BlockType t)> changed = new List<(int, int, int, BlockType)>();
         readonly List<(int id, ItemStack stack, Vector3 pos)> dropBuffer = new List<(int, ItemStack, Vector3)>();
-        float poseTimer, clockTimer, dropTimer, entityTimer, mobTimer;
+        float poseTimer, clockTimer, dropTimer, entityTimer, mobTimer, pipeTimer, lookTimer, levelChunkTimer;
         DayNightCycle sky;
         WeatherSystem weather;
 
@@ -44,6 +44,7 @@ namespace Autonomia
             m.RegisterNamedMessageHandler(Msg.Ui, (s, r) => Receive(s, r, OnUi, true));
             nm.OnClientConnectedCallback += OnConnected;
             VoxelWorld.BlockSet += OnBlockSet;
+            LiquidSystem.LevelSet += OnLevelSet;
         }
 
         public void Stop()
@@ -51,6 +52,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             if (gm != null && gm.CurrentWorld != null) foreach (var p in players.Values) Store(gm.CurrentWorld.Data, p);
             VoxelWorld.BlockSet -= OnBlockSet;
+            LiquidSystem.LevelSet -= OnLevelSet;
             if (nm != null)
             {
                 nm.OnClientConnectedCallback -= OnConnected;
@@ -335,6 +337,7 @@ namespace Autonomia
             foreach (var p in players.Values) if (p.Welcomed) VoxelWorld.RemoteViewers.Add(p.Position);
 
             FlushBlocks();
+            FlushLevels();   // after the blocks: a friend's game gives the new liquid blocks their levels
 
             foreach (var p in players.Values)
                 if (p.Welcomed && p.StateHash() != p.SentHash) SendInv(p);   // picked something up, a crafting result...
@@ -351,6 +354,8 @@ namespace Autonomia
             if ((clockTimer -= dt) <= 0f) { clockTimer = 1f; SendClock(); }
             if ((dropTimer -= dt) <= 0f) { dropTimer = 0.05f; SendDrops(); }
             if ((mobTimer -= dt) <= 0f) { mobTimer = 0.05f; SendMobs(); SendBolts(); }
+            if ((pipeTimer -= dt) <= 0f) { pipeTimer = 0.1f; SendPipes(); }
+            if ((lookTimer -= dt) <= 0f) { lookTimer = 0.25f; SendLooks(); }
 
             foreach (var kv in avatars)
                 if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
@@ -477,6 +482,110 @@ namespace Autonomia
         public const byte MobChicken = 10;   // goblin kinds are 0..2
 
 
+
+        // ---- machines and liquids near each friend (Machines/MachinesNet.cs, Liquids/LiquidSystem.cs) ----------------
+
+        public const float LookRange = 48f;
+        const int LevelChunkRadius = 4;   // chunks around a friend whose liquid levels they get
+
+        /// <summary>10 times a second: items in pipes near each friend that started (or took a new route) or ended.</summary>
+        void SendPipes()
+        {
+            var m = Machines.Instance;
+            if (m == null) return;
+            double now = Now;
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed) continue;
+                byte[] body;
+                using (var ms = new MemoryStream())
+                {
+                    using (var w = new BinaryWriter(ms)) { if (!m.WritePipeChanges(p.Position, LookRange, p.SentPipeItems, w)) continue; }
+                    body = ms.ToArray();
+                }
+                Send(p.ClientId, Msg.Pipes, w => { w.Write(now); w.Write(body); });
+            }
+        }
+
+        /// <summary>4 times a second: the visible state of pumps, tanks, quarries, cranks and anvils near each friend, when it changed.</summary>
+        void SendLooks()
+        {
+            var m = Machines.Instance;
+            if (m == null) return;
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed) continue;
+                byte[] body;
+                int n;
+                using (var ms = new MemoryStream())
+                {
+                    using (var w = new BinaryWriter(ms)) n = m.WriteLookChanges(p.Position, LookRange, p.SentLooks, w);
+                    body = ms.ToArray();
+                }
+                if (n == 0) continue;
+                Send(p.ClientId, Msg.Looks, w => { w.Write(n); w.Write(body); });
+            }
+        }
+
+        readonly List<(int x, int y, int z, byte raw)> levelChanges = new List<(int, int, int, byte)>();
+        readonly List<(int x, int y, int z, byte raw)> levelBuffer = new List<(int, int, int, byte)>();
+        readonly HashSet<int> chunksNow = new HashSet<int>(), chunksNew = new HashSet<int>();
+
+        void OnLevelSet(int x, int y, int z, byte raw) { if (players.Count > 0) levelChanges.Add((x, y, z, raw)); }
+
+        /// <summary>
+        /// Liquid levels: every change goes to the friends whose nearby chunks it is in, and twice a second the chunks that
+        /// came into a friend's range get all their levels (whatever flowed while they were away).
+        /// </summary>
+        void FlushLevels()
+        {
+            var liquids = LiquidSystem.Instance;
+            if (liquids == null) return;
+            bool recheck = (levelChunkTimer -= Time.unscaledDeltaTime) <= 0f;
+            if (recheck) levelChunkTimer = 0.5f;
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed) continue;
+                chunksNew.Clear();
+                if (recheck)
+                {
+                    chunksNow.Clear();
+                    int cx = Mathf.FloorToInt(p.Position.x) / Chunk.S, cz = Mathf.FloorToInt(p.Position.z) / Chunk.S;
+                    for (int dz = -LevelChunkRadius; dz <= LevelChunkRadius; dz++)
+                        for (int dx = -LevelChunkRadius; dx <= LevelChunkRadius; dx++)
+                        {
+                            int x = (cx + dx) * Chunk.S, z = (cz + dz) * Chunk.S;
+                            if (x < 0 || z < 0 || x >= WorldSettings.SizeBlocks || z >= WorldSettings.SizeBlocks) continue;
+                            int key = LiquidSystem.ChunkKeyOf(x, z);
+                            chunksNow.Add(key);
+                            if (!p.LevelChunks.Contains(key)) chunksNew.Add(key);
+                        }
+                    p.LevelChunks.IntersectWith(chunksNow);
+                    p.LevelChunks.UnionWith(chunksNew);
+                }
+                bool anyChange = false;
+                foreach (var c in levelChanges) if (p.LevelChunks.Contains(LiquidSystem.ChunkKeyOf(c.x, c.z)) && !chunksNew.Contains(LiquidSystem.ChunkKeyOf(c.x, c.z))) { anyChange = true; break; }
+                if (chunksNew.Count == 0 && !anyChange) continue;
+                if (chunksNew.Count > 0) liquids.LevelsIn(chunksNew, levelBuffer); else levelBuffer.Clear();
+                var news = new List<int>(chunksNew);
+                Send(p.ClientId, Msg.Levels, w =>
+                {
+                    // Chunks that just came into range: forget what you had for them, here is all of it.
+                    w.Write(news.Count);
+                    foreach (var k in news) w.Write(k);
+                    w.Write(levelBuffer.Count);
+                    foreach (var c in levelBuffer) { w.Write(c.x); w.Write((short)c.y); w.Write(c.z); w.Write(c.raw); }
+                    // Changes in chunks they already had.
+                    int n = 0;
+                    foreach (var c in levelChanges) if (InOld(p, c.x, c.z)) n++;
+                    w.Write(n);
+                    foreach (var c in levelChanges) if (InOld(p, c.x, c.z)) { w.Write(c.x); w.Write((short)c.y); w.Write(c.z); w.Write(c.raw); }
+                });
+            }
+            levelChanges.Clear();
+        }
+
+        bool InOld(PlayerState p, int x, int z) { int k = LiquidSystem.ChunkKeyOf(x, z); return p.LevelChunks.Contains(k) && !chunksNew.Contains(k); }
         // ---- crossbow bolts -----------------------------------------------------------------------------
 
         const int BoltsPerMessage = 24;
