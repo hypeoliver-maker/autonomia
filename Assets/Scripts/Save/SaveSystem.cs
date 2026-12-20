@@ -29,6 +29,8 @@ namespace Autonomia
         public float homeX, homeY, homeZ, homeYaw;
         public List<int> goblinCamps;      // underground goblin camps you have thinned out: key, goblins dead, play second of the last kill (Combat/GoblinSpawner)
         public float goblinClock;          // seconds of play, for refilling those camps slowly
+        public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
+        public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
     }
 
     /// <summary>One world on disk: a folder under worlds/ holding world.json.</summary>
@@ -103,6 +105,8 @@ namespace Autonomia
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
             d.liquidQueue = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportQueue() : null;
             MapSystem.Instance?.Export(d);
+            NetServer.Instance?.StoreAll(d);   // friends who are connected right now (the ones who left were stored then)
+            d.worldSeconds = SharedClock.Seconds;
             string path = FileOf(info.Folder), tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(d));   // write then swap, so a crash never leaves a half-written save
             // Preserve the last good save if the replacement fails (e.g. a locked file).

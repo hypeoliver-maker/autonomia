@@ -259,9 +259,8 @@ namespace Autonomia
                 {
                     int max=ItemInfo.MaxStackOf(id);
                     int n=e.shift?max:e.button==1?Math.Min(10,max):1;
-                    int left=gm.Inventory.Add(ItemStack.Of(id,n));
-                    Message(left==n?"Inventory full":"Added "+(n-left)+" × "+ItemInfo.Name(id));
-                    if(left<n) Sfx.Pickup();
+                    ContainerOps.Run(new UiOp { Kind = UiOpKind.DevTake, Extra = id, Index = n });   // through the host in multiplayer
+                    Sfx.Pickup();
                 }
                 e.Use();
             }
@@ -407,7 +406,7 @@ namespace Autonomia
             string action=rec==null?station:!fits?(table?"Use a crafting table":"Open a crafting grid"):
                 missing?"Missing ingredients":"Fill crafting grid";
             if(Button(At(r,18,481,308,37),action,true,rec!=null && fits && !missing))
-                Message(Recipes.Fill(rec,grid,grid.Length==4?2:3,gm.Inventory)?"Grid filled":"Make room for the previous ingredients");
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.FillRecipe, Extra = Recipes.All.IndexOf(rec), Index = grid.Length==4?2:3 });
         }
     }
 }

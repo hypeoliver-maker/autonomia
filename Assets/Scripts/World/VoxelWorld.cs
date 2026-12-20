@@ -133,8 +133,43 @@ namespace Autonomia
             if (kept.Contains(Key(cx, cz))) return true;   // a chunk totem keeps it running
             if (viewer == null) return true;
             int radius = WorldSettings.RenderDistanceChunks + 2;
-            return Mathf.Abs(cx - Mathf.FloorToInt(viewer.position.x) / S) <= radius &&
-                   Mathf.Abs(cz - Mathf.FloorToInt(viewer.position.z) / S) <= radius;
+            if (Mathf.Abs(cx - Mathf.FloorToInt(viewer.position.x) / S) <= radius &&
+                Mathf.Abs(cz - Mathf.FloorToInt(viewer.position.z) / S) <= radius) return true;
+            return NearRemotePlayer(cx, cz, RemoteRadius + 1);
+        }
+
+        // ---- multiplayer (Assets/Scripts/Net/) ----
+
+        /// <summary>Host: where the joined friends stand. Chunks around them stay loaded and running like the host's own.</summary>
+        public static readonly List<Vector3> RemoteViewers = new List<Vector3>();
+        /// <summary>How many chunks around a friend the host keeps loaded (their own game draws its own view).</summary>
+        public const int RemoteRadius = 4;
+        /// <summary>Every block change (host: sent to the joined friends, see NetServer).</summary>
+        public static event System.Action<int, int, int, BlockType> BlockSet;
+
+        bool NearRemotePlayer(int cx, int cz, int radius)
+        {
+            foreach (var p in RemoteViewers)
+                if (Mathf.Abs(cx - Mathf.FloorToInt(p.x) / S) <= radius && Mathf.Abs(cz - Mathf.FloorToInt(p.z) / S) <= radius) return true;
+            return false;
+        }
+
+        /// <summary>Generates a few missing chunks around each friend per frame, so their machines and pipes run on the host.</summary>
+        void LoadAroundRemotePlayers()
+        {
+            int budget = 2;
+            foreach (var p in RemoteViewers)
+            {
+                int pcx = Mathf.Clamp(Mathf.FloorToInt(p.x) / S, 0, Side - 1), pcz = Mathf.Clamp(Mathf.FloorToInt(p.z) / S, 0, Side - 1);
+                for (int dz = -RemoteRadius; dz <= RemoteRadius && budget > 0; dz++)
+                    for (int dx = -RemoteRadius; dx <= RemoteRadius && budget > 0; dx++)
+                    {
+                        int cx = pcx + dx, cz = pcz + dz;
+                        if (cx < 0 || cz < 0 || cx >= Side || cz >= Side || chunks.ContainsKey(Key(cx, cz))) continue;
+                        GetChunk(cx, cz);
+                        budget--;
+                    }
+            }
         }
 
         /// <summary>Redraws the block at (x, y, z) without changing it (a liquid level changed).</summary>
@@ -204,6 +239,7 @@ namespace Autonomia
             if (c.Blocks[idx] == (byte)type) return true;
             var before = (BlockType)c.Blocks[idx];
             c.Blocks[idx] = (byte)type;
+            BlockSet?.Invoke(x, y, z, type);   // before the knock-on changes below, so friends get them in the same order
             if (Machines.Instance != null) Machines.Instance.OnBlockChanged(x, y, z, before, type);
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnBlockChanged(x, y, z, before, type); // wakes liquid next to it
 
@@ -364,13 +400,15 @@ namespace Autonomia
                 {
                     var c = kv.Value;
                     if (Mathf.Max(Mathf.Abs(c.X - pcx), Mathf.Abs(c.Z - pcz)) <= r + 2) continue;
-                    if (kept.Contains(kv.Key)) { ReleaseObject(c); c.HasMesh = false; continue; }   // a totem keeps its data, not its mesh
+                    // A totem, or a joined friend standing nearby, keeps the data (and so the machines) but not the mesh.
+                    if (kept.Contains(kv.Key) || NearRemotePlayer(c.X, c.Z, RemoteRadius + 1)) { ReleaseObject(c); c.HasMesh = false; continue; }
                     ReleaseObject(c);
                     (remove ?? (remove = new List<int>())).Add(kv.Key);
                 }
                 if (remove != null)
                     foreach (var k in remove) { Sites?.Unload(k); chunks.Remove(k); }
             }
+            if (RemoteViewers.Count > 0) LoadAroundRemotePlayers();
         }
 
         static void ReleaseObject(Chunk c)

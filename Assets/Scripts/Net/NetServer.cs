@@ -1,0 +1,430 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// The host's side of a session. The host owns the world: blocks, chunks, machines, pipes, crates, drops, every
+    /// player's inventory, the clock and the weather. A friend's game sends requests (break, use, place, panel
+    /// operations); the host checks them, runs them with the normal game code "as" that friend (GameManager.ActAs)
+    /// and sends back what changed: blocks, machine snapshots, their inventory, positions, time and drops.
+    /// </summary>
+    public sealed class NetServer
+    {
+        public static NetServer Instance { get; private set; }
+
+        readonly NetworkManager nm;
+        readonly Dictionary<ulong, PlayerState> players = new Dictionary<ulong, PlayerState>();
+        readonly Dictionary<ulong, (string id, string name)> expected = new Dictionary<ulong, (string, string)>();
+        readonly Dictionary<ulong, RemoteAvatar> avatars = new Dictionary<ulong, RemoteAvatar>();
+        readonly List<(int x, int y, int z, BlockType t)> changed = new List<(int, int, int, BlockType)>();
+        readonly List<(int id, ItemStack stack, Vector3 pos)> dropBuffer = new List<(int, ItemStack, Vector3)>();
+        float poseTimer, clockTimer, dropTimer, entityTimer;
+        DayNightCycle sky;
+        WeatherSystem weather;
+
+        /// <summary>The joined friends (not the host's own player).</summary>
+        public IEnumerable<PlayerState> Players => players.Values;
+        public int Count => players.Count + expected.Count;
+        /// <summary>The friends as shown in the host's world (for tests).</summary>
+        public IEnumerable<RemoteAvatar> Avatars => avatars.Values;
+
+        public NetServer(NetworkManager nm)
+        {
+            this.nm = nm;
+            Instance = this;
+            var m = nm.CustomMessagingManager;
+            m.RegisterNamedMessageHandler(Msg.Pose, OnPose);
+            m.RegisterNamedMessageHandler(Msg.Act, OnAct);
+            m.RegisterNamedMessageHandler(Msg.Ui, OnUi);
+            nm.OnClientConnectedCallback += OnConnected;
+            VoxelWorld.BlockSet += OnBlockSet;
+        }
+
+        public void Stop()
+        {
+            var gm = GameManager.Instance;
+            if (gm != null && gm.CurrentWorld != null) foreach (var p in players.Values) Store(gm.CurrentWorld.Data, p);
+            VoxelWorld.BlockSet -= OnBlockSet;
+            if (nm != null)
+            {
+                nm.OnClientConnectedCallback -= OnConnected;
+                var m = nm.CustomMessagingManager;
+                if (m != null) { m.UnregisterNamedMessageHandler(Msg.Pose); m.UnregisterNamedMessageHandler(Msg.Act); m.UnregisterNamedMessageHandler(Msg.Ui); }
+            }
+            foreach (var a in avatars.Values) if (a != null) UnityEngine.Object.Destroy(a.gameObject);
+            avatars.Clear();
+            players.Clear();
+            VoxelWorld.RemoteViewers.Clear();
+            if (Instance == this) Instance = null;
+        }
+
+        // ---- joining and leaving ----------------------------------------------------------------------
+
+        internal void Expect(ulong client, string id, string name) => expected[client] = (id, name);
+
+        void OnConnected(ulong client)
+        {
+            if (client == nm.LocalClientId || !expected.TryGetValue(client, out var who)) return;
+            expected.Remove(client);
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.InGame) { nm.DisconnectClient(client, "The host is not in a world"); return; }
+
+            // Two games on one computer share an id: give the second its own, the same way every time.
+            string id = who.id;
+            for (int n = 2; id == NetSession.PlayerId || IdTaken(id); n++) id = who.id + "#" + n;
+            var p = new PlayerState(false) { ClientId = client, Id = id, Name = who.name };
+            var saved = gm.CurrentWorld.Data.players?.Find(s => s.id == id);
+            if (saved != null && saved.items != null && saved.items.Length == Inventory.Size)
+            {
+                p.Position = new Vector3(saved.x, saved.y, saved.z);
+                p.Yaw = saved.yaw;
+                p.Health = Mathf.Clamp(saved.health, 1, PlayerHealth.Max);
+                p.Hunger = saved.hunger;
+                p.DevMode = saved.dev;
+                saved.items.CopyTo(p.Inventory.Slots, 0);
+                p.Inventory.Selected = Mathf.Clamp(saved.selected, 0, Inventory.HotbarSize - 1);
+            }
+            else
+            {
+                p.Position = gm.World.SpawnPoint();
+                p.Inventory.GiveStarterItems();
+            }
+            players[client] = p;
+            Welcome(gm, p);
+            avatars[client] = RemoteAvatar.Create(p.Name, p.Id);
+            gm.ShowToast(p.Name + " joined");
+            Debug.Log($"[Net] {p.Name} ({p.Id}) joined as client {client}{(saved != null ? ", restored" : ", new")}");
+        }
+
+        bool IdTaken(string id) { foreach (var p in players.Values) if (p.Id == id) return true; return false; }
+
+        internal void OnDisconnected(ulong client)
+        {
+            expected.Remove(client);
+            if (!players.TryGetValue(client, out var p)) return;
+            var gm = GameManager.Instance;
+            if (gm != null && gm.CurrentWorld != null)
+            {
+                // Whatever was on their cursor or in a crafting grid goes back into their inventory first.
+                ContainerOps.Apply(p, new UiOp { Kind = UiOpKind.ReturnItems }, false);
+                Store(gm.CurrentWorld.Data, p);
+                gm.ShowToast(p.Name + " left");
+            }
+            players.Remove(client);
+            if (avatars.TryGetValue(client, out var a) && a != null) UnityEngine.Object.Destroy(a.gameObject);
+            avatars.Remove(client);
+            Debug.Log($"[Net] {p.Name} left");
+        }
+
+        /// <summary>Copies a friend's inventory and position into the save (written with the world by SaveSystem).</summary>
+        public static void Store(SaveData d, PlayerState p)
+        {
+            d.players ??= new List<PlayerSave>();
+            var s = d.players.Find(x => x.id == p.Id);
+            if (s == null) d.players.Add(s = new PlayerSave { id = p.Id });
+            s.name = p.Name;
+            s.x = p.Position.x; s.y = p.Position.y; s.z = p.Position.z; s.yaw = p.Yaw;
+            s.health = p.Health; s.hunger = p.Hunger; s.dev = p.DevMode;
+            s.selected = p.Inventory.Selected;
+            s.items = (ItemStack[])p.Inventory.Slots.Clone();
+        }
+
+        /// <summary>Saving while friends are connected: their current state goes into the save too.</summary>
+        public void StoreAll(SaveData d) { foreach (var p in players.Values) Store(d, p); }
+
+        /// <summary>Sends the whole world (seed, edits, machines) with the friend's own player in it, in pieces.</summary>
+        void Welcome(GameManager gm, PlayerState p)
+        {
+            var src = gm.CurrentWorld.Data;
+            var d = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(src));   // a copy: sites, dungeons, name, seed...
+            d.seed = gm.World.Seed;
+            d.hasPlayer = true;
+            d.x = p.Position.x; d.y = p.Position.y; d.z = p.Position.z; d.yaw = p.Yaw;
+            d.health = p.Health; d.hunger = p.Hunger; d.dev = p.DevMode; d.selected = p.Inventory.Selected;
+            d.items = (ItemStack[])p.Inventory.Slots.Clone();
+            d.edits = gm.World.ExportEdits();
+            d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
+            d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
+            d.liquidQueue = null;
+            d.worldSeconds = SharedClock.Seconds;
+            // The map, home, waypoints and pending items are the host's own.
+            d.mapSeen = null; d.waypoints = null; d.hasHome = false; d.pendingReturns = null; d.players = null;
+
+            byte[] packed = NetIO.Gzip(Encoding.UTF8.GetBytes(JsonUtility.ToJson(d)));
+            const int Part = 48 * 1024;
+            int total = (packed.Length + Part - 1) / Part;
+            for (int i = 0; i < total; i++)
+            {
+                int n = Mathf.Min(Part, packed.Length - i * Part);
+                var piece = new byte[n];
+                Buffer.BlockCopy(packed, i * Part, piece, 0, n);
+                Send(p.ClientId, Msg.World, w => { w.Write(i); w.Write(total); w.Write(piece.Length); w.Write(piece); });
+            }
+            p.Welcomed = true;
+            p.SentHash = p.StateHash();
+            Debug.Log($"[Net] sent the world to {p.Name}: {packed.Length / 1024} KB in {total} pieces, {d.edits.Length} edits");
+        }
+
+        // ---- requests from friends --------------------------------------------------------------------
+
+        bool Find(ulong sender, out PlayerState p) => players.TryGetValue(sender, out p) && p.Welcomed;
+
+        static BinaryReader Open(FastBufferReader reader)
+        {
+            reader.ReadValueSafe(out byte[] data);
+            return new BinaryReader(new MemoryStream(data));
+        }
+
+        static void ReadPose(BinaryReader r, PlayerState p)
+        {
+            p.Position = r.ReadVector3();
+            p.Yaw = r.ReadSingle();
+            p.Pitch = r.ReadSingle();
+            byte flags = r.ReadByte();
+            p.Crouching = (flags & 1) != 0;
+            p.DevMode = (flags & 2) != 0;
+            p.Dead = (flags & 4) != 0;
+            p.Health = r.ReadByte();
+            p.Hunger = r.ReadByte();
+            p.Inventory.Selected = Mathf.Clamp(r.ReadByte(), 0, Inventory.HotbarSize - 1);
+            p.Drill = (DrillMode)Mathf.Clamp(r.ReadByte(), 0, 2);
+        }
+
+        void OnPose(ulong sender, FastBufferReader reader)
+        {
+            if (!Find(sender, out var p)) return;
+            using (var r = Open(reader)) ReadPose(r, p);
+        }
+
+        void OnAct(ulong sender, FastBufferReader reader)
+        {
+            if (!Find(sender, out var p)) return;
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.InGame) return;
+            ActKind kind; Vector3Int cell, before; bool crouchPlace;
+            using (var r = Open(reader))
+            {
+                kind = (ActKind)r.ReadByte();
+                cell = r.ReadVector3Int();
+                before = r.ReadVector3Int();
+                crouchPlace = r.ReadBoolean();
+                ReadPose(r, p);   // where they stood and looked when they clicked
+            }
+            var hands = gm.Player.GetComponent<BlockInteraction>();
+            if (hands != null) hands.RunRemote(p, kind, cell, before, crouchPlace);
+        }
+
+        void OnUi(ulong sender, FastBufferReader reader)
+        {
+            if (!Find(sender, out var p)) return;
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.InGame) return;
+            int seq; UiOp op;
+            using (var r = Open(reader)) { seq = r.ReadInt32(); op = UiOp.Read(r); }
+            using (gm.ActAs(p)) ContainerOps.Apply(p, op, false);
+            p.AckSeq = seq;
+            SendInv(p);   // always answer, so their game knows this operation is done
+            if (p.Screen == UiScreen.Machine) SendEntity(p.OpenEntity, true);
+        }
+
+        // ---- sending ----------------------------------------------------------------------------------
+
+        void Send(ulong client, string msg, Action<BinaryWriter> write, NetworkDelivery delivery = NetworkDelivery.ReliableFragmentedSequenced)
+        {
+            byte[] data;
+            using (var ms = new MemoryStream())
+            {
+                using (var w = new BinaryWriter(ms)) write(w);
+                data = ms.ToArray();
+            }
+            var m = nm.CustomMessagingManager;
+            if (m == null) return;
+            using (var fw = new FastBufferWriter(data.Length + 16, Allocator.Temp, data.Length + 64))
+            {
+                fw.WriteValueSafe(data);
+                m.SendNamedMessage(msg, client, fw, delivery);
+            }
+        }
+
+        void SendInv(PlayerState p)
+        {
+            p.SentHash = p.StateHash();
+            Send(p.ClientId, Msg.Inv, w =>
+            {
+                w.Write(p.AckSeq);
+                w.WriteStacks(p.Inventory.Slots);
+                w.Write(p.Held);
+                w.WriteStacks(p.Grid2);
+                w.WriteStacks(p.Grid3);
+            });
+        }
+
+        /// <summary>Sends one machine's state to everyone who has it open (and, with force, also when nobody does).</summary>
+        void SendEntity(Vector3Int pos, bool force)
+        {
+            var m = Machines.Instance;
+            if (m == null) return;
+            var e = m.Get(pos);
+            if (e == null) return;
+            var batch = new EntityBatch();
+            batch.list.Add(m.ExportOne(e));
+            byte[] json = Encoding.UTF8.GetBytes(JsonUtility.ToJson(batch));
+            foreach (var p in players.Values)
+                if (p.Welcomed && (force || (p.Screen == UiScreen.Machine && p.OpenEntity == pos)))
+                    Send(p.ClientId, Msg.Ents, w => { w.Write(json.Length); w.Write(json); });
+        }
+
+        public void SendToast(PlayerState p, string text) => Send(p.ClientId, Msg.Toast, w => w.Write(text ?? ""));
+
+        public void SendOpen(PlayerState p, UiScreen screen, Vector3Int pos)
+        {
+            if (screen == UiScreen.Machine) SendEntity(pos, false);   // the panel opens with fresh contents
+            Send(p.ClientId, Msg.Open, w => { w.Write((byte)screen); w.Write(pos); });
+        }
+
+        public void SendVitals(PlayerState p, int food, int heal, float exhaust)
+        {
+            p.Hunger = Mathf.Min(PlayerHunger.Max, p.Hunger + food);
+            Send(p.ClientId, Msg.Vitals, w => { w.Write(food); w.Write(heal); w.Write(exhaust); });
+        }
+
+        /// <summary>Host: a drop on the ground next to a friend goes into their inventory. True if any of it was taken.</summary>
+        public bool TryPickup(Vector3 pos, ref ItemStack stack)
+        {
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed || p.Dead || ((p.Position + Vector3.up * 0.9f) - pos).sqrMagnitude > 1.4f * 1.4f) continue;
+                int left = p.Inventory.Add(stack);
+                if (left >= stack.count) continue;
+                stack.count = left;
+                return true;
+            }
+            return false;
+        }
+
+        void OnBlockSet(int x, int y, int z, BlockType t)
+        {
+            if (players.Count > 0) changed.Add((x, y, z, t));
+        }
+
+        // ---- every frame ------------------------------------------------------------------------------
+
+        public void Tick()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.InGame) return;
+            float dt = Time.unscaledDeltaTime;
+
+            // Chunks around every friend stay loaded and running (VoxelWorld).
+            VoxelWorld.RemoteViewers.Clear();
+            foreach (var p in players.Values) if (p.Welcomed) VoxelWorld.RemoteViewers.Add(p.Position);
+
+            FlushBlocks();
+
+            foreach (var p in players.Values)
+                if (p.Welcomed && p.StateHash() != p.SentHash) SendInv(p);   // picked something up, a crafting result...
+
+            if ((entityTimer -= dt) <= 0f)
+            {
+                entityTimer = 0.2f;   // open machine panels: furnace progress, crate contents changed by pipes
+                var seen = new HashSet<Vector3Int>();
+                foreach (var p in players.Values)
+                    if (p.Welcomed && p.Screen == UiScreen.Machine && seen.Add(p.OpenEntity)) SendEntity(p.OpenEntity, false);
+            }
+
+            if ((poseTimer -= dt) <= 0f) { poseTimer = 0.05f; SendPoses(gm); }
+            if ((clockTimer -= dt) <= 0f) { clockTimer = 1f; SendClock(); }
+            if ((dropTimer -= dt) <= 0f)
+            {
+                dropTimer = 0.25f;
+                foreach (var p in players.Values)
+                {
+                    if (!p.Welcomed) continue;
+                    DroppedItems.Near(p.Position, 48f, dropBuffer);
+                    Send(p.ClientId, Msg.Drops, w =>
+                    {
+                        w.Write(dropBuffer.Count);
+                        foreach (var d in dropBuffer) { w.Write(d.id); w.Write(d.stack); w.Write(d.pos); }
+                    });
+                }
+            }
+
+            foreach (var kv in avatars)
+                if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
+        }
+
+        void FlushBlocks()
+        {
+            if (changed.Count == 0) return;
+            var list = changed.ToArray();
+            changed.Clear();
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed) continue;
+                Send(p.ClientId, Msg.Blocks, w =>
+                {
+                    w.Write(list.Length);
+                    foreach (var c in list) { w.Write(c.x); w.Write((short)c.y); w.Write(c.z); w.Write((byte)c.t); }
+                });
+            }
+            // New machines: their facing, tap side and starting contents.
+            var m = Machines.Instance;
+            if (m == null) return;
+            var batch = new EntityBatch();
+            var seen = new HashSet<Vector3Int>();
+            foreach (var c in list)
+            {
+                var pos = new Vector3Int(c.x, c.y, c.z);
+                if (!Machines.IsEntityBlock(c.t) || !seen.Add(pos)) continue;
+                var e = m.Get(pos);
+                if (e != null && e.Type == c.t) batch.list.Add(m.ExportOne(e));
+            }
+            if (batch.list.Count == 0) return;
+            byte[] json = Encoding.UTF8.GetBytes(JsonUtility.ToJson(batch));
+            foreach (var p in players.Values)
+                if (p.Welcomed) Send(p.ClientId, Msg.Ents, w => { w.Write(json.Length); w.Write(json); });
+        }
+
+        void SendPoses(GameManager gm)
+        {
+            var host = gm.Local;
+            foreach (var to in players.Values)
+            {
+                if (!to.Welcomed) continue;
+                Send(to.ClientId, Msg.Poses, w =>
+                {
+                    w.Write(players.Count);   // the host plus every other friend
+                    WritePose(w, NetworkManager.ServerClientId, NetSession.PlayerName, NetSession.PlayerId, host);
+                    foreach (var o in players.Values)
+                        if (o != to && o.Welcomed) WritePose(w, o.ClientId, o.Name, o.Id, o);
+                }, NetworkDelivery.UnreliableSequenced);
+            }
+        }
+
+        static void WritePose(BinaryWriter w, ulong key, string name, string id, PlayerState p)
+        {
+            w.Write(key); w.Write(name ?? ""); w.Write(id ?? "");
+            w.Write(p.Position); w.Write(p.Yaw); w.Write(p.Pitch);
+            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0)));
+        }
+
+        void SendClock()
+        {
+            if (sky == null) sky = UnityEngine.Object.FindAnyObjectByType<DayNightCycle>();
+            if (weather == null) weather = UnityEngine.Object.FindAnyObjectByType<WeatherSystem>();
+            float time = sky != null ? sky.timeOfDay : 0.3f;
+            byte kind = (byte)(weather != null ? weather.Current : WeatherSystem.Kind.Clear);
+            foreach (var p in players.Values)
+                if (p.Welcomed) Send(p.ClientId, Msg.Clock, w => { w.Write(time); w.Write(kind); w.Write(SharedClock.Seconds); });
+        }
+
+        /// <summary>Names over the friends' heads.</summary>
+        public void DrawNames() { foreach (var a in avatars.Values) if (a != null) a.DrawName(); }
+    }
+}

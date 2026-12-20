@@ -270,6 +270,36 @@ namespace Autonomia
             }
         }
 
+        // ---- multiplayer (Assets/Scripts/Net/) ------------------------------------------------------
+
+        /// <summary>One entity as a snapshot, for a friend's copy of the world (same fields as a save).</summary>
+        public EntitySave ExportOne(BlockEntity e) => new EntitySave
+        {
+            x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport, facing = e.Facing, chunkMask = e.ChunkMask,
+            slots = (ItemStack[])e.Slots.Clone(), fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
+            interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount,
+            quarryJson = e.Quarry == null ? null : JsonUtility.ToJson(e.Quarry),
+        };
+
+        /// <summary>A joined friend's game: copies the host's snapshot into its own entity (which only shows things).</summary>
+        public void ApplySnapshot(EntitySave s)
+        {
+            var p = new Vector3Int(s.x, s.y, s.z);
+            var e = Get(p);
+            if (e == null || (byte)e.Type != s.type) return;   // the block here is different now: a newer change is on its way
+            bool reshape = e.Facing != s.facing || e.TapSupport != s.tapSupport;
+            if (s.slots != null && s.slots.Length == e.Slots.Length) Array.Copy(s.slots, e.Slots, e.Slots.Length);
+            e.Fuel = s.fuel; e.FuelMax = s.fuelMax; e.Progress = s.progress; e.Energy = s.energy;
+            e.Facing = s.facing; e.TapSupport = s.tapSupport; e.ChunkMask = s.chunkMask;
+            e.Interval = s.interval; e.Fluid = (BlockType)s.fluid; e.FluidAmount = s.fluidAmount;
+            if (!string.IsNullOrEmpty(s.quarryJson))
+            {
+                if (e.Quarry == null) e.Quarry = Quarry.Restore(s.quarryJson, p);
+                else JsonUtility.FromJsonOverwrite(s.quarryJson, e.Quarry);
+            }
+            if (reshape) VoxelWorld.Instance?.MarkChanged(p.x, p.y, p.z);   // a machine's front or a tap's side is drawn by the mesher
+        }
+
         // ---- running -----------------------------------------------------------------------------
 
         float tickTimer;
@@ -277,7 +307,8 @@ namespace Autonomia
         void Update()
         {
             var gm = GameManager.Instance;
-            if (gm == null || !gm.InGame || gm.Paused) return;
+            // Machines only run where the world is owned: single player or the host. A friend's copy just shows them.
+            if (gm == null || !gm.InGame || (gm.Paused && !Net.Online) || Net.IsClient) return;
             tickTimer += Time.deltaTime;
             if (tickTimer < 0.1f) return;
             float dt = tickTimer;

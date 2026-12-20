@@ -17,7 +17,40 @@ namespace Autonomia
 
         public VoxelWorld World { get; private set; }
         public PlayerController Player { get; private set; }
-        public Inventory Inventory { get; } = new Inventory();
+
+        /// <summary>This game's own player: inventory, hotbar, cursor stack, crafting grids (Net/PlayerState.cs).</summary>
+        public PlayerState Local { get; } = new PlayerState(true);
+        /// <summary>
+        /// The player the game code is acting for right now. Always Local, except while the host runs a friend's
+        /// request (ActAs): then Inventory, ShowToast and OpenScreen go to that friend instead.
+        /// </summary>
+        public PlayerState Acting { get; private set; }
+        public bool ActingRemote => Acting != null && !Acting.IsLocal;
+        /// <summary>The inventory of the player being acted for (normally the local player's).</summary>
+        public Inventory Inventory => (Acting ?? Local).Inventory;
+
+        /// <summary>Host only: runs game code for a remote player until the scope is disposed.</summary>
+        public ActScope ActAs(PlayerState p) => new ActScope(this, p);
+
+        public readonly struct ActScope : System.IDisposable
+        {
+            readonly GameManager gm;
+            readonly PlayerState previous;
+            readonly DrillMode drill;
+            public ActScope(GameManager gm, PlayerState p)
+            {
+                this.gm = gm;
+                previous = gm.Acting;
+                drill = DrillModes.Current;
+                gm.Acting = p;
+                if (p != null && !p.IsLocal) DrillModes.Current = p.Drill;
+            }
+            public void Dispose()
+            {
+                gm.Acting = previous;
+                DrillModes.Current = drill;
+            }
+        }
         /// <summary>The world being played, or null while on the title screen.</summary>
         public WorldInfo CurrentWorld { get; private set; }
         public bool InGame => CurrentWorld != null;
@@ -91,6 +124,7 @@ namespace Autonomia
             gameObject.AddComponent<GoblinSpawner>();   // goblins in caves and on the surface at night (Assets/Scripts/Combat/)
             gameObject.AddComponent<CombatHud>();
             if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();   // automatic check of the built game (-smoketest)
+            if (MultiplayerTest.Mode != null) gameObject.AddComponent<MultiplayerTest>();   // two-game multiplayer check (-mptest host / client)
             gameObject.AddComponent<Machines>();   // crates, kilns, generators, furnaces, batteries, solar (Assets/Scripts/Machines/)
             gameObject.AddComponent<LiquidSystem>();  // flowing water, oil and lava, fire (Assets/Scripts/Liquids/)
             gameObject.AddComponent<LightSystem>();   // torches, lanterns, helmet lamp (Assets/Scripts/Lighting/)
@@ -98,6 +132,7 @@ namespace Autonomia
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
             gameObject.AddComponent<MapSystem>();     // minimap, M map, waypoints, home (Assets/Scripts/Map/)
             gameObject.AddComponent<SoundManager>();  // footsteps, mining, pickups, machine hum (Assets/Scripts/Audio/)
+            gameObject.AddComponent<NetSession>();    // multiplayer: host a world or join a friend (Assets/Scripts/Net/)
 
             StartPanorama();
         }
@@ -122,7 +157,23 @@ namespace Autonomia
         /// <summary>Enters a world from the list: restores the saved player, or starts a fresh one.</summary>
         public void OpenWorld(WorldInfo info)
         {
+            Net.Role = NetRole.Offline;   // NetSession.Host switches to Host right after, when hosting
+            LoadWorld(info);
+            SaveSystem.Touch(info);
+        }
+
+        /// <summary>A joined friend's game enters the host's world (sent by NetServer.Welcome; never saved here).</summary>
+        public void EnterRemoteWorld(SaveData d)
+        {
+            LoadWorld(new WorldInfo { Folder = null, Data = d });
+        }
+
+        void LoadWorld(WorldInfo info)
+        {
             var d = info.Data;
+            Acting = null;
+            Local.ClearUi();
+            SharedClock.Seconds = d.worldSeconds;
             World.Init(d.seed, material, d);
             World.ImportEdits(d.edits);
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
@@ -153,7 +204,6 @@ namespace Autonomia
             CurrentWorld = info;
             SaveFailed = false;
             InventoryOpen = false;
-            SaveSystem.Touch(info);
             SetPaused(false);
             if (d.pendingReturns?.Count > 0) hud.ReturnItems();
         }
@@ -179,9 +229,20 @@ namespace Autonomia
 
         public void ExitToTitle()
         {
-            if (!TrySave(false)) return;
+            if (!TrySave(false)) return;   // a joined friend saves nothing: the host keeps their inventory and position
+            NetSession.Instance?.Stop();
             CurrentWorld = null;
             StartPanorama();
+        }
+
+        /// <summary>The session ended under us (the host left or the connection dropped): back to the title screen.</summary>
+        public void SessionLost(string why)
+        {
+            if (!InGame) return;
+            CurrentWorld = null;
+            Net.Role = NetRole.Offline;
+            StartPanorama();
+            ShowToast(why);
         }
 
         public void SaveNow(bool announce = true) => TrySave(announce);
@@ -189,6 +250,7 @@ namespace Autonomia
         bool TrySave(bool announce)
         {
             if (!InGame) return false;
+            if (Net.IsClient) return true;
             try
             {
                 hud.ReturnItems();
@@ -205,7 +267,11 @@ namespace Autonomia
             }
         }
 
-        public void ShowToast(string t) { Toast = t; ToastUntil = Time.unscaledTime + 2.5f; }
+        public void ShowToast(string t)
+        {
+            if (ActingRemote) { NetServer.Instance?.SendToast(Acting, t); return; }   // the host acting for a friend: tell the friend
+            Toast = t; ToastUntil = Time.unscaledTime + 2.5f;
+        }
 
         public void Respawn()
         {
@@ -253,7 +319,8 @@ namespace Autonomia
         public void SetPaused(bool paused)
         {
             Paused = paused;
-            Time.timeScale = paused ? 0f : 1f;
+            // In a multiplayer session the world keeps running while one player has the menu open.
+            Time.timeScale = paused && !Net.Online ? 0f : 1f;
             Player.Frozen = paused || InventoryOpen || !InGame;
             UpdateCursor();
         }
@@ -262,21 +329,23 @@ namespace Autonomia
         /// then nothing opens, so right click places the held block against a kiln or a machine.</summary>
         public void OpenScreen(UiScreen screen, BlockEntity entity)
         {
+            if (ActingRemote)
+            {
+                // The host opened a crafting table or a machine for a friend: remember it and tell their game to show it.
+                if (screen != UiScreen.None && Acting.Crouching) return;
+                Acting.Screen = screen;
+                Acting.OpenEntity = entity != null ? entity.Pos : default;
+                NetServer.Instance?.SendOpen(Acting, screen, Acting.OpenEntity);
+                return;
+            }
             if (screen != UiScreen.None && Player != null && Player.Crouching) return;
             Screen = screen;
             ScreenEntity = entity;
             SetInventoryOpen(screen != UiScreen.None);
         }
 
-        /// <summary>Dev mode: 64 cheeseburgers (fill health and food) and the quantum drill.</summary>
-        public void GiveDevKit()
-        {
-            Inventory.Add(ItemId.Cheeseburger, 64);
-            Inventory.Add(ItemId.QuantumDrill, 1);
-            Inventory.Add(BlockType.Grinder, 1);   // turned by a crank on top (Machines/Processing.cs)
-            Inventory.Add(BlockType.Crank, 1);
-            ShowToast("Dev kit: 64 cheeseburgers and a quantum drill");
-        }
+        /// <summary>Dev mode: 64 cheeseburgers (fill health and food), the quantum drill, a grinder and a crank (Net/ContainerOps.cs).</summary>
+        public void GiveDevKit() => ContainerOps.Run(new UiOp { Kind = UiOpKind.DevKit });
 
         public void SetInventoryOpen(bool open)
         {
@@ -290,6 +359,8 @@ namespace Autonomia
             InventoryOpen = open;
             Player.Frozen = Paused || open || !InGame;
             UpdateCursor();
+            // A joined friend tells the host which panel is open, so crafting uses the right grid there too.
+            if (Net.IsClient && InGame) ContainerOps.Run(new UiOp { Kind = UiOpKind.SetScreen, Extra = (int)Screen });
         }
 
         void UpdateCursor()
@@ -326,7 +397,7 @@ namespace Autonomia
             {
                 if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
                 if (Input.GetKeyDown(KeyCode.F2) && Player.DevMode) GiveDevKit();
-                if (Player.DevMode) LiquidDebugKeys();   // F7 oil numbers, F8 water, F9 oil, F10 lava at the cursor
+                if (Player.DevMode && Net.IsAuthority) LiquidDebugKeys();   // F7 oil numbers, F8 water, F9 oil, F10 lava at the cursor
                 if (Player.DevMode && Input.GetKeyDown(KeyCode.F5) && World.Generator != null) DungeonFinder();   // F5 nearest dungeons
                 bool typing = MapSystem.TextFocused || (InventoryOpen && ItemBook.TextFocused);   // a text box has the keyboard
                 if (Input.GetKeyDown(KeyCode.E) && !typing && (InventoryOpen || !Player.Crouching)) SetInventoryOpen(!InventoryOpen);   // crouched: no screen opens
@@ -345,6 +416,22 @@ namespace Autonomia
             }
         }
 
-        void OnApplicationQuit() { SaveNow(false); GameSettings.Save(); }
+        void LateUpdate()
+        {
+            // The local player's pose, for the network (sent to the host, or by the host to everyone).
+            if (!InGame) return;
+            Local.Position = Player.transform.position;
+            Local.Yaw = Player.Yaw;
+            Local.Pitch = Player.Pitch;
+            Local.Crouching = Player.Crouching;
+            Local.DevMode = Player.DevMode;
+            Local.Health = Player.Health.Current;
+            Local.Hunger = Player.Hunger.Current;
+            Local.Drill = DrillModes.Current;
+            Local.Dead = Dead;
+            if (Net.IsAuthority && (!Paused || Net.Online)) SharedClock.Seconds += Time.deltaTime;   // a paused host keeps the world going for friends
+        }
+
+        void OnApplicationQuit() { SaveNow(false); NetSession.Instance?.Stop(); GameSettings.Save(); }
     }
 }

@@ -1,0 +1,293 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// A joined friend's side of a session. It keeps a copy of the host's world for drawing and aiming, sends what the
+    /// player does (NetClient.SendAct, SendUi, the pose 20 times a second) and applies what the host sends back.
+    /// Panels change the local copy at once (ContainerOps) and the host's answer (with the number of the last operation
+    /// it did) replaces it, so nothing can be duplicated or lost by a slow connection.
+    /// </summary>
+    public sealed class NetClient
+    {
+        public static NetClient Instance { get; private set; }
+
+        readonly NetworkManager nm;
+        readonly Dictionary<ulong, RemoteAvatar> avatars = new Dictionary<ulong, RemoteAvatar>();
+        readonly HashSet<ulong> seenThisPose = new HashSet<ulong>();
+        readonly List<(int id, ItemStack stack, Vector3 pos)> dropBuffer = new List<(int, ItemStack, Vector3)>();
+        byte[][] worldParts;
+        int partsLeft;
+        bool inWorld;
+        int seq, acked;
+        float poseTimer;
+        DayNightCycle sky;
+
+        /// <summary>The other players as shown here (for tests).</summary>
+        public IEnumerable<RemoteAvatar> Avatars => avatars.Values;
+
+        /// <summary>Operations sent that the host has not answered yet.</summary>
+        public bool Pending => seq != acked;
+
+        public NetClient(NetworkManager nm)
+        {
+            this.nm = nm;
+            Instance = this;
+            var m = nm.CustomMessagingManager;
+            Register(m, Msg.World, OnWorld);
+            Register(m, Msg.Blocks, OnBlocks);
+            Register(m, Msg.Ents, OnEnts);
+            Register(m, Msg.Inv, OnInv);
+            Register(m, Msg.Poses, OnPoses);
+            Register(m, Msg.Toast, r => GameManager.Instance.ShowToast(r.ReadString()));
+            Register(m, Msg.Open, OnOpen);
+            Register(m, Msg.Vitals, OnVitals);
+            Register(m, Msg.Clock, OnClock);
+            Register(m, Msg.Drops, OnDrops);
+        }
+
+        static readonly string[] Names = { Msg.World, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops };
+
+        void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
+        {
+            m.RegisterNamedMessageHandler(name, (sender, reader) =>
+            {
+                if (Instance != this) return;
+                if (!inWorld && name != Msg.World) return;   // nothing applies before the world has arrived
+                reader.ReadValueSafe(out byte[] data);
+                try { using (var r = new BinaryReader(new MemoryStream(data))) handle(r); }
+                catch (Exception e) { Debug.LogWarning("[Net] bad " + name + " message: " + e.Message); }
+            });
+        }
+
+        public void Stop()
+        {
+            var m = nm != null ? nm.CustomMessagingManager : null;
+            if (m != null) foreach (var n in Names) m.UnregisterNamedMessageHandler(n);
+            foreach (var a in avatars.Values) if (a != null) UnityEngine.Object.Destroy(a.gameObject);
+            avatars.Clear();
+            if (Instance == this) Instance = null;
+        }
+
+        // ---- sending ----------------------------------------------------------------------------------
+
+        static void Send(string msg, Action<BinaryWriter> write, NetworkDelivery delivery = NetworkDelivery.ReliableFragmentedSequenced)
+        {
+            var c = Instance;
+            if (c == null || c.nm == null || !c.nm.IsConnectedClient) return;
+            byte[] data;
+            using (var ms = new MemoryStream())
+            {
+                using (var w = new BinaryWriter(ms)) write(w);
+                data = ms.ToArray();
+            }
+            using (var fw = new FastBufferWriter(data.Length + 16, Allocator.Temp, data.Length + 64))
+            {
+                fw.WriteValueSafe(data);
+                c.nm.CustomMessagingManager.SendNamedMessage(msg, NetworkManager.ServerClientId, fw, delivery);
+            }
+        }
+
+        static void WritePose(BinaryWriter w)
+        {
+            var gm = GameManager.Instance;
+            var me = gm.Local;
+            w.Write(me.Position); w.Write(me.Yaw); w.Write(me.Pitch);
+            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0)));
+            w.Write((byte)Mathf.Clamp(me.Health, 0, 255));
+            w.Write((byte)Mathf.Clamp(me.Hunger, 0, 255));
+            w.Write((byte)gm.Local.Inventory.Selected);
+            w.Write((byte)DrillModes.Current);
+        }
+
+        /// <summary>Asks the host to break, use or place at a block (BlockInteraction on a joined game).</summary>
+        public static void SendAct(ActKind kind, Vector3Int cell, Vector3Int before, bool crouchPlace)
+        {
+            var gm = GameManager.Instance;
+            if (gm == null) return;
+            // The pose the click was made from (the regular pose message may be a frame old).
+            gm.Local.Position = gm.Player.transform.position;
+            gm.Local.Yaw = gm.Player.Yaw;
+            gm.Local.Pitch = gm.Player.Pitch;
+            Send(Msg.Act, w => { w.Write((byte)kind); w.Write(cell); w.Write(before); w.Write(crouchPlace); WritePose(w); });
+        }
+
+        /// <summary>Sends a panel operation (already done on the local copy by ContainerOps.Run).</summary>
+        public static void SendUi(UiOp op)
+        {
+            var c = Instance;
+            if (c == null) return;
+            int n = ++c.seq;
+            Send(Msg.Ui, w => { w.Write(n); op.Write(w); });
+        }
+
+        public void Tick()
+        {
+            var gm = GameManager.Instance;
+            if (!inWorld || gm == null || !gm.InGame) return;
+            if ((poseTimer -= Time.unscaledDeltaTime) <= 0f)
+            {
+                poseTimer = 0.05f;
+                Send(Msg.Pose, WritePose, NetworkDelivery.UnreliableSequenced);
+            }
+        }
+
+        // ---- receiving --------------------------------------------------------------------------------
+
+        void OnWorld(BinaryReader r)
+        {
+            int index = r.ReadInt32(), total = r.ReadInt32(), n = r.ReadInt32();
+            byte[] piece = r.ReadBytes(n);
+            if (worldParts == null || worldParts.Length != total) { worldParts = new byte[total][]; partsLeft = total; }
+            if (worldParts[index] == null) partsLeft--;
+            worldParts[index] = piece;
+            if (partsLeft > 0) return;
+
+            int size = 0;
+            foreach (var p in worldParts) size += p.Length;
+            var packed = new byte[size];
+            int at = 0;
+            foreach (var p in worldParts) { Buffer.BlockCopy(p, 0, packed, at, p.Length); at += p.Length; }
+            worldParts = null;
+            var d = JsonUtility.FromJson<SaveData>(Encoding.UTF8.GetString(NetIO.Gunzip(packed)));
+            Debug.Log($"[Net] joined world '{d.name}' (seed {d.seed}, {d.edits?.Length ?? 0} edits, {d.machines?.Length ?? 0} entities)");
+            GameManager.Instance.EnterRemoteWorld(d);
+            inWorld = true;
+            seq = acked = 0;
+            NetSession.Instance?.Joined();
+        }
+
+        void OnBlocks(BinaryReader r)
+        {
+            var world = VoxelWorld.Instance;
+            if (world == null) return;
+            int n = r.ReadInt32();
+            int sounds = 0;
+            world.BeginBatch();
+            try
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    int x = r.ReadInt32(), y = r.ReadInt16(), z = r.ReadInt32();
+                    var t = (BlockType)r.ReadByte();
+                    var was = world.GetBlock(x, y, z);
+                    if (was == t) continue;
+                    world.SetBlock(x, y, z, t);
+                    // The host's game makes these sounds itself; here they follow the blocks (a few per message).
+                    if (sounds >= 2) continue;
+                    var at = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
+                    if (t == BlockType.Air && !BlockInfo.IsLiquid(was)) { Sfx.Break(was, at); sounds++; }
+                    else if (was == BlockType.Air && !BlockInfo.IsLiquid(t)) { Sfx.Place(t, at); sounds++; }
+                }
+            }
+            finally { world.EndBatch(); }
+        }
+
+        void OnEnts(BinaryReader r)
+        {
+            int n = r.ReadInt32();
+            var batch = JsonUtility.FromJson<EntityBatch>(Encoding.UTF8.GetString(r.ReadBytes(n)));
+            var m = Machines.Instance;
+            var gm = GameManager.Instance;
+            if (m == null || batch?.list == null) return;
+            foreach (var s in batch.list)
+            {
+                // While an operation on the open panel is on its way, keep showing our own guess.
+                if (Pending && gm.ScreenEntity != null && gm.ScreenEntity.Pos == new Vector3Int(s.x, s.y, s.z)) continue;
+                m.ApplySnapshot(s);
+            }
+        }
+
+        void OnInv(BinaryReader r)
+        {
+            var me = GameManager.Instance.Local;
+            int ack = r.ReadInt32();
+            acked = Mathf.Max(acked, ack);
+            if (ack != seq) return;   // more operations are on their way; the answer to the last one will follow
+            int selected = me.Inventory.Selected;
+            r.ReadStacksInto(me.Inventory.Slots);
+            me.Inventory.Selected = selected;
+            me.Held = r.ReadStack();
+            r.ReadStacksInto(me.Grid2);
+            r.ReadStacksInto(me.Grid3);
+        }
+
+        void OnPoses(BinaryReader r)
+        {
+            int n = r.ReadInt32();
+            seenThisPose.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                ulong key = r.ReadUInt64();
+                string name = r.ReadString(), id = r.ReadString();
+                var pos = r.ReadVector3();
+                float yaw = r.ReadSingle(), pitch = r.ReadSingle();
+                byte flags = r.ReadByte();
+                if (key == nm.LocalClientId) continue;
+                seenThisPose.Add(key);
+                if (!avatars.TryGetValue(key, out var a) || a == null) avatars[key] = a = RemoteAvatar.Create(name, id);
+                a.Set(pos, yaw, pitch, (flags & 1) != 0, (flags & 4) != 0);
+            }
+            List<ulong> gone = null;
+            foreach (var k in avatars.Keys) if (!seenThisPose.Contains(k)) (gone ??= new List<ulong>()).Add(k);
+            if (gone != null)
+                foreach (var k in gone) { if (avatars[k] != null) UnityEngine.Object.Destroy(avatars[k].gameObject); avatars.Remove(k); }
+        }
+
+        void OnOpen(BinaryReader r)
+        {
+            var gm = GameManager.Instance;
+            var screen = (UiScreen)r.ReadByte();
+            var pos = r.ReadVector3Int();
+            if (gm.InventoryOpen && gm.Screen == screen) return;
+            var entity = screen == UiScreen.Machine ? Machines.Instance?.Get(pos) : null;
+            if (screen == UiScreen.Machine && entity == null) return;
+            if (gm.InventoryOpen) gm.SetInventoryOpen(false);
+            gm.OpenScreen(screen, entity);
+        }
+
+        void OnVitals(BinaryReader r)
+        {
+            var player = GameManager.Instance.Player;
+            int food = r.ReadInt32(), heal = r.ReadInt32();
+            float exhaust = r.ReadSingle();
+            if (food > 0) { player.Hunger.Restore(food); Sfx.Eat(); }
+            if (heal > 0) player.Health.Heal(heal);
+            if (exhaust > 0f) player.Hunger.Exhaust(exhaust);
+        }
+
+        void OnClock(BinaryReader r)
+        {
+            float time = r.ReadSingle();
+            var kind = (WeatherSystem.Kind)r.ReadByte();
+            double seconds = r.ReadDouble();
+            if (sky == null) sky = UnityEngine.Object.FindAnyObjectByType<DayNightCycle>();
+            if (sky != null) sky.timeOfDay = time;
+            WeatherSystem.Remote = kind;
+            SharedClock.Seconds = seconds;
+        }
+
+        void OnDrops(BinaryReader r)
+        {
+            int n = r.ReadInt32();
+            dropBuffer.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                int id = r.ReadInt32();
+                var st = r.ReadStack();
+                var pos = r.ReadVector3();
+                dropBuffer.Add((id, st, pos));
+            }
+            DroppedItems.ApplyRemote(dropBuffer);
+        }
+
+        /// <summary>Names over the other players' heads.</summary>
+        public void DrawNames() { foreach (var a in avatars.Values) if (a != null) a.DrawName(); }
+    }
+}

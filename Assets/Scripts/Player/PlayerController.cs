@@ -30,6 +30,7 @@ namespace Autonomia
         public PlayerHealth Health { get; private set; }
         public PlayerHunger Hunger { get; private set; }
         public float Yaw { get => yaw; set => yaw = value; }
+        public float Pitch => pitch;   // up/down look, for other players to see (Net/)
 
         Vector3 velocity;
         float yaw, pitch;

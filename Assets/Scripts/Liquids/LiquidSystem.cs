@@ -173,7 +173,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             world = VoxelWorld.Instance;
             LastFrameUpdates = 0;
-            if (gm == null || world == null || !gm.InGame || gm.Paused) return;
+            if (gm == null || world == null || !gm.InGame || (gm.Paused && !Net.Online) || Net.IsClient) return;   // liquids flow on the host only (Net/)
 
             clock += Time.deltaTime;
             long target = (long)(clock * LiquidSettings.TicksPerSecond);

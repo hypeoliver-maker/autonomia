@@ -31,7 +31,7 @@ namespace Autonomia
         {
             if (gm == null || gm.World == null || gm.World.Generator == null) return;
             if (gm.World.Seed != lastSeed) { ClearChickens(); lastSeed = gm.World.Seed; }
-            if (!gm.InGame) { ClearChickens(); return; }   // none behind the title screen
+            if (!gm.InGame || Net.IsClient) { ClearChickens(); return; }   // none behind the title screen; chickens live on the host only for now (Net/)
 
             timer -= Time.deltaTime;
             if (timer > 0f) return;

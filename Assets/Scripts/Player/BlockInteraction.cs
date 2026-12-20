@@ -103,6 +103,84 @@ namespace Autonomia
             Sfx.ToolBreak();
         }
 
+        // ---- multiplayer (Assets/Scripts/Net/) ------------------------------------------------
+        // On a joined friend's game this component only aims, times the breaking and sends requests (NetClient.SendAct).
+        // The host runs the request here "as" that friend (RunRemote): same rules, their inventory, their position.
+
+        bool Dev => gm.ActingRemote ? gm.Acting.DevMode : player.DevMode;
+        float Yaw => gm.ActingRemote ? gm.Acting.Yaw : player.Yaw;
+        Vector3 LookDir => gm.ActingRemote ? gm.Acting.Look : player.CameraPivot.forward;
+
+        /// <summary>Host: does what a friend asked for, as that friend. Checks that the block is in their reach.</summary>
+        internal void RunRemote(PlayerState p, ActKind kind, Vector3Int cell, Vector3Int before, bool crouchPlace)
+        {
+            var world = VoxelWorld.Instance;
+            if (world == null || p.Dead) return;
+            if (kind != ActKind.UseAir && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
+            // This component's own state belongs to the host's player: keep it and put it back afterwards.
+            bool savedPebble = pebbleClick;
+            float savedCooldown = cooldown, savedMessage = messageCooldown, savedSwing = SwingTimer;
+            var savedNormal = breakNormal;
+            try
+            {
+                using (gm.ActAs(p))
+                {
+                    messageCooldown = 0f;
+                    pebbleClick = false;
+                    switch (kind)
+                    {
+                        case ActKind.Break:
+                        {
+                            var type = world.GetBlock(cell.x, cell.y, cell.z);
+                            if (cell.y <= 0 || type == BlockType.Air || !BlockInfo.IsTargetable(type)) break;
+                            ushort held = gm.Inventory.SelectedId;
+                            if (!Dev && !Mining.BreakTime(type, held, out _, out _)) break;   // this tool cannot break it
+                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < ItemInfo.MiningCostWh(held) * (DrillModes.IsDrill(held) ? DrillModes.PowerFactor(DrillModes.Current) : 1f)) break;
+                            breakNormal = before - cell;
+                            var tool = ItemInfo.Tool(held);
+                            var logs = (tool == ToolKind.Axe || tool == ToolKind.Drill) && BlockInfo.IsLog(type) ? FindTree(world, cell) : null;
+                            if (logs != null) FellTree(world, logs, held);
+                            else BreakBlock(world, cell, type, held);
+                            break;
+                        }
+                        case ActKind.UseOrPlace:
+                            p.PebbleClick = false;
+                            if (!crouchPlace && Use(world, cell, before)) { p.PebbleClick = true; break; }
+                            Place(world, cell, before, true);
+                            break;
+                        case ActKind.Place:
+                            if (!p.PebbleClick) Place(world, cell, before, false);
+                            break;
+                        case ActKind.UseAir:
+                            UseItemInAir();
+                            break;
+                        case ActKind.AnvilStrike:
+                        case ActKind.AnvilUse:
+                            if (world.GetBlock(cell.x, cell.y, cell.z) == BlockType.Anvil && Machines.Instance != null)
+                                UseAnvil(cell, kind == ActKind.AnvilStrike);
+                            break;
+                    }
+                }
+            }
+            finally
+            {
+                pebbleClick = savedPebble; cooldown = savedCooldown; messageCooldown = savedMessage; SwingTimer = savedSwing;
+                breakNormal = savedNormal;
+            }
+        }
+
+        /// <summary>Host: one hammer blow on the anvil for a friend (their own game shows no hammer swing yet).</summary>
+        void RemoteStrike(BlockEntity bench)
+        {
+            if (!Anvil.Strike(bench, gm.Inventory, Dev, out bool broke)) return;
+            bool finished = Anvil.Ingot(bench.Slots[0].id) != ItemId.None;
+            AnvilView.Refresh(bench);
+            if (bench.Workpiece != null) bench.Workpiece.Hit(finished);
+            Sfx.Forge(bench.Pos + Vector3.up, finished);
+            if (finished) gm.ShowToast(ItemInfo.Name(bench.Slots[0].id) + " ready. Right-click to collect");
+            if (broke) ToolBroke((ushort)ItemId.Hammer);
+        }
+
         void Message(string text)
         {
             if (messageCooldown > 0f) return;
@@ -130,7 +208,7 @@ namespace Autonomia
                 gm.ShowToast("Drill mode " + DrillModes.Name(DrillModes.Current) + ": " + DrillModes.Describe(DrillModes.Current));
             }
 
-            Vector3 origin = player.CameraPivot.position, dir = player.CameraPivot.forward;
+            Vector3 origin = player.CameraPivot.position, dir = LookDir;
             bool hitBlock = Raycast(world, origin, dir, Reach, out var cell, out var before);
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
@@ -142,7 +220,11 @@ namespace Autonomia
                 highlight.SetActive(false);
                 HideModeHighlights();
                 ResetBreak();
-                if (Input.GetMouseButtonDown(1)) UseItemInAir();
+                if (Input.GetMouseButtonDown(1))
+                {
+                    if (Net.IsClient) NetClient.SendAct(ActKind.UseAir, Vector3Int.zero, Vector3Int.zero, false);   // eat or read: the host decides
+                    else UseItemInAir();
+                }
                 return;
             }
             highlight.SetActive(true);
@@ -155,7 +237,12 @@ namespace Autonomia
             if (gm.Inventory.SelectedId == (ushort)ItemId.Hammer && world.GetBlock(cell.x,cell.y,cell.z) == BlockType.Anvil)
             {
                 ResetBreak();
-                if (Input.GetMouseButtonDown(0)) UseAnvil(cell,true);
+                if (Net.IsClient)
+                {
+                    if (Input.GetMouseButtonDown(0)) { NetClient.SendAct(ActKind.AnvilStrike, cell, before, false); SwingTimer = 0.25f; }
+                    else if (Input.GetMouseButtonDown(1)) NetClient.SendAct(ActKind.AnvilUse, cell, before, false);
+                }
+                else if (Input.GetMouseButtonDown(0)) UseAnvil(cell,true);
                 else if (Input.GetMouseButtonDown(1)) UseAnvil(cell,false);
                 return;
             }
@@ -164,8 +251,19 @@ namespace Autonomia
 
             // Crouched (Left Ctrl) with a block in hand: no using, no screen, just place it (e.g. against a kiln).
             bool crouchPlace = player.Crouching && gm.Inventory.SelectedBlock != BlockType.Air;
+            if (Net.IsClient)
+            {
+                // A joined friend asks the host, which opens, uses or places exactly as below (RunRemote).
+                if (Input.GetMouseButtonDown(1)) { cooldown = PlaceRepeat; SwingTimer = 0.25f; NetClient.SendAct(ActKind.UseOrPlace, cell, before, crouchPlace); }
+                else if (Input.GetMouseButton(1) && cooldown <= 0f && gm.Inventory.SelectedBlock != BlockType.Air)
+                {
+                    cooldown = PlaceRepeat;
+                    NetClient.SendAct(ActKind.Place, cell, before, crouchPlace);
+                }
+                return;
+            }
             if (Input.GetMouseButtonDown(1)) { cooldown = 0f; if (!crouchPlace && Use(world, cell, before)) return; }
-            if (!pebbleClick && Input.GetMouseButton(1) && cooldown <= 0f) Place(world, cell, before);
+            if (!pebbleClick && Input.GetMouseButton(1) && cooldown <= 0f) Place(world, cell, before, Input.GetMouseButtonDown(1));
         }
 
         void ResetBreak()
@@ -186,19 +284,19 @@ namespace Autonomia
 
             bool drill = DrillModes.IsDrill(held);
             float need = ItemInfo.MiningCostWh(held) * (drill ? DrillModes.PowerFactor(DrillModes.Current) : 1f);
-            if (!player.DevMode && gm.Inventory.SelectedStack.ChargeWh < need)
+            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < need)
             {
                 ResetBreak();
                 return;
             }
-            if (cell != breakingCell || held != breakingTool || player.DevMode != breakingInDev || (drill && DrillModes.Current != breakingMode))
+            if (cell != breakingCell || held != breakingTool || Dev != breakingInDev || (drill && DrillModes.Current != breakingMode))
             {
                 ResetBreak();
                 breakingCell = cell;
                 breakingTool = held;
-                breakingInDev = player.DevMode;
+                breakingInDev = Dev;
                 breakingMode = DrillModes.Current;
-                if (player.DevMode) breakNeeded = 0.05f;
+                if (Dev) breakNeeded = 0.05f;
                 else if (!Mining.BreakTime(type, held, out breakNeeded, out string why))
                 {
                     if (!string.IsNullOrEmpty(why)) Message(why);
@@ -209,20 +307,21 @@ namespace Autonomia
                 if ((tool == ToolKind.Axe || tool == ToolKind.Drill) && BlockInfo.IsLog(type))
                 {
                     fellLogs = FindTree(world, cell);
-                    if (fellLogs != null && !player.DevMode && tool == ToolKind.Axe)
+                    if (fellLogs != null && !Dev && tool == ToolKind.Axe)
                         breakNeeded = Mathf.Min(breakNeeded + 0.3f * (fellLogs.Count - 1), 15f);
                 }
                 // The wide modes take longer: there is more rock to chew through.
-                if (drill && fellLogs == null && !player.DevMode) breakNeeded *= DrillModes.TimeFactor(DrillModes.Current);
+                if (drill && fellLogs == null && !Dev) breakNeeded *= DrillModes.TimeFactor(DrillModes.Current);
             }
             if (float.IsInfinity(breakNeeded)) { BreakProgress = 0f; return; }
 
             breakTime += Time.deltaTime;
             BreakProgress = Mathf.Clamp01(breakTime / Mathf.Max(breakNeeded, 0.0001f));
             if (SwingTimer <= 0f) SwingTimer = 0.25f;
-            if (breakTime < breakNeeded) { if (!player.DevMode && !ToolView.Showing) Sfx.Mining(type, cell, BreakProgress); return; }   // a held pickaxe or axe plays it on impact
+            if (breakTime < breakNeeded) { if (!Dev && !ToolView.Showing) Sfx.Mining(type, cell, BreakProgress); return; }   // a held pickaxe or axe plays it on impact
 
-            if (fellLogs != null) FellTree(world, fellLogs, held);
+            if (Net.IsClient) NetClient.SendAct(ActKind.Break, cell, cell + breakNormal, false);   // the host breaks it and sends the result
+            else if (fellLogs != null) FellTree(world, fellLogs, held);
             else BreakBlock(world, cell, type, held);
             ResetBreak();
         }
@@ -233,13 +332,13 @@ namespace Autonomia
         /// </summary>
         void DropAt(List<ItemStack> drops, Vector3 at)
         {
-            if (player.DevMode) return;
+            if (Dev) return;
             DroppedItems.SpawnAll(drops, at);
         }
 
         void Give(List<ItemStack> drops)
         {
-            if (player.DevMode) return;
+            if (Dev) return;
             foreach (var d in drops)
                 if (gm.Inventory.Add(d) > 0) Message("Inventory full");
         }
@@ -266,14 +365,14 @@ namespace Autonomia
             {
                 foreach (var stack in controller.Slots)
                     if (!stack.IsEmpty) drops.Add(stack);
-                if (player.DevMode) DroppedItems.SpawnAll(drops,cell + Vector3.one * .5f);
+                if (Dev) DroppedItems.SpawnAll(drops,cell + Vector3.one * .5f);
             }
             Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
-            if (BlockInfo.IsRichOre(type) && !player.DevMode) Message(ItemInfo.Name((ushort)type) + "!");
+            if (BlockInfo.IsRichOre(type) && !Dev) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!player.DevMode && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= ItemInfo.MiningCostWh(held) * DrillModes.PowerFactor(DrillModes.Current);
-            else if (!player.DevMode && gm.Inventory.WearSelected(Mining.Wear(type, held))) ToolBroke(held);
+            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= ItemInfo.MiningCostWh(held) * DrillModes.PowerFactor(DrillModes.Current);
+            else if (!Dev && gm.Inventory.WearSelected(Mining.Wear(type, held))) ToolBroke(held);
             if (DrillModes.IsDrill(held) && DrillModes.Current != DrillMode.Single) BreakExtra(world, cell, held);
             SwingTimer = 0.25f;
         }
@@ -288,7 +387,7 @@ namespace Autonomia
         /// <summary>The rest of the 3 x 3 square or the 3 x 4 tunnel, as far as the battery lasts.</summary>
         void BreakExtra(VoxelWorld world, Vector3Int target, ushort held)
         {
-            DrillModes.Cells(target, breakNormal, player.CameraPivot.forward, DrillModes.Current, modeCells);
+            DrillModes.Cells(target, breakNormal, LookDir, DrillModes.Current, modeCells);
             var drops = new List<ItemStack>();
             float perBlock = ItemInfo.MiningCostWh(held) * DrillModes.PowerFactor(DrillModes.Current);
             int sel = gm.Inventory.Selected, mined = 0;
@@ -301,10 +400,10 @@ namespace Autonomia
                     if (c.y <= 0 || c.y >= Chunk.H) continue;
                     var t = world.GetBlock(c.x, c.y, c.z);
                     if (!DrillCanTake(t, held)) continue;
-                    if (!player.DevMode && perBlock > 0f && gm.Inventory.Slots[sel].ChargeWh < perBlock) break;   // out of power
+                    if (!Dev && perBlock > 0f && gm.Inventory.Slots[sel].ChargeWh < perBlock) break;   // out of power
                     if (!world.SetBlock(c.x, c.y, c.z, BlockType.Air)) continue;
                     Mining.Drops(t, c.x, c.y, c.z, drops);
-                    if (!player.DevMode && perBlock > 0f) gm.Inventory.Slots[sel].ChargeWh -= perBlock;
+                    if (!Dev && perBlock > 0f) gm.Inventory.Slots[sel].ChargeWh -= perBlock;
                     if (mined < 2) Sfx.Break(t, c + new Vector3(0.5f, 0.5f, 0.5f));
                     mined++;
                 }
@@ -318,7 +417,7 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             if (!DrillModes.IsDrill(held) || DrillModes.Current == DrillMode.Single) { HideModeHighlights(); return; }
-            DrillModes.Cells(cell, breakNormal, player.CameraPivot.forward, DrillModes.Current, modeCells);
+            DrillModes.Cells(cell, breakNormal, LookDir, DrillModes.Current, modeCells);
             int shown = 0;
             for (int i = 1; i < modeCells.Count; i++)
             {
@@ -386,7 +485,7 @@ namespace Autonomia
         {
             // One use of the axe per log. A worn axe that breaks partway cuts the trunk from the bottom up, one log per
             // use it had left, and the rest of the tree stays standing (Player/TreeCut.cs).
-            int uses = player.DevMode ? int.MaxValue : TreeCut.UsesLeft(gm.Inventory.SelectedStack);
+            int uses = Dev ? int.MaxValue : TreeCut.UsesLeft(gm.Inventory.SelectedStack);
             if (uses < logs.Count)
             {
                 CutPartOfTree(world, TreeCut.Plan(logs, uses), held);
@@ -427,7 +526,7 @@ namespace Autonomia
             Sfx.Break(BlockType.Log, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
             Sfx.TreeFall(logs[logs.Count - 1] + new Vector3(0.5f, 0.5f, 0.5f));
             DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!player.DevMode && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
+            if (!Dev && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
             SwingTimer = 0.25f;
         }
 
@@ -474,7 +573,7 @@ namespace Autonomia
             SwingTimer = 0.25f;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
             best.Hurt(Combat.WeaponDamage(held), knock);
-            if (!player.DevMode && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
+            if (!Dev && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 ToolBroke(held);
             return true;
         }
@@ -495,7 +594,7 @@ namespace Autonomia
             if (best == null) return false;
             hitCooldown = 0.35f;
             SwingTimer = 0.25f;
-            if (best.Hit() && !player.DevMode)
+            if (best.Hit() && !Dev)
                 DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, best.transform.position + Vector3.up * 0.3f);
             return true;
         }
@@ -517,7 +616,8 @@ namespace Autonomia
             }
             else if (bag.SelectedId == (ushort)ItemId.Hammer && Anvil.Plate(work.id) != ItemId.None)
             {
-                GetComponent<ToolView>().HammerAt(bench);
+                if (gm.ActingRemote) RemoteStrike(bench);   // a friend's blow (no swing animation on the host)
+                else GetComponent<ToolView>().HammerAt(bench);
                 return;
             }
             else if (strike) { Message("Right-click to collect the plate"); return; }
@@ -533,7 +633,7 @@ namespace Autonomia
             if (!gm.InGame || gm.Paused || gm.InventoryOpen || gm.Dead || player.Frozen ||
                 !Raycast(world,eye.position,eye.forward,Reach,out var pos,out _) ||
                 pos != bench.Pos || Machines.Instance.Get(pos) != bench ||
-                !Anvil.Strike(bench,gm.Inventory,player.DevMode,out bool broke)) return false;
+                !Anvil.Strike(bench,gm.Inventory,Dev,out bool broke)) return false;
             bool finished = Anvil.Ingot(bench.Slots[0].id) != ItemId.None;
             AnvilView.Refresh(bench);
             if (bench.Workpiece != null) bench.Workpiece.Hit(finished);
@@ -577,7 +677,7 @@ namespace Autonomia
             }
             if (type == BlockType.Anvil) { UseAnvil(cell,false); return true; }
             if (type == BlockType.Crank && Machines.Instance != null) { UseCrank(cell); return true; }
-            if (!player.DevMode && BlockInfo.IsPebble(type))
+            if (!Dev && BlockInfo.IsPebble(type))
             {
                 pebbleClick = true; // Don't place a held block on the next frame of this click.
                 CollectPebble(world, cell, type);
@@ -592,7 +692,7 @@ namespace Autonomia
                 if (fx != null) for (int i = 0; i < 5; i++) fx.SpawnChip(face + Random.insideUnitSphere * 0.2f, (Vector3)(before - cell) * 1.5f + Random.insideUnitSphere * 1.2f + Vector3.up, type);
                 Sfx.Mining(type, cell, 0.5f);
                 SwingTimer = 0.25f;
-                if (!player.DevMode && gm.Inventory.WearSelected(1)) ToolBroke(held);
+                if (!Dev && gm.Inventory.WearSelected(1)) ToolBroke(held);
                 return true;
             }
             if (BlockInfo.IsBerryBush(type))
@@ -601,7 +701,7 @@ namespace Autonomia
                 // Pick the berries; the bush grows them back after a while (Machines). Breaking it destroys it.
                 if (type == BlockType.BerryBushPicked) { Message("No berries yet: come back later"); return true; }
                 if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.BerryBushPicked)) return true;
-                if (!player.DevMode) Give(new List<ItemStack> { ItemStack.Of(ItemId.Berries, Random.value < 0.35f ? 3 : 2) });
+                if (!Dev) Give(new List<ItemStack> { ItemStack.Of(ItemId.Berries, Random.value < 0.35f ? 3 : 2) });
                 Sfx.Pickup();
                 SwingTimer = 0.25f;
                 return true;
@@ -641,7 +741,7 @@ namespace Autonomia
                 var tap = Machines.Instance.Get(cell);
                 int n = tap == null || tap.Slots[0].IsEmpty ? 0 : tap.Slots[0].count;
                 if (n == 0) return true;
-                if (!player.DevMode) Give(new List<ItemStack> { tap.Slots[0] });
+                if (!Dev) Give(new List<ItemStack> { tap.Slots[0] });
                 tap.Slots[0] = default;
                 Machines.Instance.RegisterCollect(cell);
                 SwingTimer = 0.25f;
@@ -673,7 +773,7 @@ namespace Autonomia
                 {
                     if (!world.SetBlock(before.x, before.y, before.z, BlockType.TreeTapBlock)) return true;
                     Machines.Instance.Get(before).TapSupport = support;
-                    if (!player.DevMode) gm.Inventory.TakeSelected();
+                    if (!Dev) gm.Inventory.TakeSelected();
                 }
                 finally { world.EndBatch(); }
                 SwingTimer = 0.25f;
@@ -690,13 +790,21 @@ namespace Autonomia
             int food = ItemInfo.Food(held);
             if (food > 0)
             {
-                var hunger = player.Hunger;
                 bool burger = held == (ushort)ItemId.Cheeseburger;
+                if (gm.ActingRemote)
+                {
+                    // A friend eats: the host takes the food from their inventory, their own game fills the bars.
+                    if (gm.Acting.Hunger >= PlayerHunger.Max && !burger) return true;
+                    NetServer.Instance?.SendVitals(gm.Acting, food, burger ? PlayerHealth.Max : 0, 0f);
+                    if (!Dev) gm.Inventory.TakeSelected();
+                    return true;
+                }
+                var hunger = player.Hunger;
                 if (hunger.Current >= PlayerHunger.Max && !burger) return true;
                 hunger.Restore(food);
                 Sfx.Eat();
                 if (burger) player.Health.Heal(PlayerHealth.Max);   // the dev cheeseburger fills both bars
-                if (!player.DevMode) gm.Inventory.TakeSelected();
+                if (!Dev) gm.Inventory.TakeSelected();
                 SwingTimer = 0.25f;
                 return true;
             }
@@ -704,7 +812,7 @@ namespace Autonomia
         }
 
         LineRenderer surveyLine;
-        Vector3Int QuarryForward => Quarry.Facing(Quaternion.Euler(0,player.Yaw,0)*Vector3.forward);
+        Vector3Int QuarryForward => Quarry.Facing(Quaternion.Euler(0,Yaw,0)*Vector3.forward);
 
         void PreviewQuarry(VoxelWorld world, Vector3Int at)
         {
@@ -729,7 +837,7 @@ namespace Autonomia
             surveyLine.enabled = true;
         }
 
-        void Place(VoxelWorld world, Vector3Int hit, Vector3Int at)
+        void Place(VoxelWorld world, Vector3Int hit, Vector3Int at, bool firstClick)
         {
             var type = gm.Inventory.SelectedBlock;
             if (type == BlockType.Air) return;
@@ -750,15 +858,15 @@ namespace Autonomia
             if (type == BlockType.BeaconLit) type = BlockType.Beacon;   // a beacon always starts with its line off
             if (type == BlockType.Crank && world.GetBlock(at.x, at.y - 1, at.z) != BlockType.Grinder)
             {
-                if (Input.GetMouseButtonDown(1)) Message("The crank goes on top of a grinder");
+                if (firstClick) Message("The crank goes on top of a grinder");
                 return;
             }
             // Drag-placing across a pebble must not overwrite it or bypass the pickup check.
-            if (BlockInfo.IsPebble(existing) && !player.DevMode) return;
+            if (BlockInfo.IsPebble(existing) && !Dev) return;
             Quarry survey = null;
             if (type == BlockType.Quarry)
             {
-                if (!Input.GetMouseButtonDown(1)) return;
+                if (!firstClick) return;
                 var forward = QuarryForward;
                 if (existing != BlockType.Air || !Quarry.ValidSite(at,forward) || !Quarry.Loaded(world,at,forward))
                 {
@@ -770,7 +878,7 @@ namespace Autonomia
             if (type == BlockType.WoodDoor)
             {
                 // A door is two blocks tall: it needs room above and something to stand on.
-                if (!Input.GetMouseButtonDown(1) || at.y + 1 >= Chunk.H) return;
+                if (!firstClick || at.y + 1 >= Chunk.H) return;
                 if (!BlockInfo.IsSolid(world.GetBlock(at.x, at.y - 1, at.z))) return;
                 var above = world.GetBlock(at.x, at.y + 1, at.z);
                 if (above != BlockType.Air && above != BlockType.Water) return;
@@ -783,7 +891,7 @@ namespace Autonomia
                 }
                 finally { world.EndBatch(); }
                 Sfx.Place(type, at + new Vector3(0.5f, 0.5f, 0.5f));
-                if (!player.DevMode) gm.Inventory.TakeSelected();
+                if (!Dev) gm.Inventory.TakeSelected();
                 cooldown = PlaceRepeat;
                 SwingTimer = 0.25f;
                 return;
@@ -796,12 +904,12 @@ namespace Autonomia
             try
             {
                 if (!world.SetBlock(at.x, at.y, at.z, type)) return;
-                if (turned) Machines.Instance.SetFacing(at, Machines.TowardViewer(Quaternion.Euler(0, player.Yaw, 0) * Vector3.forward));
+                if (turned) Machines.Instance.SetFacing(at, Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
             }
             finally { if (turned) world.EndBatch(); }
             if (survey != null) Machines.Instance.Get(at).Quarry = survey;
             Sfx.Place(type, at + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!player.DevMode) gm.Inventory.TakeSelected();
+            if (!Dev) gm.Inventory.TakeSelected();
             cooldown = PlaceRepeat;
             SwingTimer = 0.25f;
         }
@@ -809,7 +917,7 @@ namespace Autonomia
         /// <summary>The roof piece that rises the way the player is looking (+z, +x, -z or -x).</summary>
         BlockType RoofFacing()
         {
-            var f = Quaternion.Euler(0, player.Yaw, 0) * Vector3.forward;
+            var f = Quaternion.Euler(0, Yaw, 0) * Vector3.forward;
             if (Mathf.Abs(f.x) > Mathf.Abs(f.z)) return f.x > 0 ? BlockType.WoodRoofEast : BlockType.WoodRoofWest;
             return f.z > 0 ? BlockType.WoodRoof : BlockType.WoodRoofSouth;
         }
@@ -836,10 +944,20 @@ namespace Autonomia
             Message("Inventory full");
         }
 
+        /// <summary>Would a block here be inside a player (the host's own, or a joined friend)?</summary>
         bool OverlapsPlayer(Vector3Int b)
         {
+            if (Overlaps(b, transform.position)) return true;
+            var server = NetServer.Instance;
+            if (server != null)
+                foreach (var p in server.Players)
+                    if (Overlaps(b, p.Position)) return true;
+            return false;
+        }
+
+        static bool Overlaps(Vector3Int b, Vector3 p)
+        {
             const float hw = 0.3f, height = 1.8f;
-            Vector3 p = transform.position;
             return b.x < p.x + hw && b.x + 1 > p.x - hw &&
                    b.z < p.z + hw && b.z + 1 > p.z - hw &&
                    b.y < p.y + height && b.y + 1 > p.y;

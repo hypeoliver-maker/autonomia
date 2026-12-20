@@ -52,7 +52,7 @@ namespace Autonomia
             var world = VoxelWorld.Instance;
             if (gm == null || world == null || world.Generator == null) return;
             if (!gm.InGame || world.Seed != lastSeed) { ClearAll(); lastSeed = world.Seed; if (!gm.InGame) return; }
-            if (gm.Paused) return;
+            if ((gm.Paused && !Net.Online) || Net.IsClient) return;   // goblins live on the host only for now (Net/)
             LoadState(gm.CurrentWorld?.Data);
             clock += Time.deltaTime;
 

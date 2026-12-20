@@ -12,8 +12,13 @@ namespace Autonomia
     /// </summary>
     public static class ContainerUI
     {
-        static readonly ItemStack[] grid2 = new ItemStack[4];
-        static readonly ItemStack[] grid3 = new ItemStack[9];
+        // The crafting grids belong to the local player (Net/PlayerState.cs); every slot change goes through ContainerOps,
+        // so in multiplayer the host does it too, for the real inventory.
+        static ItemStack[] grid2 => GameManager.Instance.Local.Grid2;
+        static ItemStack[] grid3 => GameManager.Instance.Local.Grid3;
+
+        static SlotArea AreaOf(ItemStack[] arr) =>
+            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : machine != null && arr == machine.Slots ? SlotArea.Machine : SlotArea.Bag;
         static int bookTab, bookPage;
         static string tooltip;
         public static void Hint(string message) => tooltip=message;
@@ -143,7 +148,7 @@ namespace Autonomia
             {
                 int hot = e.keyCode - KeyCode.Alpha1;
                 if (hot != Inventory.BookSlot && (bag.Slots[hot].IsEmpty || Inventory.Accepts(owner, i, bag.Slots[hot].id)))
-                    (arr[i], bag.Slots[hot]) = (bag.Slots[hot], arr[i]);
+                    ContainerOps.Run(new UiOp { Kind = UiOpKind.HotbarSwap, Area = AreaOf(arr), Index = i, Extra = hot });
                 e.Use();
                 return;
             }
@@ -156,15 +161,11 @@ namespace Autonomia
                 if (st.IsEmpty || (st.id == held.id && st.wear == held.wear && st.count < ItemInfo.MaxStackOf(st.id)))
                     drag.Add((arr, i));
             }
-            else if (e.shift && e.button == 0) bag.QuickMove(arr, i, machine);
+            else if (e.shift && e.button == 0) ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = AreaOf(arr), Index = i });
             else if (e.button == 0 && e.clickCount >= 2 && !held.IsEmpty &&
                      (arr[i].IsEmpty || arr[i].id == held.id))
-            {
-                Gather(bag.Slots, 1, ref held);
-                Gather(activeGrid, 0, ref held);
-                Gather(machine?.Slots, 0, ref held);
-            }
-            else if (held.IsEmpty) Inventory.SlotClick(arr, i, ref held, e.button);
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.Gather });
+            else if (held.IsEmpty) ContainerOps.Run(new UiOp { Kind = UiOpKind.SlotClick, Area = AreaOf(arr), Index = i, Button = e.button });
             else if (Inventory.Accepts(owner, i, held.id))
             {
                 // Commit on release so a drag never needs to undo an earlier placement.
@@ -174,22 +175,13 @@ namespace Autonomia
             e.Use();
         }
 
-        static void Gather(ItemStack[] slots, int start, ref ItemStack held)
-        {
-            if (slots == null) return;
-            for (int i = start; i < slots.Length; i++)
-                Inventory.Move(ref slots[i], ref held, int.MaxValue);
-        }
-
         static void ReleaseDrag(ref ItemStack held)
         {
-            if (drag.Count == 1)
-                Inventory.SlotClick(drag[0].slots, drag[0].index, ref held, dragButton);
-            else if (drag.Count > 1)
+            if (drag.Count > 0)
             {
-                int share = dragButton == 1 ? 1 : held.count / drag.Count;
-                foreach (var target in drag)
-                    Inventory.Move(ref held, ref target.slots[target.index], share);
+                var targets = new System.Collections.Generic.List<(SlotArea, int)>(drag.Count);
+                foreach (var target in drag) targets.Add((AreaOf(target.slots), target.index));
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.DragRelease, Button = dragButton, Targets = targets });
             }
             drag.Clear();
         }
@@ -264,7 +256,7 @@ namespace Autonomia
             Text(At(backpack,20,1,132,28),"Backpack",16,Ink,-1,true);
             Text(At(backpack,152,1,240,28),"Shift + click to quick move",13,Muted,1);
             if (SortButton(At(backpack,404,2,84,26),"Sort backpack   /   Hotbar stays fixed"))
-                inv.SortBackpack();
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.SortBackpack });
             for (int i=0; i<Inventory.Size; i++)
             {
                 int row = i<9 ? 3 : (i-9)/9;
@@ -311,12 +303,9 @@ namespace Autonomia
             var e=Event.current;
             if (recipe != null && e.type == EventType.MouseDown && e.button <= 1 && orect.Contains(e.mousePosition))
             {
-                int crafts = e.shift && e.button == 0 ? Recipes.CraftAll(grid, size, gm.Inventory)
-                    : Recipes.TryCraft(grid, size, ref held) ? 1 : 0;
+                // Crafting sound and the little food it costs happen in ContainerOps (for whoever crafts).
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.Craft, Extra = size, Shift = e.shift && e.button == 0 });
                 e.Use();
-                if (crafts == 0) return;
-                Sfx.Craft();
-                if (!gm.Player.DevMode) gm.Player.Hunger.Exhaust(0.5f * crafts);
             }
         }
 
@@ -335,9 +324,9 @@ namespace Autonomia
             var deposit=At(area,columns*pitch-216,1,124,27);
             if (deposit.Contains(Event.current.mousePosition)) Hint("Deposit matching backpack items   /   Hotbar stays fixed");
             if (Button(deposit,"Quick Stack",false,drag.Count==0))
-                GameManager.Instance.Inventory.QuickStack(crate);
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickStack });
             if (SortButton(At(area,columns*pitch-84,1,84,27),"Sort crate   /   Merge matching stacks"))
-                Inventory.SortCrate(crate);
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.SortCrate });
 
             int used=0;
             foreach (var stack in slots) if (!stack.IsEmpty) used++;
@@ -475,10 +464,7 @@ namespace Autonomia
                     var q=m.Quarry;
                     if(q==null) { Text(top,"Missing survey"); break; }
                     if(!q.Complete && Button(At(top,352,0,116,32),!q.Started?"Start":q.Paused?"Resume":"Pause",true))
-                    {
-                        q.Paused=q.Started && !q.Paused;
-                        q.Started=true;
-                    }
+                        ContainerOps.Run(new UiOp { Kind = UiOpKind.QuarryButton });
                     var target=q.Target;
                     string status=q.Complete?"Complete":q.Paused?"Paused":q.Status;
                     Text(At(top,1,0,340,31),status,17,Ink,-1,true);
@@ -508,8 +494,7 @@ namespace Autonomia
             if (gm == null || !gm.Player.DevMode) return;
             int max = ItemInfo.MaxStackOf(id);
             int n = e.shift ? max : (e.button == 1 ? Mathf.Min(10, max) : 1);
-            int left = gm.Inventory.Add(ItemStack.Of(id, n));
-            gm.ShowToast(left >= n ? "Inventory full" : "Took " + (n - left) + " x " + ItemInfo.Name(id));
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.DevTake, Extra = id, Index = n });
             e.Use();
         }
 

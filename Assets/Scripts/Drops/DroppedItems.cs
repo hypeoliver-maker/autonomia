@@ -44,9 +44,53 @@ namespace Autonomia
             public int light = -1;
             public MeshFilter filter;
             public GameObject go;
+            public int netId;   // the host's number for this drop (multiplayer: friends get the list, see NetServer)
         }
 
         static DroppedItems instance;
+        int nextNetId = 1;
+
+        // ---- multiplayer (Assets/Scripts/Net/) ----------------------------------------------------
+
+        /// <summary>Host: the drops near a point, to send to a friend standing there.</summary>
+        public static void Near(Vector3 at, float radius, List<(int id, ItemStack stack, Vector3 pos)> into)
+        {
+            into.Clear();
+            if (instance == null) return;
+            foreach (var d in instance.drops)
+                if ((d.pos - at).sqrMagnitude <= radius * radius) into.Add((d.netId, d.stack, d.pos));
+        }
+
+        /// <summary>A friend's game: shows exactly the drops the host sent (they don't fall or get picked up here).</summary>
+        public static void ApplyRemote(List<(int id, ItemStack stack, Vector3 pos)> list)
+        {
+            if (instance == null) instance = new GameObject("DroppedItems").AddComponent<DroppedItems>();
+            instance.Mirror(list);
+        }
+
+        void Mirror(List<(int id, ItemStack stack, Vector3 pos)> list)
+        {
+            if (world == null && GameManager.Instance != null) world = GameManager.Instance.World;
+            var wanted = new Dictionary<int, (ItemStack stack, Vector3 pos)>();
+            foreach (var e in list) wanted[e.id] = (e.stack, e.pos);
+            for (int i = drops.Count - 1; i >= 0; i--)
+            {
+                var d = drops[i];
+                if (!wanted.TryGetValue(d.netId, out var w) || w.stack.id != d.stack.id) { Remove(i); continue; }
+                d.stack = w.stack;
+                d.pos = w.pos;
+                d.go.transform.position = w.pos;
+                wanted.Remove(d.netId);
+            }
+            foreach (var kv in wanted)
+            {
+                Add(kv.Value.stack, kv.Value.pos, true);
+                var d = drops[drops.Count - 1];
+                d.netId = kv.Key;
+                d.vel = Vector3.zero;
+                d.resting = true;
+            }
+        }
 
         readonly List<Drop> drops = new List<Drop>();
         readonly Dictionary<int, Mesh> meshes = new Dictionary<int, Mesh>();
@@ -62,7 +106,7 @@ namespace Autonomia
         /// <summary>Drops a stack at a world position: it pops up a little, scatters and falls.</summary>
         public static void Spawn(ItemStack st, Vector3 at, bool fromCrate = false)
         {
-            if (st.IsEmpty) return;
+            if (st.IsEmpty || Net.IsClient) return;   // a friend's game only shows the host's drops (ApplyRemote)
             if (instance == null) instance = new GameObject("DroppedItems").AddComponent<DroppedItems>();
             instance.Add(st, at, fromCrate || (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id)));
         }
@@ -115,7 +159,7 @@ namespace Autonomia
             var d = new Drop
             {
                 stack = st, fromCrate = fromCrate,
-                pos = at,
+                pos = at, netId = nextNetId++,
                 half = cube ? CubeHalf : SpriteHalf,
                 vel = new Vector3(Random.Range(-1.6f, 1.6f), Random.Range(2.5f, 4f), Random.Range(-1.6f, 1.6f)),
             };
@@ -158,7 +202,13 @@ namespace Autonomia
             var gm = GameManager.Instance;
             if (gm == null || !gm.InGame || gm.World == null) { if (drops.Count > 0) Clear(); world = null; return; }
             if (gm.World != world) { Clear(); world = gm.World; }
-            if (gm.Paused || drops.Count == 0) return;
+            if (Net.IsClient)
+            {
+                // A friend's game: the host moves the drops and hands them out; here they are only drawn.
+                if (Time.frameCount % 8 == 0) foreach (var m in drops) Relight(m);
+                return;
+            }
+            if ((gm.Paused && !Net.Online) || drops.Count == 0) return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             restCheck -= dt;
@@ -187,6 +237,11 @@ namespace Autonomia
                     if (left < before) Sfx.Pickup();
                     if (left <= 0) { Remove(i); continue; }
                     d.stack.count = left; // inventory full: the rest stays on the ground
+                }
+                // Host: joined friends walking over it pick it up into their inventory (Net/NetServer.cs).
+                if (d.age > PickupDelay && NetServer.Instance != null && NetServer.Instance.TryPickup(d.pos, ref d.stack))
+                {
+                    if (d.stack.count <= 0) { Remove(i); continue; }
                 }
             }
         }

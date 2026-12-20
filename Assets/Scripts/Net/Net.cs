@@ -1,0 +1,92 @@
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using UnityEngine;
+
+namespace Autonomia
+{
+    public enum NetRole { Offline, Host, Client }
+
+    /// <summary>
+    /// Who this game is in a multiplayer session. Offline and Host run the world exactly as single player did;
+    /// a Client never changes shared state itself: it sends requests to the host and shows what the host sends back.
+    /// </summary>
+    public static class Net
+    {
+        public static NetRole Role = NetRole.Offline;
+
+        /// <summary>True on a joined friend's game: the world here is a copy, the host owns the real one.</summary>
+        public static bool IsClient => Role == NetRole.Client;
+        /// <summary>True when this game owns the world (single player or hosting).</summary>
+        public static bool IsAuthority => Role != NetRole.Client;
+        public static bool IsHost => Role == NetRole.Host;
+        /// <summary>A session is running (hosting or joined): pausing must not stop the world.</summary>
+        public static bool Online => Role != NetRole.Offline;
+
+        public const int MaxPlayers = 4;
+        public const ushort DefaultPort = 7777;
+        public const string Version = "mp1";   // host and client must match (change when the protocol changes)
+    }
+
+    /// <summary>Message names. "a." goes from a client to the host, "s." from the host to clients.</summary>
+    public static class Msg
+    {
+        public const string Pose = "a.pose";       // where I am and how I look (20 per second)
+        public const string Act = "a.act";         // break, use, place, eat, anvil
+        public const string Ui = "a.ui";           // one inventory / crafting / machine panel operation
+        public const string World = "s.world";     // the world on joining, in pieces
+        public const string Blocks = "s.blocks";   // blocks that changed
+        public const string Ents = "s.ents";       // block entity snapshots (open panels, new machines)
+        public const string Inv = "s.inv";         // your inventory, cursor and crafting grids
+        public const string Poses = "s.poses";     // where everyone else is
+        public const string Toast = "s.toast";     // a message line for you
+        public const string Open = "s.open";       // the host opened a panel for you (crafting table, crate, machine)
+        public const string Vitals = "s.vitals";   // food eaten, healing, crafting tiredness
+        public const string Clock = "s.clock";     // time of day, weather and world time
+        public const string Drops = "s.drops";     // items lying on the ground near you
+    }
+
+    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6 }
+
+    /// <summary>Small binary writer and reader helpers for the messages (payloads travel as byte arrays).</summary>
+    public static class NetIO
+    {
+        public static void Write(this BinaryWriter w, Vector3 v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
+        public static Vector3 ReadVector3(this BinaryReader r) => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        public static void Write(this BinaryWriter w, Vector3Int v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
+        public static Vector3Int ReadVector3Int(this BinaryReader r) => new Vector3Int(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+        public static void Write(this BinaryWriter w, ItemStack s) { w.Write(s.IsEmpty ? (ushort)0 : s.id); w.Write(s.IsEmpty ? 0 : s.count); w.Write(s.IsEmpty ? 0 : s.wear); }
+        public static ItemStack ReadStack(this BinaryReader r) => new ItemStack { id = r.ReadUInt16(), count = r.ReadInt32(), wear = r.ReadInt32() };
+        public static void WriteStacks(this BinaryWriter w, ItemStack[] a) { w.Write(a.Length); foreach (var s in a) w.Write(s); }
+        public static void ReadStacksInto(this BinaryReader r, ItemStack[] into)
+        {
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++) { var s = r.ReadStack(); if (i < into.Length) into[i] = s; }
+        }
+
+        public static byte[] Gzip(byte[] raw)
+        {
+            using (var ms = new MemoryStream())
+            {
+                using (var gz = new GZipStream(ms, System.IO.Compression.CompressionLevel.Optimal)) gz.Write(raw, 0, raw.Length);
+                return ms.ToArray();
+            }
+        }
+
+        public static byte[] Gunzip(byte[] packed)
+        {
+            using (var input = new MemoryStream(packed))
+            using (var gz = new GZipStream(input, CompressionMode.Decompress))
+            using (var output = new MemoryStream())
+            {
+                gz.CopyTo(output);
+                return output.ToArray();
+            }
+        }
+    }
+
+    /// <summary>Block entity snapshots travel as JSON (they carry quarry surveys and the like).</summary>
+    [System.Serializable]
+    public class EntityBatch { public List<EntitySave> list = new List<EntitySave>(); }
+
+}
