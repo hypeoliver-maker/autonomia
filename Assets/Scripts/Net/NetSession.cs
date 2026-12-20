@@ -39,7 +39,15 @@ namespace Autonomia
         public string Status { get; private set; } = "";
         public bool Busy { get; private set; }
 
-        void Awake() => Instance = this;
+        bool backgroundBefore;
+
+        void Awake() { Instance = this; backgroundBefore = Application.runInBackground; }
+
+        /// <summary>
+        /// While a session runs, the game keeps going when its window is not in front (Unity pauses it otherwise): a host
+        /// that clicks away would freeze the world for everyone, and two games on one computer could never both run.
+        /// </summary>
+        static void KeepRunning(bool on) { if (Instance != null) Application.runInBackground = on || Instance.backgroundBefore; }
 
         /// <summary>Stable id for this player (saved by the host with your inventory). "-playerid x" overrides it for testing.</summary>
         public static string PlayerId
@@ -121,6 +129,7 @@ namespace Autonomia
                 return;
             }
             Net.Role = NetRole.Host;
+            KeepRunning(true);
             server = new NetServer(nm);
             Busy = false;
             Status = "";
@@ -166,6 +175,7 @@ namespace Autonomia
                 }
                 nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(Net.Version + "|" + PlayerId.Replace("|", "") + "|" + PlayerName.Replace("|", ""));
                 Net.Role = NetRole.Client;
+                KeepRunning(true);
                 if (!nm.StartClient()) throw new Exception("could not start");
                 client = new NetClient(nm);   // after StartClient: the message manager exists from then on
                 joinDeadline = Time.unscaledTime + 20f;
@@ -214,6 +224,7 @@ namespace Autonomia
             VoxelWorld.RemoteViewers.Clear();
             WeatherSystem.Remote = null;
             Net.Role = NetRole.Offline;
+            KeepRunning(false);
             Busy = false;
             JoinCode = "";
             Status = "";

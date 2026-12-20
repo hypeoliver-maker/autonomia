@@ -44,15 +44,19 @@ namespace Autonomia
             public int light = -1;
             public MeshFilter filter;
             public GameObject go;
-            public int netId;   // the host's number for this drop (multiplayer: friends get the list, see NetServer)
+            public int netId;   // the host's number for this drop (multiplayer: friends get the changes, see NetServer)
+            public Interp path; // a friend's game: the host's positions, drawn smoothly
         }
 
         static DroppedItems instance;
         int nextNetId = 1;
+        readonly Dictionary<int, Drop> byNetId = new Dictionary<int, Drop>();   // a friend's game
+        /// <summary>A friend's game: draw time minus the host time of the latest update (debugging; about -0.1 s is right).</summary>
+        public static double Lead;
 
         // ---- multiplayer (Assets/Scripts/Net/) ----------------------------------------------------
 
-        /// <summary>Host: the drops near a point, to send to a friend standing there.</summary>
+        /// <summary>Host: the drops near a point, to send to a friend standing there (each friend's own position).</summary>
         public static void Near(Vector3 at, float radius, List<(int id, ItemStack stack, Vector3 pos)> into)
         {
             into.Clear();
@@ -61,34 +65,37 @@ namespace Autonomia
                 if ((d.pos - at).sqrMagnitude <= radius * radius) into.Add((d.netId, d.stack, d.pos));
         }
 
-        /// <summary>A friend's game: shows exactly the drops the host sent (they don't fall or get picked up here).</summary>
-        public static void ApplyRemote(List<(int id, ItemStack stack, Vector3 pos)> list)
+        /// <summary>
+        /// A friend's game: the host's changes to the drops near us at host time t (new and moved ones, and the ones that
+        /// are gone or out of range). They are drawn smoothly between the host's updates; they don't fall or get picked up here.
+        /// </summary>
+        public static void ApplyRemote(double t, List<(int id, ItemStack stack, Vector3 pos)> changed, List<int> removed)
         {
             if (instance == null) instance = new GameObject("DroppedItems").AddComponent<DroppedItems>();
-            instance.Mirror(list);
+            instance.Mirror(t, changed, removed);
         }
 
-        void Mirror(List<(int id, ItemStack stack, Vector3 pos)> list)
+        void Mirror(double t, List<(int id, ItemStack stack, Vector3 pos)> changed, List<int> removed)
         {
+            Lead = NetClient.RenderTime - t;   // debugging: how far the drawing is ahead of (+) or behind (-) this update
             if (world == null && GameManager.Instance != null) world = GameManager.Instance.World;
-            var wanted = new Dictionary<int, (ItemStack stack, Vector3 pos)>();
-            foreach (var e in list) wanted[e.id] = (e.stack, e.pos);
-            for (int i = drops.Count - 1; i >= 0; i--)
+            foreach (var id in removed)
+                if (byNetId.TryGetValue(id, out var gone)) Remove(drops.IndexOf(gone));
+            foreach (var e in changed)
             {
-                var d = drops[i];
-                if (!wanted.TryGetValue(d.netId, out var w) || w.stack.id != d.stack.id) { Remove(i); continue; }
-                d.stack = w.stack;
-                d.pos = w.pos;
-                d.go.transform.position = w.pos;
-                wanted.Remove(d.netId);
-            }
-            foreach (var kv in wanted)
-            {
-                Add(kv.Value.stack, kv.Value.pos, true);
-                var d = drops[drops.Count - 1];
-                d.netId = kv.Key;
-                d.vel = Vector3.zero;
-                d.resting = true;
+                if (byNetId.TryGetValue(e.id, out var d) && d.stack.id != e.stack.id) { Remove(drops.IndexOf(d)); d = null; }
+                if (d == null)
+                {
+                    Add(e.stack, e.pos, true);
+                    d = drops[drops.Count - 1];
+                    d.netId = e.id;
+                    d.vel = Vector3.zero;
+                    d.resting = true;
+                    d.path = new Interp();
+                    byNetId[e.id] = d;
+                }
+                d.stack = e.stack;
+                d.path.Add(t, e.pos);
             }
         }
 
@@ -102,6 +109,22 @@ namespace Autonomia
 
         /// <summary>How many drops are lying around (for tests and debugging).</summary>
         public static int Count => instance == null ? 0 : instance.drops.Count;
+
+        /// <summary>Where the drop nearest to a point is drawn right now (for tests).</summary>
+        public static bool DrawnNear(Vector3 at, float radius, out Vector3 pos)
+        {
+            pos = default;
+            if (instance == null) return false;
+            float best = radius * radius;
+            bool found = false;
+            foreach (var d in instance.drops)
+            {
+                if (d.go == null) continue;
+                float sq = (d.go.transform.position - at).sqrMagnitude;
+                if (sq <= best) { best = sq; pos = d.go.transform.position; found = true; }
+            }
+            return found;
+        }
 
         /// <summary>Drops a stack at a world position: it pops up a little, scatters and falls.</summary>
         public static void Spawn(ItemStack st, Vector3 at, bool fromCrate = false)
@@ -177,6 +200,8 @@ namespace Autonomia
 
         void Remove(int i)
         {
+            if (i < 0) return;
+            if (drops[i].path != null) byNetId.Remove(drops[i].netId);
             if (!drops[i].fromCrate) ordinaryCount--;
             Destroy(drops[i].go);
             drops.RemoveAt(i);
@@ -204,13 +229,26 @@ namespace Autonomia
             if (gm.World != world) { Clear(); world = gm.World; }
             if (Net.IsClient)
             {
-                // A friend's game: the host moves the drops and hands them out; here they are only drawn.
-                if (Time.frameCount % 8 == 0) foreach (var m in drops) Relight(m);
+                // A friend's game: the host moves the drops and hands them out; here they are drawn a moment in
+                // the past, between the host's updates (Net/Interp.cs), so they fall smoothly.
+                double at = NetClient.RenderTime;
+                bool relight = Time.frameCount % 8 == 0;
+                foreach (var m in drops)
+                {
+                    if (m.path == null) continue;
+                    m.path.Sample(at, out var p, out _);
+                    m.pos = p;
+                    m.go.transform.position = p;
+                    if (relight) Relight(m);
+                }
                 return;
             }
             if ((gm.Paused && !Net.Online) || drops.Count == 0) return;
 
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            // A slow frame (the host generating a far friend's chunks, say) is caught up in steps rather than
+            // played in slow motion: falling is moved in steps of at most 50 ms.
+            float dt = Mathf.Min(Time.deltaTime, 0.25f);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.05f));
             restCheck -= dt;
             bool checkRest = restCheck <= 0f;
             if (checkRest) restCheck = 0.25f;
@@ -228,7 +266,12 @@ namespace Autonomia
                 {
                     if (checkRest && !Supported(d)) d.resting = false;
                 }
-                if (!d.resting && Fall(d, dt) && Merge(i)) continue; // landed and joined another drop
+                if (!d.resting)
+                {
+                    bool landed = false;
+                    for (int s = 0; s < steps && !landed; s++) landed = Fall(d, dt / steps);
+                    if (landed && Merge(i)) continue; // landed and joined another drop
+                }
 
                 if (canPick && d.age > PickupDelay && (d.pos - body).sqrMagnitude < PickupRadius * PickupRadius)
                 {

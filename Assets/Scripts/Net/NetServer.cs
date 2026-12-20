@@ -340,23 +340,50 @@ namespace Autonomia
 
             if ((poseTimer -= dt) <= 0f) { poseTimer = 0.05f; SendPoses(gm); }
             if ((clockTimer -= dt) <= 0f) { clockTimer = 1f; SendClock(); }
-            if ((dropTimer -= dt) <= 0f)
-            {
-                dropTimer = 0.25f;
-                foreach (var p in players.Values)
-                {
-                    if (!p.Welcomed) continue;
-                    DroppedItems.Near(p.Position, 48f, dropBuffer);
-                    Send(p.ClientId, Msg.Drops, w =>
-                    {
-                        w.Write(dropBuffer.Count);
-                        foreach (var d in dropBuffer) { w.Write(d.id); w.Write(d.stack); w.Write(d.pos); }
-                    });
-                }
-            }
+            if ((dropTimer -= dt) <= 0f) { dropTimer = 0.05f; SendDrops(); }
 
             foreach (var kv in avatars)
                 if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
+        }
+
+        /// <summary>The host's clock, sent with everything that moves so a friend's game can draw it smoothly (Interp).</summary>
+        public static double Now => Time.realtimeSinceStartupAsDouble;
+
+        readonly List<(int id, ItemStack stack, Vector3 pos)> dropChanges = new List<(int, ItemStack, Vector3)>();
+        readonly List<int> dropGone = new List<int>();
+        readonly HashSet<int> dropSeen = new HashSet<int>();
+
+        /// <summary>
+        /// 20 times a second, each friend gets the drops near their own player that are new, moved or changed since
+        /// the last time, and the ones that are gone or out of range. Drops lying still cost nothing.
+        /// </summary>
+        void SendDrops()
+        {
+            double now = Now;
+            foreach (var p in players.Values)
+            {
+                if (!p.Welcomed) continue;
+                DroppedItems.Near(p.Position, 48f, dropBuffer);
+                dropChanges.Clear(); dropGone.Clear(); dropSeen.Clear();
+                foreach (var d in dropBuffer)
+                {
+                    dropSeen.Add(d.id);
+                    if (p.SentDrops.TryGetValue(d.id, out var s) && (s.pos - d.pos).sqrMagnitude < 1e-6f && s.count == d.stack.count && s.item == d.stack.id) continue;
+                    p.SentDrops[d.id] = (d.pos, d.stack.count, d.stack.id);
+                    dropChanges.Add(d);
+                }
+                foreach (var id in p.SentDrops.Keys) if (!dropSeen.Contains(id)) dropGone.Add(id);
+                foreach (var id in dropGone) p.SentDrops.Remove(id);
+                if (dropChanges.Count == 0 && dropGone.Count == 0) continue;
+                Send(p.ClientId, Msg.Drops, w =>
+                {
+                    w.Write(now);
+                    w.Write(dropChanges.Count);
+                    foreach (var d in dropChanges) { w.Write(d.id); w.Write(d.stack); w.Write(d.pos); }
+                    w.Write(dropGone.Count);
+                    foreach (var id in dropGone) w.Write(id);
+                });
+            }
         }
 
         void FlushBlocks()
@@ -399,6 +426,7 @@ namespace Autonomia
                 if (!to.Welcomed) continue;
                 Send(to.ClientId, Msg.Poses, w =>
                 {
+                    w.Write(Now);             // the host's clock: keeps the friend's estimate of it fresh (NetClient.SeeHostTime)
                     w.Write(players.Count);   // the host plus every other friend
                     WritePose(w, NetworkManager.ServerClientId, NetSession.PlayerName, NetSession.PlayerId, host);
                     foreach (var o in players.Values)

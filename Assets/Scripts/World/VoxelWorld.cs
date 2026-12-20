@@ -154,21 +154,31 @@ namespace Autonomia
             return false;
         }
 
-        /// <summary>Generates a few missing chunks around each friend per frame, so their machines and pipes run on the host.</summary>
+        static readonly System.Diagnostics.Stopwatch remoteLoadClock = new System.Diagnostics.Stopwatch();
+
+        /// <summary>
+        /// Generates missing chunks around each friend, so their machines, pipes and drops run on the host. Nearest
+        /// first (the one they stand in comes before the corners), and only for about 3 ms a frame (at least one chunk):
+        /// a friend walking into new land far from the host must not make the host's game stutter.
+        /// </summary>
         void LoadAroundRemotePlayers()
         {
-            int budget = 2;
+            remoteLoadClock.Restart();
+            bool first = true;
             foreach (var p in RemoteViewers)
             {
                 int pcx = Mathf.Clamp(Mathf.FloorToInt(p.x) / S, 0, Side - 1), pcz = Mathf.Clamp(Mathf.FloorToInt(p.z) / S, 0, Side - 1);
-                for (int dz = -RemoteRadius; dz <= RemoteRadius && budget > 0; dz++)
-                    for (int dx = -RemoteRadius; dx <= RemoteRadius && budget > 0; dx++)
-                    {
-                        int cx = pcx + dx, cz = pcz + dz;
-                        if (cx < 0 || cz < 0 || cx >= Side || cz >= Side || chunks.ContainsKey(Key(cx, cz))) continue;
-                        GetChunk(cx, cz);
-                        budget--;
-                    }
+                for (int ring = 0; ring <= RemoteRadius; ring++)
+                    for (int dz = -ring; dz <= ring; dz++)
+                        for (int dx = -ring; dx <= ring; dx++)
+                        {
+                            if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != ring) continue;
+                            int cx = pcx + dx, cz = pcz + dz;
+                            if (cx < 0 || cz < 0 || cx >= Side || cz >= Side || chunks.ContainsKey(Key(cx, cz))) continue;
+                            if (!first && remoteLoadClock.Elapsed.TotalMilliseconds > 3.0) return;
+                            GetChunk(cx, cz);
+                            first = false;
+                        }
             }
         }
 

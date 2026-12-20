@@ -25,7 +25,28 @@ namespace Autonomia
 
         public const int MaxPlayers = 4;
         public const ushort DefaultPort = 7777;
-        public const string Version = "mp1";   // host and client must match (change when the protocol changes)
+        public const string Version = "mp2";   // host and client must match (change when the protocol changes)
+    }
+
+    /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
+    public static class NetStats
+    {
+        static readonly Dictionary<string, (int n, long bytes)> got = new Dictionary<string, (int, long)>();
+
+        public static void Count(string msg, int bytes)
+        {
+            got.TryGetValue(msg, out var v);
+            got[msg] = (v.n + 1, v.bytes + bytes);
+        }
+
+        public static void Reset() => got.Clear();
+
+        public static string Report()
+        {
+            var parts = new List<string>();
+            foreach (var kv in got) parts.Add($"{kv.Key} {kv.Value.n}x {kv.Value.bytes / 1024f:0.0} KB");
+            return parts.Count == 0 ? "nothing" : string.Join(", ", parts);
+        }
     }
 
     /// <summary>Message names. "a." goes from a client to the host, "s." from the host to clients.</summary>

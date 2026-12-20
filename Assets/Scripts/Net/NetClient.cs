@@ -39,6 +39,7 @@ namespace Autonomia
         {
             this.nm = nm;
             Instance = this;
+            clockKnown = false;
             var m = nm.CustomMessagingManager;
             Register(m, Msg.World, OnWorld);
             Register(m, Msg.Blocks, OnBlocks);
@@ -61,6 +62,7 @@ namespace Autonomia
                 if (Instance != this) return;
                 if (!inWorld && name != Msg.World) return;   // nothing applies before the world has arrived
                 reader.ReadValueSafe(out byte[] data);
+                NetStats.Count(name, data.Length);
                 try { using (var r = new BinaryReader(new MemoryStream(data))) handle(r); }
                 catch (Exception e) { Debug.LogWarning("[Net] bad " + name + " message: " + e.Message); }
             });
@@ -220,6 +222,7 @@ namespace Autonomia
 
         void OnPoses(BinaryReader r)
         {
+            SeeHostTime(r.ReadDouble());
             int n = r.ReadInt32();
             seenThisPose.Clear();
             for (int i = 0; i < n; i++)
@@ -273,8 +276,12 @@ namespace Autonomia
             SharedClock.Seconds = seconds;
         }
 
+        readonly List<int> dropGone = new List<int>();
+
         void OnDrops(BinaryReader r)
         {
+            double t = r.ReadDouble();
+            SeeHostTime(t);
             int n = r.ReadInt32();
             dropBuffer.Clear();
             for (int i = 0; i < n; i++)
@@ -284,7 +291,32 @@ namespace Autonomia
                 var pos = r.ReadVector3();
                 dropBuffer.Add((id, st, pos));
             }
-            DroppedItems.ApplyRemote(dropBuffer);
+            dropGone.Clear();
+            int gone = r.ReadInt32();
+            for (int i = 0; i < gone; i++) dropGone.Add(r.ReadInt32());
+            DroppedItems.ApplyRemote(t, dropBuffer, dropGone);
+        }
+
+        // ---- the host's clock -------------------------------------------------------------------------
+
+        /// <summary>How far behind the host's clock things are drawn: room for two late updates at 20 a second.</summary>
+        public const double DrawDelay = 0.12;
+        static double clockOffset;
+        static bool clockKnown;
+
+        /// <summary>The host's clock as it is now here (NetServer.Now plus the quickest trip a message made).</summary>
+        public static double HostNow => Time.realtimeSinceStartupAsDouble + clockOffset;
+        /// <summary>The moment things the host moves are drawn at (a little in the past, between two updates).</summary>
+        public static double RenderTime => HostNow - DrawDelay;
+
+        /// <summary>Every message with the host's clock in it keeps the estimate up to date.</summary>
+        public static void SeeHostTime(double hostTime)
+        {
+            double off = hostTime - Time.realtimeSinceStartupAsDouble;
+            // The quickest message tells the truth (a slow one only arrived late). Drift down a little all the time so a
+            // lucky early estimate cannot stay too far ahead.
+            if (!clockKnown || off > clockOffset) { clockOffset = off; clockKnown = true; }
+            else clockOffset = System.Math.Max(off, clockOffset - 0.0005);
         }
 
         /// <summary>Names over the other players' heads.</summary>

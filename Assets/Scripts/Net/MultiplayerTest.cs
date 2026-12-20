@@ -106,7 +106,16 @@ namespace Autonomia
             var spawn = friend.Position;
 
             bool sawMove = false, sawPlace = false, sawBreak = false, sawCrate = false, sawKilnRun = false, sawAvatar = false, sawLeave = false, sawRejoin = false;
-            float end = Time.realtimeSinceStartup + 240f;
+            // Block changes are watched as they happen: the client places and breaks within a fraction of a second.
+            var target = Target;
+            System.Action<int, int, int, BlockType> watch = (x, y, z, t) =>
+            {
+                if (x != target.x || y != target.y || z != target.z) return;
+                if (!sawPlace && t == BlockType.Planks) { sawPlace = true; Pass("client's block placed in the host's world"); }
+                else if (sawPlace && !sawBreak && t == BlockType.Air) { sawBreak = true; Pass("client's block broken in the host's world"); }
+            };
+            VoxelWorld.BlockSet += watch;
+            float end = Time.realtimeSinceStartup + 300f;
             while (!File.Exists(DoneFile) && Time.realtimeSinceStartup < end)
             {
                 WriteHostFile();
@@ -122,15 +131,13 @@ namespace Autonomia
                     var saved = gm.CurrentWorld.Data.players?.Find(s => s.id == friendId);
                     if (saved != null) { sawLeave = true; Check(saved.items.Any(s => s.id == (ushort)ItemId.Charcoal), "host kept the client's inventory when it left (charcoal)"); }
                 }
-                var t = world.GetBlock(Target.x, Target.y, Target.z);
-                if (!sawPlace && t == BlockType.Planks) { sawPlace = true; Pass("client's block placed in the host's world"); }
-                if (sawPlace && !sawBreak && t == BlockType.Air) { sawBreak = true; Pass("client's block broken in the host's world"); }
                 var crate = Machines.Instance.Get(Crate);
                 if (!sawCrate && crate != null && crate.Slots.Any(s => s.id == (ushort)BlockType.Planks)) { sawCrate = true; Pass("planks in the host's crate"); }
                 var kiln = Machines.Instance.Get(Kiln);
                 if (!sawKilnRun && kiln != null && (kiln.Progress > 0f || !kiln.Slots[2].IsEmpty)) { sawKilnRun = true; Pass("the host's kiln smelts the client's log"); }
                 yield return new WaitForSeconds(0.2f);
             }
+            VoxelWorld.BlockSet -= watch;
             if (!sawMove) Fail("host sees the client move");
             if (!sawAvatar) Fail("host shows the client's avatar");
             if (!sawPlace) Fail("client's block placed in the host's world");
@@ -140,6 +147,7 @@ namespace Autonomia
             if (!sawLeave) Fail("host kept the client's inventory when it left");
             if (!sawRejoin) Fail("client rejoined");
             if (File.Exists(DoneFile)) Debug.Log("[MPTest] client says: " + File.ReadAllText(DoneFile).Trim());
+            LogFrames();
 
             gm.SaveNow(false);
             string json = File.ReadAllText(Path.Combine(SaveSystem.Root, info.Folder, "world.json"));
@@ -204,6 +212,8 @@ namespace Autonomia
 
             // Break it.
             NetClient.SendAct(ActKind.Break, Target, Target + Vector3Int.up, false);
+            yield return MeasureDrop(Target + new Vector3(0.5f, 0.5f, 0.5f), "near the host");
+            Check(Smooth, "the drop falls smoothly near the host (" + LastDrop.moves + " drawn steps)");
             yield return Until(() => world.GetBlock(Target.x, Target.y, Target.z) == BlockType.Air, 5f);
             Check(world.GetBlock(Target.x, Target.y, Target.z) == BlockType.Air, "client broke a block");
             yield return Until(() => DroppedItems.Count > 0, 5f);
@@ -254,6 +264,7 @@ namespace Autonomia
             else Fail("read the host's clock");
 
             yield return Screenshot();
+            yield return FarAway(world, inv);
 
             // Leave and come back: the host gives the inventory and position back.
             int charcoal = inv.CountOf((ushort)ItemId.Charcoal);
@@ -267,6 +278,112 @@ namespace Autonomia
                 "rejoined with the same inventory and position");
             yield return new WaitForSeconds(1f);
             Done();
+        }
+
+        // ---- far from the host ----------------------------------------------------------------------
+
+        /// <summary>The client goes 260 blocks away from the host, breaks a block there and watches the drop fall.</summary>
+        IEnumerator FarAway(VoxelWorld world, Inventory inv)
+        {
+            var cell = FindDiggable(world, S.x + 260, S.z);
+            if (cell == null) { Fail("found a grass or dirt block far from the host"); yield break; }
+            var c = cell.Value;
+            int standY = TopSolid(world, c.x, c.z - 2) + 1;
+            gm.Player.Teleport(new Vector3(c.x + 0.5f, standY + 0.01f, c.z - 2 + 0.5f));
+            NetStats.Reset();
+            yield return new WaitForSeconds(4f);   // the host loads the chunks around the client
+            Debug.Log("[MPTest] TRAFFIC in the first 4 s far away: " + NetStats.Report());
+            NetStats.Reset();
+            NetClient.SendAct(ActKind.Break, c, c + Vector3Int.up, false);
+            yield return MeasureDrop(c + new Vector3(0.5f, 0.5f, 0.5f), "260 blocks from the host");
+            Debug.Log("[MPTest] TRAFFIC while the drop fell: " + NetStats.Report());
+            Check(Smooth, "the drop falls smoothly 260 blocks from the host (" + LastDrop.moves + " drawn steps)");
+
+            // Walk on into new land (the host has to make these chunks while the client walks), 5 blocks a second.
+            Vector3 from = gm.Player.transform.position;
+            float walkStart = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - walkStart < 12f)
+            {
+                float x = from.x + (Time.realtimeSinceStartup - walkStart) * 5f;
+                int top = TopSolid(world, Mathf.FloorToInt(x), Mathf.FloorToInt(from.z));
+                gm.Player.Teleport(new Vector3(x, top + 1.01f, from.z));
+                yield return null;
+            }
+            yield return new WaitForSeconds(1f);
+        }
+
+        /// <summary>Samples where the drop is drawn every frame while it falls and logs how smooth that was.</summary>
+        IEnumerator MeasureDrop(Vector3 at, string label)
+        {
+            float wait = Time.realtimeSinceStartup + 5f;
+            Vector3 pos = default;
+            while (!DroppedItems.DrawnNear(at, 2.5f, out pos) && Time.realtimeSinceStartup < wait) yield return null;
+            if (!DroppedItems.DrawnNear(at, 2.5f, out pos)) { Fail("a drop appeared " + label); yield break; }
+            float start = Time.realtimeSinceStartup, lastMove = start;
+            int frames = 0, moves = 0, movingFrames = 0, lastMoveFrame = -1;
+            float maxStep = 0f;
+            Vector3 last = pos;
+            while (Time.realtimeSinceStartup - start < 1.5f)
+            {
+                yield return null;
+                if (!DroppedItems.DrawnNear(at, 2.5f, out pos)) break;
+                frames++;
+                float step = (pos - last).magnitude;
+                if (step > 0.0005f) { moves++; lastMove = Time.realtimeSinceStartup; lastMoveFrame = frames; maxStep = Mathf.Max(maxStep, step); }
+                last = pos;
+            }
+            movingFrames = lastMoveFrame + 1;
+            LastDrop = (moves, maxStep, lastMove - start, movingFrames > 0 ? moves / (float)movingFrames : 0f);
+            Debug.Log($"[MPTest] DROP {label}: {frames} frames, the drawn position changed in {moves} of them ({LastDrop.share:P0} of the frames while it fell), biggest jump {maxStep:0.000} m, moving for {lastMove - start:0.00} s, drawn {DroppedItems.Lead:0.000} s after the last update");
+        }
+
+        (int moves, float maxStep, float fall, float share) LastDrop;
+        // No big jump, and drawn somewhere new on most frames (a slow game) or on very many (a fast one). Before the fix: 1 or 2 jumps of 0.3 to 0.6 m.
+        bool Smooth => LastDrop.maxStep < 0.25f && LastDrop.moves >= 4 && (LastDrop.share > 0.6f || LastDrop.moves >= 100);
+
+        static int TopSolid(VoxelWorld world, int x, int z)
+        {
+            for (int y = WorldSettings.Height - 1; y > 0; y--)
+                if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return y;
+            return 0;
+        }
+
+        static Vector3Int? FindDiggable(VoxelWorld world, int x0, int z0)
+        {
+            for (int r = 0; r < 40; r++)
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != r) continue;
+                        int x = x0 + dx, z = z0 + dz, y = TopSolid(world, x, z);
+                        var t = world.GetBlock(x, y, z);
+                        if ((t == BlockType.Grass || t == BlockType.Dirt || t == BlockType.Sand) && world.GetBlock(x, y + 1, z) == BlockType.Air &&
+                            world.GetBlock(x, y + 2, z) == BlockType.Air && BlockInfo.IsSolid(world.GetBlock(x, y - 1, z)) &&
+                            Mathf.Abs(TopSolid(world, x, z - 2) - y) <= 1)
+                            return new Vector3Int(x, y, z);
+                    }
+            return null;
+        }
+
+        // Host: frame times while the client is near and far (the host also loads the client's chunks).
+        float nearSum, farSum, nearMax, farMax;
+        int nearSlow, farSlow;   // frames over 33 ms
+        int nearFrames, farFrames;
+
+        void Update()
+        {
+            if (Mode != "host" || NetServer.Instance == null || gm == null || !gm.InGame) return;
+            var p = NetServer.Instance.Players.FirstOrDefault(x => x.Welcomed);
+            if (p == null) return;
+            float dt = Time.unscaledDeltaTime;
+            if ((p.Position - gm.Player.transform.position).magnitude > 150f) { farFrames++; farSum += dt; farMax = Mathf.Max(farMax, dt); if (dt > 0.033f) farSlow++; }
+            else { nearFrames++; nearSum += dt; nearMax = Mathf.Max(nearMax, dt); if (dt > 0.033f) nearSlow++; }
+        }
+
+        void LogFrames()
+        {
+            if (nearFrames > 0) Debug.Log($"[MPTest] HOST FRAMES client near: {nearFrames} frames, average {nearSum / nearFrames * 1000f:0.0} ms, slowest {nearMax * 1000f:0} ms, {nearSlow} over 33 ms");
+            if (farFrames > 0) Debug.Log($"[MPTest] HOST FRAMES client far: {farFrames} frames, average {farSum / farFrames * 1000f:0.0} ms, slowest {farMax * 1000f:0} ms, {farSlow} over 33 ms");
         }
 
         static void Select(Inventory inv, ushort id)
