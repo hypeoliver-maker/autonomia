@@ -149,12 +149,12 @@ namespace Autonomia
         /// blocks placed, 0 if every spot failed (the vein is skipped, never placed small).
         /// </summary>
         static int PlaceVein(Chunk c, OreSettings cfg, OreSettings.OreEntry e, uint seed, int j, int size,
-                             int clearance = 0, bool behindFace = false)
+                             int clearance = 0)
         {
             byte stone = (byte)OreSettings.StoneOf(e.Layer);
             int min = MinOf(e);
             bool fewerInCaves = !e.StripMineOnly && e.CaveChance < 1f;
-            int tries = Mathf.Max(1, e.StripMineOnly || fewerInCaves || behindFace ? Mathf.Max(cfg.PlaceTries, cfg.StripMineTries) : cfg.PlaceTries);
+            int tries = Mathf.Max(1, e.StripMineOnly || fewerInCaves ? Mathf.Max(cfg.PlaceTries, cfg.StripMineTries) : cfg.PlaceTries);
             int lo = Mathf.Clamp(e.MinY, 1, Chunk.H - 2), hi = Mathf.Clamp(e.MaxY, lo, Chunk.H - 2);
             // Lava ores (bauxite, sapphire): most veins start on a stone block beside lava; AwayFromLava of them anywhere.
             // A chunk without lava only gets that share.
@@ -170,12 +170,7 @@ namespace Autonomia
                 uint r = Hash(Noise.Mix(seed + (uint)t * 0x9E3779B9u), c.X, j + 0x100, c.Z);
                 int x, y, z;
                 var away = Vector3Int.zero;
-                if (behindFace)
-                {
-                    var p = backing[(int)(r % (uint)backing.Count)];
-                    x = p.x; y = p.y; z = p.z;
-                }
-                else if (spots != null)
+                if (spots != null)
                 {
                     int k = (int)(r % (uint)spots.Count);
                     x = spots[k].x; y = spots[k].y; z = spots[k].z;
@@ -196,7 +191,7 @@ namespace Autonomia
                 if (vein.Count < min) continue;
                 if (e.StripMineOnly && TouchesOpen(c)) continue;   // the explicit check (Free already keeps it away)
                 if (clearance > 0 && !Buried(c, clearance)) continue;
-                if (behindFace && TouchesOpen(c)) continue;
+
                 // CaveChance below 1 (tin): a vein touching a cave stays only with that chance, else it moves into solid stone.
                 if (fewerInCaves && Unit(Hash(Noise.Mix(r ^ 0x3C6EF372u), c.X, j + 0x300, c.Z)) >= e.CaveChance && TouchesOpen(c)) continue;
                 Write(c, e.Ore, cfg, Noise.Mix(r ^ 0xB5297A4Du), Counter?.Vein);
@@ -534,25 +529,6 @@ namespace Autonomia
             return true;
         }
 
-        // Tier two already has plentiful deep ore. Some of its extra budget goes
-        // behind intact rock. Only digging reveals it, never a walk through a cave.
-        static readonly List<Vector3Int> backing = new List<Vector3Int>();
-        static void FindBacking(Chunk c)
-        {
-            backing.Clear();
-            for (int y = 3; y < Chunk.H - 3; y++)
-            {
-                if (!c.Open[y]) continue;
-                for (int z = 1; z < S-1; z++)
-                for (int x = 1; x < S-1; x++)
-                {
-                    if (c.Blocks[Chunk.Index(x,y,z)] != (byte)BlockType.Stone) continue;
-                    var side = AirSide(c,x,y,z);
-                    if (side.HasValue) backing.Add(new Vector3Int(x,y,z) - side.Value);
-                }
-            }
-        }
-
         static void WallVeins(Chunk c, int worldSeed, OreSettings cfg)
         {
             // MiningReport, 600 chunks: existing soft-stone cuts find 0.905 per 100
@@ -560,12 +536,6 @@ namespace Autonomia
             float target = Mathf.Clamp01(cfg.WallTarget);
             float deficit = target * 2.614f - 0.905f;
             if (deficit <= 0f) return;
-            // Empirical tier-two yields per unit of deficit. Solve for the share f
-            // behind rock: deep + 2.23*d*(1-f) = target * (cave + 2.05*d*f).
-            // Deep includes the small allowance for bulky veins that need a retry.
-            float behindShare = Mathf.Clamp01((1.36f - target * 0.91f + 2.23f * deficit) /
-                                               (deficit * (2.23f + target * 2.05f)));
-            FindBacking(c);
             lavaFound = false;
             foreach (var e in cfg.Ores)
             {
@@ -574,20 +544,18 @@ namespace Autonomia
                 // Carry the extra base blocks through each configured tier-two share.
                 var source = e.RateOf == BlockType.Air ? e.Ore : e.RateOf;
                 if (source != BlockType.CoalOre && source != BlockType.CopperOre && source != BlockType.IronOre) continue;
-                float slots = cfg.VeinsOf(e) * deficit * (e.Layer == StoneLayer.Soft ? 1.46f : 1.35f);
+                // One extra set of soft-stone veins yields about 0.68 discoveries
+                // per 100 cuts. Regular stone already beats the floor, so add only
+                // enough to keep its totals higher and within the configured shares.
+                float slots = cfg.VeinsOf(e) * deficit * (e.Layer == StoneLayer.Soft ? 1.50f : 1.15f);
                 uint seed = Noise.SubSeed(worldSeed, e.NoiseId ^ 0x74616C6Cu);
                 int count = Mathf.FloorToInt(slots + Unit(Hash(seed, c.X, -1, c.Z)));
                 if (e.Lava != LavaRule.None && !lavaFound) { FindLava(c); lavaFound = true; }
                 for (int j = 0; j < count; j++)
                 {
                     int size = RollSize(e, Noise.Mix(Hash(seed, c.X, j, c.Z) ^ 0x51ED2701u));
-                    bool behind = e.Layer == StoneLayer.Regular && e.Lava == LavaRule.None &&
-                                  backing.Count > 0 && Unit(Hash(seed, c.X, -j-2, c.Z)) < behindShare;
-                    int reach = behind || e.Lava != LavaRule.None ? 0 : Mathf.Clamp(cfg.WallReach, 1, 4);
-                    // Large coal blobs often cannot fit behind the face without
-                    // breaking through. Retry the same size in clear stone.
-                    if (PlaceVein(c, cfg, e, seed, j, size, reach, behind) == 0 && behind)
-                        PlaceVein(c, cfg, e, seed, j, size, Mathf.Clamp(cfg.WallReach, 1, 4));
+                    int reach = e.Lava == LavaRule.None ? Mathf.Clamp(cfg.WallReach, 1, 4) : 0;
+                    PlaceVein(c, cfg, e, seed, j, size, reach);
                 }
             }
         }

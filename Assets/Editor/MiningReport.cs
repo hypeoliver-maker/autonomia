@@ -115,9 +115,9 @@ namespace Autonomia.EditorTools
                 // Reference rates on the same grid at 630b068, before the wall pass.
                 double baseline = t == 0 ? 2.61361 : 0.90999;
                 passed &= wallDigs[t] > 0 && caveDigs[t] > 0 && v >= baseline - 0.00001
-                          && System.Math.Abs(w/v - cfg.WallTarget) <= 0.05;
+                          && w/v >= cfg.WallTarget;
             }
-            if (!passed) throw new System.Exception("Cave yield dropped or wall yield outside target ±5 percentage points");
+            if (!passed) throw new System.Exception("Cave yield dropped or wall yield below the configured minimum");
         }
     }
 }

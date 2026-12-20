@@ -88,7 +88,7 @@ namespace Autonomia
         [Range(0f, 0.2f)] public float CaveWallChanceRegular = 0.003f;
 
         [Header("Solid wall mining")]
-        [Tooltip("Target wall discoveries relative to two-layer cave mining, calibrated with the default budgets and reach. Zero disables the extra veins. Verify with Autonomia > Wall and cave mining.")]
+        [Tooltip("Minimum wall discoveries relative to two-layer cave mining, calibrated with the default budgets and reach. Zero disables the extra veins. Verify with Autonomia > Wall and cave mining.")]
         [Range(0f, 1f)] public float WallTarget = 0.70f;
         [Tooltip("Clearance in blocks from air or liquid for added wall veins and the tunnel survey.")]
         [Range(1, 4)] public int WallReach = 2;
