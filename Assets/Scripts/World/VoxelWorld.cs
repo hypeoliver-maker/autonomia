@@ -76,7 +76,7 @@ namespace Autonomia
             Mining.Seed = seed;
             if (Machines.Instance != null) Machines.Instance.Clear();
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.Clear();
-            generator = new WorldGenerator(seed);
+            generator = new WorldGenerator(seed, save);
             material = mat;
             // Water uses its own see-through shader with the same block atlas.
             var waterShader = Resources.Load<Shader>("VoxelWater");

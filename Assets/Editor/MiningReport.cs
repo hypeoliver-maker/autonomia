@@ -22,8 +22,42 @@ namespace Autonomia.EditorTools
         }
 
         [MenuItem("Autonomia/Wall and cave mining")]
-        public static void Run()
+        public static void Run() => Survey(false);
+
+        [MenuItem("Autonomia/Previous ore layout and save compatibility")]
+        public static void Legacy() => Survey(true);
+
+        static void SaveChecks()
         {
+            const int side = WorldSettings.ChunksPerSide;
+            var map = new byte[WorldSettings.SizeBlocks / 8 * (WorldSettings.SizeBlocks / 8)];
+            map[2 + 2 * (WorldSettings.SizeBlocks / 8)] = 1; // [16,23] crosses both chunk boundaries
+            long edit = ((long)(7*side+5)*Plane*Chunk.H + 100*Plane) * 256 + (byte)BlockType.IronOre;
+            var data = new SaveData { mapSeen = MapSystem.Pack(map), edits = new[]{ edit } };
+            var mixed = new OreLayout(data);
+            if (!mixed.IsLegacy(0,0) || !mixed.IsLegacy(1,1) || !mixed.IsLegacy(7,5) ||
+                mixed.IsLegacy(5,7) || mixed.IsLegacy(2,2))
+                throw new System.Exception("Explored or edited chunk selection failed");
+            // A client receives the frozen selection without the host's map. Future
+            // edits in new terrain must never change that selection on reload.
+            data.mapSeen = null;
+            data.edits = new[]{ edit, (long)(2*side+2)*Plane*Chunk.H*256 };
+            var copy = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(data));
+            var reload = new OreLayout(copy);
+            if (!reload.IsLegacy(1,1) || !reload.IsLegacy(7,5) || reload.IsLegacy(2,2) || copy.edits[0] != edit)
+                throw new System.Exception("Ore selection or saved edit changed on reload");
+            var shared = new SaveData { mapSeen = MapSystem.Pack(map), players = new System.Collections.Generic.List<PlayerSave> { new PlayerSave() } };
+            if (!new OreLayout(shared).IsLegacy(200,201) ||
+                !new OreLayout(new SaveData { mapSeen = "broken" }).IsLegacy(200,201) ||
+                !new OreLayout(new SaveData()).IsLegacy(200,201) ||
+                new OreLayout(new SaveData { oreLayout = OreLayout.Current }).IsLegacy(1,1))
+                throw new System.Exception("Incorrect layout for new or incomplete worlds");
+            Debug.Log("MINING PASS mapped and edited chunks, snapshot reload, incomplete history and new worlds");
+        }
+
+        static void Survey(bool legacy)
+        {
+            SaveChecks();
             var cfg = OreSettings.Current;
             int reach = Mathf.Clamp(cfg.WallReach, 1, 4);
             var layer = new int[256];
@@ -38,7 +72,7 @@ namespace Autonomia.EditorTools
             var sums = new[] { new Sample(), new Sample() };
             foreach (int seed in Seeds)
             {
-                var gen = new WorldGenerator(seed);
+                var gen = new WorldGenerator(seed, legacy ? new SaveData() : new SaveData { oreLayout = OreLayout.Current });
                 var bands = new[] { new Sample(), new Sample(), new Sample(), new Sample() };
                 for (int n = 0; n < 150; n++)
                 {
@@ -148,6 +182,13 @@ namespace Autonomia.EditorTools
                 // Raw counts from 602d2f8 with these same four seeds and cuts.
                 double oldCave = t == 0 ? 9179.0/405930 : 11390.0/1787669;
                 double oldWall = t == 0 ? 60217.0/3265024 : 52072.0/1949056;
+                if (legacy)
+                {
+                    if (s.Digs != (t == 0 ? 3265024 : 1949056) || s.Faces != (t == 0 ? 405930 : 1787669) ||
+                        s.Visible != (t == 0 ? 9179 : 11390) || s.Found != (t == 0 ? 60217 : 52072))
+                        throw new System.Exception("Legacy ore layout differs from 602d2f8");
+                    continue;
+                }
                 double reduction = 1 - cave / (100 * oldCave);
                 double yieldRatio = wall / (100 * oldWall);
                 Debug.Log($"MINING T{t+1} exposed reduction {reduction:P2}, strip yield {yieldRatio:F3}x");

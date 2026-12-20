@@ -77,8 +77,11 @@ namespace Autonomia
             public int Raised;   // blocks a volcano lifts this column (its basalt cone), 0 elsewhere
         }
 
-        public WorldGenerator(int seed)
+        readonly OreLayout oreLayout;
+
+        public WorldGenerator(int seed, SaveData save = null)
         {
+            oreLayout = new OreLayout(save);
             Seed = seed;
             rollingSeed = Noise.SubSeed(seed, LayerRolling);
             hillinessSeed = Noise.SubSeed(seed, LayerHilliness);
@@ -445,8 +448,9 @@ namespace Autonomia
 
             // Nature (Assets/Scripts/Nature/): ore veins in the stone, small bonus veins in bare cave walls
             // (all numbers in Resources/OreSettings.asset), then trees on the grass.
-            OreGenerator.Stamp(c, Seed);
-            OreGenerator.StampCaveBonus(c, Seed);
+            bool legacy = oreLayout.IsLegacy(c.X, c.Z);
+            OreGenerator.Stamp(c, Seed, legacy);
+            OreGenerator.StampCaveBonus(c, Seed, legacy);
             StoneDeposits.Stamp(c, Seed);   // marble and sandstone in the soft stone (World/StoneDeposits.cs)
             TreePlacer.Stamp(c, this);
 

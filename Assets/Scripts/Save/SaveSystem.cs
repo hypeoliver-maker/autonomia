@@ -25,6 +25,7 @@ namespace Autonomia
         public long[] liquidLevels;        // levels of flowing liquid blocks (see LiquidSystem.ExportLevels)
         public long[] liquidQueue;         // liquid blocks still on the move when saved
         public string mapSeen;             // explored squares of the map, one bit each (see MapSystem.Export)
+        public string oreLayout;           // frozen on first load, also included in the multiplayer world snapshot
         public MapWaypoint[] waypoints;
         public bool hasHome;
         public float homeX, homeY, homeZ, homeYaw;
@@ -32,6 +33,73 @@ namespace Autonomia
         public float goblinClock;          // seconds of play, for refilling those camps slowly
         public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
+    }
+
+    /// <summary>Old saves contain edits but no terrain snapshots. Freeze the choice
+    /// of generator before the player can reveal more of the map or add edits.</summary>
+    public sealed class OreLayout
+    {
+        public const string Current = "2";
+        const string Legacy = "1", Mixed = "1+2:";
+        const int Side = WorldSettings.ChunksPerSide, S = Chunk.S;
+        const int Cell = 8, MapSide = WorldSettings.SizeBlocks / Cell; // original mapSeen format
+        readonly byte[] old;
+        readonly bool allOld;
+
+        public OreLayout(SaveData save)
+        {
+            if (save == null || save.oreLayout == Current) return;
+            if (string.IsNullOrEmpty(save.oreLayout)) save.oreLayout = Migrate(save);
+            if (save.oreLayout.StartsWith(Mixed, StringComparison.Ordinal))
+                old = Decode(save.oreLayout.Substring(Mixed.Length), Side * Side);
+            allOld = old == null; // absent history or an unreadable mask
+        }
+
+        public bool IsLegacy(int cx, int cz) =>
+            allOld || (old != null && Seen(old, cx * Side + cz));
+
+        static bool Seen(byte[] bits, int i) => (bits[i >> 3] & (1 << (i & 7))) != 0;
+
+        static byte[] Decode(string text, int count)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            try
+            {
+                var bits = Convert.FromBase64String(text);
+                return bits.Length == (count + 7) / 8 ? bits : null;
+            }
+            catch (FormatException) { return null; }
+        }
+
+        static string Migrate(SaveData save)
+        {
+            // Only the host's map is saved. Friends may have visited any chunk.
+            if (save.players != null && save.players.Count > 0) return Legacy;
+            var map = Decode(save.mapSeen, MapSide * MapSide);
+            if (map == null || !Array.Exists(map, b => b != 0)) return Legacy;
+            var mask = new byte[(Side * Side + 7) / 8];
+            void Keep(int key) => mask[key >> 3] |= (byte)(1 << (key & 7));
+            for (int i = 0; i < MapSide * MapSide; i++)
+            {
+                if (!Seen(map, i)) continue;
+                int x = i % MapSide * Cell, z = i / MapSide * Cell;
+                // An eight-block map square can overlap four twenty-block chunks.
+                for (int cx = x/S; cx <= (x+Cell-1)/S; cx++)
+                for (int cz = z/S; cz <= (z+Cell-1)/S; cz++)
+                    Keep(cx * Side + cz);
+            }
+            if (save.edits != null)
+                foreach (long edit in save.edits)
+                {
+                    long key = edit / 256 / (S * S * Chunk.H);
+                    if (edit < 0 || key >= Side * Side) return Legacy;
+                    Keep((int)key);
+                }
+            if (save.hasPlayer && save.x >= 0 && save.z >= 0 &&
+                save.x < WorldSettings.SizeBlocks && save.z < WorldSettings.SizeBlocks)
+                Keep((int)save.x / S * Side + (int)save.z / S);
+            return Mixed + Convert.ToBase64String(mask);
+        }
     }
 
     /// <summary>One world on disk: a folder under worlds/ holding world.json.</summary>
@@ -84,7 +152,7 @@ namespace Autonomia
             for (int i = 2; Directory.Exists(Path.Combine(Root, unique)); i++) unique = folder + " (" + i + ")";
             Directory.CreateDirectory(Path.Combine(Root, unique));
             long now = DateTime.UtcNow.Ticks;
-            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now } };
+            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, oreLayout = OreLayout.Current } };
             File.WriteAllText(FileOf(unique), JsonUtility.ToJson(info.Data));
             return info;
         }
