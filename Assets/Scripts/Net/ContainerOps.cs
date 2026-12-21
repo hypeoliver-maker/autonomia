@@ -131,6 +131,7 @@ namespace Autonomia
                 }
                 case UiOpKind.QuickMove:
                     if (op.Area == SlotArea.Equip) { if (Valid(arr, op.Index)) Unequip(p, op.Index); }
+                    else if (Valid(arr, op.Index) && arr == bag.Slots && Packs.Refuel(ref p.Equip[(int)EquipSlot.Pack], ref bag.Slots[op.Index], int.MaxValue)) { }   // gasoline into a worn jetpack
                     else if (Valid(arr, op.Index) && arr == bag.Slots && Equip(p, op.Index)) { }
                     else if (Valid(arr, op.Index)) bag.QuickMove(arr, op.Index, machine);
                     break;
@@ -141,6 +142,12 @@ namespace Autonomia
                     break;
                 case UiOpKind.SlotClick:
                     if (!Valid(arr, op.Index) || (arr == bag.Slots && op.Index == Inventory.BookSlot)) return;
+                    // Gasoline on the cursor and a jetpack on the back: click the back slot to pour it in (right click: one).
+                    if (op.Area == SlotArea.Equip && op.Index == (int)EquipSlot.Pack && p.Held.id == (ushort)ItemId.Gasoline)
+                    {
+                        Packs.Refuel(ref p.Equip[op.Index], ref p.Held, op.Button == 1 ? 1 : int.MaxValue);
+                        return;
+                    }
                     if (op.Area == SlotArea.Equip && op.Button == 1) return;   // worn gear is one item: no splitting
                     if (p.Held.IsEmpty || Accepts(op.Area, machine, op.Index, p.Held.id)) Inventory.SlotClick(arr, op.Index, ref p.Held, op.Button);
                     break;
@@ -151,6 +158,11 @@ namespace Autonomia
                     {
                         var t = op.Targets[0];
                         var a = Slots(p, t.area, machine);
+                        if (t.area == SlotArea.Equip && t.index == (int)EquipSlot.Pack && p.Held.id == (ushort)ItemId.Gasoline)
+                        {
+                            Packs.Refuel(ref p.Equip[t.index], ref p.Held, op.Button == 1 ? 1 : int.MaxValue);
+                            break;
+                        }
                         if (Valid(a, t.index) && Accepts(t.area, machine, t.index, p.Held.id))
                             Inventory.SlotClick(a, t.index, ref p.Held, op.Button);
                         break;

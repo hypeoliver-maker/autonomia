@@ -42,6 +42,8 @@ namespace Autonomia.EditorTools
 
         static ushort Id(ItemId i) => (ushort)i;
 
+        static BlockEntity MakeBox() => new BlockEntity { Type = BlockType.BatteryBox, Slots = new ItemStack[1] };
+
         // The player does a click in a panel: the same code path a joined friend's request takes on the host.
         static void Click(PlayerState p, SlotArea area, int index, int button = 0) =>
             ContainerOps.Apply(p, new UiOp { Kind = UiOpKind.SlotClick, Area = area, Index = index, Button = button }, false);
@@ -208,6 +210,89 @@ namespace Autonomia.EditorTools
                 Check(Make(3, ItemId.RefinedIronPlate, BlockType.Generator, ItemId.RefinedIronPlate, ItemId.RefinedIronPlate, ItemId.ElectronicCircuit, ItemId.RefinedIronPlate, ItemId.RefinedIronPlate, null, ItemId.RefinedIronPlate) == "Jetpack x1",
                       "jetpack recipe", "recipe matches");
                 Check(Make(3, null, ItemId.Rubber, null, ItemId.IronPlate, ItemId.ElectronicCircuit, ItemId.IronPlate, null, ItemId.Rubber, null) == "Wristwatch x1", "wristwatch recipe", "recipe matches");
+            }
+
+            // ---- back pack: jetpack, hoverpack, battery pack ---------------------------------------
+            {
+                ushort jet = Id(ItemId.Jetpack), hover = Id(ItemId.Hoverpack), pack = Id(ItemId.BatteryPack), gas = Id(ItemId.Gasoline);
+                int Pk = (int)EquipSlot.Pack;
+                int cap = Mathf.RoundToInt(PackSettings.JetpackFuelSeconds * 1000f);
+
+                // refuelling: gasoline on the cursor poured onto the worn jetpack, or shift-click in the bag
+                var p = new PlayerState(false);
+                p.Equip[Pk] = ItemStack.Of(jet, 1);
+                Check(Packs.FuelSeconds(p.Equip[Pk]) == 0f && !Packs.CanFly(p), "a new jetpack is empty: it needs fuel to fly", "0 s");
+                p.Held = ItemStack.Of(gas, 10);
+                Click(p, SlotArea.Equip, Pk);
+                int perGas = Mathf.RoundToInt(PackSettings.JetpackSecondsPerGasoline * 1000f);
+                int used = Mathf.CeilToInt(cap / (float)perGas);
+                Check(p.Equip[Pk].wear == cap && p.Held.count == 10 - used && Packs.CanFly(p), "gasoline on the cursor fills the worn jetpack, no more than it holds", used + " gasoline, " + (10 - used) + " left");
+                p.Equip[Pk].wear = 0;
+                p.Held = ItemStack.Of(gas, 5);
+                Click(p, SlotArea.Equip, Pk, 1);
+                Check(p.Equip[Pk].wear == perGas && p.Held.count == 4, "right click pours one gasoline", Packs.FuelSeconds(p.Equip[Pk]) + " s");
+                p.Held = default;
+                p.Equip[Pk].wear = 0;
+                p.Inventory.Slots[3] = ItemStack.Of(gas, 2);
+                ContainerOps.Apply(p, new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Bag, Index = 3 }, false);
+                Check(p.Equip[Pk].wear == 2 * perGas && p.Inventory.Slots[3].IsEmpty, "shift-click on gasoline in the bag refuels the worn jetpack", Packs.FuelSeconds(p.Equip[Pk]) + " s");
+                var bare = new PlayerState(false);
+                bare.Held = ItemStack.Of(gas, 3);
+                Click(bare, SlotArea.Equip, Pk);
+                Check(bare.Equip[Pk].IsEmpty && bare.Held.count == 3, "gasoline cannot be put in the back slot without a jetpack", "slot empty");
+
+                // fuel is burnt only while thrusting
+                p.Equip[Pk].wear = cap;
+                for (int i = 0; i < 100; i++) Packs.Tick(p, 0.05f);
+                Check(p.Equip[Pk].wear == cap, "an idle jetpack burns nothing", Packs.FuelSeconds(p.Equip[Pk]) + " s");
+                p.Thrusting = true;
+                for (int i = 0; i < 100; i++) Packs.Tick(p, 0.05f);   // 5 s
+                float burnt = (cap - p.Equip[Pk].wear) / 1000f;
+                Check(Mathf.Abs(burnt - 5f) <= 0.3f, "5 s of thrust burn about 5 s of fuel", burnt + " s");
+                for (int i = 0; i < 1000; i++) Packs.Tick(p, 0.05f);
+                Check(p.Equip[Pk].wear == 0 && !Packs.CanFly(p), "when the fuel runs out it stops (cannot thrust)", "empty");
+                p.DevMode = true; p.Equip[Pk].wear = cap;
+                for (int i = 0; i < 100; i++) Packs.Tick(p, 0.05f);
+                Check(p.Equip[Pk].wear == cap, "in dev mode nothing is used up", "full");
+
+                // hoverpack: electric, a battery like the drill's
+                var h = new PlayerState(false);
+                h.Equip[Pk] = ItemStack.Of(hover, 1);
+                Check(ItemInfo.IsPoweredTool(hover) && ItemInfo.CapacityWh(hover) == Mathf.RoundToInt(PackSettings.HoverpackWh) && !Packs.CanFly(h), "a new hoverpack is empty and holds its capacity in Wh like a battery", ItemInfo.CapacityWh(hover) + " Wh");
+                h.Equip[Pk].ChargeWh = 40f;
+                h.Thrusting = true;
+                for (int i = 0; i < 60; i++) Packs.Tick(h, 0.05f);   // 3 s
+                float usedWh = 40f - h.Equip[Pk].ChargeWh, expectWh = PackSettings.HoverpackW * 3f / 3600f;
+                Check(Mathf.Abs(usedWh - expectWh) <= 0.08f, "3 s of hovering take HoverpackW x 3 s of power", usedWh.ToString("0.000") + " Wh, expected " + expectWh.ToString("0.000"));
+                h.Equip[Pk].ChargeWh = 0f;
+                h.Inventory.Slots[5] = ItemStack.Of(pack, 1);
+                h.Inventory.Slots[5].ChargeWh = 10f;
+                Check(Packs.CanFly(h), "an empty hoverpack draws on a battery pack in the bag", "carried " + Packs.CarriedWh(h) + " Wh");
+                for (int i = 0; i < 60; i++) Packs.Tick(h, 0.05f);
+                Check(Mathf.Abs((10f - h.Inventory.Slots[5].ChargeWh) - expectWh) <= 0.08f, "...and uses its power", h.Inventory.Slots[5].ChargeWh.ToString("0.00") + " Wh left");
+
+                // battery pack: charges the drill while worn, with the same Wh (nothing made from nothing)
+                var b = new PlayerState(false);
+                b.Equip[Pk] = ItemStack.Of(pack, 1);
+                Check(ItemInfo.CapacityWh(pack) == Mathf.RoundToInt(PowerSettings.BatteryWh), "the battery pack holds what a battery box holds", ItemInfo.CapacityWh(pack) + " Wh");
+                b.Equip[Pk].ChargeWh = ItemInfo.CapacityWh(pack);
+                b.Inventory.Slots[0] = ItemStack.Of(ItemId.BasicDrill, 1);
+                b.Inventory.Slots[7] = ItemStack.Of(ItemId.IndustrialDrill, 1);
+                for (int i = 0; i < 200; i++) Packs.Tick(b, 0.05f);   // 10 s
+                float gained = b.Inventory.Slots[0].ChargeWh + b.Inventory.Slots[7].ChargeWh;
+                float lost = ItemInfo.CapacityWh(pack) - b.Equip[Pk].ChargeWh;
+                float expectGain = PackSettings.BatteryPackChargeW * 10f / 3600f;
+                Check(Mathf.Abs(gained - expectGain) <= 0.1f && Mathf.Abs(gained - lost) <= 0.01f, "a worn battery pack charges the drills at its rate and loses exactly what they gain", gained.ToString("0.000") + " Wh gained, " + lost.ToString("0.000") + " lost");
+                Check(b.Inventory.Slots[0].ChargeWh > 0f, "the drill in hand is charged first", b.Inventory.Slots[0].ChargeWh.ToString("0.000") + " Wh");
+                var notWorn = new PlayerState(false);
+                notWorn.Inventory.Slots[0] = ItemStack.Of(ItemId.BasicDrill, 1);
+                notWorn.Inventory.Slots[1] = ItemStack.Of(pack, 1);
+                notWorn.Inventory.Slots[1].ChargeWh = 100f;
+                for (int i = 0; i < 100; i++) Packs.Tick(notWorn, 0.05f);
+                Check(notWorn.Inventory.Slots[0].ChargeWh == 0f && notWorn.Inventory.Slots[1].ChargeWh == 100f, "a battery pack in the bag (not worn) charges nothing", "drill 0 Wh");
+                bool boxOk = Inventory.Accepts(MakeBox(), 0, pack) && Inventory.Accepts(MakeBox(), 0, hover) && !Inventory.Accepts(MakeBox(), 0, jet);
+                Check(boxOk, "the battery box charges battery packs and hoverpacks (the existing battery logic); a jetpack is not a battery", "slot filter");
+                Check(Packs.Describe(p.Equip[Pk], out _) != null && Packs.Describe(default, out _) == null, "the HUD and character screen can describe the worn pack", Packs.Describe(p.Equip[Pk], out _));
             }
 
             // ---- every new item is complete (name, icon, code) ----------------------------------------

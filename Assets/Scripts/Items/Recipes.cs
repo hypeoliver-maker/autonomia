@@ -276,7 +276,8 @@ namespace Autonomia
                 'G', I(ItemId.GoldPlate), 'B', I(ItemId.BauxitePlate), 'S', I(ItemId.Sapphire));
             // Back slot and wrist slot items (placeholders: they can be worn but do nothing yet).
             Shaped(2, I(ItemId.Jetpack), 1, new[] { "PGP", "PCP", "P.P" }, 'P', I(ItemId.RefinedIronPlate), 'G', B(BlockType.Generator), 'C', I(ItemId.ElectronicCircuit));
-            Shaped(2, I(ItemId.BatteryPack), 1, new[] { "PBP", "PBP", "PCP" }, 'P', I(ItemId.IronPlate), 'B', I(ItemId.BatteryCell), 'C', I(ItemId.ElectronicCircuit));
+            // Battery pack: a tier 1 battery box in an iron frame (it holds what the box holds and recharges your drill while worn).
+            Shaped(2, I(ItemId.BatteryPack), 1, new[] { "PPP", "PBP", "P.P" }, 'P', I(ItemId.IronPlate), 'B', B(BlockType.BatteryBox));
             Shaped(2, I(ItemId.Hoverpack), 1, new[] { "GEG", "EJE", "GEG" }, 'G', I(ItemId.GoldPlate), 'E', I(ItemId.IndustrialCircuit), 'J', I(ItemId.Jetpack));
             Shaped(2, I(ItemId.Wristwatch), 1, new[] { ".R.", "PCP", ".R." }, 'R', I(ItemId.Rubber), 'P', I(ItemId.IronPlate), 'C', I(ItemId.ElectronicCircuit));
 

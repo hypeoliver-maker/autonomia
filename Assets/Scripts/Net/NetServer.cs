@@ -196,6 +196,7 @@ namespace Autonomia
             p.Pitch = r.ReadSingle();
             byte flags = r.ReadByte();
             p.Crouching = (flags & 1) != 0;
+            p.Thrusting = (flags & 8) != 0;
             p.DevMode = (flags & 2) != 0;
             p.Dead = (flags & 4) != 0;
             p.Health = r.ReadByte();
@@ -348,6 +349,7 @@ namespace Autonomia
             FlushBlocks();
             FlushLevels();   // after the blocks: a friend's game gives the new liquid blocks their levels
 
+            foreach (var p in players.Values) if (p.Welcomed) Packs.Tick(p, dt);   // their jetpack, hoverpack and battery pack
             foreach (var p in players.Values)
                 if (p.Welcomed && p.StateHash() != p.SentHash) SendInv(p);   // picked something up, a crafting result...
 

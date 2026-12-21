@@ -19,6 +19,11 @@ namespace Autonomia
         static ItemStack[] grid4 => GameManager.Instance?.Local?.Grid4;
         static ItemStack[] worn => GameManager.Instance?.Local?.Equip;   // the character screen' slots (head, torso, legs and feet, back pack, wristwatch)
 
+        /// <summary>The panel's view of ContainerOps.Accepts: also gasoline onto a worn jetpack (it pours in, see Packs.Refuel).</summary>
+        static bool SlotAccepts(ItemStack[] arr, int i, ushort id) =>
+            ContainerOps.Accepts(AreaOf(arr), machine, i, id) ||
+            arr == worn && i == (int)EquipSlot.Pack && id == (ushort)ItemId.Gasoline && Packs.KindOf(arr[i]) == PackKind.Jetpack;
+
         static SlotArea AreaOf(ItemStack[] arr) =>
             arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : arr == worn ? SlotArea.Equip : machine != null && arr == machine.Slots ? SlotArea.Machine : SlotArea.Bag;
         static int bookTab, bookPage;
@@ -115,6 +120,14 @@ namespace Autonomia
                     GUI.color = capacity>0 ? Green : Color.Lerp(Color.red, Color.green, left);
                     GUI.DrawTexture(new Rect(icon.x, icon.yMax - 4f * s, icon.width * left, 3f * s), Texture2D.whiteTexture);
                 }
+                if (st.id == (ushort)ItemId.Jetpack)
+                {
+                    float fuel = Mathf.Clamp01(Packs.FuelSeconds(st) / Mathf.Max(0.01f, PackSettings.JetpackFuelSeconds));
+                    GUI.color = Color.black;
+                    GUI.DrawTexture(new Rect(icon.x, icon.yMax - 4f * s, icon.width, 3f * s), Texture2D.whiteTexture);
+                    GUI.color = new Color(1f, 0.65f, 0.2f);
+                    GUI.DrawTexture(new Rect(icon.x, icon.yMax - 4f * s, icon.width * fuel, 3f * s), Texture2D.whiteTexture);
+                }
                 if (r.Contains(Event.current.mousePosition))
                 {
                     tooltip = ItemInfo.Name(st.id);
@@ -128,6 +141,7 @@ namespace Autonomia
                     int defence = Armor.DefenceOf(st.id);
                     if (defence > 0) tooltip += $"  (defence {defence})";
                     if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
+                    if (st.id == (ushort)ItemId.Jetpack) tooltip += $"  (fuel {Packs.FuelSeconds(st):0}/{PackSettings.JetpackFuelSeconds:0} s)  -  put gasoline on it to refuel";
                     if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
                 }
             }
@@ -162,7 +176,7 @@ namespace Autonomia
             if (e.type == EventType.MouseDrag)
             {
                 if (drag.Count == 0 || dragButton != e.button || drag.Count >= held.count ||
-                    !ContainerOps.Accepts(AreaOf(arr), machine, i, held.id) || drag.Contains((arr, i))) return;
+                    !SlotAccepts(arr, i, held.id) || drag.Contains((arr, i))) return;
                 var st = arr[i];
                 if (st.IsEmpty || (st.id == held.id && st.wear == held.wear && st.count < ItemInfo.MaxStackOf(st.id)))
                     drag.Add((arr, i));
@@ -172,7 +186,7 @@ namespace Autonomia
                      (arr[i].IsEmpty || arr[i].id == held.id))
                 ContainerOps.Run(new UiOp { Kind = UiOpKind.Gather });
             else if (held.IsEmpty) ContainerOps.Run(new UiOp { Kind = UiOpKind.SlotClick, Area = AreaOf(arr), Index = i, Button = e.button });
-            else if (ContainerOps.Accepts(AreaOf(arr), machine, i, held.id))
+            else if (SlotAccepts(arr, i, held.id))
             {
                 // Commit on release so a drag never needs to undo an earlier placement.
                 dragButton = e.button;
@@ -341,14 +355,21 @@ namespace Autonomia
             Text(At(pr,18,286,204,24),"Defence  " + total,18,Ink,-1,true);
             Text(At(pr,18,310,204,20),"Damage taken  " + (100-cut) + " %",15,Ink,-1);
             Text(At(pr,18,330,204,18),"At most " + cap + " % is taken off" + (total >= cap ? "  (reached)" : ""),12,Muted,-1);
-
-            Fill(At(pr,16,358,208,1),Shadow);
-            Text(At(pr,18,362,204,22),"Other players",15,Ink,-1,true);
-            var others = OtherPlayers();
-            if (others.Count == 0) Text(At(pr,18,388,204,20),"Nobody else is here",13,Muted,-1);
-            for (int n=0; n<others.Count && n<4; n++)
+            string packText = Packs.Describe(eq[(int)EquipSlot.Pack], out float packLeft);
+            if (packText != null)
             {
-                float y = 386 + n*36;
+                Text(At(pr,18,348,204,18),packText,12,Ink,-1,true);
+                Fill(At(pr,18,366,204,5),Edge);
+                Fill(At(pr,19,367,202*Mathf.Clamp01(packLeft),3),Hex(0xe0a423));
+            }
+
+            Fill(At(pr,16,378,208,1),Shadow);
+            Text(At(pr,18,382,204,22),"Other players",15,Ink,-1,true);
+            var others = OtherPlayers();
+            if (others.Count == 0) Text(At(pr,18,406,204,20),"Nobody else is here",13,Muted,-1);
+            for (int n=0; n<others.Count && n<3; n++)
+            {
+                float y = 404 + n*36;
                 Text(At(pr,18,y,204,16),others[n].name,13,Ink,-1,true);
                 for (int k=0; k<Armor.SlotCount; k++)
                 {

@@ -31,6 +31,9 @@ namespace Autonomia
         public Vector3 Position;
         public float Yaw, Pitch;
         public bool Crouching, DevMode;
+        /// <summary>The jetpack or hoverpack is thrusting (the local controller, or a friend's pose). Items/Packs.cs burns fuel and power for it.</summary>
+        public bool Thrusting;
+        public float PackClock, ThrustTime;   // host side: time since the pack was last charged, and thrust time in that window
         public int Health = PlayerHealth.Max, Hunger = PlayerHunger.Max;
         public DrillMode Drill;
         public bool Dead;

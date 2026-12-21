@@ -123,6 +123,7 @@ namespace Autonomia
             hud = gameObject.AddComponent<GameHud>();
             gameObject.AddComponent<GoblinSpawner>();   // goblins in caves and on the surface at night (Assets/Scripts/Combat/)
             gameObject.AddComponent<CombatHud>();
+            if (FlightTest.Requested) gameObject.AddComponent<FlightTest>();   // jetpack and hoverpack check (-flighttest)
             if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();   // automatic check of the built game (-smoketest)
             if (MultiplayerTest.Mode != null) gameObject.AddComponent<MultiplayerTest>();   // two-game multiplayer check (-mptest host / client)
             gameObject.AddComponent<Machines>();   // crates, kilns, generators, furnaces, batteries, solar (Assets/Scripts/Machines/)
@@ -431,6 +432,8 @@ namespace Autonomia
             Local.Hunger = Player.Hunger.Current;
             Local.Drill = DrillModes.Current;
             Local.Dead = Dead;
+            Local.Thrusting = Player.Thrusting;
+            if (Net.IsAuthority && InGame) Packs.Tick(Local, Time.deltaTime);   // a joined game's host does this for it
             if (Net.IsAuthority && (!Paused || Net.Online)) SharedClock.Seconds += Time.deltaTime;   // a paused host keeps the world going for friends
         }
 

@@ -601,7 +601,7 @@ namespace Autonomia
             }
         }
 
-        public static int CapacityWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 : 0;
+        public static int CapacityWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 : Packs.CapacityWh(id);
         public static int MiningCostWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 : 0;
         public static bool IsPoweredTool(ushort id) => CapacityWh(id) > 0;
 

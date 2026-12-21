@@ -122,7 +122,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var me = gm.Local;
             w.Write(me.Position); w.Write(me.Yaw); w.Write(me.Pitch);
-            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0)));
+            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0)));
             w.Write((byte)Mathf.Clamp(me.Health, 0, 255));
             w.Write((byte)Mathf.Clamp(me.Hunger, 0, 255));
             w.Write((byte)gm.Local.Inventory.Selected);

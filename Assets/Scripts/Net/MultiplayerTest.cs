@@ -76,6 +76,23 @@ namespace Autonomia
             yield return Until(() => NetClient.Instance.Avatars.Any(a => a != null && a.Equip[(int)EquipSlot.Torso] == chest), 5f);
             Check(NetClient.Instance.Avatars.Any(a => a != null && a.Equip[(int)EquipSlot.Torso] == chest), "client sees that the host wears a Kelvar chestplate");
             Check(ContainerUI.OtherPlayers().Any(o => o.ids[(int)EquipSlot.Torso] == chest), "the client's character screen lists the host's chestplate");
+
+            // Jetpack over the network: worn and filled through the host, then the host burns the fuel for the thrust the pose reports.
+            ushort jet = (ushort)ItemId.Jetpack, gasoline = (ushort)ItemId.Gasoline;
+            int back = (int)EquipSlot.Pack;
+            yield return Until(() => Find(jet) >= 0 && Find(gasoline) >= 0, 8f);
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Bag, Index = Find(jet) });
+            yield return Until(() => me.Equip[back].id == jet && !NetClient.Instance.Pending, 8f);
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Bag, Index = Find(gasoline) });
+            yield return Until(() => Packs.FuelSeconds(me.Equip[back]) > 39f && !NetClient.Instance.Pending, 8f);
+            Check(me.Equip[back].id == jet && Packs.FuelSeconds(me.Equip[back]) >= PackSettings.JetpackFuelSeconds - 0.01f, "client wore a jetpack and filled it with gasoline (through the host): " + Packs.FuelSeconds(me.Equip[back]) + " s of fuel");
+            gm.Player.Teleport(gm.Player.transform.position + Vector3.up * 40f);
+            PlayerController.TestHeld = new System.Collections.Generic.HashSet<KeyCode> { KeyCode.Space };
+            yield return new WaitForSeconds(1.5f);
+            PlayerController.TestHeld = null;
+            yield return Until(() => Packs.FuelSeconds(me.Equip[back]) < 39f, 4f);
+            float left = Packs.FuelSeconds(me.Equip[back]);
+            Check(left < 39f && left > 36f, "the host burnt the client's jetpack fuel for its thrust (" + left.ToString("0.0") + " s left of 40)");
         }
 
         IEnumerator ClientBeacon(Inventory inv)
@@ -232,6 +249,8 @@ namespace Autonomia
             friend.Inventory.Add(BlockType.Beacon, 2);
             friend.Inventory.Add(ItemId.PlatinumHelmet, 1);   // armor: the client wears these, the host wears a chestplate
             friend.Inventory.Add(ItemId.Wristwatch, 1);
+            friend.Inventory.Add(ItemId.Jetpack, 1);      // the client fills it with gasoline and flies: the host burns the fuel
+            friend.Inventory.Add(ItemId.Gasoline, 4);
             gm.Local.Equip[(int)EquipSlot.Torso] = ItemStack.Of((ushort)ItemId.KelvarChestplate, 1);
             bool armorHit = false;
             int beamStage = 0;
