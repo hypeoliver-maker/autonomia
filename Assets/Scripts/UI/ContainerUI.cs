@@ -124,6 +124,8 @@ namespace Autonomia
                             if ((ushort)tier.Kit==st.id)
                                 tooltip += "  /  Right-click a placed " + ItemInfo.Name((ushort)tier.From).ToLowerInvariant();
                     ItemBook.Hover(st.id);
+                    var extra = ItemInfo.ExtraInfo(st.id);
+                    if (extra != null) tooltip += "\n" + extra;
                     if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
                     if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
                 }
@@ -571,7 +573,7 @@ namespace Autonomia
 
         // ---- recipe book ---------------------------------------------------------------------
 
-        static readonly string[] Tabs = { "Tier 0", "Tier 1", "Tier 2" };
+        static readonly string[] Tabs = { "Tier 0", "Tier 1", "Tier 2", "Tier 3" };   // a recipe's Tier picks its tab (tier 3: Items/Recipes.cs)
 
         /// <summary>Dev mode: clicking an entry puts it straight into the inventory (left 1, right 10, shift = full stack).</summary>
         static void DevTake(ushort id, Rect r)

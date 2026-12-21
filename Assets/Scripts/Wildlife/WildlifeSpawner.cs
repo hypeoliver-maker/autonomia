@@ -1,0 +1,180 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Autonomia
+{
+    public sealed class WildlifeSpawner : MonoBehaviour
+    {
+        const float Despawn = 88f;
+        readonly List<WildlifeGroup> groups = new List<WildlifeGroup>();
+        readonly Vector3[] spots = new Vector3[4];
+        WorldInfo activeWorld;
+        float nextThink, nextSpawn;
+
+        void Update()
+        {
+            var gm = GameManager.Instance;
+            var current = gm != null && Net.IsAuthority ? gm.CurrentWorld : null;
+            if (activeWorld != current)
+            {
+                Clear();
+                activeWorld = current;
+                nextSpawn = Time.time + 3f;
+                nextThink = 0;
+            }
+            if (current == null || Time.deltaTime <= 0f) return;
+            var world = gm.World;
+            if (Time.time >= nextThink)
+            {
+                nextThink = Time.time + .16f;
+                var players = WorldPlayers.All();
+                for (int i = groups.Count - 1; i >= 0; i--)
+                {
+                    var g = groups[i];
+                    for (int j = g.Members.Count - 1; j >= 0; j--)
+                    {
+                        var a = g.Members[j];
+                        var pos = a.transform.position;
+                        if (!world.IsStreamed((int)pos.x / Chunk.S, (int)pos.z / Chunk.S) ||
+                            WorldPlayers.Nearest(players, pos) > (a.Spider != SpiderKind.None ? 38f : Despawn))
+                            Remove(a);
+                    }
+                    if (g.Members.Count == 0) groups.RemoveAt(i);
+                    else g.Think(world, players, Time.time);
+                }
+                if (Time.time >= nextSpawn)
+                {
+                    nextSpawn = Time.time + Random.Range(3f, 6f);
+                    foreach (var who in players)
+                        if (groups.Count < 3 * players.Count) TrySpawn(world, players, who.Feet);
+                }
+            }
+            foreach (var g in groups)
+                foreach (var a in g.Members) a.Tick(world, Time.deltaTime);
+        }
+
+        static void Remove(WildAnimal a)
+        {
+            a.gameObject.SetActive(false); // unregister immediately, before the next simulation step
+            Destroy(a.gameObject);
+        }
+
+        void Clear()
+        {
+            foreach (var g in groups)
+                while (g.Members.Count > 0) Remove(g.Members[0]);
+            groups.Clear();
+        }
+
+        void OnDestroy() => Clear();
+
+        void TrySpawn(VoxelWorld world, List<WorldPlayer> players, Vector3 player)
+        {
+            var cell = Vector3Int.FloorToInt(player);
+            if (cell.y < world.Generator.Height(cell.x, cell.z) - 4)
+            {
+                if (world.Generator.StoneAt(cell.x, cell.y, cell.z) != BlockType.Stone) return;
+                bool hunter = false, weaver = false;
+                foreach (var a in WildAnimal.All)
+                {
+                    if ((a.transform.position-player).sqrMagnitude > 32*32) continue;
+                    hunter |= a.Spider == SpiderKind.Hunter;
+                    weaver |= a.Spider == SpiderKind.Weaver;
+                }
+                if (hunter && weaver || !SpiderCaves.FindSpot(world,players,player,out var cave)) return;
+                var kind = hunter || (!weaver && Random.value < .4f) ? SpiderKind.Weaver : SpiderKind.Hunter;
+                var spiders = new WildlifeGroup(false,true);
+                WildAnimal.Spawn(spiders,cave,kind);
+                spiders.Think(world,players,Time.time);
+                groups.Add(spiders);
+                return;
+            }
+            // At most one of each encounter nearby. Only roll for missing types.
+            bool bearHere = false, packHere = false, loneHere = false;
+            foreach (var group in groups)
+            {
+                foreach (var a in group.Members)
+                {
+                    if ((a.transform.position - player).sqrMagnitude > Despawn * Despawn) continue;
+                    if (a.Spider != SpiderKind.None) continue;
+                    if (group.Bear) bearHere = true;
+                    else if (group.Pack) packHere = true;
+                    else loneHere = true;
+                    break;
+                }
+            }
+            if (bearHere && packHere && loneHere) return;
+            bool bear = !bearHere && Random.Range(0, 1 + (packHere ? 0 : 1) + (loneHere ? 0 : 1)) == 0;
+            bool pack = !bear && !packHere && (loneHere || Random.value < .5f);
+            int want = pack ? Random.Range(3,5) : 1;
+            var center = player + Quaternion.Euler(0, Random.Range(0f,360f), 0) * Vector3.forward * Random.Range(18f,34f);
+            int cx = Mathf.FloorToInt(center.x), cz = Mathf.FloorToInt(center.z);
+            if (cx < 0 || cz < 0 || cx >= WorldSettings.SizeBlocks || cz >= WorldSettings.SizeBlocks) return;
+            var biome = world.Generator.Biomes.At(cx,cz);
+            if (biome != Biome.OakForest && biome != Biome.SpruceForest && Random.value > .35f) return;
+            foreach (var a in WildAnimal.All)
+                if ((a.transform.position - center).sqrMagnitude < 14f * 14f) return;
+
+            // Reserve the entire pack before creating any wolves.
+            int count = 0;
+            for (int attempt = 0; attempt < 60 && count < want; attempt++)
+            {
+                int x = cx + Random.Range(-8,9), z = cz + Random.Range(-8,9);
+                if (!FindSpot(world, x, z, bear, out var feet) || Mathf.Abs(feet.y - player.y) > 18f ||
+                    WorldPlayers.NearestFlat(players, feet) < 15f) continue;
+                bool spaced = true;
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 delta = spots[i] - feet;
+                    if (Mathf.Abs(delta.y) > 2 || delta.x*delta.x + delta.z*delta.z < 5f) spaced = false;
+                }
+                if (spaced) spots[count++] = feet;
+            }
+            if (count != want) return;
+            var g = new WildlifeGroup(bear, pack);
+            for (int i = 0; i < count; i++) WildAnimal.Spawn(g, spots[i]);
+            g.Think(world, players, Time.time);
+            groups.Add(g);
+        }
+
+        static bool FindSpot(VoxelWorld world, int x, int z, bool bear, out Vector3 feet)
+        {
+            feet = default;
+            if (x < 2 || z < 2 || x >= WorldSettings.SizeBlocks-2 || z >= WorldSettings.SizeBlocks-2 ||
+                !world.IsStreamed(x / Chunk.S, z / Chunk.S) ||
+                !FindGrass(world, x, z, out int y)) return false;
+            int radius = 1;
+            for (int i = -radius; i <= radius; i++)
+                for (int j = -radius; j <= radius; j++)
+                {
+                    if (!bear && i*i + j*j > 1) continue;
+                    if (!world.TryGetBlock(x+i,y-1,z+j,out var below) || BlockInfo.IsLiquid(below) ||
+                        (bear && Mathf.Abs(i) <= 1 && Mathf.Abs(j) <= 1 && !BlockInfo.IsSolid(below))) return false;
+                    for (int h = 0; h < 2; h++)
+                        if (!world.TryGetBlock(x+i,y+h,z+j,out var b) ||
+                            (BlockInfo.IsSolid(b) || BlockInfo.IsLiquid(b) || b == BlockType.Fire)) return false;
+                }
+            feet = new Vector3(x+.5f,y,z+.5f);
+            return true;
+        }
+
+        // Start near the terrain surface so forest litter does not hide the grass.
+        static bool FindGrass(VoxelWorld world, int x, int z, out int y)
+        {
+            int height = world.Generator.Height(x, z);
+            for (int level = Mathf.Min(height + 3, Chunk.H - 2); level >= height - 2; level--)
+            {
+                if (!world.TryGetBlock(x, level, z, out var block)) break;
+                if (block == BlockType.Grass)
+                {
+                    y = level + 1;
+                    return true;
+                }
+                if (BlockInfo.IsLiquid(block) || block == BlockType.Fire ||
+                    (BlockInfo.IsSolid(block) && !NatureGround.IsFoliage(block))) break;
+            }
+            y = 0;
+            return false;
+        }
+    }
+}

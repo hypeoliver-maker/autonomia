@@ -74,6 +74,8 @@ namespace Autonomia
         {
             if (id == (ushort)ItemId.IndustrialDrill)
                 return new Style { Body = new Color(0.30f, 0.45f, 0.78f), Trim = new Color(0.13f, 0.15f, 0.20f), Accent = new Color(0.96f, 0.78f, 0.20f), Steel = new Color(0.70f, 0.72f, 0.76f), SteelDark = new Color(0.26f, 0.28f, 0.32f) };
+            if (id == (ushort)ItemId.VoltiteDrill)   // tier 3: white with pale blue crystal trim
+                return new Style { Body = new Color(0.86f, 0.89f, 0.93f), Trim = new Color(0.16f, 0.18f, 0.24f), Accent = new Color(0.62f, 0.86f, 1f), Steel = new Color(0.74f, 0.77f, 0.82f), SteelDark = new Color(0.24f, 0.26f, 0.32f) };
             if (id == (ushort)ItemId.QuantumDrill)
                 return new Style { Body = new Color(0.55f, 0.28f, 0.88f), Trim = new Color(0.15f, 0.09f, 0.25f), Accent = new Color(0.45f, 0.95f, 1f), Steel = new Color(0.78f, 0.80f, 0.92f), SteelDark = new Color(0.25f, 0.24f, 0.36f) };
             return new Style { Body = new Color(0.90f, 0.52f, 0.14f), Trim = new Color(0.30f, 0.17f, 0.09f), Accent = new Color(0.98f, 0.80f, 0.25f), Steel = new Color(0.66f, 0.67f, 0.70f), SteelDark = new Color(0.26f, 0.27f, 0.30f) };

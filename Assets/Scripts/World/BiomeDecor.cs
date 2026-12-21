@@ -59,6 +59,7 @@ namespace Autonomia
                     }
                 }
             OilSprings(c, g, Noise.SubSeed(seed, LayerOil));
+            ForestDecor.Stamp(c, g, cols, G);
         }
 
         static void Put(Chunk c, int x, int y, int z, BlockType t)

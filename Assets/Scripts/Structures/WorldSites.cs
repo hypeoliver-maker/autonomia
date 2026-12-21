@@ -86,10 +86,16 @@ namespace Autonomia
             return false;
         }
 
-        public void Unload(int key) { Guards.Unload(key); Lamps.Remove(key); Dungeons.Unload(key); }
+        public void Unload(int key) { Guards.Unload(key); Guards.Unload(~key); Lamps.Remove(key); Dungeons.Unload(key); }
 
         // Only use untouched generated terrain. Player edits are always applied afterwards.
         public void Stamp(Chunk c, int key, bool edited)
+        {
+            StampOriginal(c, key, edited);
+            Dungeons.StampMine(c, key);
+        }
+
+        void StampOriginal(Chunk c, int key, bool edited)
         {
             bool known = placed.Contains(key);
             if (!known && Dungeons.Stamp(c, key, edited)) return;

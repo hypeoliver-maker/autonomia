@@ -556,6 +556,11 @@ namespace Autonomia
                         if (BlockInfo.IsBeacon(type)) { AddBox(type, x, y, z, 0.36f, 0f, 0.36f, 0.64f, 0.45f, 0.64f, tileW, pad); continue; }
                         if (type == BlockType.TreeTapBlock) { AddTap(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.Fire) { AddBox(type, x, y, z, 0.08f, 0f, 0.08f, 0.92f, 0.85f, 0.92f, tileW, pad); continue; }
+                        if (type == BlockType.Reeds || type == BlockType.Wildflowers)
+                        {
+                            AddForestPlant(c, type, x, y, z, tileW, pad);
+                            continue;
+                        }
                         if (BlockInfo.IsPlant(type)) { AddPlant(type, x, y, z, tileW, pad); continue; }   // tall grass, flowers (ChunkMesherPlants.cs)
                         if (BlockInfo.IsSmallBox(type)) { AddBox(type, x, y, z, 0.32f, 0.3f, 0.32f, 0.68f, 0.72f, 0.68f, tileW, pad); continue; }
                         bool water = type == BlockType.Water;
@@ -569,7 +574,7 @@ namespace Autonomia
                             var above = Neighbour(c, world, x, y + 1, z);
                             if (above != type)
                             {
-                                float full = (water && above == BlockType.Air) || LiquidSystem.IsLowered(wx, y, wz) ? WaterSurface : 1f;
+                                float full = (water && (above == BlockType.Air || above == BlockType.Reeds)) || LiquidSystem.IsLowered(wx, y, wz) ? WaterSurface : 1f;
                                 topY = LiquidSystem.SurfaceHeight(type, wx, y, wz, full);
                             }
                         }
@@ -578,7 +583,7 @@ namespace Autonomia
                         for (int f = 0; f < 6; f++)
                         {
                             var n = Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]);
-                            bool hide = water ? n != BlockType.Air : (BlockInfo.IsOpaque(n) || (glass && n == type));
+                            bool hide = water ? n != BlockType.Air && n != BlockType.Reeds : (BlockInfo.IsOpaque(n) || (glass && n == type));
                             // A lowered (flowing) lava or oil block next door does not cover this face all the way up.
                             if (hide && f != 0 && (n == BlockType.Lava || n == BlockType.Oil) && n != type
                                 && LiquidSystem.IsLowered(wx + Dir[f, 0], y + Dir[f, 1], wz + Dir[f, 2])) hide = false;
@@ -586,6 +591,8 @@ namespace Autonomia
 
                             if (f >= 2 && front == -2) front = Machines.FrontFace(type, wx, y, wz);
                             int tile = BlockInfo.Tile(type, f < 2 ? f : front >= 0 ? (f == front ? 2 : 3) : f < 4 ? 3 : 2);
+                            if (type == BlockType.MossyRock && f >= 2 && Neighbour(c, world, x, y+1, z) == type)
+                                tile = BlockInfo.ForestTile + 6; // no moss band between stacked stones
                             var sheet = BlockAtlas.Terrain[tile];
                             int row = 0;
                             float inset = pad;
@@ -618,7 +625,7 @@ namespace Autonomia
 
                             // Keep the original variation on individual ore clusters only.
                             int turn = 0;
-                            if (BlockInfo.IsOre(type))
+                            if (BlockInfo.IsOre(type) || type == BlockType.MossyRock)
                             {
                                 uint variation = Noise.Mix(unchecked((uint)wx * 73856093u ^ (uint)wz * 19349663u ^ (uint)y * 83492791u));
                                 if ((variation & 4) != 0) (u0, u1) = (u1, u0);
@@ -628,7 +635,8 @@ namespace Autonomia
                             int start = Verts.Count;
                             for (int k = 0; k < 4; k++)
                             {
-                                Verts.Add(new Vector3(x + Corners[f, k, 0], y + (Corners[f, k, 1] == 1 ? topY : 0f), z + Corners[f, k, 2]));
+                                var point = new Vector3(x + Corners[f, k, 0], y + (Corners[f, k, 1] == 1 ? topY : 0f), z + Corners[f, k, 2]);
+                                Verts.Add(type == BlockType.MossyRock ? RockCorner(c, world, point) : point);
                                 var uv = QuadUv[(k + turn) & 3];
                                 Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), row + Mathf.Lerp(inset, 1f - inset, uv.y)));
                                 int cx = wx + Corners[f, k, 0], cy = y + Corners[f, k, 1], cz = wz + Corners[f, k, 2];

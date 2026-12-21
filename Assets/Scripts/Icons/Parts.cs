@@ -65,10 +65,11 @@ namespace Autonomia
                 Box(18,5,3,1,light);
             }
 
-            void Crystal(bool ruby)
+            void Crystal(bool ruby, bool voltite = false)
             {
                 int d=ruby?0x68102a:0x162962, m=ruby?0xbe1839:0x2858ba;
                 int a=ruby?0xef3351:0x3c95eb, h=ruby?0xff8790:0x81dfff;
+                if (voltite) { d=0x52627e; m=0xa9bfdc; a=0xe2ecfb; h=0xffffff; }   // tier 3 Voltite: a white crystal
                 Face(d, 5,11, 13,3, 21,3, 27,10, 26,22, 18,29, 10,27, 4,21);
                 Face(m, 5,11, 13,3, 21,3, 27,10, 20,17, 10,24, 4,21);
                 Face(a, 5,11, 13,3, 21,3, 16,9, 9,15);
@@ -341,6 +342,16 @@ namespace Autonomia
                         Metal(id==ItemId.TinPlate,0x485a78,0x7197b0,0xabc8d7,0xd1e8ed,0xf6ffff); break;
                     case ItemId.Ruby: Crystal(true); break;
                     case ItemId.Cobaltine: Crystal(false); break;
+                    case ItemId.Voltite: Crystal(false, true); break;
+                    case ItemId.VoltiteDrill: Drill(0xc3ccd8,0xeef7ff); break;
+                    case ItemId.ExplosiveCharge:   // three red sticks in a dark band, a fuse on top
+                        for (int i=0;i<3;i++) { Box(7+i*6,9,6,19,0x7a1d15); Box(8+i*6,9,4,19,0xc8372a); Box(8+i*6,9,1,19,0xf07a5c); }
+                        Box(6,15,20,4,0x2a2a31); Box(6,15,20,1,0x55555f);
+                        Box(15,5,2,4,0x3b3b44); Box(17,3,2,2,0x3b3b44); Box(19,2,2,2,0xffc548); break;
+                    case ItemId.OilCanister:   // retired (Items.cs): a dark jerry can with a yellow label and a spout
+                        Box(7,8,18,21,0x18171d); Box(8,9,16,19,0x2e2c36); Box(8,9,2,19,0x4a4856);
+                        Box(10,14,12,8,0xd9a321); Box(11,15,10,1,0xffd76a); Box(12,17,8,3,0x18171d);
+                        Box(9,5,8,3,0x2e2c36); Box(10,6,6,1,0x4a4856); Box(19,4,4,4,0x55535f); Box(20,3,2,1,0x8e8c99); break;
                     case ItemId.Coal: Nugget(0x41414c,0x232433,0x767785,false); break;
                     case ItemId.Charcoal: Nugget(0x4c3a34,0x332a28,0x87664d,false); break;
                     case ItemId.IronOreChunk: Nugget(0xbe8060,0x534745,0xf5c298,true); break;

@@ -173,6 +173,7 @@ namespace Autonomia
             if (File.Exists(WorkshopFile)) File.Delete(WorkshopFile);
             if (File.Exists(LevelsFile)) File.Delete(LevelsFile);
             if (File.Exists(GridFile)) File.Delete(GridFile);
+            if (File.Exists(Tier3File)) File.Delete(Tier3File);
             foreach (var old in SaveSystem.List().Where(w => w.Name == "mptest-temp")) SaveSystem.Delete(old);
             var info = SaveSystem.Create("mptest-temp", 4242);
             gm.OpenWorld(info);
@@ -189,6 +190,11 @@ namespace Autonomia
                 }
             world.SetBlock(Crate.x, Crate.y, Crate.z, BlockType.Crate);
             world.SetBlock(Kiln.x, Kiln.y, Kiln.z, BlockType.ClayKiln);
+            // Tier 3: a vein of four Voltite along x in the yard's floor, on solid stone, for the client's explosive charges.
+            for (int dx = -3; dx <= 4; dx++)
+                for (int dz = -3; dz <= 3; dz++)
+                    for (int dy = 2; dy <= 4; dy++) world.SetBlock(Vein.x + dx, L - dy, Vein.z + dz, BlockType.Stone);
+            for (int dx = -1; dx <= 2; dx++) world.SetBlock(Vein.x + dx, Vein.y, Vein.z, BlockType.Voltite);
             world.EndBatch();
             gm.Player.Teleport(S + new Vector3(0.5f, 0.01f, 0.5f));
 
@@ -208,10 +214,12 @@ namespace Autonomia
             friend.Inventory.Add(BlockType.Beacon, 2);
             int beamStage = 0;
             bool cleared = false;
+            friend.Inventory.Add(ItemId.ExplosiveCharge, 2);
             string friendId = friend.Id;
             var spawn = friend.Position;
 
             bool sawMove = false, sawPlace = false, sawBreak = false, sawCrate = false, sawKilnRun = false, sawAvatar = false, sawLeave = false, sawRejoin = false;
+            bool sawFlash = false, sawVoltite = false, comparedBlast = false;
             // Block changes are watched as they happen: the client places and breaks within a fraction of a second.
             var target = Target;
             System.Action<int, int, int, BlockType> watch = (x, y, z, t) =>
@@ -231,11 +239,20 @@ namespace Autonomia
                     if (!sawMove && (p.Position - spawn).magnitude > 1f) { sawMove = true; Pass("host sees the client move to " + p.Position); }
                     if (!sawAvatar && NetServer.Instance.Avatars.Any(a => a != null && (a.transform.position - p.Position).magnitude < 1.5f)) { sawAvatar = true; Pass("host shows the client's avatar"); }
                     if (sawLeave && !sawRejoin) { sawRejoin = true; Pass("client rejoined"); }
+                    if (!sawVoltite && p.Inventory.CountOf((ushort)ItemId.Voltite) >= 4) { sawVoltite = true; Pass("the host gave all 4 blasted Voltite to the client who placed the charges"); }
                 }
                 else if (sawKilnRun && !sawLeave)
                 {
                     var saved = gm.CurrentWorld.Data.players?.Find(s => s.id == friendId);
                     if (saved != null) { sawLeave = true; Check(saved.items.Any(s => s.id == (ushort)ItemId.Charcoal), "host kept the client's inventory when it left (charcoal)"); }
+                }
+                // Tier 3: the client's charges go off here (the goblin fight's bomber starts only later, far away).
+                if (!sawFlash && !arena && FindObjectsByType<Blast>(FindObjectsSortMode.None).Length > 0) { sawFlash = true; Pass("the host shows the client's blast"); }
+                if (!comparedBlast && File.Exists(Tier3File))
+                {
+                    comparedBlast = true;
+                    string mine = BlastDump(world), theirs = File.ReadAllText(Tier3File).Trim();
+                    Check(mine == theirs, "host and client show the same blocks after the blasts" + (mine == theirs ? "" : $" (host {mine} / client {theirs})"));
                 }
                 var crate = Machines.Instance.Get(Crate);
                 if (!sawCrate && crate != null && crate.Slots.Any(s => s.id == (ushort)BlockType.Planks)) { sawCrate = true; Pass("planks in the host's crate"); }
@@ -280,6 +297,9 @@ namespace Autonomia
             if (!workshop) Fail("host built pipes, pumps, a crank, an anvil, a quarry and a water source next to the client");
             if (!sawItemsArrive) Fail("the host's pipe line delivers");
             if (!sawQuarryMine) Fail("the host's quarry mines");
+            if (!sawFlash) Fail("the host shows the client's blast");
+            if (!sawVoltite) Fail("the host gave all 4 blasted Voltite to the client who placed the charges");
+            if (!comparedBlast) Fail("host and client show the same blocks after the blasts");
             if (File.Exists(DoneFile)) Debug.Log("[MPTest] client says: " + File.ReadAllText(DoneFile).Trim());
             LogFrames();
 
@@ -387,6 +407,8 @@ namespace Autonomia
             Check(inv.CountOf((ushort)ItemId.Charcoal) > 0, "client took the charcoal out");
             gm.SetInventoryOpen(false);
             yield return new WaitForSeconds(0.5f);
+
+            yield return ChargeTest(world, inv);
 
             // One clock: the host's world seconds and time of day.
             yield return new WaitForSeconds(1.2f);
@@ -951,6 +973,66 @@ namespace Autonomia
         {
             if (nearFrames > 0) Debug.Log($"[MPTest] HOST FRAMES client near: {nearFrames} frames, average {nearSum / nearFrames * 1000f:0.0} ms, slowest {nearMax * 1000f:0} ms, {nearSlow} over 33 ms");
             if (farFrames > 0) Debug.Log($"[MPTest] HOST FRAMES client far: {farFrames} frames, average {farSum / farFrames * 1000f:0.0} ms, slowest {farMax * 1000f:0} ms, {farSlow} over 33 ms");
+        }
+
+        // ---- tier 3: explosive charges against Voltite (Tier3/ExplosiveCharge.cs) ---------------------------
+
+        static string Tier3File => Path.Combine(Dir, "tier3.txt");   // the client's blocks around the blast, for the host to compare
+        /// <summary>The middle of the vein of four Voltite (x - 1 to x + 2) the host puts in the yard's floor.</summary>
+        Vector3Int Vein => new Vector3Int(S.x, L - 1, S.z - 4);
+
+        /// <summary>Every block from 3 below to 1 above the vein, 3 to each side: what both games must agree on after the blasts.</summary>
+        string BlastDump(VoxelWorld world)
+        {
+            var b = new System.Text.StringBuilder();
+            for (int y = -3; y <= 1; y++)
+                for (int z = -3; z <= 3; z++)
+                    for (int x = -3; x <= 4; x++)
+                        b.Append(((int)world.GetBlock(Vein.x + x, Vein.y + y, Vein.z + z)).ToString("x2"));
+            return b.ToString();
+        }
+
+        /// <summary>
+        /// The client right-clicks two explosive charges (from the host's kit) against the host's Voltite: the host blasts
+        /// them, the client sees the flash and the same blocks go, and the Voltite arrives in its own inventory.
+        /// </summary>
+        IEnumerator ChargeTest(VoxelWorld world, Inventory inv)
+        {
+            var v = Vein;
+            var far = v + new Vector3Int(2, 0, 0);
+            yield return Until(() => inv.CountOf((ushort)ItemId.ExplosiveCharge) == 2, 5f);
+            Check(world.GetBlock(v.x, v.y, v.z) == BlockType.Voltite && world.GetBlock(far.x, far.y, far.z) == BlockType.Voltite &&
+                  inv.CountOf((ushort)ItemId.ExplosiveCharge) == 2, "client's world has the host's Voltite vein, and the client 2 explosive charges");
+            gm.Player.Teleport(new Vector3(S.x + 0.5f, L + 0.01f, S.z - 1.5f));
+            Select(inv, (ushort)ItemId.ExplosiveCharge);
+            yield return new WaitForSeconds(0.5f);   // the host learns the selected slot with the next pose
+
+            NetClient.SendAct(ActKind.UseOrPlace, v, v + Vector3Int.up, false);
+            bool flash = false;
+            float end = Time.realtimeSinceStartup + 6f;
+            while ((!flash || world.GetBlock(v.x, v.y, v.z) != BlockType.Air) && Time.realtimeSinceStartup < end)
+            {
+                if (FindObjectsByType<Blast>(FindObjectsSortMode.None).Length > 0) flash = true;
+                yield return null;
+            }
+            Check(flash, "client sees the blast's flash");
+            bool area = true;
+            foreach (var d in new[] { Vector3Int.zero, Vector3Int.left, Vector3Int.right, Vector3Int.down, Vector3Int.forward, Vector3Int.back })
+                if (world.GetBlock(v.x + d.x, v.y + d.y, v.z + d.z) != BlockType.Air) area = false;
+            bool kept = world.GetBlock(far.x, far.y, far.z) == BlockType.Voltite && world.GetBlock(v.x, v.y - 2, v.z) == BlockType.Stone &&
+                        world.GetBlock(v.x + 1, v.y, v.z + 1) == BlockType.Stone && world.GetBlock(v.x - 2, v.y, v.z) == BlockType.Stone;
+            Check(area && kept, "client's world lost exactly the blast's small area (the Voltite and the blocks touching it; the rest of the floor and the far Voltite stay)");
+            yield return Until(() => inv.CountOf((ushort)ItemId.Voltite) == 3, 5f);
+            Check(inv.CountOf((ushort)ItemId.Voltite) == 3 && inv.CountOf((ushort)ItemId.ExplosiveCharge) == 1,
+                  $"the 3 Voltite it freed reached the client who placed the charge ({inv.CountOf((ushort)ItemId.Voltite)} Voltite, {inv.CountOf((ushort)ItemId.ExplosiveCharge)} charge left)");
+
+            yield return new WaitForSeconds(0.6f);
+            NetClient.SendAct(ActKind.UseOrPlace, far, far + Vector3Int.up, false);
+            yield return Until(() => world.GetBlock(far.x, far.y, far.z) == BlockType.Air && inv.CountOf((ushort)ItemId.Voltite) == 4, 6f);
+            Check(world.GetBlock(far.x, far.y, far.z) == BlockType.Air && inv.CountOf((ushort)ItemId.Voltite) == 4 && inv.CountOf((ushort)ItemId.ExplosiveCharge) == 0,
+                  $"a second charge cleared the vein: 4 Voltite in the client's inventory ({inv.CountOf((ushort)ItemId.Voltite)})");
+            yield return new WaitForSeconds(0.5f);
+            File.WriteAllText(Tier3File, BlastDump(world));
         }
 
         static void Select(Inventory inv, ushort id)

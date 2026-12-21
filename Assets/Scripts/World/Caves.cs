@@ -77,6 +77,51 @@ namespace Autonomia
 
         static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
 
+        /// <summary>
+        /// Is this block open cave in the regular stone? The same test Carve makes, worked out straight from the noise (no
+        /// 4-block lattice), so it can differ right at a cave wall. slack moves the walls: 0 = as carved, +1 = only the
+        /// middle of the tunnels and caverns, -1 = the caves plus a skin of about 3 blocks of rock around them. ht and sb are
+        /// the column's StoneLayers. The oil lakes (World/OilLakes.cs) use it to hang off a real cave and to stay clear of the
+        /// others.
+        /// </summary>
+        public bool RegularCaveAt(int x, int y, int z, int ht, int sb, float slack)
+        {
+            if (y < ht + LayerMargin || y > sb - LayerMargin) return false;
+            float edge = Clamp01(System.Math.Min(y - (ht + LayerMargin), (sb - LayerMargin) - y) / 12f);
+            float a = Noise.Fbm3(x / 95f, y / 55f, z / 95f, regA, 2);
+            float b = Noise.Fbm3(x / 95f, y / 55f, z / 95f, regB, 2);
+            float w = 0.12f * (0.3f + 0.7f * edge) * (1f - 0.45f * slack);
+            if (a * a + b * b < w * w) return true;
+            float cav = Noise.Fbm3(x / 120f, y / 60f, z / 120f, regCavern, 3);
+            return cav > 0.30f + 0.3f * (1f - edge) + 0.06f * slack;
+        }
+
+        /// <summary>
+        /// Exactly what Carve decides for this block in the regular stone (the same 4-block lattice, blended the same way),
+        /// at the dearer price of 8 noise points. Away from the layer borders (the oil lake keeps 6 blocks from them).
+        /// </summary>
+        public bool RegularCaveExact(int x, int y, int z, int ht, int sb)
+        {
+            if (y < ht + LayerMargin || y > sb - LayerMargin) return false;
+            int x0 = x - (x & 3), y0 = y - (y & 3), z0 = z - (z & 3);
+            float fx = (x - x0) / (float)Step, fy = (y - y0) / (float)Step, fz = (z - z0) / (float)Step;
+            float a = 0f, b = 0f, cav = 0f;
+            for (int cz = 0; cz < 2; cz++)
+                for (int cy = 0; cy < 2; cy++)
+                    for (int cx = 0; cx < 2; cx++)
+                    {
+                        float w = (cx == 0 ? 1f - fx : fx) * (cy == 0 ? 1f - fy : fy) * (cz == 0 ? 1f - fz : fz);
+                        if (w == 0f) continue;
+                        int px = x0 + cx * Step, py = y0 + cy * Step, pz = z0 + cz * Step;
+                        a += w * Noise.Fbm3(px / 95f, py / 55f, pz / 95f, regA, 2);
+                        b += w * Noise.Fbm3(px / 95f, py / 55f, pz / 95f, regB, 2);
+                        cav += w * Noise.Fbm3(px / 120f, py / 60f, pz / 120f, regCavern, 3);
+                    }
+            float edge = Clamp01(System.Math.Min(y - (ht + LayerMargin), (sb - LayerMargin) - y) / 12f);
+            float ww = 0.12f * (0.3f + 0.7f * edge);
+            return cav > 0.30f + 0.3f * (1f - edge) || a * a + b * b < ww * ww;
+        }
+
         // ---- noise fields per style ---------------------------------------------------------
 
         void SampleLattice(int x, int y, int z, Band band, int i)

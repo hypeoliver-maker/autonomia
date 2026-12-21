@@ -40,7 +40,7 @@ namespace Autonomia
             }
             foreach (ItemId i in Enum.GetValues(typeof(ItemId)))
             {
-                if (i == ItemId.RecipeBook || i == ItemId.None) continue;
+                if (i == ItemId.RecipeBook || i == ItemId.None || i == ItemId.OilCanister) continue;   // the canister is retired (Items.cs)
                 if (seen.Add((ushort)i)) all.Add((ushort)i);
             }
             all.Sort((a,b) => {
