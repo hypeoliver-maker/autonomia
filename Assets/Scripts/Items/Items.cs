@@ -242,6 +242,7 @@ namespace Autonomia
                 case BlockType.TinOreT2: return "Tin ore (tier 2)";
                 case BlockType.RubyOreT2: return "Ruby ore (tier 2)";
                 case BlockType.BeaconLit: return "Beacon (line on)";
+                case BlockType.AutoTreeTap: return "Automatic tree tap";
                 case BlockType.GroundPump: return "Pump";
                 case BlockType.GoldCable: return "Golden power cable";
                 case BlockType.LargeCraftingTable: return "4x4 crafting table";
@@ -431,6 +432,9 @@ namespace Autonomia
                 case BlockType.IndustrialMacerator: return new Color(0.82f, 0.64f, 0.26f);
                 case BlockType.LargeCraftingTable: return new Color(0.48f, 0.36f, 0.23f);
                 case BlockType.AutoCraftingTable: return new Color(0.43f, 0.52f, 0.53f);
+                case BlockType.AutoTreeTap: return new Color(0.60f, 0.65f, 0.67f);
+                case BlockType.RubberExtractor: return new Color(0.62f, 0.60f, 0.50f);
+                case BlockType.LiquidRubber: return new Color(0.93f, 0.89f, 0.76f);
                 case BlockType.Voltite: return new Color(0.86f, 0.92f, 1.00f);
                 default: return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }

@@ -29,6 +29,7 @@ Rules that follow from this:
 | UI and menus | Sonnet 5.5 session (medium effort) | `Assets/Scripts/UI/` |
 | Trees (models and blueprints) and chickens | the trees-and-chickens session | `Assets/Scripts/Nature/` |
 | Goblin structures (huts, houses, buried prison and bunker): blueprints only, nothing places them in the world yet | the master chat built the first four | `Assets/Scripts/Structures/`, `Assets/Editor/StructureTests.cs` |
+| Automatic rubber line (automatic tree tap, liquid rubber, rubber extractor) | the rubber session | `Assets/Scripts/Machines/Rubber*.cs`, `Assets/Editor/RubberTests.cs` (game check: `-rubbertest`; hooks in the fluid pipe, tank, mesher and panel code) |
 | The game's look (industrial block textures, night and cave darkness), item icons, items dropped on the ground | the look-and-shader session | `Assets/Scripts/Icons/`, `Assets/Scripts/Drops/`, `Assets/Editor/IconPreview.cs` (block textures live in `World/BlockAtlas.cs`; it may edit the painters there with Oliver's OK) |
 | Minimap, full map (M), waypoints, one home with teleport | the master chat built it | `Assets/Scripts/Map/`, `Assets/Editor/MapTests.cs` (small hooks in `GameManager`, `GameHud`, `SaveSystem`) |
 | Sound effects (footsteps, mining, pickups, machine hum), made in code | the master chat built it | `Assets/Scripts/Audio/`, `Assets/Editor/SoundTests.cs` (one-line `Sfx.` calls in Player, Combat, Drops, Nature) |

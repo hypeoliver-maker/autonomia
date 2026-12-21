@@ -7,7 +7,8 @@ namespace Autonomia
     public static class TransportUI
     {
         public static bool Handles(BlockType t) => t == BlockType.ItemPump || t == BlockType.FluidPump || t == BlockType.FluidTank ||
-                                                   t == BlockType.GroundPump || t == BlockType.ChunkTotem;   // the refinery has its own panel (UI/ContainerUI.cs)
+                                                   t == BlockType.GroundPump || t == BlockType.ChunkTotem ||
+                                                   t == BlockType.AutoTreeTap;   // the refinery has its own panel (UI/ContainerUI.cs)
 
         static string Fluid(BlockType f) => f == BlockType.Air ? "Empty" : ItemInfo.Name((ushort)f);
 
@@ -23,14 +24,15 @@ namespace Autonomia
             var bar = At(area,10,42,448,27);
             Bevel(bar,Dark,true);
             var well = Inset(bar,3);
-            bool oil = fluid == BlockType.Oil;
+            bool oil = fluid == BlockType.Oil, rubber = fluid == BlockType.LiquidRubber;
+            var body = oil ? Hex(0x201c2b) : rubber ? Hex(0xd9cda6) : Hex(0x387aab);
+            var surface = oil ? Gold : rubber ? Hex(0xf7f1da) : Hex(0x89d7ee);
             well.width *= fraction;
             if (well.width > 0)
             {
-                Fill(well,oil ? Hex(0x201c2b) : Hex(0x387aab));
-                Fill(new Rect(well.x,well.y,well.width,well.height*.22f),oil ? Gold : Hex(0x89d7ee));
-                Fill(new Rect(well.xMax-Mathf.Min(2*Scale,well.width),well.y,Mathf.Min(2*Scale,well.width),well.height),
-                    oil ? Gold : Hex(0x89d7ee));
+                Fill(well,body);
+                Fill(new Rect(well.x,well.y,well.width,well.height*.22f),surface);
+                Fill(new Rect(well.xMax-Mathf.Min(2*Scale,well.width),well.y,Mathf.Min(2*Scale,well.width),well.height),surface);
             }
             Text(At(area,10,79,216,25),fraction.ToString("P0")+" full",14,Muted,-1);
             Text(At(area,178,79,280,25),Litres(Mathf.Max(0,capacity-amount))+" L free",14,Muted,1);
@@ -73,6 +75,16 @@ namespace Autonomia
                 case BlockType.FluidTank:
                     Storage(area,m.Fluid,m.FluidAmount,Machines.TankLitres,Fluid(m.Fluid));
                     break;
+                case BlockType.AutoTreeTap:
+                {
+                    // Automatic tree tap (Machines/RubberLine.cs): its own small canister and what it is doing.
+                    Storage(area,BlockType.LiquidRubber,m.FluidAmount,RubberSettings.TapLitres,"Liquid rubber");
+                    bool tree = Machines.Instance != null && Machines.Instance.OnRubberTree(m);
+                    string doing = !tree ? "No rubber tree here" : m.Running ? "Tapping" : "Join a tank with room (waterproof pipes)";
+                    Text(At(area,10,107,285,25),doing,14,m.Running ? Moss : tree ? Ink : Red,-1,true);
+                    Text(At(area,296,107,162,25),$"{RubberSettings.TapLitresPerDay:0} L a day",14,Muted,1);
+                    break;
+                }
                 case BlockType.GroundPump:
                 {
                     var info = Machines.Instance?.PumpStatus(m.Pos);

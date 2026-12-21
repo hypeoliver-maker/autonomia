@@ -17,7 +17,7 @@ namespace Autonomia
         const int Bronze = 1000, Smasher = 101, Monitor = 105;   // 105: the grid monitor (BlockInfo.MonitorTileStart)
         // Industrial tier 2 (21 Dec 2026): 2000 + a design = that design in gold (the advanced industrial machines);
         // 106 and 107 are the two work surfaces, 108 the flat gold of the golden power cable.
-        const int Gold = 2000, LargeTable = 106, AutoTable = 107, GoldWire = 108;
+        const int Gold = 2000, LargeTable = 106, AutoTable = 107, GoldWire = 108, Extractor = 109;   // 109: the rubber extractor's front
         // Order = BlockInfo.PowerFace designs: 0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
         // 4 advanced battery box, 5 industrial furnace, 6 advanced solar panel, 7 gasoline generator (a red-lit bronze
         // generator), 8 industrial macerator, 9 golden power cable, 10 large crafting table, 11 automatic crafting table.
@@ -67,6 +67,7 @@ namespace Autonomia
                 Paint(start, 102+tier, 0);
                 Paint(start+1, 102+tier, 2);
             }
+            Paint(BlockInfo.ExtractorTile, Extractor, 2);
             Paint(BlockInfo.MonitorTileStart, Monitor, 0);
             Paint(BlockInfo.MonitorTileStart + 1, Monitor, 3);
             Paint(BlockInfo.MonitorTileStart + 2, Monitor, 2);
@@ -343,6 +344,19 @@ namespace Autonomia
                         Rect(7,9,24,10,Steel); Rect(7,14,24,15,Steel);
                         for (int x=9;x<=22;x+=4) Rect(x,17,x+1,22,Edge);
                         Slots(7,26,12,1); Lamp(22,26,tile == AutoTable ? Teal : Brass);
+                        break;
+                    case Extractor: // Rubber extractor: a sight glass of liquid rubber over two rollers and a dark sheet of rubber.
+                        Port(5,4,26,14);
+                        Rect(7,6,24,12,Hex(0x3a3830));
+                        for (int x=7;x<=24;x++)
+                        {
+                            int level = 8 + (x/4)%2;
+                            Rect(x,level,x,12,Hex(0xe2d8b4)); art[x,level]=Hex(0xf7f1da);
+                        }
+                        Port(4,16,27,27);
+                        Ring(10,21,4,Lip); Ring(21,21,4,Lip);
+                        Rect(6,25,25,26,Hex(0x24221f)); Rect(7,25,24,25,Hex(0x4a4640));
+                        Rect(8,29,16,29,Lip); Rect(21,29,24,29,Teal);
                         break;
                     case Monitor: // Grid monitor: a dark screen with three bar charts (made, stored, used) over a grid trace.
                         Port(3,3,28,24);

@@ -142,6 +142,15 @@ namespace Autonomia
                 'P', I(ItemId.IronPlate), 'A', I(ItemId.AdvancedCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
                 'F', B(BlockType.FluidPipe));
 
+            // ---- automatic rubber (Machines/RubberLine.cs, numbers in Machines/RubberSettings.cs) ----
+            // PLACEHOLDER (not decided yet): the tree tap in a frame of plates and gears, on a waterproof pipe.
+            Shaped(1, B(BlockType.AutoTreeTap), 1, new[] { "PGP", "PTP", ".F." },
+                'P', I(ItemId.IronPlate), 'G', I(ItemId.IronGear), 'T', I(ItemId.TreeTap), 'F', B(BlockType.FluidPipe));
+            // PLACEHOLDER (not decided yet): the rubber extractor, a tank over a casing with gears and a circuit.
+            Shaped(1, B(BlockType.RubberExtractor), 1, new[] { "PTP", "GMG", "FEF" },
+                'P', I(ItemId.IronPlate), 'T', B(BlockType.FluidTank), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
+                'F', B(BlockType.FluidPipe), 'E', I(ItemId.ElectronicCircuit));
+
             // ---- tier 2: oil (Machines/GroundPump.cs, numbers in Items/Tier2Settings.cs) ----
             // Beacon (Oliver): glass on top, a ruby in the middle, a torch at the bottom. Marks an oil lake with a red line.
             Shaped(1, B(BlockType.Beacon), 1, new[] { "G", "R", "T" }, 'G', B(BlockType.Glass), 'R', I(ItemId.Ruby), 'T', B(BlockType.Torch));

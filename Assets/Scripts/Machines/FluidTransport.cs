@@ -23,7 +23,7 @@ namespace Autonomia
         public const float TankPourLps = 2000f;     // a tank drains into the tank below this fast
 
         /// <summary>Liquids that go through fluid pipes. Lava would melt them.</summary>
-        public static bool Pipeable(BlockType fluid) => fluid == BlockType.Water || fluid == BlockType.Oil;
+        public static bool Pipeable(BlockType fluid) => fluid == BlockType.Water || fluid == BlockType.Oil || fluid == BlockType.LiquidRubber;
 
         sealed class FluidReach
         {
@@ -52,6 +52,9 @@ namespace Autonomia
             // The refinery (Machines/GroundPump.cs) takes oil only.
             if (tank.Type == BlockType.Refinery)
                 return fluid != BlockType.Oil ? 0f : Mathf.Max(0f, Tier2Settings.RefineryLitres - tank.FluidAmount);
+            // The rubber extractor (Machines/RubberLine.cs) takes liquid rubber only.
+            if (tank.Type == BlockType.RubberExtractor)
+                return fluid != BlockType.LiquidRubber ? 0f : Mathf.Max(0f, RubberSettings.ExtractorLitres - tank.FluidAmount);
             return tank.Fluid != BlockType.Air && tank.Fluid != fluid && tank.FluidAmount > 0f ? 0f : TankLitres - tank.FluidAmount;
         }
 
@@ -87,8 +90,9 @@ namespace Autonomia
                     if (!seen.Add(q)) continue;
                     if (fluidPipes.Contains(q)) { r.Cells.Add(q); queue.Enqueue(q); continue; }
                     // Tanks touching the pump are what it pumps out of, never where it pumps to.
-                    if (cell != pump.Pos && (q - pump.Pos).sqrMagnitude > 1 && entities.TryGetValue(q, out var t) &&
-                        (t.Type == BlockType.FluidTank || t.Type == BlockType.Refinery) && !r.Tanks.Contains(t))
+                    // (An automatic tree tap or rubber extractor has no such side: a tank touching it is joined to it.)
+                    if ((JoinsTanksDirectly(pump.Type) || cell != pump.Pos && (q - pump.Pos).sqrMagnitude > 1) && entities.TryGetValue(q, out var t) &&
+                        (t.Type == BlockType.FluidTank || t.Type == BlockType.Refinery || t.Type == BlockType.RubberExtractor) && !r.Tanks.Contains(t))
                         r.Tanks.Add(t);
                 }
             }

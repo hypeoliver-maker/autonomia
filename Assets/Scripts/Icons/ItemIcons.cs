@@ -193,6 +193,7 @@ namespace Autonomia
                 case (ushort)ItemId.IronSword: look = new Look(Sword, Steel, C(0.62f, 0.46f, 0.18f), Wood); return true;
                 case (ushort)ItemId.TreeTap:
                 case (ushort)BlockType.TreeTapBlock: look = new Look(Tap, C(0.74f, 0.30f, 0.18f), C(0.60f, 0.63f, 0.66f), Color.white); return true;
+                case (ushort)BlockType.AutoTreeTap: look = new Look(Tap, C(0.36f, 0.42f, 0.46f), C(0.82f, 0.48f, 0.24f), Color.white); return true;
                 case (ushort)ItemId.RawChicken: look = new Look(Meat, C(0.92f, 0.62f, 0.58f), C(0.92f, 0.90f, 0.82f), Color.white); return true;
                 case (ushort)ItemId.CookedChicken: look = new Look(Meat, C(0.68f, 0.38f, 0.16f), C(0.92f, 0.90f, 0.82f), Color.white); return true;
                 case (ushort)ItemId.Cheeseburger: look = new Look(Burger, C(0.82f, 0.55f, 0.24f), Color.white, Color.white); return true;

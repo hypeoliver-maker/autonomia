@@ -217,7 +217,7 @@ namespace Autonomia
             bool quarry = machine?.Type == BlockType.Quarry;
             bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
                 machine?.Type == BlockType.IndustrialSolarPanel || machine?.Type == BlockType.Macerator ||
-                machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery ||
+                machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery || machine?.Type == BlockType.RubberExtractor ||
                 machine?.Type == BlockType.FluidPump || machine?.Type == BlockType.GridMonitor ||
                 machine?.Type == BlockType.AdvancedIndustrialBatteryBox || machine?.Type == BlockType.AdvancedIndustrialSolarPanel ||
                 machine?.Type == BlockType.IndustrialElectricFurnace || machine?.Type == BlockType.IndustrialMacerator ||
@@ -351,7 +351,7 @@ namespace Autonomia
 
         static void OwnPower(BlockEntity m,Rect r)
         {
-            float want=m.PowerWantW>0?m.PowerWantW:Machines.IsProcessor(m.Type)?Machines.ProcessW(m.Type):m.Type==BlockType.Refinery?IndustrialSettings.RefineryW:Machines.FurnaceDrawW(m.Type);
+            float want=m.PowerWantW>0?m.PowerWantW:Machines.IsProcessor(m.Type)?Machines.ProcessW(m.Type):m.Type==BlockType.Refinery?IndustrialSettings.RefineryW:m.Type==BlockType.RubberExtractor?RubberSettings.ExtractorW:Machines.FurnaceDrawW(m.Type);
             Text(At(r,0,0,160,24),m.PowerWantW>0?$"Power in   {m.PowerW:0} W":"Power in   idle",14,Muted,-1);
             Meter(At(r,160,5,r.width/Workshop.Scale-160,14),m.PowerW/want);
         }
@@ -529,6 +529,7 @@ namespace Autonomia
                 case BlockType.FluidPump:
                 case BlockType.FluidTank:
                 case BlockType.GroundPump:   // tier 2 pump (Machines/GroundPump.cs)
+                case BlockType.AutoTreeTap:  // automatic tree tap (Machines/RubberLine.cs)
                 case BlockType.ChunkTotem:   // chunk totem screen (Machines/ChunkTotem.cs)
                     TransportUI.Draw(m,At(top,0,5,468,144),s,text);
                     break;
@@ -545,6 +546,21 @@ namespace Autonomia
                     OwnPower(m,At(top,21,118,426,24));
                     string state=Machines.CanRefine(m)?"Refining":m.Fluid!=BlockType.Oil||m.FluidAmount<IndustrialSettings.RefineryOilPerBatch?"Needs oil from waterproof pipes":"Take the gasoline out: the output is full";
                     Text(At(top,4,146,460,22),state,14,Muted,0);
+                    break;
+                }
+                case BlockType.RubberExtractor:
+                {
+                    // Liquid rubber in from its tanks, rubber out (Machines/RubberLine.cs).
+                    Text(At(top,6,4,340,22),$"Liquid rubber   {Mathf.FloorToInt(m.FluidAmount):N0} / {RubberSettings.ExtractorLitres:N0} L",14,Ink,-1,true);
+                    Text(At(top,382,6,80,22),"Rubber",14,Ink,0,true);
+                    Meter(At(top,21,34,280,18),Mathf.Clamp01(m.FluidAmount/RubberSettings.ExtractorLitres),false);
+                    Arrow(At(top,315,34,38,36));
+                    Slot(At(top,397,32,50,50),m.Slots,0,ref held,s);
+                    Meter(At(top,21,62,280,12),Mathf.Clamp01(m.Progress/RubberSettings.ExtractorSeconds),false);
+                    Text(At(top,4,90,460,24),$"{RubberSettings.ExtractorLitresPerBatch:0} L to {RubberSettings.ExtractorRubberPerBatch} rubber   /   {RubberSettings.ExtractorSeconds:0.#} s at {RubberSettings.ExtractorW:0} W",14,Moss,0,true);
+                    OwnPower(m,At(top,21,118,426,24));
+                    string doing=Machines.CanExtract(m)?(m.PowerW>0f?"Extracting":"Needs power"):m.FluidAmount<RubberSettings.ExtractorLitresPerBatch-0.001f?"Needs liquid rubber from a tank":"Take the rubber out: the output is full";
+                    Text(At(top,4,146,460,22),doing,14,Muted,0);
                     break;
                 }
                 case BlockType.GridMonitor:

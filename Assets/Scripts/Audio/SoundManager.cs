@@ -423,6 +423,7 @@ namespace Autonomia
                 case BlockType.IndustrialElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
                 case BlockType.Quarry: return e.Quarry != null && e.Quarry.Moving ? (int)SoundLib.LoopKind.Drill : -1;
                 case BlockType.ItemPump:
+                case BlockType.RubberExtractor:
                 case BlockType.FluidPump: return e.Running ? (int)SoundLib.LoopKind.Pump : -1;
                 default: return -1;
             }
@@ -524,6 +525,8 @@ namespace Autonomia
                 case BlockType.AdvancedIndustrialSolarPanel:
                 case BlockType.GoldCable:
                 case BlockType.Refinery:
+                case BlockType.AutoTreeTap:
+                case BlockType.RubberExtractor:
                 case BlockType.Generator:
                 case BlockType.ElectricFurnace:
                 case BlockType.BlastFurnace:

@@ -26,6 +26,7 @@ namespace Autonomia
         public BlockType Fluid;       // tank, fluid pump: the liquid held (Air = empty)
         public float FluidAmount;     // litres of it
         public bool Running;          // pumps: moved something in the last tick (sound and looks)
+        internal bool TreeGone;       // automatic tree tap: no rubber log there when it last looked (not saved)
         internal PumpJob Job;         // item pump: the next item it will send (not saved)
         // Power this tick, written by the grid tick only for the grid monitor and the panels to read (not saved).
         // Makers: watts made; batteries: + charging, - discharging; machines: watts used. PowerWantW: peak or watts asked for.
@@ -135,6 +136,7 @@ namespace Autonomia
             t == BlockType.GasolineGenerator || t == BlockType.IndustrialMacerator ||   // industrial tier 2 (Machines/Industrial.cs)
             t == BlockType.Grinder || t == BlockType.Crank || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
             t == BlockType.GroundPump || t == BlockType.Refinery || BlockInfo.IsBeacon(t) ||   // tier 2 oil (Machines/GroundPump.cs)
+            JoinsTanksDirectly(t) ||   // automatic tree tap, rubber extractor (Machines/RubberLine.cs)
             t == BlockType.ChunkTotem ||   // keeps chunks loaded (Machines/ChunkTotem.cs)
             t == BlockType.GridMonitor;    // shows its power network (Machines/GridMonitor.cs)
 
@@ -148,6 +150,7 @@ namespace Autonomia
             t == BlockType.GroundPump || t == BlockType.GridMonitor ||
             t == BlockType.GoldCable || t == BlockType.AdvancedIndustrialBatteryBox || t == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
             t == BlockType.AdvancedIndustrialSolarPanel || t == BlockType.GasolineGenerator || t == BlockType.IndustrialMacerator ||
+            t == BlockType.RubberExtractor ||
             t == BlockType.Refinery;   // the refinery now needs power to turn oil into gasoline
 
         static int SlotCount(BlockType t)
@@ -168,6 +171,7 @@ namespace Autonomia
                 case BlockType.Generator:
                 case BlockType.GasolineGenerator: return 1;       // fuel
                 case BlockType.Refinery: return 1;        // the gasoline it made
+                case BlockType.RubberExtractor: return 1; // the rubber it made
                 case BlockType.IndustrialElectricFurnace:
                 case BlockType.ElectricFurnace: return 2; // input, output
                 case BlockType.TreeTapBlock: return 1;    // raw rubber collected so far
@@ -529,7 +533,7 @@ namespace Autonomia
             var generators = new List<BlockEntity>();
             var furnaces = new List<BlockEntity>();
             var batteries = new List<BlockEntity>();
-            List<BlockEntity> pumps = null, processors = null, refineries = null;
+            List<BlockEntity> pumps = null, processors = null, refineries = null, extractors = null;
             foreach (var e in n.Members)
             {
                 e.PowerW = e.PowerWantW = 0f;   // the grid monitor's numbers (written below, never read by the grid)
@@ -553,6 +557,11 @@ namespace Autonomia
                         // Like the furnace: asks for power only while it has oil to refine and room for the gasoline (Machines/Industrial.cs).
                         if (CanRefine(e)) { demand += IndustrialSettings.RefineryW; (refineries ??= new List<BlockEntity>()).Add(e); e.PowerWantW = IndustrialSettings.RefineryW; }
                         else e.Progress = 0f;
+                        break;
+                    case BlockType.RubberExtractor:
+                        // The same with liquid rubber and rubber (Machines/RubberLine.cs).
+                        if (CanExtract(e)) { demand += RubberSettings.ExtractorW; (extractors ??= new List<BlockEntity>()).Add(e); e.PowerWantW = RubberSettings.ExtractorW; }
+                        else { e.Progress = 0f; SetFlowing(e, false); }
                         break;
                     case BlockType.Macerator:
                     case BlockType.IndustrialMacerator:
@@ -637,11 +646,13 @@ namespace Autonomia
             if (processors != null) foreach (var p in processors) RunProcessor(p, dt * share);
             if (pumps != null) foreach (var p in pumps) RunPump(p, dt * share);
             if (refineries != null) foreach (var r in refineries) RunRefinery(r, dt * share);
+            if (extractors != null) foreach (var x in extractors) RunExtractor(x, dt * share);
             // What each machine got, for the grid monitor: its share of what it asked for (these add up to the delivered power).
             foreach (var f in furnaces) f.PowerW = f.PowerWantW * share;
             if (processors != null) foreach (var p in processors) p.PowerW = p.PowerWantW * share;
             if (pumps != null) foreach (var p in pumps) p.PowerW = p.PowerWantW * share;
             if (refineries != null) foreach (var r in refineries) r.PowerW = r.PowerWantW * share;
+            if (extractors != null) foreach (var x in extractors) x.PowerW = x.PowerWantW * share;
             foreach (var q in readyQuarries) q.PowerW *= share;
             n.SupplyW = supply; n.DemandW = requested; n.DeliveredW = delivered;
             n.StorageWh = storage;

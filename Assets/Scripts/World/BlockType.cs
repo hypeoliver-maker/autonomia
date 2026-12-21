@@ -161,6 +161,10 @@ namespace Autonomia
         // Tier 3 (Tier3/, numbers in Tier3/Tier3Settings.cs and Resources/OreSettings.asset): a white crystal deep in the
         // regular stone that glows a little. No tool mines it: an explosive charge blows it free.
         Voltite = 134,
+        // Automatic rubber (Machines/RubberLine.cs, numbers in Machines/RubberSettings.cs).
+        AutoTreeTap = 135,       // "Automatic tree tap": sits on a rubber log, pours liquid rubber into waterproof pipes and tanks
+        RubberExtractor = 136,   // powered: draws liquid rubber from its tanks and makes rubber
+        LiquidRubber = 137,      // a fluid in tanks and pipes only: never a block in the world, never an item
     }
 
     public static class BlockInfo
@@ -198,7 +202,8 @@ namespace Autonomia
         public const int ForestTile = MonitorTileStart + 3;
         /// <summary>Voltite: white crystals in dark rock (Tier3/VoltiteArt.cs), after the forest tiles.</summary>
         public const int VoltiteTile = ForestTile + 7;
-        public const int TileCount = VoltiteTile + 1;
+        public const int AutoTapTile = VoltiteTile + 1, LiquidRubberTile = VoltiteTile + 2, ExtractorTile = VoltiteTile + 3;   // Machines/RubberArt.cs, World/MachinePanels.cs
+        public const int TileCount = ExtractorTile + 1;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -326,6 +331,9 @@ namespace Autonomia
                 case BlockType.GroundPump: return face == 0 ? PumpTopTile : MachinePanels.Face(6, face);
                 case BlockType.PumpPipe: return face < 2 ? PumpPipeEndTile : PumpPipeTile;
                 case BlockType.Refinery: return face == 2 ? RefineryTile : MachinePanels.Face(5, face);
+                case BlockType.RubberExtractor: return face == 2 ? ExtractorTile : MachinePanels.Face(5, face);
+                case BlockType.AutoTreeTap: return AutoTapTile;
+                case BlockType.LiquidRubber: return LiquidRubberTile;
                 case BlockType.ChunkTotem: return face == 2 ? Tile(BlockType.RubyOreT2, 0) : MachinePanels.Face(5, face);   // placeholder: a ruby face on a steel block
                 case BlockType.GridMonitor: return face == 1 ? MachinePanels.Face(0, 1) : MonitorTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 default: return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
@@ -348,7 +356,7 @@ namespace Autonomia
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || type == BlockType.StonePebble;
 
         /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
-        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type) || type == BlockType.Crank || IsBeacon(type);
+        public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || type == BlockType.AutoTreeTap || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type) || type == BlockType.Crank || IsBeacon(type);
 
         /// <summary>A beacon, with or without its red line showing.</summary>
         public static bool IsBeacon(BlockType type) => type == BlockType.Beacon || type == BlockType.BeaconLit;

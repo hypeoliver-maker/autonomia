@@ -158,6 +158,11 @@ namespace Autonomia
                 scale = new Vector3(w, ht*1.45f, d);
                 offset = new Vector3(ox, 0, oz);
             }
+            else if (type == BlockType.AutoTreeTap)
+            {
+                scale = Vector3.one*.52f;   // its canister
+                offset = new Vector3(.24f,.22f,.24f);
+            }
             else if (type == BlockType.TreeTapBlock)
             {
                 var mount = Machines.Instance?.TapOffset(cell) ?? Vector3Int.zero;

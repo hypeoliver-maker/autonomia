@@ -88,7 +88,8 @@ namespace Autonomia
         /// <summary>Blocks whose looks depend on state that only the host's machine tick changes.</summary>
         static bool Shows(BlockEntity e) =>
             e.Type == BlockType.Anvil || e.Type == BlockType.Crank || (e.Type == BlockType.Quarry && e.Quarry != null) ||
-            e.Type == BlockType.FluidTank || e.Type == BlockType.FluidPump || e.Type == BlockType.GroundPump;
+            e.Type == BlockType.FluidTank || e.Type == BlockType.FluidPump || e.Type == BlockType.GroundPump ||
+            JoinsTanksDirectly(e.Type);
 
         static int LookHash(BlockEntity e)
         {
@@ -280,6 +281,8 @@ namespace Autonomia
                         break;
                     case BlockType.FluidPump:
                     case BlockType.GroundPump:
+                    case BlockType.AutoTreeTap:
+                    case BlockType.RubberExtractor:
                         if (e.Running) ReachOf(e);   // the pipes it fills, for drawing the fluid in them
                         break;
                 }

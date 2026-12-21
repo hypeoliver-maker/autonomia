@@ -845,10 +845,12 @@ namespace Autonomia
                     : $"Wire: connected, carries up to {n.CapacityW:0} W. A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
                 return true;
             }
-            if (held == (ushort)ItemId.TreeTap)
+            bool autoTap = held == (ushort)BlockType.AutoTreeTap;   // Machines/RubberLine.cs
+            if (held == (ushort)ItemId.TreeTap || autoTap)
             {
                 // Place the tap on the side of a rubber log.
-                if (type != BlockType.RubberLog || RubberTrees.HasTap(world, cell)) return true;
+                if (type != BlockType.RubberLog) { if (autoTap) Message("The automatic tree tap goes on the side of a rubber tree"); return true; }
+                if (RubberTrees.HasTap(world, cell)) { if (autoTap) Message("This rubber tree already has a tap"); return true; }
                 var at = world.GetBlock(before.x, before.y, before.z);
                 var support = cell - before;
                 if (support.y != 0 || support.sqrMagnitude != 1 || Machines.Instance == null ||
@@ -857,11 +859,12 @@ namespace Autonomia
                 world.BeginBatch();
                 try
                 {
-                    if (!world.SetBlock(before.x, before.y, before.z, BlockType.TreeTapBlock)) return true;
+                    if (!world.SetBlock(before.x, before.y, before.z, autoTap ? BlockType.AutoTreeTap : BlockType.TreeTapBlock)) return true;
                     Machines.Instance.Get(before).TapSupport = support;
                     if (!Dev) gm.Inventory.TakeSelected();
                 }
                 finally { world.EndBatch(); }
+                if (autoTap) Sfx.Place(BlockType.AutoTreeTap, before + Vector3.one * 0.5f);
                 SwingTimer = 0.25f;
                 return true;
             }
@@ -965,7 +968,7 @@ namespace Autonomia
         void Place(VoxelWorld world, Vector3Int hit, Vector3Int at, bool firstClick)
         {
             var type = gm.Inventory.SelectedBlock;
-            if (type == BlockType.Air) return;
+            if (type == BlockType.Air || type == BlockType.AutoTreeTap || type == BlockType.LiquidRubber) return;   // the tap only goes on a rubber log (Use)
             if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;   // a pebble gets replaced
             else if (at == hit) return;                                              // eye inside a block: nowhere sensible
             if (at.y < 0 || at.y >= Chunk.H) return;

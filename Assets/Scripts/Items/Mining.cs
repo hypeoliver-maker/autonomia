@@ -44,14 +44,15 @@ namespace Autonomia
             b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher ||
             b == BlockType.GroundPump || b == BlockType.Refinery || b == BlockType.ChunkTotem || b == BlockType.GridMonitor ||
             b == BlockType.GoldCable || b == BlockType.AdvancedIndustrialBatteryBox || b == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
-            b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator;
+            b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator ||
+            b == BlockType.RubberExtractor;
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)
         {
             if (BlockInfo.IsLeaves(b)) return 0.35f;
             if (BlockInfo.IsPebble(b)) return 0.1f;
-            if (b == BlockType.TreeTapBlock) return 0.4f;
+            if (b == BlockType.TreeTapBlock || b == BlockType.AutoTreeTap) return 0.4f;
             if (BlockInfo.IsLight(b)) return 0.15f;
             if (BlockInfo.IsSapling(b)) return 0.1f;
             if (BlockInfo.IsPlant(b)) return 0.05f;      // tall grass and flowers
@@ -193,6 +194,7 @@ namespace Autonomia
                 case BlockType.SapphireOre: drops.Add(ItemStack.Of(ItemId.Sapphire)); return;   // a gem, like ruby
                 case BlockType.Voltite: drops.Add(ItemStack.Of(ItemId.Voltite)); return;     // freed by a charge (Tier3/ExplosiveCharge.cs)
                 case BlockType.BeaconLit: drops.Add(ItemStack.Of(BlockType.Beacon)); return;
+                case BlockType.LiquidRubber: return;   // never a block in the world
                 case BlockType.PumpPipe: return;   // part of the pump: it lays its own pipe
             }
             if (BlockInfo.IsLeaves(b))

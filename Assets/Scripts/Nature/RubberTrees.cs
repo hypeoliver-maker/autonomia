@@ -71,7 +71,7 @@ namespace Autonomia
             return null;
         }
 
-        /// <summary>True if a tree tap already sits on the tree that this log belongs to.</summary>
+        /// <summary>True if a tree tap (by hand or automatic) already sits on the tree that this log belongs to.</summary>
         public static bool HasTap(VoxelWorld world, Vector3Int log)
         {
             var logs = new List<Vector3Int>();
@@ -80,7 +80,8 @@ namespace Autonomia
                 foreach (var d in Sides)
                 {
                     var q = l + d;
-                    if (world.GetBlock(q.x, q.y, q.z) == BlockType.TreeTapBlock) return true;
+                    var b = world.GetBlock(q.x, q.y, q.z);
+                    if (b == BlockType.TreeTapBlock || b == BlockType.AutoTreeTap) return true;
                 }
             return false;
         }

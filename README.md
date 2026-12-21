@@ -30,6 +30,7 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 - Diamond moment: a rare special metal called **Cobaltine**, used to build the **drill**.
 - Tech: basic power generator (burns coal), basic electric furnace, a very weak and expensive solar panel, and a basic battery.
 - Pipes start here, made from iron (copper is reserved for electric wire). Zinc is a support metal (brass with copper, galvanizing, batteries), not a pipe metal.
+- Automatic rubber: an automatic tree tap on a rubber tree pours liquid rubber through waterproof pipes into a tank, and a powered rubber extractor draws it out and makes rubber. The tap needs no power and never drains its tree. An item pump moves the rubber on. (Recipes and speeds are placeholders, in `RubberSettings.cs`.)
 
 ### Tier 2: Regular stone
 - Not 100% decided yet.

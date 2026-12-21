@@ -87,7 +87,7 @@ namespace Autonomia
             if (Joins(before) || Joins(after)) { transportVersion++; fluidViewDirty = true; }
 
             static bool Joins(BlockType t) => BlockInfo.IsPipe(t) || t == BlockType.ItemPump || t == BlockType.FluidPump ||
-                                              t == BlockType.FluidTank || t == BlockType.GroundPump || t == BlockType.Refinery ||
+                                              t == BlockType.FluidTank || t == BlockType.GroundPump || t == BlockType.Refinery || JoinsTanksDirectly(t) ||
                                               PipeRouting.Compatible(t);
         }
 
@@ -200,6 +200,7 @@ namespace Autonomia
                 }
                 if (gone) { moving[i] = moving[moving.Count - 1]; moving.RemoveAt(moving.Count - 1); }
             }
+            TickRubber(dt);   // automatic tree taps fill tanks, rubber extractors draw from them (Machines/RubberLine.cs)
             TickTanks(dt);
             TickOil(dt);   // pumps lay their pipes, beacons show their lines (Machines/GroundPump.cs)
             TickTotems();  // chunk totems keep their chunks loaded (Machines/ChunkTotem.cs)

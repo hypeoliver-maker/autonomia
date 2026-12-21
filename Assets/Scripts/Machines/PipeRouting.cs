@@ -33,7 +33,8 @@ namespace Autonomia
         /// <summary>Blocks an item pipe connects to (besides pipes and the item pump).</summary>
         public static bool Compatible(BlockType type) => type == BlockType.Quarry || Crates.IsCrate(type) || type == BlockType.ClayKiln ||
             type == BlockType.ElectricFurnace || type == BlockType.Generator || Machines.IsProcessor(type) ||
-            type == BlockType.IndustrialElectricFurnace || type == BlockType.GasolineGenerator || type == BlockType.Refinery;
+            type == BlockType.IndustrialElectricFurnace || type == BlockType.GasolineGenerator || type == BlockType.Refinery ||
+            type == BlockType.RubberExtractor;
 
         /// <summary>First slot a pump may take items from (finished output only), or -1 if it gives nothing.</summary>
         public static int OutputStart(BlockType type)
@@ -46,6 +47,7 @@ namespace Autonomia
                 case BlockType.ElectricFurnace:
                 case BlockType.IndustrialElectricFurnace: return 1;
                 case BlockType.Refinery: return 0;   // the gasoline it made
+                case BlockType.RubberExtractor: return 0;   // the rubber it made
                 case BlockType.Grinder:
                 case BlockType.Macerator:
                 case BlockType.IngotSmasher: return 1;

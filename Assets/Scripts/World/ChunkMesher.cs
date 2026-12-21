@@ -405,6 +405,53 @@ namespace Autonomia
             B(0.47f, 0.53f, 0.05f, 0.30f, b1 - 0.02f, b1 + 0.02f, 2);   // the hook from the log
         }
 
+        /// <summary>
+        /// Automatic tree tap: a clamp and a copper spout on the log, a closed steel canister with a gauge of liquid rubber,
+        /// and a short pipe from the canister to every waterproof pipe, tank or extractor next to it.
+        /// </summary>
+        static void AddAutoTap(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        {
+            int dx = 0, dz = -1;   // direction from the tap to the log
+            var support = Machines.Instance?.TapOffset(new Vector3Int(c.X * S + x, y, c.Z * S + z)) ?? Vector3Int.zero;
+            if (support.y == 0 && support.sqrMagnitude == 1) { dx = support.x; dz = support.z; }
+            else if (Neighbour(c, world, x + 1, y, z) == BlockType.RubberLog) { dx = 1; dz = 0; }
+            else if (Neighbour(c, world, x - 1, y, z) == BlockType.RubberLog) { dx = -1; dz = 0; }
+            else if (Neighbour(c, world, x, y, z + 1) == BlockType.RubberLog) { dx = 0; dz = 1; }
+            // Swatches of the tile (Machines/RubberArt.cs): 0 steel, 1 copper, 2 dark iron, 3 liquid rubber.
+            void Box(float x0, float y0, float z0, float x1, float y1, float z1, int swatch)
+            {
+                float u = (swatch & 1) * 0.5f, v = (swatch & 2) != 0 ? 0f : 0.5f;
+                AddBox(type, x, y, z, x0, y0, z0, x1, y1, z1, tileW, pad, 0.04f, 0, u, u + 0.5f, v, v + 0.5f);
+            }
+            // a = sideways across the log face, d = how far out of the log (0 = against the log)
+            void B(float a0, float a1, float d0, float d1, float y0, float y1, int swatch)
+            {
+                float X0 = 0.5f - dz * (a0 - 0.5f) + dx * (0.5f - d0), Z0 = 0.5f + dx * (a0 - 0.5f) + dz * (0.5f - d0);
+                float X1 = 0.5f - dz * (a1 - 0.5f) + dx * (0.5f - d1), Z1 = 0.5f + dx * (a1 - 0.5f) + dz * (0.5f - d1);
+                Box(Mathf.Min(X0, X1), y0, Mathf.Min(Z0, Z1), Mathf.Max(X0, X1), y1, Mathf.Max(Z0, Z1), swatch);
+            }
+            B(0.30f, 0.70f, 0f, 0.06f, 0.66f, 0.96f, 2);          // clamp on the log
+            B(0.44f, 0.56f, 0.06f, 0.56f, 0.78f, 0.90f, 1);       // spout out of the log
+            B(0.44f, 0.56f, 0.44f, 0.56f, 0.70f, 0.78f, 1);       // ... and down into the canister
+            B(0.28f, 0.72f, 0.28f, 0.72f, 0.24f, 0.70f, 0);       // canister
+            B(0.25f, 0.75f, 0.25f, 0.75f, 0.64f, 0.71f, 2);       // its lid
+            B(0.25f, 0.75f, 0.25f, 0.75f, 0.23f, 0.29f, 2);       // its foot
+            B(0.44f, 0.56f, 0.72f, 0.735f, 0.33f, 0.60f, 3);      // gauge
+            B(0.265f, 0.28f, 0.44f, 0.56f, 0.33f, 0.60f, 3);
+            B(0.72f, 0.735f, 0.44f, 0.56f, 0.33f, 0.60f, 3);
+            for (int f = 0; f < 6; f++)
+            {
+                var n = Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]);
+                if (n != BlockType.FluidPipe && n != BlockType.FluidTank && n != BlockType.RubberExtractor) continue;
+                const float lo = 0.38f, hi = 0.62f;
+                float x0 = lo, y0 = lo, z0 = lo, x1 = hi, y1 = hi, z1 = hi;
+                if (Dir[f, 0] > 0) x1 = 1f; else if (Dir[f, 0] < 0) x0 = 0f;
+                if (Dir[f, 1] > 0) y1 = 1f; else if (Dir[f, 1] < 0) y0 = 0.001f;
+                if (Dir[f, 2] > 0) z1 = 1f; else if (Dir[f, 2] < 0) z0 = 0f;
+                Box(x0, y0, z0, x1, y1, z1, 1);
+            }
+        }
+
         /// <summary>Does a cable or pipe at this cell join the block at (nx, ny, nz)?</summary>
         static bool CableJoins(BlockType self, BlockType other)
         {
@@ -412,7 +459,8 @@ namespace Autonomia
                 return other == BlockType.TransportPipe || other == BlockType.ItemPump || PipeRouting.Compatible(other);
             if (self == BlockType.FluidPipe)
                 return other == BlockType.FluidPipe || other == BlockType.FluidPump || other == BlockType.FluidTank ||
-                       other == BlockType.GroundPump || other == BlockType.Refinery;
+                       other == BlockType.GroundPump || other == BlockType.Refinery ||
+                       other == BlockType.AutoTreeTap || other == BlockType.RubberExtractor;
             return BlockInfo.IsCable(other) && !BlockInfo.IsPipe(other) || Machines.IsPowerBlock(other);
         }
 
@@ -555,6 +603,7 @@ namespace Autonomia
                         if (type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
                         if (BlockInfo.IsBeacon(type)) { AddBox(type, x, y, z, 0.36f, 0f, 0.36f, 0.64f, 0.45f, 0.64f, tileW, pad); continue; }
                         if (type == BlockType.TreeTapBlock) { AddTap(c, world, type, x, y, z, tileW, pad); continue; }
+                        if (type == BlockType.AutoTreeTap) { AddAutoTap(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.Fire) { AddBox(type, x, y, z, 0.08f, 0f, 0.08f, 0.92f, 0.85f, 0.92f, tileW, pad); continue; }
                         if (type == BlockType.Reeds || type == BlockType.Wildflowers)
                         {

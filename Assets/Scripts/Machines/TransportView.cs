@@ -135,8 +135,9 @@ namespace Autonomia
             foreach (var kv in reach)
             {
                 var pump = kv.Key;
-                if (!pump.Running || !Pipeable(pump.Fluid) && !Pipeable(PumpFluid(pump, out _, out _))) continue;
-                var fluid = Pipeable(pump.Fluid) ? pump.Fluid : PumpFluid(pump, out _, out _);
+                if (!pump.Running) continue;
+                var fluid = PipeFluid(pump);
+                if (!Pipeable(fluid)) continue;
                 lit.Clear();
                 foreach (var c in kv.Value.Cells) lit.Add(c);
                 const float a = 0.41f, b = 0.59f;
@@ -147,7 +148,7 @@ namespace Autonomia
                     {
                         var q = c + side;
                         bool joined = lit.Contains(q) || q == pump.Pos ||
-                                      entities.TryGetValue(q, out var t) && t.Type == BlockType.FluidTank;
+                                      entities.TryGetValue(q, out var t) && (t.Type == BlockType.FluidTank || t.Type == BlockType.RubberExtractor);
                         if (!joined) continue;
                         // An arm from the core to this side of the cell; the neighbour draws its own half.
                         Vector3 lo = new Vector3(a, a, a), hi = new Vector3(b, b, b);
