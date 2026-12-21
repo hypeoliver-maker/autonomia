@@ -274,6 +274,7 @@ namespace Autonomia
             Smelt(I(ItemId.IronOreChunk), I(ItemId.IronIngot), heat: 1f);
             Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot), heat: 0.8f);
             Smelt(I(ItemId.TinOreChunk), I(ItemId.TinIngot), heat: 0.6f);
+            Smelt(I(ItemId.RawFish), I(ItemId.CookedFish), heat: 0.3f);
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken), heat: 0.3f);
             Smelt(B(BlockType.Sand), B(BlockType.Glass), heat: 0.5f);
             Smelt(I(ItemId.RawRubber), I(ItemId.Rubber), heat: 0.3f);

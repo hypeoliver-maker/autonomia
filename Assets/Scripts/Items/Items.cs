@@ -100,6 +100,8 @@ namespace Autonomia
         OilCanister,       // retired: the first version of the charge used it. Kept so saved worlds load; nothing makes or uses it now
         ExplosiveCharge,   // gasoline in a machine casing: right click it against Voltite to blow that block free
         VoltiteDrill,      // tier 3 drill: mines the hard stone layer
+        RawFish = 368,    // 341-367 reserved for armor and equipment
+        CookedFish,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -141,6 +143,8 @@ namespace Autonomia
                 case ItemId.TinPlate: return "Tin plate";
                 case ItemId.MachineCasing: return "Machine casing";
                 case ItemId.BatteryCell: return "Battery cell";
+                case ItemId.RawFish: return "Raw fish";
+                case ItemId.CookedFish: return "Cooked fish";
                 case ItemId.RawChicken: return "Raw chicken";
                 case ItemId.CookedChicken: return "Cooked chicken";
                 case ItemId.QuantumDrill: return "Quantum drill";
@@ -301,6 +305,8 @@ namespace Autonomia
                 case ItemId.TinPlate: return new Color(0.70f, 0.84f, 0.92f);
                 case ItemId.MachineCasing: return new Color(0.28f, 0.35f, 0.42f);
                 case ItemId.BatteryCell: return new Color(0.25f, 0.75f, 0.30f);
+                case ItemId.RawFish: return new Color(.25f,.73f,.70f);
+                case ItemId.CookedFish: return new Color(.94f,.55f,.21f);
                 case ItemId.RawChicken: return new Color(0.95f, 0.70f, 0.65f);
                 case ItemId.CookedChicken: return new Color(0.70f, 0.42f, 0.18f);
                 case ItemId.Cheeseburger: return new Color(0.95f, 0.75f, 0.20f);
@@ -626,6 +632,8 @@ namespace Autonomia
             switch ((ItemId)id)
             {
                 case ItemId.Berries: return 2;
+                case ItemId.RawFish: return 2;
+                case ItemId.CookedFish: return 6;
                 case ItemId.RawChicken: return 3;
                 case ItemId.CookedChicken: return 8;
                 case ItemId.Cheeseburger: return 20;

@@ -56,7 +56,7 @@ namespace Autonomia
                     int bears = 0;
                     foreach (var a in WildAnimal.All)
                     {
-                        if (a.Spider != SpiderKind.None) continue;
+                        if (a.Fish != null || a.Spider != SpiderKind.None) continue;
                         if (a.Bear) { bear = true; bears++; } else wolf = true;
                         var p = Vector3Int.FloorToInt(a.transform.position + Vector3.up * .1f);
                         if (BlockInfo.IsSolid(world.GetBlock(p.x, p.y, p.z)) && !BlockInfo.IsLeaves(world.GetBlock(p.x, p.y, p.z))) badSpots++;

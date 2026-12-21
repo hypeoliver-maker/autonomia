@@ -383,11 +383,11 @@ namespace Autonomia
                 mobs.TryGetValue(id, out var m);
                 if (m == null)
                 {
-                    if (kind == NetServer.MobBear || kind == NetServer.MobWolf ||
+                    if (kind == NetServer.MobFish || kind == NetServer.MobBear || kind == NetServer.MobWolf ||
                         kind == NetServer.MobHunter || kind == NetServer.MobWeaver)
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
-                            kind == NetServer.MobWeaver ? SpiderKind.Weaver : SpiderKind.None);
+                            kind == NetServer.MobWeaver ? SpiderKind.Weaver : SpiderKind.None, kind == NetServer.MobFish);
                     else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Elite), id, pos);
                     mobs[id] = m;
                 }
