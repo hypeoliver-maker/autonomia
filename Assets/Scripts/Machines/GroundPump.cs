@@ -133,9 +133,8 @@ namespace Autonomia
             var world = VoxelWorld.Instance;
             if (world == null) return 0f;
             var fluid = pump.FluidAmount > 0f ? pump.Fluid : LakeFluid(world, pump, out _);
-            if (Pipeable(fluid))
-                foreach (var t in ReachOf(pump).Tanks)
-                    if (TankRoom(t, fluid) > 0.5f) return Tier2Settings.PumpW;
+            if (CanDeliver(pump, fluid)) return Tier2Settings.PumpW;
+            if (DumpLeftover(pump, LakeFluid(world, pump, out _))) return Tier2Settings.PumpW;
             if (pump.Running) fluidViewDirty = true;
             return 0f;
         }
