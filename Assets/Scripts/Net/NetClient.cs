@@ -354,14 +354,14 @@ namespace Autonomia
         }
 
 
-        // ---- goblins and chickens -----------------------------------------------------------------------
+        // ---- creatures -----------------------------------------------------------------------
 
         readonly Dictionary<int, Component> mobs = new Dictionary<int, Component>();
         readonly HashSet<int> mobsSeen = new HashSet<int>();
         readonly List<int> mobsGone = new List<int>();
         readonly Dictionary<int, int> mobMisses = new Dictionary<int, int>();
 
-        /// <summary>The goblins and chickens shown here (copies of the host's; for tests).</summary>
+        /// <summary>Creatures shown here (copies of the host's; for tests).</summary>
         public int MobCount => mobs.Count;
 
         void OnMobs(BinaryReader r)
@@ -381,10 +381,13 @@ namespace Autonomia
                 mobs.TryGetValue(id, out var m);
                 if (m == null)
                 {
-                    m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Elite), id, pos);
+                    if (kind == NetServer.MobBear || kind == NetServer.MobWolf)
+                        m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos);
+                    else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Elite), id, pos);
                     mobs[id] = m;
                 }
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f);
+                else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, (flags & 1) != 0, health, fuse);
                 else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0);
             }
             // Out of range, despawned or killed on the host: gone here too.
