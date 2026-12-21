@@ -143,7 +143,12 @@ namespace Autonomia
         GoldCrate = 117,
         ChunkTotem = 118,        // keeps the chunks picked in its screen loaded, so machines and pipes there keep running (Machines/ChunkTotem.cs)
         GridMonitor = 119,       // reads its power network: what makes, stores and uses power (UI/ContainerUI.cs, Machines/GridMonitor.cs)
-        // 120-125 are the forest scenery blocks of another session (not on this branch yet): keep them free.
+        Reeds = 120,
+        Wildflowers = 121,
+        MossyRock = 122,
+        DeadTrunk = 123,
+        FallenLogX = 124,
+        FallenLogZ = 125,
         // Industrial tier 2 (Oliver, 21 Dec 2026; numbers in Machines/PowerSettings.cs and Machines/IndustrialSettings.cs).
         GoldCable = 126,                    // "Golden power cable": carries far more than the insulated copper wire
         AdvancedIndustrialBatteryBox = 127, // the industrial battery box, 33% bigger
@@ -190,9 +195,10 @@ namespace Autonomia
         public const int CrateTileStart = Tier2TileStart + Tier2Tiles;
         /// <summary>Grid monitor (World/MachinePanels.cs, design 105): lid, side, front, after the crates.</summary>
         public const int MonitorTileStart = CrateTileStart + 6;
-        /// <summary>Voltite: white crystals in dark rock (Tier3/VoltiteArt.cs), after the grid monitor.</summary>
-        public const int VoltiteTile = MonitorTileStart + 3;
-        public const int TileCount = VoltiteTile + 1; // crates: lid and reinforced face per tier; then the grid monitor and Voltite
+        public const int ForestTile = MonitorTileStart + 3;
+        /// <summary>Voltite: white crystals in dark rock (Tier3/VoltiteArt.cs), after the forest tiles.</summary>
+        public const int VoltiteTile = ForestTile + 7;
+        public const int TileCount = VoltiteTile + 1;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -305,7 +311,12 @@ namespace Autonomia
                 case BlockType.BasaltBricks: return BiomeTileStart + 3;
                 case BlockType.Cactus: return face < 2 ? BiomeTileStart + 5 : BiomeTileStart + 4;
                 case BlockType.TallGrass: return 0;          // grass top
-                case BlockType.Flower: return BiomeTileStart + 6;
+                case BlockType.Flower: case BlockType.Wildflowers: return BiomeTileStart + 6;
+                case BlockType.Reeds: return 0;
+                case BlockType.MossyRock: return face == 1 ? 18 : ForestTile + (face == 0 ? 1 : 2);
+                case BlockType.DeadTrunk: return ForestTile + (face < 2 ? 5 : 3);
+                case BlockType.FallenLogX: return ForestTile + (face == 3 ? 5 : 4);
+                case BlockType.FallenLogZ: return ForestTile + (face == 2 ? 5 : face < 2 ? 3 : 4);
                 case BlockType.CoalOreT2: case BlockType.IronOreT2: case BlockType.CopperOreT2:
                 case BlockType.TinOreT2: case BlockType.RubyOreT2: return Tier2TileStart + (type - BlockType.CoalOreT2);
                 case BlockType.BauxiteOre: return BauxiteTile;
@@ -343,7 +354,8 @@ namespace Autonomia
         public static bool IsBeacon(BlockType type) => type == BlockType.Beacon || type == BlockType.BeaconLit;
 
         /// <summary>Tall grass and flowers: drawn as blades and a stem (ChunkMesherPlants.cs), walked through, broken at a touch.</summary>
-        public static bool IsPlant(BlockType type) => type == BlockType.TallGrass || type == BlockType.Flower;
+        public static bool IsPlant(BlockType type) => type == BlockType.TallGrass || type == BlockType.Flower ||
+            type == BlockType.Reeds || type == BlockType.Wildflowers;
 
         /// <summary>A berry bush, ripe or picked clean.</summary>
         public static bool IsBerryBush(BlockType type) => type == BlockType.BerryBush || type == BlockType.BerryBushPicked;

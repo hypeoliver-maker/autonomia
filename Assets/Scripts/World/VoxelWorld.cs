@@ -219,6 +219,12 @@ namespace Autonomia
                     if (kv.Value == (byte)BlockType.Air || !BlockInfo.IsOpaque((BlockType)kv.Value) || BlockInfo.IsLiquid((BlockType)kv.Value)) c.Open[y] = true; // the mesher skips closed slices
                 }
             }
+            // Older saves can have drained water before reeds were introduced.
+            if (own != null)
+                foreach (var kv in own)
+                    if (kv.Value != (byte)BlockType.Water && kv.Key + S*S < c.Blocks.Length &&
+                        c.Blocks[kv.Key + S*S] == (byte)BlockType.Reeds)
+                        c.Blocks[kv.Key + S*S] = (byte)BlockType.Air;
             // A hole mined at the edge of a neighbouring chunk exposes faces of this chunk: let the mesher see them.
             for (int d = 0; d < 4; d++)
             {
@@ -256,6 +262,10 @@ namespace Autonomia
             int key = Key(cx, cz);
             if (!edits.TryGetValue(key, out var own)) edits[key] = own = new Dictionary<int, byte>();
             own[idx] = (byte)type;
+            // A drained pond must not leave stalks hanging in the air.
+            if (before == BlockType.Water && type != BlockType.Water && y+1 < Chunk.H &&
+                c.Blocks[idx+S*S] == (byte)BlockType.Reeds)
+                SetBlock(x, y+1, z, BlockType.Air);
 
             if (type != BlockType.Air) { if (y > c.MaxY) c.MaxY = y; if (y < c.MinY) c.MinY = y; }
             else if (y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);

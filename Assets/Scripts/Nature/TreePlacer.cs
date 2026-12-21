@@ -164,6 +164,8 @@ namespace Autonomia
                     if (!FindGround(g, ax, az, out ground)) continue;
                     if (g.Caves.NearEntranceMouth(ax, az, 3)) continue; // never on top of a cave mouth
 
+                    if (!grove && ForestDecor.DeadTree(c, g, mix.Main, ax, ground, az, h)) continue;
+
                     // Spruce (pine) in the spruce forest and the snow, oaks in the oak forest and on the plains; on hills
                     // and mountains spruce high up. Rubber trees keep their own (oak) shape everywhere.
                     bool pine = !grove && (BiomeSettings.Spruce[(int)mix.Main]

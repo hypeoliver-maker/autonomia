@@ -1038,6 +1038,7 @@ namespace Autonomia
             for (int i = 0; i < BlockInfo.StoneTiles; i++) painter.Paint(BlockInfo.StoneTileStart + i, pixels);
             painter.Paint(BlockInfo.BerryBushTile, pixels);
             painter.Paint(BlockInfo.RubyOreTile, pixels);
+            ForestArt.Paint(pixels, Size);
             BiomeTiles.PaintInto(pixels, Size);   // ice, basalt, cactus, flower (World/BiomeTiles.cs)
             for (int i = 0; i < BlockInfo.Tier2Tiles; i++) painter.Paint(BlockInfo.Tier2TileStart + i, pixels);   // tier 2 ores, beacon, pump, refinery
             VoltiteArt.PaintInto(pixels, Size);   // tier 3 Voltite crystal (Tier3/VoltiteArt.cs)
