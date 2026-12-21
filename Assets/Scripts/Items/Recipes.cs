@@ -190,9 +190,14 @@ namespace Autonomia
             // The electronic circuit with a tin coil instead of tin wire and a refined iron plate instead of the iron plate.
             Shaped(1, I(ItemId.IndustrialCircuit), PowerSettings.IndustrialCircuitMade, new[] { "WWW", "TPT", "WWW" },
                 'W', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinWireCoil), 'P', I(ItemId.RefinedIronPlate));
-            // Industrial battery box: the battery box in the middle, iron plates in the corners, a dense copper coil on top, bronze casing below.
-            Shaped(1, B(BlockType.IndustrialBatteryBox), 1, new[] { "PDP", ".X.", "PCP" },
-                'P', I(ItemId.IronPlate), 'D', I(ItemId.DenseCopperCoil), 'X', B(BlockType.BatteryBox), 'C', I(ItemId.BronzeCasing));
+            // Nickel is a tier 2 material; the original tin cell remains available to tier 1.
+            Shaped(2, I(ItemId.NickelWire), 6, new[] { "NNN" }, 'N', I(ItemId.NickelIngot));
+            Shaped(2, I(ItemId.NickelWireCoil), 1, new[] { "WWW", "WCW", "WWW" }, 'W', I(ItemId.NickelWire), 'C', I(ItemId.CopperIngot));
+            Shaped(2, I(ItemId.NickelBatteryCell), 1, new[] { ".W.", "RNR" }, 'W', B(BlockType.CopperWire), 'R', I(ItemId.RefinedIronPlate), 'N', I(ItemId.NickelWireCoil));
+            Shaped(2, I(ItemId.CopperCasing), 1, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.CopperPlate), 'S', I(ItemId.Stick));
+            Shaped(2, I(ItemId.CarbonFiber), 1, new[] { "TTT" }, 'T', I(ItemId.ThinCarbonPlating));
+            Shaped(2, B(BlockType.IndustrialBatteryBox), 1, new[] { "PCP", "GBG", "NNN" },
+                'P', I(ItemId.BauxitePlate), 'C', I(ItemId.CopperCasing), 'G', B(BlockType.GoldCable), 'B', I(ItemId.BronzeCasing), 'N', I(ItemId.NickelBatteryCell));
             // Industrial solar panel: 3 solar panels on top, 3 below, the bronze casing in the middle between 2 industrial circuits.
             Shaped(2, B(BlockType.IndustrialSolarPanel), 1, new[] { "SSS", "EBE", "SSS" },
                 'S', B(BlockType.SolarPanel), 'E', I(ItemId.IndustrialCircuit), 'B', I(ItemId.BronzeCasing));
@@ -233,10 +238,10 @@ namespace Autonomia
                 'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Macerator), 'C', I(ItemId.BronzeCasing));
             Shaped(2, B(BlockType.GasolineGenerator), 1, new[] { "PEP", "GXG", "PCP" },
                 'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Generator), 'G', I(ItemId.IronGear), 'C', I(ItemId.BronzeCasing));
-            // Advanced industrial solar panel (a 4 x 4 recipe, so it needs the 4x4 crafting table): 4 industrial solar panels in the middle,
-            // 2 advanced industrial circuits above, 4 gold plates beside them and 2 carbon machine support casings below.
-            Shaped(2, B(BlockType.AdvancedIndustrialSolarPanel), 1, new[] { ".AA.", "GSSG", "GSSG", ".MM." },
-                'A', I(ItemId.AdvancedIndustrialCircuit), 'G', I(ItemId.GoldPlate), 'S', B(BlockType.IndustrialSolarPanel), 'M', I(ItemId.CarbonSupportCasing));
+            // Industrial Solar Panel: eight Advanced Solar Panels and eight supporting components.
+            Shaped(2, B(BlockType.AdvancedIndustrialSolarPanel), 1, new[] { "SSSS", "EWEG", "KFBK", "SSSS" },
+                'S', B(BlockType.IndustrialSolarPanel), 'E', I(ItemId.IndustrialCircuit), 'W', I(ItemId.SiliconWafer), 'G', B(BlockType.GoldCable),
+                'K', B(BlockType.Generator), 'F', I(ItemId.CarbonFiber), 'B', I(ItemId.BauxitePlate));
             // 4x4 crafting table: a crafting table in the middle of planks and iron plates. Made at the 3 x 3 table.
             Shaped(2, B(BlockType.LargeCraftingTable), 1, new[] { "PPP", "ITI", "PPP" },
                 'P', B(BlockType.Planks), 'I', I(ItemId.IronPlate), 'T', B(BlockType.CraftingTable));
@@ -260,6 +265,7 @@ namespace Autonomia
             Smelt(B(BlockType.Cactus), I(ItemId.CactusSubstance), heat: 0.6f);   // desert cactus -> waterproofing for pipes
             Smelt(I(ItemId.IronPebble), I(ItemId.IronIngot), heat: 1f);
             Smelt(B(BlockType.GoldOre), I(ItemId.GoldIngot), heat: 1f);
+            Smelt(B(BlockType.NickelOre), I(ItemId.NickelIngot), heat: 1f);
             Smelt(B(BlockType.BauxiteOre), I(ItemId.BauxiteIngot), heat: 1f);   // like iron (bauxite behaves like iron)
             Smelt(I(ItemId.IronOreChunk), I(ItemId.IronIngot), heat: 1f);
             Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot), heat: 0.8f);

@@ -96,6 +96,7 @@ namespace Autonomia
             if (--e.Slots[0].count <= 0) e.Slots[0] = default;
             if (e.Slots[1].IsEmpty) e.Slots[1] = ItemStack.Of(output, count);
             else e.Slots[1].count += count;
+            Sfx.MachineComplete(e.Pos);
         }
 
         /// <summary>Runs a macerator or ingot smasher for this many seconds of full power (less when the network is short).</summary>

@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)7787 : (ushort)7777;
-        public const string Version = "mp8";   // host and client must match (change when the protocol changes)
+        public const string Version = "mp14";  // nickel crafting parts and machine completion sounds
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -70,6 +70,7 @@ namespace Autonomia
         public const string DropMoves = "s.dropmv"; // where the falling ones are now (unreliable, 20 per second)
         public const string Mobs = "s.mobs";       // goblins and chickens near you: where they are and what they do (20 per second)
         public const string MobEvent = "s.mobev";  // a goblin or chicken was hurt or died, a bomber blew up, a bolt was fired
+        public const string MachineComplete = "s.machinecomplete";
         public const string Hurt = "s.hurt";       // an enemy hit you (the host decides; shown when your game draws that moment)
         public const string Bolts = "s.bolts";     // crossbow bolts near you: flying, and just ended (unreliable, 20 per second)
         public const string Pipes = "s.pipes";     // items in pipes near you: started on a route, ended

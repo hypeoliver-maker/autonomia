@@ -10,7 +10,7 @@ namespace Autonomia
     {
         Pickup, Click, Eat, Hurt, Death, ToolBreak, Craft, Land, LandHard, Splash, Jump,
         TreeFall, GoblinHurt, GoblinDie, GoblinGrowl, ChickenCluck, ChickenHurt, Drink,
-        WarriorLaugh, CrossbowSnicker, Forge, LandGrass, LandDirt,
+        WarriorLaugh, CrossbowSnicker, Forge, LandGrass, LandDirt, MachineComplete,
     }
 
     /// <summary>Original effects from Tools/RenderEffects.py and the classic SoundLib (69d2ff2).
@@ -28,7 +28,28 @@ namespace Autonomia
         }
 
         public static AudioClip Make(SfxMat mat, SfxKind kind, int variant) => Load($"{mat}/{kind}{variant}");
-        public static AudioClip Make(SfxId id, int variant) => Load($"Events/{id}{variant}");
+        public static AudioClip Make(SfxId id, int variant) => id == SfxId.MachineComplete ? CompletionChime(variant) : Load($"Events/{id}{variant}");
+
+        static AudioClip CompletionChime(int variant)
+        {
+            const int rate = 44100;
+            var samples = new float[(int)(rate * 0.62f)];
+            for (int strike = 0; strike < 2; strike++)
+            {
+                int start = (int)(strike * 0.19f * rate);
+                float frequency = (strike == 0 ? 1050f : 1320f) * (1f + 0.012f * variant);
+                for (int i = start; i < samples.Length; i++)
+                {
+                    float t = (i-start)/(float)rate;
+                    float envelope = Mathf.Min(1f, t/0.004f) * Mathf.Exp(-15f*t);
+                    samples[i] += envelope * (0.32f*Mathf.Sin(2f*Mathf.PI*frequency*t) +
+                        0.16f*Mathf.Sin(2f*Mathf.PI*frequency*2.39f*t) + 0.05f*Mathf.Sin(2f*Mathf.PI*frequency*3.71f*t));
+                }
+            }
+            var clip = AudioClip.Create($"MachineComplete{variant}", samples.Length, 1, rate, false);
+            clip.SetData(samples,0);
+            return clip;
+        }
         public static AudioClip MakeLoop(LoopKind kind) => Load($"Loops/{kind}");
         public static AudioClip Thunder(int variant) => Load($"Storm/Thunder{variant}");
         public static AudioClip Rain() => Load("Storm/Rain");

@@ -55,6 +55,7 @@ namespace Autonomia
             Register(m, Msg.DropMoves, OnDropMoves);
             Register(m, Msg.Mobs, OnMobs);
             Register(m, Msg.MobEvent, OnMobEvent);
+            Register(m, Msg.MachineComplete, r => Sfx.MachineCompleteAt(r.ReadVector3()));
             Register(m, Msg.Hurt, OnHurt);
             Register(m, Msg.Bolts, OnBolts);
             Register(m, Msg.Pipes, r => { double t = r.ReadDouble(); SeeHostTime(t); Machines.Instance?.ApplyPipeChanges(t, r); });
@@ -62,7 +63,7 @@ namespace Autonomia
             Register(m, Msg.Levels, OnLevels);
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels };
+        static readonly string[] Names = { Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {

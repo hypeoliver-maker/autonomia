@@ -211,6 +211,11 @@ namespace Autonomia
             if (input.type == EventType.MouseDown) drag.Clear();
             if (gm.Screen == UiScreen.Machine && machine == null) { gm.SetInventoryOpen(false); return; }
             if (gm.Screen == UiScreen.RecipeBook) { text.normal.textColor=Color.white; DrawBook(gm, s); DrawTooltip(s); return; }
+            if (machine?.Type == BlockType.GridMonitor)
+            {
+                DrawMonitorWindow(machine);
+                return;
+            }
 
             bool quarry = machine?.Type == BlockType.Quarry;
             bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
@@ -260,7 +265,6 @@ namespace Autonomia
             Fill(At(backpack,20,-2,468,1),Shadow);
             Fill(At(backpack,20,-1,468,1),Ivory);
             Text(At(backpack,20,1,132,28),"Backpack",16,Ink,-1,true);
-            Text(At(backpack,152,1,240,28),"Shift + click to quick move",13,Muted,1);
             if (SortButton(At(backpack,404,2,84,26),"Sort backpack   /   Hotbar stays fixed"))
                 ContainerOps.Run(new UiOp { Kind = UiOpKind.SortBackpack });
             for (int i=0; i<Inventory.Size; i++)
@@ -354,65 +358,66 @@ namespace Autonomia
             Meter(At(r,160,5,r.width/Workshop.Scale-160,14),m.PowerW/want);
         }
 
-        static void GridLine(GridReport g,Rect r)
-        {
-            Fill(r,Dark);
-            Text(At(r,11,0,92,34),"GRID",13,Green,-1,true);
-            Text(At(r,60,0,397,34),$"Supply {g.supplyW:0} W    Demand {g.demandW:0} W    Delivered {g.deliveredW:0} W",14,Ivory,1);
-        }
+        static int monitorTab;
+        static Vector2 monitorScroll;
+        static readonly Color TerminalGreen = Hex(0xb2ffc1), TerminalGrid = Hex(0x173b29);
 
-        const int MonitorRows=5;   // lines per section; past that the last line sums up the rest
-
-        static void DrawGridMonitor(BlockEntity m,Rect top)
+        static void DrawMonitorWindow(BlockEntity m)
         {
+            float scale = Mathf.Min(Screen.width/556f,Screen.height/412f,1.8f);
+            Workshop.Begin(scale);
+            var r = new Rect((Screen.width-508*scale)/2,(Screen.height-364*scale)/2,508*scale,364*scale);
+            Fill(new Rect(0,0,Screen.width,Screen.height),new Color(0,0,0,.60f));
+            Panel(r,Hex(0x4c171c),Hex(0x9b363d));
+            var display = At(r,13,16,482,332);
+            Fill(display,Hex(0x030907));
+            for (int x=0;x<482;x+=20) Fill(At(display,x,0,1,332),TerminalGrid);
+            for (int y=0;y<332;y+=20) Fill(At(display,0,y,482,1),TerminalGrid);
+            Text(At(display,12,5,320,28),"GRID MONITOR",20,TerminalGreen,-1,true);
+            if (Button(At(display,412,5,60,26),"ESC")) GameManager.Instance.SetInventoryOpen(false);
             var g=Machines.Instance?.GridReportFor(m,true);
-            if (g==null) { Fill(At(top,0,0,468,34),Dark); Text(At(top,0,0,468,34),"Waiting for the host's grid...",14,Ivory); return; }
-            GridLine(g,At(top,0,0,468,34));
-            if (!g.connected)
+            if (g==null || !g.connected)
             {
-                Text(At(top,0,44,468,24),"Not connected to any machine",16,Red,-1,true);
-                Text(At(top,0,70,468,22),"Join it to generators, batteries and machines",14,Muted,-1);
-                Text(At(top,0,92,468,22),"with copper wire to see their power.",14,Muted,-1);
+                Text(At(display,12,55,458,28),g==null?"WAITING FOR HOST":"NO GRID CONNECTION",18,TerminalGreen,-1,true);
+                Text(At(display,12,84,458,26),"Connect the monitor to a power network.",14,TerminalGreen,-1);
                 return;
             }
-            Text(At(top,0,38,468,22),$"Wires carry up to {g.capacityW:0} W   /   the monitor only reads the grid",13,Muted,-1);
-            float y=62;
-            y=Section(top,y,"Production",$"{g.ProducedW:0} W",g.producers,e=>$"{e.w:0} / {e.wantW:0} W",
-                e=>e.w<=0.5f?Muted:Ink);
-            y=Section(top,y,"Storage",$"{g.HeldWh:0.#} / {g.HoldableWh:0} Wh",g.storage,
-                e=>$"{e.wh:0.#} / {e.capacityWh:0} Wh"+(e.w>0.5f?$"   +{e.w:0} W":e.w<-0.5f?$"   -{-e.w:0} W":""),e=>Ink);
-            Section(top,y,"Consumption",$"{g.UsedW:0} W",g.consumers,
-                e=>e.wantW<=0.5f?"idle":e.w+0.5f<e.wantW?$"{e.w:0} W of {e.wantW:0} W":$"{e.w:0} W",e=>e.wantW<=0.5f?Muted:Ink);
-        }
-
-        static float Section(Rect top,float y,string title,string total,System.Collections.Generic.List<GridEntry> lines,
-            System.Func<GridEntry,string> value,System.Func<GridEntry,Color> colour)
-        {
-            Fill(At(top,0,y,468,1),Shadow);
-            Text(At(top,0,y+2,240,26),title,16,Ink,-1,true);
-            Text(At(top,228,y+2,240,26),total,16,Moss,1,true);
-            y+=30;
-            if (lines.Count==0) { Text(At(top,30,y,438,21),"none",14,Muted,-1); return y+21+8; }
-            int shown=lines.Count>MonitorRows?MonitorRows-1:lines.Count;
-            for (int i=0;i<shown;i++)
+            MonitorMetric(display,12,"PRODUCTION",$"{g.ProducedW:0} W");
+            MonitorMetric(display,166,"STORAGE",$"{g.HeldWh:0.#}/{g.HoldableWh:0} Wh");
+            MonitorMetric(display,320,"USAGE",$"{g.UsedW:0} W");
+            float storage = g.HoldableWh>0 ? g.HeldWh/g.HoldableWh : 0f;
+            Fill(At(display,166,92,142,5),TerminalGrid);
+            Fill(At(display,166,92,142*Mathf.Clamp01(storage),5),TerminalGreen);
+            string[] tabs = { "PRODUCERS", "BATTERIES", "CONSUMERS" };
+            for (int i=0;i<tabs.Length;i++)
+            {
+                Rect tab = At(display,12+i*154,110,142,29);
+                Fill(tab,monitorTab==i?TerminalGreen:Hex(0x0d2318));
+                Text(tab,tabs[i],13,monitorTab==i?Hex(0x132d1f):TerminalGreen,0,true);
+                if (Event.current.type==EventType.MouseDown && Event.current.button==0 && tab.Contains(Event.current.mousePosition))
+                { monitorTab=i; monitorScroll=Vector2.zero; Event.current.Use(); UiKit.PlayClick(); }
+            }
+            var lines = monitorTab==0?g.producers:monitorTab==1?g.storage:g.consumers;
+            var viewport = At(display,12,147,458,143);
+            float contentHeight = Mathf.Max(143,lines.Count*24)*scale;
+            monitorScroll = GUI.BeginScrollView(viewport,monitorScroll,new Rect(0,0,438*scale,contentHeight),false,lines.Count>5);
+            var content = new Rect(0,0,438*scale,contentHeight);
+            if (lines.Count==0) Text(At(content,0,0,420,24),"NO DEVICES",14,TerminalGreen,-1);
+            for (int i=0;i<lines.Count;i++)
             {
                 var e=lines[i];
-                Icon(At(top,4,y+1,19,19),e.type);
-                string name=ItemInfo.Name(e.type)+(e.count>1?$"  x {e.count}":"");
-                Text(At(top,30,y,220,21),name,14,colour(e),-1);
-                Text(At(top,228,y,240,21),value(e),14,colour(e),1);
-                y+=21;
+                string value = monitorTab==1?$"{e.wh:0.#}/{e.capacityWh:0} Wh":$"{e.w:0}/{e.wantW:0} W";
+                Text(At(content,0,i*24,248,23),ItemInfo.Name(e.type)+(e.count>1?$" x{e.count}":""),14,TerminalGreen,-1);
+                Text(At(content,250,i*24,176,23),value,14,TerminalGreen,1);
             }
-            if (shown<lines.Count)
-            {
-                int more=0; float w=0f, wh=0f;
-                for (int i=shown;i<lines.Count;i++) { more+=lines[i].count; w+=lines[i].w; wh+=lines[i].wh; }
-                bool batteries=lines[shown].capacityWh>0;
-                Text(At(top,30,y,220,21),$"and {more} more",14,Muted,-1);
-                Text(At(top,228,y,240,21),batteries?$"{wh:0.#} Wh":$"{w:0} W",14,Muted,1);
-                y+=21;
-            }
-            return y+8;
+            GUI.EndScrollView();
+            Text(At(display,12,298,458,23),$"GRID LIMIT {g.capacityW:0} W     DELIVERED {g.deliveredW:0}/{g.demandW:0} W",13,TerminalGreen,-1);
+        }
+
+        static void MonitorMetric(Rect display,int x,string label,string value)
+        {
+            Text(At(display,x,40,142,20),label,13,TerminalGreen,-1);
+            Text(At(display,x,60,142,30),value,20,TerminalGreen,-1,true);
         }
 
         static void DrawMachine(GameManager gm, Rect top, ref ItemStack held, float s)
@@ -432,19 +437,15 @@ namespace Autonomia
                 case BlockType.ElectricFurnace:
                 case BlockType.IndustrialElectricFurnace:
                     bool electric=Machines.IsElectricFurnace(m.Type);
-                    float speed=Machines.FurnaceSpeedOf(m.Type);
-                    float time=electric?Machines.ElectricSmeltTime(m.Slots[0])/speed:Machines.SmeltTime(m.Slots[0]);
                     Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
                     Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
                     Slot(At(top,21,32,50,50),m.Slots,0,ref held,s);
                     Slot(At(top,397,32,50,50),m.Slots,electric?1:2,ref held,s);
-                    float progress=Mathf.Clamp01(m.Progress/time);   // bars only: no progress or stored-heat text (Oliver, 20 Dec 2026)
-                    Meter(At(top,101,47,215,18),progress,false);
+                    Meter(At(top,101,47,215,18),Machines.SmeltProgress(m),false);
                     Arrow(At(top,330,38,38,36));
                     if (electric)
                     {
-                        Text(At(top,4,94,460,24),$"Rated draw   {Machines.FurnaceDrawW(m.Type):0} W   /   smelts {(PowerSettings.FurnaceSpeed*speed-1)*100:0}% faster",16,Moss,0,true);
-                        OwnPower(m,At(top,21,118,426,24));
+                        OwnPower(m,At(top,21,105,426,24));
                     }
                     else
                     {
@@ -462,8 +463,6 @@ namespace Autonomia
                     Meter(At(top,110,51,329,20),m.Fuel>0?1:0);
                     Text(At(top,110,80,329,22),$"Fuel remaining   {Mathf.Max(0,m.Fuel):0.0} s",14,Muted,-1);
                     Meter(At(top,110,109,329,10),m.FuelMax>0?m.Fuel/m.FuelMax:0,false);
-                    Text(At(top,110,124,338,22),m.Type==BlockType.GasolineGenerator ? $"Burns gasoline only   /   1 gasoline = {IndustrialSettings.GasolineSeconds:0} s" :
-                        $"Electric furnace speed   +{(PowerSettings.FurnaceSpeed-1)*100:0}%",14,Moss,-1);
                     break;
                 case BlockType.Grinder:
                 case BlockType.Macerator:
@@ -488,11 +487,7 @@ namespace Autonomia
                     }
                     else
                     {
-                        string yieldText=m.Type==BlockType.IndustrialMacerator ? $"1 ore to {IndustrialSettings.IndustrialMaceratorDust} dust" :
-                            m.Type==BlockType.Macerator ? $"1 ore to {PowerSettings.MaceratorDust} dust" :
-                            $"1 ingot to {PowerSettings.SmasherPlates} plate";
-                        Text(At(top,4,94,460,24),$"{yieldText}   /   {Machines.ProcessSeconds(m.Type):0.#} s at {Machines.ProcessW(m.Type):0} W",14,Moss,0,true);
-                        OwnPower(m,At(top,21,118,426,24));
+                        OwnPower(m,At(top,21,105,426,24));
                     }
                     break;
                 }
@@ -545,9 +540,6 @@ namespace Autonomia
                     Text(At(top,4,146,460,22),state,14,Muted,0);
                     break;
                 }
-                case BlockType.GridMonitor:
-                    DrawGridMonitor(m,top);
-                    break;
                 case BlockType.Quarry:
                     var q=m.Quarry;
                     if(q==null) { Text(top,"Missing survey"); break; }

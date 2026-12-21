@@ -209,6 +209,21 @@ namespace Autonomia
                     case "RefinedIronIngot": case "RefinedIronPlate":
                         Metal(name=="RefinedIronPlate",0x26344d,0x3c5174,0x687ea0,0x99b0d1,0xd1e4ff); break;
                     case "ThinCarbonPlating": Metal(true,0x171a20,0x252930,0x393e47,0x505867,0x8996a3); break;
+                    case "NickelIngot": Metal(false,0x41483c,0x70786a,0x9ca593,0xc3cbbd,0xeaf0df); break;
+                    case "NickelWire":
+                        Box(5,12,22,8,0x41483c); Box(6,13,20,5,0xa9b3a0); Box(7,13,18,2,0xeaf0df); break;
+                    case "NickelWireCoil": Winding(true,false); break;
+                    case "CopperCasing":
+                        Face(0xa8492a,3,10,16,4,29,10,29,23,16,29,3,23);
+                        Face(0xed9155,3,10,16,4,29,10,16,16);
+                        Face(0x793020,16,16,29,10,29,23,16,29);
+                        Face(0x202734,6,13,13,16,13,24,6,21);
+                        Face(0xd66a38,19,17,26,14,26,20,19,23); break;
+                    case "CarbonFiber":
+                        Box(5,5,22,22,0x171a20);
+                        for (int x=7;x<25;x+=4) for (int y=7;y<25;y+=4)
+                            Box(x,y,3,3,(x+y)%8==0?0x505867:0x303641);
+                        break;
                     case "IndustrialCircuit": CircuitBoard(0x763e27,0xe5a553,0xffdd8d); break;
                     // Grid monitor parts (placeholders in the style of their neighbours).
                     case "BauxiteIngot": case "BauxitePlate":
@@ -350,11 +365,11 @@ namespace Autonomia
                     case ItemId.TinWireCoil:
                     case ItemId.CopperCoil:
                     case ItemId.DenseCopperCoil: Winding(id==ItemId.TinWireCoil,id==ItemId.DenseCopperCoil); break;
-                    case ItemId.BatteryCell:
+                    case ItemId.BatteryCell: case ItemId.NickelBatteryCell:
                         Box(12,2,8,4,0xc57844); Box(13,2,5,1,Glint);
                         Box(8,6,16,23,0x495158); Box(9,6,13,21,0x97a6a7);
                         Box(9,7,3,20,0xd3dbcf); Box(8,10,16,14,0x1e493b);
-                        Box(10,10,11,12,0x439258); Box(10,10,2,12,0x7cc68a);
+                        Box(10,10,11,12,id==ItemId.NickelBatteryCell?0x376689:0x439258); Box(10,10,2,12,id==ItemId.NickelBatteryCell?0x83c7dc:0x7cc68a);
                         Face(Glint,16,11,20,11,17,15,20,15,14,22,15,17,13,17);
                         Box(10,25,11,1,Glint);break;
                     case ItemId.RawRubber:

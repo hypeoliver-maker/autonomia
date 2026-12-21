@@ -639,6 +639,13 @@ namespace Autonomia
             }
         }
 
+        public void MachineComplete(Vector3 at)
+        {
+            foreach (var p in players.Values)
+                if (p.Welcomed && (p.Position-at).sqrMagnitude <= 32f*32f)
+                    Send(p.ClientId, Msg.MachineComplete, w => w.Write(at));
+        }
+
         /// <summary>
         /// An enemy hit a friend: the host decides (half a second of safety after a hit, nothing in dev mode or when dead),
         /// takes the health off its own copy and tells their game, which shows the hit and the push back.
