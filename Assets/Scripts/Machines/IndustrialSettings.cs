@@ -21,10 +21,10 @@ namespace Autonomia
         public static int IndustrialMaceratorDust => PowerSettings.MaceratorDust;
 
         // ---- solar ------------------------------------------------------------------------------------
-        /// <summary>The advanced industrial solar panel is made from this many industrial solar panels ...</summary>
-        public static int AdvancedSolarPanels = 4;
-        /// <summary>... and makes this much more than all of them together (1.25 = 25% more).</summary>
-        public static float AdvancedSolarBonus = 1.25f;
+        /// <summary>The Industrial Solar Panel is made from this many Advanced Solar Panels.</summary>
+        public static int AdvancedSolarPanels = 8;
+        /// <summary>Output multiplier for the combined panels (1.10 = 10% more).</summary>
+        public static float AdvancedSolarBonus = 1.10f;
         public static float AdvancedIndustrialSolarW => PowerSettings.IndustrialSolarW * AdvancedSolarPanels * AdvancedSolarBonus;
 
         // ---- refinery: oil into gasoline (Machines/Industrial.cs) -------------------------------------

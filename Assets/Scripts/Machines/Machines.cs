@@ -459,6 +459,7 @@ namespace Autonomia
                     e.Progress = 0f;
                     e.Fuel -= cost;
                     FinishSmelt(ref e.Slots[0], ref e.Slots[2]);
+                    Sfx.MachineComplete(e.Pos);
                 }
             }
             else if (!can) e.Progress = 0f;
@@ -468,6 +469,10 @@ namespace Autonomia
         /// Since Oliver's power pass it is also PowerSettings.FurnaceSpeed (1.5) times faster.
         public static float ElectricSmeltTime(ItemStack input) =>
             SmeltTime(input) * Mathf.Max(0.3f, HeatCost(input) * 0.7f) / Mathf.Max(0.01f, PowerSettings.FurnaceSpeed);
+
+        /// <summary>Progress uses base furnace work seconds; industrial speed is already included in the accumulated work.</summary>
+        public static float SmeltProgress(BlockEntity e) => Mathf.Clamp01(e.Progress /
+            (IsElectricFurnace(e.Type) ? ElectricSmeltTime(e.Slots[0]) : SmeltTime(e.Slots[0])));
 
         /// <summary>
         /// A tree tap on a rubber log fills with TapBatch (3) raw rubber once per game day, then waits until
@@ -483,6 +488,7 @@ namespace Autonomia
             e.Progress = 0f;
             if (TreeUsed(tree.Value) >= TreeMaxCollects) return;   // drained: nothing more comes out
             e.Slots[0] = ItemStack.Of(ItemId.RawRubber, TapBatch);
+            Sfx.MachineComplete(e.Pos);
         }
 
         // Meshing must not create entities or generate the neighbouring chunk.
@@ -631,7 +637,12 @@ namespace Autonomia
             foreach (var f in furnaces)
             {
                 f.Progress += dt * share * FurnaceSpeedOf(f.Type);
-                if (f.Progress >= ElectricSmeltTime(f.Slots[0])) { f.Progress = 0f; FinishSmelt(ref f.Slots[0], ref f.Slots[1]); }
+                if (f.Progress >= ElectricSmeltTime(f.Slots[0]))
+                {
+                    f.Progress = 0f;
+                    FinishSmelt(ref f.Slots[0], ref f.Slots[1]);
+                    Sfx.MachineComplete(f.Pos);
+                }
             }
             // Short of power, macerators, ingot smashers and pumps (like furnaces) run slower instead of stopping.
             if (processors != null) foreach (var p in processors) RunProcessor(p, dt * share);

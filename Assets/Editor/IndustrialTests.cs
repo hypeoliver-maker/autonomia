@@ -97,9 +97,9 @@ namespace Autonomia.EditorTools
 
             // ---- solar ---------------------------------------------------------------------------
             Check(Near(Machines.PeakSolarW(BlockType.AdvancedIndustrialSolarPanel),
-                      PowerSettings.IndustrialSolarW * IndustrialSettings.AdvancedSolarPanels * IndustrialSettings.AdvancedSolarBonus, 0.001f) &&
+                      PowerSettings.IndustrialSolarW * 8f * 1.10f, 0.01f) &&
                   Machines.IsSolar(BlockType.AdvancedIndustrialSolarPanel),
-                  "the advanced industrial solar panel makes the output of 4 industrial panels, plus 25%",
+                  "the Industrial Solar Panel makes the output of eight Advanced Solar Panels, plus 10%",
                   $"{Machines.PeakSolarW(BlockType.AdvancedIndustrialSolarPanel):0} W peak");
             {
                 var p = NextSite();
@@ -137,6 +137,9 @@ namespace Autonomia.EditorTools
                 var industrial = Put(p + new Vector3Int(1, 0, 1), BlockType.IndustrialElectricFurnace);
                 plain.Slots[0] = ItemStack.Of(ItemId.CopperOreChunk, 64);
                 industrial.Slots[0] = ItemStack.Of(ItemId.CopperOreChunk, 64);
+                industrial.Progress = Machines.ElectricSmeltTime(industrial.Slots[0]) * 0.5f;
+                Check(Near(Machines.SmeltProgress(industrial), 0.5f, 0.001f), "industrial furnace shows 50% progress at half the work", "completion bar uses base work seconds");
+                industrial.Progress = 0f;
                 Step(20f);
                 int a = plain.Slots[1].count, b = industrial.Slots[1].count;
                 Check(Near(industrial.PowerWantW, 2f * plain.PowerWantW, 0.001f) && Near(industrial.PowerWantW, IndustrialSettings.IndustrialFurnaceW, 0.001f),
@@ -231,10 +234,10 @@ namespace Autonomia.EditorTools
             Check(Makes(Craft(3, null, ItemId.IndustrialCircuit, null, ItemId.IronGear, BlockType.CraftingTable, ItemId.IronGear, null, ItemId.MachineCasing, null),
                   BlockType.AutoCraftingTable, 1), "automatic crafting table recipe", "recipe matches");
             {
-                object A = ItemId.AdvancedIndustrialCircuit, G = ItemId.GoldPlate, S = BlockType.IndustrialSolarPanel, M = ItemId.CarbonSupportCasing;
-                var cells = new object[] { null, A, A, null, G, S, S, G, G, S, S, G, null, M, M, null };
-                Check(Makes(Craft(4, cells), BlockType.AdvancedIndustrialSolarPanel, 1), "advanced industrial solar panel: a 4x4 recipe", "recipe matches in a 4x4 grid");
-                var three = new object[] { null, A, A, G, S, S, G, S, S };   // the same thing squeezed into 3x3 must not work
+                object E = ItemId.IndustrialCircuit, G = BlockType.GoldCable, S = BlockType.IndustrialSolarPanel, K = BlockType.Generator;
+                var cells = new object[] { S, S, S, S, E, ItemId.SiliconWafer, E, G, K, ItemId.CarbonFiber, ItemId.BauxitePlate, K, S, S, S, S };
+                Check(Makes(Craft(4, cells), BlockType.AdvancedIndustrialSolarPanel, 1), "Industrial Solar Panel: a 4x4 recipe", "recipe matches in a 4x4 grid");
+                var three = new object[] { S, S, S, E, G, K, S, S, S };
                 Check(Craft(3, three) == null, "...and is not craftable in the 3x3 table", "no match");
                 var grid = new ItemStack[16];
                 for (int i = 0; i < 16; i++) if (cells[i] != null) grid[i] = ItemStack.Of(cells[i] is ItemId item ? (ushort)item : (ushort)(BlockType)cells[i]);
@@ -255,7 +258,8 @@ namespace Autonomia.EditorTools
                 Check(tiles && entity && !ItemInfo.Name((ushort)b).StartsWith("Block") && ItemIcons.TryGet((ushort)b, out _),
                       ItemInfo.Name((ushort)b) + " is a working block (textures, name, icon)", $"tiles {BlockInfo.Tile(b, 0)}/{BlockInfo.Tile(b, 2)} of {BlockInfo.TileCount}");
             }
-            foreach (var i in new[] { ItemId.AdvancedIndustrialCircuit, ItemId.DenseGoldCable, ItemId.CarbonSupportCasing, ItemId.Gasoline })
+            foreach (var i in new[] { ItemId.AdvancedIndustrialCircuit, ItemId.DenseGoldCable, ItemId.CarbonSupportCasing, ItemId.Gasoline,
+                ItemId.NickelIngot, ItemId.NickelWire, ItemId.NickelWireCoil, ItemId.NickelBatteryCell, ItemId.CopperCasing, ItemId.CarbonFiber })
                 Check(ItemInfo.Name((ushort)i).Length > 0 && ItemIcons.TryGet((ushort)i, out _),
                       ItemInfo.Name((ushort)i) + " is a working item (name, icon)", ItemInfo.Name((ushort)i));
             Check(new PlayerState(false).Grid4.Length == 16, "every player has a 4x4 crafting grid (it is saved back to the bag when a panel closes)", "16 slots");
