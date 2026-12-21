@@ -100,8 +100,8 @@ namespace Autonomia
         OilCanister,       // retired: the first version of the charge used it. Kept so saved worlds load; nothing makes or uses it now
         ExplosiveCharge,   // gasoline in a machine casing: right click it against Voltite to blow that block free
         VoltiteDrill,      // tier 3 drill: mines the hard stone layer
-        // GoldCoil + 9 .. + 35 belong to the armor branch (armor-and-equipment): leave that gap.
-        RawMeat = GoldCoil + 40,   // from goats, pigs, deer and foxes (Assets/Scripts/Animals/)
+        // 341-367 belong to the armor branch; the live game (branch tier2-fog) uses 368-375 for fish, nickel and carbon parts. Leave that gap.
+        RawMeat = 390,             // from goats, pigs, deer and foxes (Assets/Scripts/Animals/)
         CookedMeat,
     }
 
