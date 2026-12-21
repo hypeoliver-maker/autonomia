@@ -31,9 +31,28 @@ namespace Autonomia
             gm.OpenWorld(info);
             yield return new WaitForSeconds(2);
             gm.GetComponent<GoblinSpawner>().enabled = false;
-            gm.SetDevMode(true);   // animals leave a developer alone, so nobody has to survive the wait
             var world = gm.World;
             var gen = world.Generator;
+
+            // One pack wolf in reach, facing the player. Tick through contact but not a second bite.
+            gm.SetDevMode(false);
+            var feet = new Vector3(5000.5f, 609.001f, 5000.5f);
+            for (int z = 5000; z <= 5001; z++)
+            {
+                world.SetBlock(5000, 608, z, BlockType.Stone);
+                for (int y = 609; y <= 611; y++) world.SetBlock(5000, y, z, BlockType.Air);
+            }
+            gm.Player.Teleport(feet);
+            gm.Player.Health.SetCurrent(PlayerHealth.Max);
+            var pack = new WildlifeGroup(false, true);
+            var attacker = WildAnimal.Spawn(pack, feet + Vector3.forward);
+            attacker.transform.rotation = Quaternion.LookRotation(Vector3.back);
+            pack.Think(world, WorldPlayers.All(), Time.time);
+            for (int i = 0; i < 24; i++) attacker.Tick(world, 1f / 60f);
+            Check(gm.Player.Health.Current == PlayerHealth.Max - 4, "one wolf bite costs two hearts");
+            Destroy(attacker.gameObject);
+            gm.SetDevMode(true);   // animals leave a developer alone, so nobody has to survive the wait
+            yield return null;
 
             // The first spot whose surroundings are forest too, so most of the spawner's rolls land in one.
             bool Forest(int x, int z) { var b = gen.Biomes.At(x, z); return b == Biome.OakForest || b == Biome.SpruceForest; }
@@ -56,7 +75,7 @@ namespace Autonomia
                     int bears = 0;
                     foreach (var a in WildAnimal.All)
                     {
-                        if (a.Spider != SpiderKind.None) continue;
+                        if (a.Fish != null || a.Spider != SpiderKind.None) continue;
                         if (a.Bear) { bear = true; bears++; } else wolf = true;
                         var p = Vector3Int.FloorToInt(a.transform.position + Vector3.up * .1f);
                         if (BlockInfo.IsSolid(world.GetBlock(p.x, p.y, p.z)) && !BlockInfo.IsLeaves(world.GetBlock(p.x, p.y, p.z))) badSpots++;

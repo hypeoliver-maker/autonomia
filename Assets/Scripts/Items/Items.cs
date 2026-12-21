@@ -129,6 +129,14 @@ namespace Autonomia
         BatteryPack,       // back slot (Items/Packs.cs)
         Hoverpack,         // back slot (Items/Packs.cs)
         Wristwatch,        // wrist slot (Items/Packs.cs)
+        RawFish = 368,    // 341-367 reserved for armor and equipment
+        CookedFish,
+        NickelIngot = 370,
+        NickelWire,
+        NickelWireCoil,
+        NickelBatteryCell,
+        CopperCasing,
+        CarbonFiber,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -169,7 +177,15 @@ namespace Autonomia
                 case ItemId.CopperPlate: return "Copper plate";
                 case ItemId.TinPlate: return "Tin plate";
                 case ItemId.MachineCasing: return "Machine casing";
-                case ItemId.BatteryCell: return "Battery cell";
+                case ItemId.RawFish: return "Raw fish";
+                case ItemId.CookedFish: return "Cooked fish";
+                case ItemId.BatteryCell: return "Basic Battery Cell";
+                case ItemId.NickelBatteryCell: return "Battery Cell";
+                case ItemId.NickelIngot: return "Nickel ingot";
+                case ItemId.NickelWire: return "Nickel wire";
+                case ItemId.NickelWireCoil: return "Nickel wiring coil";
+                case ItemId.CopperCasing: return "Copper casing";
+                case ItemId.CarbonFiber: return "Carbon fiber";
                 case ItemId.RawChicken: return "Raw chicken";
                 case ItemId.CookedChicken: return "Cooked chicken";
                 case ItemId.QuantumDrill: return "Quantum drill";
@@ -244,9 +260,10 @@ namespace Autonomia
                 case BlockType.OilStone: return "Oil-stained stone";
                 case BlockType.ClayKiln: return "Clay kiln";
                 case BlockType.CraftingTable: return "Crafting table";
-                case BlockType.BatteryBox: return "Battery box";
-                case BlockType.IndustrialBatteryBox: return "Industrial battery box";
-                case BlockType.IndustrialSolarPanel: return "Industrial solar panel";
+                case BlockType.BatteryBox: return "Basic Battery";
+                case BlockType.IndustrialBatteryBox: return "Industrial Battery Box";
+                case BlockType.IndustrialSolarPanel: return "Advanced Solar Panel";
+                case BlockType.AdvancedIndustrialSolarPanel: return "Industrial Solar Panel";
                 case BlockType.RubberLog: return "Rubber log";
                 case BlockType.ElectricFurnace: return "Electric furnace";
                 case BlockType.SolarPanel: return "Solar panel";
@@ -330,6 +347,12 @@ namespace Autonomia
                 case ItemId.TinPlate: return new Color(0.70f, 0.84f, 0.92f);
                 case ItemId.MachineCasing: return new Color(0.28f, 0.35f, 0.42f);
                 case ItemId.BatteryCell: return new Color(0.25f, 0.75f, 0.30f);
+                case ItemId.RawFish: return new Color(.25f,.73f,.70f);
+                case ItemId.CookedFish: return new Color(.94f,.55f,.21f);
+                case ItemId.NickelBatteryCell: return new Color(0.30f, 0.58f, 0.72f);
+                case ItemId.NickelIngot: case ItemId.NickelWire: case ItemId.NickelWireCoil: return new Color(0.65f, 0.70f, 0.61f);
+                case ItemId.CopperCasing: return new Color(0.76f, 0.38f, 0.20f);
+                case ItemId.CarbonFiber: return new Color(0.20f, 0.23f, 0.26f);
                 case ItemId.RawChicken: return new Color(0.95f, 0.70f, 0.65f);
                 case ItemId.CookedChicken: return new Color(0.70f, 0.42f, 0.18f);
                 case ItemId.Cheeseburger: return new Color(0.95f, 0.75f, 0.20f);
@@ -552,12 +575,12 @@ namespace Autonomia
                     case BlockType.SolarPanel: return "So";
                     case BlockType.BatteryBox: return "Bx";
                     case BlockType.IndustrialBatteryBox: return "IB";
-                    case BlockType.IndustrialSolarPanel: return "IS";
+                    case BlockType.IndustrialSolarPanel: return "AS";
                     case BlockType.Macerator: return "Ma";
                     case BlockType.IngotSmasher: return "Sm";
                     case BlockType.AdvancedIndustrialBatteryBox: return "AB";
                     case BlockType.IndustrialElectricFurnace: return "IF";
-                    case BlockType.AdvancedIndustrialSolarPanel: return "AS";
+                    case BlockType.AdvancedIndustrialSolarPanel: return "IS";
                     case BlockType.GasolineGenerator: return "GG";
                     case BlockType.IndustrialMacerator: return "IM";
                     case BlockType.GoldCable: return "GW";
@@ -657,6 +680,8 @@ namespace Autonomia
             switch ((ItemId)id)
             {
                 case ItemId.Berries: return 2;
+                case ItemId.RawFish: return 2;
+                case ItemId.CookedFish: return 6;
                 case ItemId.RawChicken: return 3;
                 case ItemId.CookedChicken: return 8;
                 case ItemId.Cheeseburger: return 20;

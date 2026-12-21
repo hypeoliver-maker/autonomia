@@ -159,6 +159,7 @@ namespace Autonomia
             if (!world.SetBlock(p.x,p.y,p.z,BlockType.Air)) return false;
             Array.Copy(delivery,e.Slots,delivery.Length);
             Mined++;
+            Sfx.MachineComplete(e.Pos);
             if (Rig != null) Rig.Cut(p,type);
             Advance();
             return true;

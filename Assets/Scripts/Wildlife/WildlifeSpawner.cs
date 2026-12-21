@@ -9,7 +9,32 @@ namespace Autonomia
         readonly List<WildlifeGroup> groups = new List<WildlifeGroup>();
         readonly Vector3[] spots = new Vector3[4];
         WorldInfo activeWorld;
-        float nextThink, nextSpawn;
+        float nextThink, nextSpawn, nextFish;
+        readonly List<WildAnimal> fish = new List<WildAnimal>();
+
+        void Stock(VoxelWorld w, List<WorldPlayer> players)
+        {
+            foreach (var who in players)
+            {
+                int nearby=0;
+                foreach (var a in fish)
+                    if ((a.transform.position-who.Feet).sqrMagnitude<35*35) nearby++;
+                if (nearby>=6) continue;
+                for (int i=0;i<32;i++)
+                {
+                    var q=who.Feet;
+                    int x=Mathf.FloorToInt(q.x)+Random.Range(-18,19);
+                    int z=Mathf.FloorToInt(q.z)+Random.Range(-18,19);
+                    if (!PondFish.Spot(w,x,z,out var pos) || Mathf.Abs(pos.y-q.y)>12 ||
+                        WorldPlayers.Nearest(players,pos)<3f) continue;
+                    bool occupied=false;
+                    foreach (var a in fish) if ((a.transform.position-pos).sqrMagnitude<4) occupied=true;
+                    if (occupied) continue;
+                    fish.Add(WildAnimal.Spawn(new WildlifeGroup(false,false),pos,fish:true));
+                    break;
+                }
+            }
+        }
 
         void Update()
         {
@@ -24,10 +49,25 @@ namespace Autonomia
             }
             if (current == null || Time.deltaTime <= 0f) return;
             var world = gm.World;
+            for (int i=fish.Count-1;i>=0;i--)
+            {
+                var a=fish[i];
+                if (a!=null && a.Health>0 && a.Fish.Swim(world,Time.deltaTime)) continue;
+                if (a!=null) Remove(a);
+                fish.RemoveAt(i);
+            }
             if (Time.time >= nextThink)
             {
                 nextThink = Time.time + .16f;
                 var players = WorldPlayers.All();
+                if (Time.time>=nextFish)
+                {
+                    nextFish=Time.time+2f;
+                    for (int i=fish.Count-1;i>=0;i--)
+                        if (WorldPlayers.Nearest(players,fish[i].transform.position)>48f)
+                        { Remove(fish[i]); fish.RemoveAt(i); }
+                    Stock(world,players);
+                }
                 for (int i = groups.Count - 1; i >= 0; i--)
                 {
                     var g = groups[i];
@@ -64,6 +104,9 @@ namespace Autonomia
             foreach (var g in groups)
                 while (g.Members.Count > 0) Remove(g.Members[0]);
             groups.Clear();
+            foreach (var a in fish) if (a!=null) Remove(a);
+            fish.Clear();
+            nextFish=0;
         }
 
         void OnDestroy() => Clear();

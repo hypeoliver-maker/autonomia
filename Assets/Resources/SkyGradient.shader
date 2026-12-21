@@ -18,6 +18,7 @@ Shader "Autonomia/SkyGradient"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "CaveFog.cginc"
 
             fixed4 _Horizon;
             fixed4 _Zenith;
@@ -41,6 +42,7 @@ Shader "Autonomia/SkyGradient"
                 float t = saturate(i.up * 1.6);
                 t = sqrt(t); // reach the zenith colour sooner, so the horizon band is thin
                 fixed4 c = lerp(_Horizon, _Zenith, t);
+                c.rgb = lerp(c.rgb, CAVE_THICK_COLOUR, _CaveFog);
                 c.a = 1;
                 return c;
             }

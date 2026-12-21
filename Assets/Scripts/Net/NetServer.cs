@@ -485,7 +485,7 @@ namespace Autonomia
                         {
                             if (animal.NetId == 0) animal.NetId = nextMobId++;
                             w.Write(animal.NetId);
-                            w.Write(animal.Spider == SpiderKind.Weaver ? MobWeaver :
+                            w.Write(animal.Fish != null ? MobFish : animal.Spider == SpiderKind.Weaver ? MobWeaver :
                                 animal.Spider == SpiderKind.Hunter ? MobHunter : animal.Bear ? MobBear : MobWolf);
                             w.Write(t.position); w.Write(t.eulerAngles.y);
                             w.Write((byte)(animal.Running ? 1 : 0));
@@ -508,7 +508,7 @@ namespace Autonomia
         }
 
         public const byte MobChicken = 10;   // lower values reserved for goblins
-        public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14;
+        public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14, MobFish = 15;
         public const MobEv WebShot = (MobEv)4;
 
 
@@ -662,6 +662,13 @@ namespace Autonomia
                 if (!p.Welcomed || (p.Position - at).sqrMagnitude > (MobRange + 16f) * (MobRange + 16f)) continue;
                 Send(p.ClientId, Msg.MobEvent, w => { w.Write((byte)kind); w.Write(id); w.Write(at); w.Write(extra); });
             }
+        }
+
+        public void MachineComplete(Vector3 at)
+        {
+            foreach (var p in players.Values)
+                if (p.Welcomed && (p.Position-at).sqrMagnitude <= 32f*32f)
+                    Send(p.ClientId, Msg.MachineComplete, w => w.Write(at));
         }
 
         /// <summary>

@@ -387,8 +387,12 @@ namespace Autonomia.EditorTools
                 Check(machines.Get(p + Vector3Int.right).Energy <= PowerSettings.IndustrialBatteryWh, "a loaded industrial battery box is clamped to its capacity",
                       $"{machines.Get(p + Vector3Int.right).Energy:0.0} Wh");
             }
-            Check(Makes(Craft(3, ItemId.IronPlate, ItemId.DenseCopperCoil, ItemId.IronPlate, null, BlockType.BatteryBox, null, ItemId.IronPlate, ItemId.BronzeCasing, ItemId.IronPlate),
-                  BlockType.IndustrialBatteryBox, 1), "industrial battery box: battery box in the middle, iron plates in the corners, dense coil on top, bronze casing below", "recipe matches");
+            Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.CopperCasing, ItemId.BauxitePlate, BlockType.GoldCable, ItemId.BronzeCasing, BlockType.GoldCable,
+                  ItemId.NickelBatteryCell, ItemId.NickelBatteryCell, ItemId.NickelBatteryCell), BlockType.IndustrialBatteryBox, 1),
+                  "industrial battery box uses three nickel cells, casings, bauxite plates and gold cables", "recipe matches");
+            Check(Makes(Craft(3, null, BlockType.CopperWire, null, ItemId.RefinedIronPlate, ItemId.NickelWireCoil, ItemId.RefinedIronPlate),
+                  ItemId.NickelBatteryCell, 1) && Recipes.SmeltFor((ushort)BlockType.NickelOre)?.Output == (ushort)ItemId.NickelIngot,
+                  "nickel battery cell and nickel ore processing", "recipe matches");
 
             // ---- part 3: crank and grinder -------------------------------------------------------
             Check(Makes(Craft(2, ItemId.Stick, ItemId.IronPlate, ItemId.IronPlate, ItemId.Stick), BlockType.Crank, PowerSettings.CrankMade),
@@ -677,7 +681,7 @@ namespace Autonomia.EditorTools
             void Add(object o) => have.Add(o is ItemId i ? (ushort)i : (ushort)(BlockType)o);
             foreach (var o in new object[] { BlockType.Log, BlockType.RubberLog, BlockType.Clay, BlockType.Sand, BlockType.SoftStone, BlockType.Cactus, BlockType.Dirt,
                          ItemId.Flint, ItemId.Stick, ItemId.Coal, ItemId.IronOreChunk, ItemId.CopperOreChunk, ItemId.TinOreChunk, ItemId.IronPebble,
-                         ItemId.Cobaltine, ItemId.RawRubber, ItemId.Ruby, ItemId.RawChicken, ItemId.Berries, BlockType.BauxiteOre, BlockType.GoldOre })
+                         ItemId.Cobaltine, ItemId.RawRubber, ItemId.Ruby, ItemId.RawChicken, ItemId.Berries, BlockType.BauxiteOre, BlockType.GoldOre, BlockType.NickelOre })
                 Add(o);
             bool Has(object o) => have.Contains(o is ItemId i ? (ushort)i : (ushort)(BlockType)o);
             for (bool grew = true; grew;)
@@ -707,7 +711,9 @@ namespace Autonomia.EditorTools
                          ItemId.IndustrialCircuit, ItemId.ThinCarbonPlating, ItemId.ElectronicCircuit, BlockType.SolarPanel, BlockType.IndustrialSolarPanel,
                          BlockType.BatteryBox, BlockType.IndustrialBatteryBox, BlockType.Macerator, BlockType.IngotSmasher, BlockType.Quarry, BlockType.ItemPump,
                          BlockType.FluidPump, ItemId.BasicDrill, ItemId.IndustrialDrill,
-                         ItemId.BauxiteIngot, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.GoldCoil, BlockType.GridMonitor })
+                         ItemId.BauxiteIngot, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.GoldCoil, BlockType.GridMonitor,
+                         ItemId.NickelIngot, ItemId.NickelWire, ItemId.NickelWireCoil, ItemId.NickelBatteryCell, ItemId.CopperCasing, ItemId.CarbonFiber,
+                         BlockType.AdvancedIndustrialSolarPanel })
                 if (!Has(o)) missing.Add(o.ToString());
             Check(missing.Count == 0, "the whole chain can be made from what the world gives (no item needs itself)",
                   missing.Count == 0 ? have.Count + " things reachable" : "cannot be made: " + string.Join(", ", missing));

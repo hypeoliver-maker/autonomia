@@ -212,6 +212,9 @@ namespace Autonomia.EditorTools
                 Check(Make(3, null, ItemId.Rubber, null, ItemId.IronPlate, ItemId.ElectronicCircuit, ItemId.IronPlate, null, ItemId.Rubber, null) == "Wristwatch x1", "wristwatch recipe", "recipe matches");
             }
 
+            // ---- ids: the live game reserves 341-367 for armor and equipment, and uses 337-340 for tier 3
+            Check((int)ItemId.IronHelmet == 341 && (int)ItemId.Wristwatch == 367 && (int)ItemId.VoltiteDrill == 340 && (int)ItemId.RawFish == 368, "armor and equipment ids are 341-367, between tier 3 (337-340) and the live fish and nickel items (368+)", (int)ItemId.IronHelmet + ".." + (int)ItemId.Wristwatch);
+
             // ---- back pack: jetpack, hoverpack, battery pack ---------------------------------------
             {
                 ushort jet = Id(ItemId.Jetpack), hover = Id(ItemId.Hoverpack), pack = Id(ItemId.BatteryPack), gas = Id(ItemId.Gasoline);

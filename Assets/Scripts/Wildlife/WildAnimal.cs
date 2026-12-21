@@ -67,16 +67,18 @@ namespace Autonomia
         Interp path;
         WildlifeModel model;
         SpiderModel spiderModel;
+        public PondFish Fish { get; private set; }
         public SpiderKind Spider { get; private set; }
         bool Weaver => Spider == SpiderKind.Weaver;
+        int MeleeDamage => Bear ? 8 : Spider == SpiderKind.Hunter ? 3 : 4;
         WildlifeGroup group;
         Vector3 offset;
         float cooldown, detourTime, detourAngle;
         int ground;
 
-        public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet, SpiderKind spider = SpiderKind.None)
+        public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet, SpiderKind spider = SpiderKind.None, bool fish = false)
         {
-            var a = new GameObject(spider == SpiderKind.Weaver ? "Web spider" :
+            var a = new GameObject(fish ? "Copperfin" : spider == SpiderKind.Weaver ? "Web spider" :
                 spider == SpiderKind.Hunter ? "Hunting spider" : group.Bear ? "Brown bear" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
             a.group = group;
             group.Members.Add(a);
@@ -85,7 +87,8 @@ namespace Autonomia
             a.ground = Mathf.RoundToInt(feet.y);
             a.transform.SetPositionAndRotation(feet, Quaternion.Euler(0, Random.Range(0f,360f), 0));
             a.Spider = spider;
-            if (spider == SpiderKind.None) a.model = new WildlifeModel(a.transform, a.Bear);
+            if (fish) { a.Health = 4; a.Fish = new PondFish(a.transform); }
+            else if (spider == SpiderKind.None) a.model = new WildlifeModel(a.transform, a.Bear);
             else a.spiderModel = new SpiderModel(a.transform, a.Weaver);
             return a;
         }
@@ -97,9 +100,9 @@ namespace Autonomia
             group?.Members.Remove(this);
         }
 
-        public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None)
+        public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None, bool fish = false)
         {
-            var a = Spawn(new WildlifeGroup(bear, false), feet, spider);
+            var a = Spawn(new WildlifeGroup(bear, false), feet, spider, fish);
             a.path = new Interp();
             a.NetId = id;
             return a;
@@ -125,7 +128,8 @@ namespace Autonomia
 
         void Pose(float distance, float dt)
         {
-            if (spiderModel != null) spiderModel.Pose(distance, Attack, dt);
+            if (Fish != null) Fish.Pose(dt);
+            else if (spiderModel != null) spiderModel.Pose(distance, Attack, dt);
             else model.Pose(distance, Running, Attack, dt);
         }
 
@@ -133,13 +137,18 @@ namespace Autonomia
         {
             if (Health <= 0 || !Net.IsAuthority) return;
             Health = Mathf.Max(0, Health - damage);
-            if (Health == 0) Destroy(gameObject);
+            if (Health == 0)
+            {
+                if (Fish != null) DroppedItems.Spawn(ItemStack.Of(ItemId.RawFish), transform.position);
+                Destroy(gameObject);
+            }
         }
 
         // Two local boxes keep shots above a wolf's back and beside the muzzle from counting.
         public float RayHit(Vector3 origin, Vector3 direction)
         {
             Vector3 p = transform.InverseTransformPoint(origin), d = transform.InverseTransformDirection(direction);
+            if (Fish != null) return Combat.RayBox(p,d,new Vector3(-.2f,-.2f,-.46f),new Vector3(.2f,.2f,.46f));
             if (spiderModel != null)
             {
                 float front = Combat.RayBox(p,d,new Vector3(-.3f,.14f,-.2f),new Vector3(.3f,.68f,.69f));
@@ -155,7 +164,7 @@ namespace Autonomia
 
         public bool CanSee(VoxelWorld world, Vector3 eye)
         {
-            var start = transform.position + Vector3.up * (spiderModel != null ? .46f : Bear ? 1.3f : .96f);
+            var start = transform.position + Vector3.up * (Fish != null ? 0f : spiderModel != null ? .46f : Bear ? 1.3f : .96f);
             Vector3 delta = eye - start;
             int steps = Mathf.CeilToInt(delta.magnitude / .35f);
             for (int i = 1; i < steps; i++)
@@ -228,7 +237,7 @@ namespace Autonomia
                                 SpiderWeb.Fire(start, aim);
                                 NetServer.Instance?.MobEvent(NetServer.WebShot, NetId, start, aim);
                             }
-                            else WorldPlayers.Hit(who, Bear ? 8 : 3, p, Bear ? 7f : 3f);
+                            else WorldPlayers.Hit(who, MeleeDamage, p, Bear ? 7f : 3f);
                         }
                         break;
                     }
