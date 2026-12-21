@@ -91,7 +91,8 @@ namespace Autonomia
                     Add(ref n, point, 5.5f, TorchColour * (1.25f + 0.07f * Mathf.Sin(Time.time * 8 + p.x)), d);
             }
 
-            bool hasHelmet = gm.Inventory != null && gm.Inventory.CountOf((ushort)ItemId.LanternHelmet) > 0;
+            bool hasHelmet = gm.Inventory != null && gm.Inventory.CountOf((ushort)ItemId.LanternHelmet) > 0 ||
+                gm.Local != null && gm.Local.Equip[(int)EquipSlot.Head].id == (ushort)ItemId.LanternHelmet;   // worn on the head works too
             if (hasHelmet && !gm.Paused && !gm.InventoryOpen && Input.GetKeyDown(KeyCode.H))
                 HelmetOn = !HelmetOn;
 

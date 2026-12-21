@@ -11,7 +11,7 @@ namespace Autonomia
     }
 
     /// <summary>Which slot array an operation touches, for the player doing it.</summary>
-    public enum SlotArea : byte { Bag, Grid2, Grid3, Machine, Grid4 }   // Grid4 last: the byte goes over the network
+    public enum SlotArea : byte { Bag, Grid2, Grid3, Machine, Grid4, Equip }   // new areas go last: the byte goes over the network
 
     /// <summary>One thing done in a panel: click a slot, craft, sort, quick stack, change a pump's speed...</summary>
     public struct UiOp
@@ -98,11 +98,16 @@ namespace Autonomia
                 case SlotArea.Grid2: return p.Grid2;
                 case SlotArea.Grid3: return p.Grid3;
                 case SlotArea.Grid4: return p.Grid4;
+                case SlotArea.Equip: return p.Equip;
                 default: return machine?.Slots;
             }
         }
 
         static bool Valid(ItemStack[] arr, int i) => arr != null && i >= 0 && i < arr.Length;
+
+        /// <summary>Can this item go into slot i of this area? Machines have their own filters; worn slots take only their own kind.</summary>
+        public static bool Accepts(SlotArea area, BlockEntity machine, int i, ushort id) =>
+            area == SlotArea.Equip ? Armor.Accepts(i, id) : Inventory.Accepts(area == SlotArea.Machine ? machine : null, i, id);
 
         /// <summary>Does op for player p. predict: a client's own copy (no food, sound only, no messages).</summary>
         public static void Apply(PlayerState p, UiOp op, bool predict)
@@ -120,12 +125,14 @@ namespace Autonomia
                 {
                     int hot = op.Extra;
                     if (!Valid(arr, op.Index) || hot < 0 || hot >= Inventory.HotbarSize || hot == Inventory.BookSlot) return;
-                    if (bag.Slots[hot].IsEmpty || Inventory.Accepts(owner, op.Index, bag.Slots[hot].id))
+                    if (bag.Slots[hot].IsEmpty || Accepts(op.Area, machine, op.Index, bag.Slots[hot].id))
                         (arr[op.Index], bag.Slots[hot]) = (bag.Slots[hot], arr[op.Index]);
                     break;
                 }
                 case UiOpKind.QuickMove:
-                    if (Valid(arr, op.Index)) bag.QuickMove(arr, op.Index, machine);
+                    if (op.Area == SlotArea.Equip) { if (Valid(arr, op.Index)) Unequip(p, op.Index); }
+                    else if (Valid(arr, op.Index) && arr == bag.Slots && Equip(p, op.Index)) { }
+                    else if (Valid(arr, op.Index)) bag.QuickMove(arr, op.Index, machine);
                     break;
                 case UiOpKind.Gather:
                     Gather(bag.Slots, 1, ref p.Held);
@@ -134,7 +141,8 @@ namespace Autonomia
                     break;
                 case UiOpKind.SlotClick:
                     if (!Valid(arr, op.Index) || (arr == bag.Slots && op.Index == Inventory.BookSlot)) return;
-                    if (p.Held.IsEmpty || Inventory.Accepts(owner, op.Index, p.Held.id)) Inventory.SlotClick(arr, op.Index, ref p.Held, op.Button);
+                    if (op.Area == SlotArea.Equip && op.Button == 1) return;   // worn gear is one item: no splitting
+                    if (p.Held.IsEmpty || Accepts(op.Area, machine, op.Index, p.Held.id)) Inventory.SlotClick(arr, op.Index, ref p.Held, op.Button);
                     break;
                 case UiOpKind.DragRelease:
                 {
@@ -143,7 +151,7 @@ namespace Autonomia
                     {
                         var t = op.Targets[0];
                         var a = Slots(p, t.area, machine);
-                        if (Valid(a, t.index) && Inventory.Accepts(t.area == SlotArea.Machine ? machine : null, t.index, p.Held.id))
+                        if (Valid(a, t.index) && Accepts(t.area, machine, t.index, p.Held.id))
                             Inventory.SlotClick(a, t.index, ref p.Held, op.Button);
                         break;
                     }
@@ -151,7 +159,7 @@ namespace Autonomia
                     foreach (var t in op.Targets)
                     {
                         var a = Slots(p, t.area, machine);
-                        if (!Valid(a, t.index) || !Inventory.Accepts(t.area == SlotArea.Machine ? machine : null, t.index, p.Held.id)) continue;
+                        if (!Valid(a, t.index) || !Accepts(t.area, machine, t.index, p.Held.id)) continue;
                         Inventory.Move(ref p.Held, ref a[t.index], share);
                     }
                     break;
@@ -223,6 +231,25 @@ namespace Autonomia
                     }
                     break;
             }
+        }
+
+        /// <summary>Shift-click on a bag slot: a piece of armor or gear goes to its worn slot (swapping with what is there). False if it is not equipment.</summary>
+        static bool Equip(PlayerState p, int bagIndex)
+        {
+            var item = p.Inventory.Slots[bagIndex];
+            if (item.IsEmpty || !Armor.SlotOf(item.id, out var slot)) return false;
+            int i = (int)slot;
+            (p.Equip[i], p.Inventory.Slots[bagIndex]) = (item, p.Equip[i]);
+            return true;
+        }
+
+        /// <summary>Shift-click on a worn slot: the item goes back into the bag (stays worn if the bag is full).</summary>
+        static void Unequip(PlayerState p, int i)
+        {
+            var item = p.Equip[i];
+            if (item.IsEmpty) return;
+            int left = p.Inventory.Add(item);
+            if (left == 0) p.Equip[i] = default;
         }
 
         static void Gather(ItemStack[] slots, int start, ref ItemStack held)

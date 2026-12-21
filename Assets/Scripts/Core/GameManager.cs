@@ -180,6 +180,7 @@ namespace Autonomia
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.Import(d.liquidLevels, d.liquidQueue);
             MapSystem.Instance?.Load(d);
             Inventory.Clear();
+            System.Array.Clear(Local.Equip, 0, Local.Equip.Length);   // what is worn comes from the save below
             if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
             {
                 Player.Teleport(SafePosition(new Vector3(d.x, d.y, d.z)));
@@ -189,6 +190,7 @@ namespace Autonomia
                 Player.Health.SetCurrent(d.health);
                 Player.Hunger.Set(d.hunger);
                 d.items.CopyTo(Inventory.Slots, 0);
+                if (d.equip != null && d.equip.Length == Armor.SlotCount) d.equip.CopyTo(Local.Equip, 0);
                 Inventory.Migrate();   // old saves: block-only slots, and the recipe book goes in slot 0
                 Inventory.Selected = Mathf.Clamp(d.selected, 0, Inventory.HotbarSize - 1);
             }

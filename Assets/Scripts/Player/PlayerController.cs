@@ -117,7 +117,7 @@ namespace Autonomia
                 if (burn > 0f)
                 {
                     lavaTimer -= dt;
-                    if (lavaTimer <= 0f) { lavaTimer = 1f / burn; Health.Damage(1); } // lava: a heart per second
+                    if (lavaTimer <= 0f) { lavaTimer = 1f / burn; Health.Damage(1, true); } // lava: a heart per second
                 }
             }
 
@@ -143,7 +143,7 @@ namespace Autonomia
             else if (!wasGrounded)
             {
                 float dist = fallStartY - y;
-                if (dist > 3f) Health.Damage(Mathf.FloorToInt(dist - 3f));
+                if (dist > 3f) Health.Damage(Mathf.FloorToInt(dist - 3f), true);
             }
             wasGrounded = grounded;
         }

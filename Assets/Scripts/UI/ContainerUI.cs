@@ -17,9 +17,10 @@ namespace Autonomia
         static ItemStack[] grid2 => GameManager.Instance?.Local?.Grid2;   // null with no game (the batch checks)
         static ItemStack[] grid3 => GameManager.Instance?.Local?.Grid3;
         static ItemStack[] grid4 => GameManager.Instance?.Local?.Grid4;
+        static ItemStack[] worn => GameManager.Instance?.Local?.Equip;   // the character screen' slots (head, torso, legs and feet, back pack, wristwatch)
 
         static SlotArea AreaOf(ItemStack[] arr) =>
-            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : machine != null && arr == machine.Slots ? SlotArea.Machine : SlotArea.Bag;
+            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : arr == worn ? SlotArea.Equip : machine != null && arr == machine.Slots ? SlotArea.Machine : SlotArea.Bag;
         static int bookTab, bookPage;
         static string tooltip;
         public static void Hint(string message) => tooltip=message;
@@ -124,6 +125,8 @@ namespace Autonomia
                             if ((ushort)tier.Kit==st.id)
                                 tooltip += "  /  Right-click a placed " + ItemInfo.Name((ushort)tier.From).ToLowerInvariant();
                     ItemBook.Hover(st.id);
+                    int defence = Armor.DefenceOf(st.id);
+                    if (defence > 0) tooltip += $"  (defence {defence})";
                     if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
                     if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
                 }
@@ -150,7 +153,7 @@ namespace Autonomia
                 e.keyCode >= KeyCode.Alpha1 && e.keyCode <= KeyCode.Alpha9)
             {
                 int hot = e.keyCode - KeyCode.Alpha1;
-                if (hot != Inventory.BookSlot && (bag.Slots[hot].IsEmpty || Inventory.Accepts(owner, i, bag.Slots[hot].id)))
+                if (hot != Inventory.BookSlot && (bag.Slots[hot].IsEmpty || ContainerOps.Accepts(AreaOf(arr), machine, i, bag.Slots[hot].id)))
                     ContainerOps.Run(new UiOp { Kind = UiOpKind.HotbarSwap, Area = AreaOf(arr), Index = i, Extra = hot });
                 e.Use();
                 return;
@@ -159,7 +162,7 @@ namespace Autonomia
             if (e.type == EventType.MouseDrag)
             {
                 if (drag.Count == 0 || dragButton != e.button || drag.Count >= held.count ||
-                    !Inventory.Accepts(owner, i, held.id) || drag.Contains((arr, i))) return;
+                    !ContainerOps.Accepts(AreaOf(arr), machine, i, held.id) || drag.Contains((arr, i))) return;
                 var st = arr[i];
                 if (st.IsEmpty || (st.id == held.id && st.wear == held.wear && st.count < ItemInfo.MaxStackOf(st.id)))
                     drag.Add((arr, i));
@@ -169,7 +172,7 @@ namespace Autonomia
                      (arr[i].IsEmpty || arr[i].id == held.id))
                 ContainerOps.Run(new UiOp { Kind = UiOpKind.Gather });
             else if (held.IsEmpty) ContainerOps.Run(new UiOp { Kind = UiOpKind.SlotClick, Area = AreaOf(arr), Index = i, Button = e.button });
-            else if (Inventory.Accepts(owner, i, held.id))
+            else if (ContainerOps.Accepts(AreaOf(arr), machine, i, held.id))
             {
                 // Commit on release so a drag never needs to undo an earlier placement.
                 dragButton = e.button;
@@ -269,6 +272,7 @@ namespace Autonomia
                 var sr=At(backpack,21+i%9*52,31+row*52+(row==3?9:0),50,50);
                 Slot(sr,inv.Slots,i,ref held,s,i==inv.Selected && i<9);
             }
+            if (gm.Screen==UiScreen.Inventory && machine==null) DrawCharacter(gm,r,width,h,ref held,s);
             if (input.rawType==EventType.MouseUp && input.button==dragButton && drag.Count>0) ReleaseDrag(ref held);
             if (ItemBook.Open) ItemBook.Draw(r,gm,s,activeGrid);
             if (!held.IsEmpty)
@@ -277,6 +281,87 @@ namespace Autonomia
                 DrawSlot(new Rect(mp.x-24*s,mp.y-24*s,48*s,48*s),held,false,s);
             }
             else DrawTooltip(s);
+        }
+
+        // ---- the character screen: worn armor and gear (Items/Armor.cs) ----------------------------------------
+
+        static readonly string[] WornLabel = { "Head", "Torso", "Legs+feet", "Pack", "Watch" };
+        static readonly string[] WornHint =
+        {
+            "helmets", "chestplates", "greaves (legs and feet)", "jetpack, battery pack or hoverpack", "wristwatch",
+        };
+        static readonly Vector2[] WornAt = { new Vector2(18,70), new Vector2(18,146), new Vector2(18,222), new Vector2(172,70), new Vector2(172,146) };
+
+        /// <summary>The other players in the session and what each wears (names and item ids by slot). Empty when playing alone.</summary>
+        public static System.Collections.Generic.List<(string name, ushort[] ids)> OtherPlayers()
+        {
+            var list = new System.Collections.Generic.List<(string, ushort[])>();
+            if (NetServer.Instance != null)
+                foreach (var p in NetServer.Instance.Players) if (p.Welcomed) list.Add((p.Name, Armor.Ids(p.Equip)));
+            if (Net.IsClient && NetClient.Instance != null)
+                foreach (var a in NetClient.Instance.Avatars) if (a != null) list.Add((a.DisplayName, a.Equip));
+            return list;
+        }
+
+        static void FigurePart(Rect pr, float x, float y, float w, float h, Color c)
+        {
+            Fill(At(pr,x-2,y-2,w+4,h+4),Edge);
+            Fill(At(pr,x,y,w,h),c);
+        }
+
+        static void DrawCharacter(GameManager gm, Rect r, float width, float h, ref ItemStack held, float s)
+        {
+            var eq = worn;
+            if (eq == null) return;
+            var pr = At(r,width+14,0,240,h);   // beside the inventory (the recipe browser is on the other side)
+            Panel(pr,Hex(0xbcc9ce),Hex(0x6985a2));
+            Fill(At(pr,8,10,224,48),Hex(0x32484e));
+            Text(At(pr,18,10,204,48),"Character",21,Ivory,-1,true);
+
+            // A simple player: the worn pieces colour it (this preview is the only place the armor shows; the 3D player is unchanged).
+            Color Tint(int slot, Color plain) => eq[slot].IsEmpty ? plain : ItemInfo.Colour(eq[slot].id);
+            FigurePart(pr,100,72,40,40,Tint((int)EquipSlot.Head,Hex(0xd9a77c)));
+            FigurePart(pr,96,114,48,66,Tint((int)EquipSlot.Torso,Hex(0x4a7a9b)));
+            FigurePart(pr,80,114,14,60,Tint((int)EquipSlot.Torso,Hex(0x4a7a9b)));
+            FigurePart(pr,146,114,14,60,Tint((int)EquipSlot.Torso,Hex(0x4a7a9b)));
+            FigurePart(pr,100,180,19,70,Tint((int)EquipSlot.Legs,Hex(0x3c4a8c)));
+            FigurePart(pr,121,180,19,70,Tint((int)EquipSlot.Legs,Hex(0x3c4a8c)));
+            if (eq[(int)EquipSlot.Head].IsEmpty) { Fill(At(pr,107,86,5,5),Hex(0x202c30)); Fill(At(pr,128,86,5,5),Hex(0x202c30)); }
+
+            for (int i=0; i<Armor.SlotCount; i++)
+            {
+                var sr = At(pr,WornAt[i].x,WornAt[i].y,50,50);
+                Slot(sr,eq,i,ref held,s);
+                Text(At(pr,WornAt[i].x-6,WornAt[i].y+51,62,14),WornLabel[i],10,Muted,0,true);
+                if (eq[i].IsEmpty && sr.Contains(Event.current.mousePosition))
+                    tooltip = Armor.SlotName((EquipSlot)i) + ": " + WornHint[i];
+            }
+
+            int total = Armor.TotalDefence(eq), cut = Armor.ReductionPercent(eq), cap = ArmorSettings.MaxReductionPercent;
+            Text(At(pr,18,286,204,24),"Defence  " + total,18,Ink,-1,true);
+            Text(At(pr,18,310,204,20),"Damage taken  " + (100-cut) + " %",15,Ink,-1);
+            Text(At(pr,18,330,204,18),"At most " + cap + " % is taken off" + (total >= cap ? "  (reached)" : ""),12,Muted,-1);
+
+            Fill(At(pr,16,358,208,1),Shadow);
+            Text(At(pr,18,362,204,22),"Other players",15,Ink,-1,true);
+            var others = OtherPlayers();
+            if (others.Count == 0) Text(At(pr,18,388,204,20),"Nobody else is here",13,Muted,-1);
+            for (int n=0; n<others.Count && n<4; n++)
+            {
+                float y = 386 + n*36;
+                Text(At(pr,18,y,204,16),others[n].name,13,Ink,-1,true);
+                for (int k=0; k<Armor.SlotCount; k++)
+                {
+                    var mr = At(pr,18+k*40,y+16,34,18);
+                    Fill(mr,Hex(0x909a9d));
+                    ushort id = others[n].ids[k];
+                    if (id != 0)
+                    {
+                        Icon(new Rect(mr.x+mr.width/2-mr.height/2,mr.y,mr.height,mr.height),id);
+                        if (mr.Contains(Event.current.mousePosition)) tooltip = others[n].name + ": " + ItemInfo.Name(id);
+                    }
+                }
+            }
         }
 
         static void DrawTooltip(float s)

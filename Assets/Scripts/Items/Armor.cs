@@ -1,0 +1,161 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>The five places a player can wear something (the character screen, PlayerState.Equip).</summary>
+    public enum EquipSlot : byte { Head, Torso, Legs, Pack, Watch }
+
+    /// <summary>
+    /// Armor numbers. All of them can be changed here (and nowhere else): the defence of every piece, the cap on the
+    /// total, the least damage a hit can ever do. Defence is a percentage: 10 worn defence takes 10 % off every hit.
+    /// </summary>
+    public static class ArmorSettings
+    {
+        // One value per tier, in order: Iron, Ruby, Refined, Sapphire, Kelvar, Advanced Kelvar, Titanium-platinum.
+        public static int[] HeadDefence  = { 3, 4,  5,  7,  9, 11, 14 };
+        public static int[] TorsoDefence = { 5, 7,  9, 12, 15, 19, 24 };
+        public static int[] LegsDefence  = { 4, 5,  7,  9, 12, 15, 19 };
+        /// <summary>The worn lantern helmet counts as a (weak) helmet.</summary>
+        public static int LanternHelmetDefence = 2;
+        /// <summary>No matter how much is worn, damage is never reduced by more than this many percent.</summary>
+        public static int MaxReductionPercent = 70;
+        /// <summary>A hit that did damage always does at least this many half-hearts.</summary>
+        public static int MinDamage = 1;
+    }
+
+    /// <summary>Armor and back/wrist gear: which item goes where, how much it protects, how a hit is reduced.</summary>
+    public static class Armor
+    {
+        public const int SlotCount = 5;
+        public const int Tiers = 7;
+        public const int PiecesPerTier = 3;   // helmet, chestplate, greaves (legs and feet)
+
+        public static readonly string[] TierNames =
+            { "Iron", "Ruby", "Refined", "Sapphire", "Kelvar", "Advanced Kelvar", "Titanium-platinum" };
+        static readonly string[] PieceNames = { "helmet", "chestplate", "greaves" };
+        static readonly string[] SlotNames = { "Head", "Torso", "Legs and feet", "Back pack", "Wristwatch" };
+        static readonly string[] PieceCodes = { "H", "C", "G" };
+        static readonly string[] TierCodes = { "I", "R", "F", "S", "K", "A", "T" };
+
+        public static string SlotName(EquipSlot s) => SlotNames[(int)s];
+
+        public static bool IsArmorPiece(ushort id) => id >= (ushort)ItemId.IronHelmet && id < (ushort)ItemId.IronHelmet + Tiers * PiecesPerTier;
+        public static int TierOf(ushort id) => IsArmorPiece(id) ? (id - (ushort)ItemId.IronHelmet) / PiecesPerTier : -1;
+        static int PieceOf(ushort id) => (id - (ushort)ItemId.IronHelmet) % PiecesPerTier;
+
+        public static ItemId Piece(int tier, EquipSlot slot) => (ItemId)((int)ItemId.IronHelmet + tier * PiecesPerTier + (int)slot);
+
+        /// <summary>The slot an item is worn in, or false if it cannot be worn.</summary>
+        public static bool SlotOf(ushort id, out EquipSlot slot)
+        {
+            slot = EquipSlot.Head;
+            if (IsArmorPiece(id)) { slot = (EquipSlot)PieceOf(id); return true; }
+            switch ((ItemId)id)
+            {
+                case ItemId.LanternHelmet: slot = EquipSlot.Head; return true;
+                case ItemId.Jetpack: case ItemId.BatteryPack: case ItemId.Hoverpack: slot = EquipSlot.Pack; return true;
+                case ItemId.Wristwatch: slot = EquipSlot.Watch; return true;
+            }
+            return false;
+        }
+
+        /// <summary>Every worn item has a stack size of one.</summary>
+        public static bool IsEquipment(ushort id) => SlotOf(id, out _);
+
+        /// <summary>Does this equipment slot take this item? (An empty cursor is always fine: it takes the item out.)</summary>
+        public static bool Accepts(int slot, ushort id) => id == 0 || (SlotOf(id, out var s) && (int)s == slot);
+
+        /// <summary>The defence one worn item adds (percent).</summary>
+        public static int DefenceOf(ushort id)
+        {
+            if (id == (ushort)ItemId.LanternHelmet) return ArmorSettings.LanternHelmetDefence;
+            if (!IsArmorPiece(id)) return 0;
+            int tier = TierOf(id);
+            var table = PieceOf(id) == 0 ? ArmorSettings.HeadDefence : PieceOf(id) == 1 ? ArmorSettings.TorsoDefence : ArmorSettings.LegsDefence;
+            return tier < table.Length ? table[tier] : 0;
+        }
+
+        /// <summary>Total defence of what is worn (before the cap).</summary>
+        public static int TotalDefence(ItemStack[] equip)
+        {
+            int total = 0;
+            if (equip == null) return 0;
+            for (int i = 0; i < equip.Length && i < SlotCount; i++) if (!equip[i].IsEmpty) total += DefenceOf(equip[i].id);
+            return total;
+        }
+
+        /// <summary>The share of every hit that is taken off (percent), after the cap.</summary>
+        public static int ReductionPercent(ItemStack[] equip) =>
+            Mathf.Clamp(TotalDefence(equip), 0, Mathf.Max(0, ArmorSettings.MaxReductionPercent));
+
+        /// <summary>A hit of this many half-hearts, after the worn armor. Never below MinDamage while the hit did damage.</summary>
+        public static int Reduce(int points, ItemStack[] equip)
+        {
+            if (points <= 0) return points;
+            int percent = ReductionPercent(equip);
+            if (percent <= 0) return points;
+            int left = Mathf.RoundToInt(points * (100 - percent) / 100f);
+            return Mathf.Max(Mathf.Max(0, ArmorSettings.MinDamage), left);
+        }
+
+        public static ushort[] Ids(ItemStack[] equip)
+        {
+            var ids = new ushort[SlotCount];
+            if (equip != null) for (int i = 0; i < SlotCount && i < equip.Length; i++) ids[i] = equip[i].IsEmpty ? (ushort)0 : equip[i].id;
+            return ids;
+        }
+
+        // ---- item names, colours and codes (ItemInfo asks here for ids it does not know) ------------------
+
+        public static string NameOf(ushort id)
+        {
+            if (IsArmorPiece(id)) return TierNames[TierOf(id)] + " " + PieceNames[PieceOf(id)];
+            switch ((ItemId)id)
+            {
+                case ItemId.HeavyCompressedCarbon: return "Heavy compressed carbon";
+                case ItemId.TitaniumPlatinumPlate: return "Titanium-infused platinum plate";
+                case ItemId.Jetpack: return "Jetpack";
+                case ItemId.BatteryPack: return "Battery pack";
+                case ItemId.Hoverpack: return "Hoverpack";
+                case ItemId.Wristwatch: return "Wristwatch";
+            }
+            return null;
+        }
+
+        static readonly Color[] TierColours =
+        {
+            new Color(0.62f, 0.65f, 0.72f), new Color(0.74f, 0.10f, 0.22f), new Color(0.41f, 0.50f, 0.63f), new Color(0.16f, 0.35f, 0.73f),
+            new Color(0.18f, 0.20f, 0.25f), new Color(0.34f, 0.40f, 0.52f), new Color(0.82f, 0.88f, 0.95f),
+        };
+
+        public static Color? ColourOf(ushort id)
+        {
+            if (IsArmorPiece(id)) return TierColours[TierOf(id)];
+            switch ((ItemId)id)
+            {
+                case ItemId.HeavyCompressedCarbon: return new Color(0.12f, 0.13f, 0.16f);
+                case ItemId.TitaniumPlatinumPlate: return new Color(0.82f, 0.88f, 0.95f);
+                case ItemId.Jetpack: return new Color(0.70f, 0.30f, 0.20f);
+                case ItemId.BatteryPack: return new Color(0.25f, 0.60f, 0.30f);
+                case ItemId.Hoverpack: return new Color(0.30f, 0.55f, 0.80f);
+                case ItemId.Wristwatch: return new Color(0.80f, 0.70f, 0.30f);
+            }
+            return null;
+        }
+
+        public static string CodeOf(ushort id)
+        {
+            if (IsArmorPiece(id)) return TierCodes[TierOf(id)] + PieceCodes[PieceOf(id)];
+            switch ((ItemId)id)
+            {
+                case ItemId.HeavyCompressedCarbon: return "HC";
+                case ItemId.TitaniumPlatinumPlate: return "TP";
+                case ItemId.Jetpack: return "Jp";
+                case ItemId.BatteryPack: return "Bp";
+                case ItemId.Hoverpack: return "Hp";
+                case ItemId.Wristwatch: return "Wr";
+            }
+            return null;
+        }
+    }
+}

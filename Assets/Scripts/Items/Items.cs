@@ -94,6 +94,35 @@ namespace Autonomia
         DenseGoldCable,    // golden power cable wound around a gold coil
         CarbonSupportCasing, // "Carbon machine support casing": thin carbon plating around a machine casing
         Gasoline,          // made from oil in the refinery; the gasoline generator burns it
+        // Armor (Items/Armor.cs): 7 tiers of helmet, chestplate and greaves in this order. Keep the 21 together and in order.
+        // GoldCoil + 5 .. + 8 are the tier 3 items of the live game (Voltite, OilCanister, ExplosiveCharge, VoltiteDrill): saved worlds already hold them.
+        IronHelmet = GoldCoil + 9,
+        IronChestplate,
+        IronGreaves,
+        RubyHelmet,
+        RubyChestplate,
+        RubyGreaves,
+        RefinedHelmet,
+        RefinedChestplate,
+        RefinedGreaves,
+        SapphireHelmet,
+        SapphireChestplate,
+        SapphireGreaves,
+        KelvarHelmet,
+        KelvarChestplate,
+        KelvarGreaves,
+        AdvancedKelvarHelmet,
+        AdvancedKelvarChestplate,
+        AdvancedKelvarGreaves,
+        PlatinumHelmet,
+        PlatinumChestplate,
+        PlatinumGreaves,
+        HeavyCompressedCarbon, // 4 thin carbon plating pressed together: what Kelvar armor is made of
+        TitaniumPlatinumPlate, // placeholder material for the endgame armor (no platinum or titanium ore yet)
+        Jetpack,           // back slot (no flight yet)
+        BatteryPack,       // back slot (no function yet)
+        Hoverpack,         // back slot (no flight yet)
+        Wristwatch,        // wrist slot (no function yet)
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -180,7 +209,7 @@ namespace Autonomia
                 case ItemId.DenseGoldCable: return "Dense gold cable";
                 case ItemId.CarbonSupportCasing: return "Carbon machine support casing";
                 case ItemId.Gasoline: return "Gasoline";
-                default: return ((ItemId)id).ToString();
+                default: return Armor.NameOf(id) ?? ((ItemId)id).ToString();
             }
         }
 
@@ -334,7 +363,7 @@ namespace Autonomia
                 case ItemId.DenseGoldCable: return new Color(0.92f, 0.70f, 0.18f);
                 case ItemId.CarbonSupportCasing: return new Color(0.16f, 0.17f, 0.20f);
                 case ItemId.Gasoline: return new Color(0.92f, 0.78f, 0.22f);
-                default: return Color.magenta;
+                default: return Armor.ColourOf(id) ?? Color.magenta;
             }
         }
 
@@ -424,6 +453,8 @@ namespace Autonomia
         /// <summary>Two letters drawn on the icon so items with similar colours can be told apart.</summary>
         public static string Code(ushort id)
         {
+            var worn = Armor.CodeOf(id);
+            if (worn != null) return worn;
             switch ((ItemId)id)
             {
                 case ItemId.RecipeBook: return "Bk";
@@ -527,7 +558,7 @@ namespace Autonomia
             return "";
         }
 
-        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.RecipeBook || id == (ushort)ItemId.LanternHelmet ? 1 : MaxStack;
+        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.RecipeBook || id == (ushort)ItemId.LanternHelmet || Armor.IsEquipment(id) ? 1 : MaxStack;
 
         // ---- tools ------------------------------------------------------------------------------
 

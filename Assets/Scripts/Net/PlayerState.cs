@@ -21,6 +21,8 @@ namespace Autonomia
         public readonly ItemStack[] Grid2 = new ItemStack[4];   // inventory crafting grid
         public readonly ItemStack[] Grid3 = new ItemStack[9];   // crafting table grid
         public readonly ItemStack[] Grid4 = new ItemStack[16];  // 4x4 crafting table grid (industrial tier 2)
+        /// <summary>What is worn, one stack per EquipSlot (head, torso, legs and feet, back pack, wristwatch). See Items/Armor.cs.</summary>
+        public readonly ItemStack[] Equip = new ItemStack[Armor.SlotCount];
 
         public UiScreen Screen;
         public Vector3Int OpenEntity;     // the block entity whose panel is open (Screen == Machine)
@@ -79,6 +81,7 @@ namespace Autonomia
                 foreach (var s in Grid2) h = h * 31 + Hash(s);
                 foreach (var s in Grid3) h = h * 31 + Hash(s);
                 foreach (var s in Grid4) h = h * 31 + Hash(s);
+                foreach (var s in Equip) h = h * 31 + Hash(s);
                 return h;
             }
         }
@@ -98,5 +101,6 @@ namespace Autonomia
         public int health, hunger, selected;
         public bool dev;
         public ItemStack[] items;
+        public ItemStack[] equip;   // worn gear (older saves: null)
     }
 }

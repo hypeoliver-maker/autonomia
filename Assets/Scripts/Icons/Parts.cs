@@ -192,9 +192,60 @@ namespace Autonomia
                 Dot(29,18,mid); Dot(19,27,glint); Dot(4,17,glint);
             }
 
+            // ---- armor (Items/Armor.cs): helmet, chestplate and greaves painted in the colours of their tier ----
+            static readonly string[] ArmorTiers = { "Iron", "Ruby", "Refined", "Sapphire", "Kelvar", "AdvancedKelvar", "Platinum" };
+            static readonly int[][] ArmorPalette =
+            {
+                new[] { 0x3a3d45, 0x5b606b, 0x858b97, 0xb4bac6, 0xe3e8f0 },   // dark, shadow, mid, face, light
+                new[] { 0x5a0f26, 0x8e1a38, 0xbe1839, 0xef3351, 0xff8790 },
+                new[] { 0x26344d, 0x3c5174, 0x687ea0, 0x99b0d1, 0xd1e4ff },
+                new[] { 0x162962, 0x1f449a, 0x2858ba, 0x3c95eb, 0x81dfff },
+                new[] { 0x0e1016, 0x171a20, 0x252930, 0x393e47, 0x505867 },
+                new[] { 0x161a22, 0x2b3340, 0x3d4a5e, 0x5a6d86, 0x9fb5d0 },
+                new[] { 0x4a5058, 0x7b848f, 0xb5bec9, 0xe6edf4, 0xffffff },
+            };
+
+            bool ArmorLook(string name)
+            {
+                for (int t = 0; t < ArmorTiers.Length; t++)
+                {
+                    if (!name.StartsWith(ArmorTiers[t])) continue;
+                    string rest = name.Substring(ArmorTiers[t].Length);
+                    var p = ArmorPalette[t];
+                    int trim = t == 5 ? 0xf1c34b : t == 6 ? 0x7fd6ff : p[4];
+                    if (rest == "Helmet")
+                    {
+                        Box(8,5,16,3,p[2]); Box(6,8,20,15,p[2]); Box(8,5,16,1,p[4]); Box(6,8,20,2,p[4]);
+                        Box(6,10,3,13,p[3]); Box(23,10,3,13,p[1]);
+                        Box(10,15,12,7,p[0]); Box(10,15,12,1,p[1]); Box(15,4,2,11,trim);
+                        Box(6,22,5,3,p[1]); Box(21,22,5,3,p[1]);
+                        return true;
+                    }
+                    if (rest == "Chestplate")
+                    {
+                        Box(3,6,9,8,p[2]); Box(20,6,9,8,p[2]); Box(3,6,9,2,p[4]); Box(20,6,9,2,p[4]);
+                        Box(7,8,18,19,p[2]); Box(12,6,8,3,0);
+                        Box(7,10,4,17,p[3]); Box(21,10,4,17,p[1]); Box(15,10,2,14,trim);
+                        Box(7,24,18,3,p[0]); Box(9,14,4,1,p[4]); Box(19,14,4,1,p[4]);
+                        return true;
+                    }
+                    if (rest == "Greaves")
+                    {
+                        Box(7,4,18,5,p[2]); Box(7,4,18,1,p[4]); Box(7,8,18,1,p[1]);
+                        Box(7,9,8,14,p[2]); Box(17,9,8,14,p[2]);
+                        Box(7,9,2,14,p[3]); Box(17,9,2,14,p[3]); Box(13,9,2,14,p[1]); Box(23,9,2,14,p[1]);
+                        Box(5,23,10,5,p[1]); Box(17,23,10,5,p[1]); Box(5,23,10,1,p[3]); Box(17,23,10,1,p[3]);
+                        Box(15,4,2,4,trim);
+                        return true;
+                    }
+                }
+                return false;
+            }
+
             // As with NamedLook, resolve new registrations by name during the parallel power and ore updates.
             bool RegisteredPart(string name)
             {
+                if (ArmorLook(name)) return true;
                 switch (name)
                 {
                     case "Sapphire": Sapphire(); break;
@@ -224,6 +275,24 @@ namespace Autonomia
                         Face(0x0e1016,6,13,13,16,13,24,6,21);
                         Face(0x393e47,19,17,26,14,26,20,19,23);
                         Box(6,12,3,1,Glint); Box(11,23,2,1,Glint); break;
+                    case "HeavyCompressedCarbon": Metal(false,0x0a0c10,0x12151b,0x1d2128,0x2e343e,0x6a7686); break;
+                    case "TitaniumPlatinumPlate": Metal(true,0x4a5058,0x7b848f,0xb5bec9,0xe6edf4,0xffffff); break;
+                    case "Jetpack":
+                        Box(5,6,9,20,0x5a5f6a); Box(18,6,9,20,0x5a5f6a); Box(5,6,3,20,0x8b919c); Box(18,6,3,20,0x8b919c);
+                        Box(11,6,3,20,0x3d414a); Box(24,6,3,20,0x3d414a); Box(5,4,9,3,0xb74a38); Box(18,4,9,3,0xb74a38);
+                        Box(8,26,3,3,0x3a3a40); Box(21,26,3,3,0x3a3a40); Box(8,29,3,2,0xffa63d); Box(21,29,3,2,0xffa63d);
+                        Box(14,12,4,4,0x3a3a40); Box(14,18,4,2,0x3a3a40); break;
+                    case "BatteryPack":
+                        Box(6,6,20,22,0x2f6b3a); Box(6,6,20,3,0x56b062); Box(6,6,3,22,0x56b062); Box(23,6,3,22,0x1e4526);
+                        Box(12,3,8,3,0x8a8d96); Box(4,12,2,10,0x3a3a40); Box(26,12,2,10,0x3a3a40);
+                        Face(0xffe27a, 17,10, 11,18, 15,18, 13,25, 21,15, 17,15, 19,10); break;
+                    case "Hoverpack":
+                        Box(4,12,24,9,0x4b6f94); Box(4,12,24,2,0x8fb6dc); Box(4,19,24,2,0x2b4561); Box(8,9,16,3,0x6a8caf);
+                        Box(14,6,4,3,0x3a3a40); Box(7,21,18,2,0x7fd6ff); Box(10,23,12,2,0x4cb0e6); Box(13,25,6,2,0x2d86c0); break;
+                    case "Wristwatch":
+                        Box(12,2,8,9,0x3a2f25); Box(12,21,8,9,0x3a2f25); Box(14,4,4,1,0x6b5a45); Box(14,25,4,1,0x6b5a45);
+                        Box(8,9,16,14,0xc9a43c); Box(8,9,16,2,0xf1d56a); Box(10,11,12,10,0xfff6d7);
+                        Box(15,12,2,5,0x202020); Box(15,16,4,2,0x202020); break;
                     case "Gasoline":
                         Box(10,5,12,3,0x3a3a40); Box(11,8,10,3,0x8a8d96);
                         Box(6,11,20,18,0x2f2a1f); Box(7,12,18,16,0xe0a423);

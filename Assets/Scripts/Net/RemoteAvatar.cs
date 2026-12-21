@@ -62,6 +62,10 @@ namespace Autonomia
             go.AddComponent<MeshRenderer>().sharedMaterial = material;
         }
 
+        /// <summary>What this player wears (item ids by EquipSlot), as the host last reported it.</summary>
+        public ushort[] Equip = new ushort[Armor.SlotCount];
+        public string DisplayName => playerName;
+
         public void Set(Vector3 position, float yaw, float lookPitch, bool crouch, bool isDead)
         {
             target = position;
