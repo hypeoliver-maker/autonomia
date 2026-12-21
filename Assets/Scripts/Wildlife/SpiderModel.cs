@@ -8,7 +8,8 @@ namespace Autonomia
     sealed class SpiderModel
     {
         static readonly Mesh[,] meshes = new Mesh[2,10];
-        static Material material;
+        static Material material, eyeMaterial, glowMaterial;
+        static Mesh eyeMesh, glowMesh;
         readonly Transform torso, abdomen;
         readonly Transform[] legs = new Transform[8];
         readonly bool web;
@@ -21,6 +22,7 @@ namespace Autonomia
             torso = Part(root, "Carapace", 0);
             abdomen = Part(torso, "Abdomen", 1);
             abdomen.localPosition = new Vector3(0,.45f,-.12f);
+            Eyes();
             for (int i = 0; i < 8; i++) legs[i] = Part(torso, "Leg " + i, i+2);
             torso.localScale = Vector3.one * (web ? .89f : 1f);
             Pose(0,0,0);
@@ -42,6 +44,65 @@ namespace Autonomia
                     side*9*weight*Mathf.Max(0,Mathf.Cos(t)));
                 legs[i].localPosition = Vector3.up * -bob;
             }
+        }
+
+        // The eyes are their own meshes: they shine through the cave fog that hides the rest of the spider.
+        void Eyes()
+        {
+            if (!eyeMaterial) eyeMaterial = new Material(Resources.Load<Shader>("SpiderEyes"));
+            if (!glowMaterial) glowMaterial = new Material(Resources.Load<Shader>("SpiderGlow"));
+            if (!eyeMesh) eyeMesh = BuildEyes();
+            if (!glowMesh) glowMesh = BuildGlow();
+            Piece("Eyes", eyeMesh, eyeMaterial);
+            Piece("Eye glow", glowMesh, glowMaterial);
+        }
+
+        void Piece(string name, Mesh mesh, Material look)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(torso,false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = look;
+        }
+
+        static Mesh BuildEyes()
+        {
+            var b = new BoxMesh();
+            void Eye(int rgb,float x,float y,float z,float w,float h,float d)
+            {
+                var c = new Vector3(x,y,z);
+                var r = new Vector3(w,h,d)*.5f;
+                b.Add(c-r,c+r,new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255),false);
+            }
+            for (int s=-1;s<=1;s+=2)
+            {
+                Eye(0xff3527,s*.073f,.46f,.61f,.113f,.102f,.04f);
+                Eye(0xffad6a,s*.06f,.482f,.633f,.04f,.036f,.012f);
+                Eye(0xff3624,s*.193f,.51f,.61f,.056f,.062f,.035f);
+                Eye(0xff5836,s*.236f,.42f,.61f,.04f,.044f,.03f);
+            }
+            return b.ToMesh("Spider eyes");
+        }
+
+        static Mesh BuildGlow()
+        {
+            var vertices = new Vector3[8];
+            var corners = new Vector2[8];
+            var triangles = new int[12];
+            for (int eye=0;eye<2;eye++)
+            {
+                var at = new Vector3(eye == 0 ? -.105f : .105f, .47f, .635f);
+                for (int k=0;k<4;k++)
+                {
+                    vertices[eye*4+k] = at;
+                    corners[eye*4+k] = new Vector2(k == 1 || k == 2 ? 1 : -1, k >= 2 ? 1 : -1);
+                }
+                int v = eye*4;
+                new[]{v,v+2,v+1, v,v+3,v+2}.CopyTo(triangles,eye*6);
+            }
+            var m = new Mesh { name = "Spider eye glow", vertices = vertices, uv = corners, triangles = triangles };
+            m.bounds = new Bounds(new Vector3(0,.47f,.635f), Vector3.one*1.2f); // the shader spreads the corners out
+            return m;
         }
 
         Transform Part(Transform parent, string name, int index)
@@ -75,10 +136,6 @@ namespace Autonomia
                 Box(edge,0,.64f,.37f,.43f,.055f,.31f);
                 for (int s=-1;s<=1;s+=2)
                 {
-                    Box(0xff3527,s*.073f,.46f,.61f,.113f,.102f,.04f,false);
-                    Box(0xffad6a,s*.06f,.482f,.633f,.04f,.036f,.012f,false);
-                    Box(0xff3624,s*.193f,.51f,.61f,.056f,.062f,.035f,false);
-                    Box(0xff5836,s*.236f,.42f,.61f,.04f,.044f,.03f,false);
                     Box(dark,s*.146f,.302f,.608f,.105f,.147f,.105f);
                     Box(0xdbc69e,s*.135f,.211f,.65f,.067f,.135f,.067f);
                     Box(0xfde5ba,s*.105f,.15f,.65f,.056f,.045f,.053f);

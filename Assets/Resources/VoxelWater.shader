@@ -20,6 +20,7 @@ Shader "Autonomia/VoxelWater"
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "VoxelLights.cginc"
+            #include "CaveFog.cginc"
 
             sampler2D _MainTex;
             float4 _MainTex_TexelSize;
@@ -87,7 +88,8 @@ Shader "Autonomia/VoxelWater"
                     c.rgb = VoxelApplyPointLight(c.rgb, tex.rgb, VoxelPointLight(i.wpos, n), lerp(0.10, 0.9, dark));
                 }
                 UNITY_APPLY_FOG(i.fogCoord, c);
-                c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze);
+                c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze * (1.0 - _CaveFog));
+                c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, 0);
                 c.a = alpha;
                 return c;
             }

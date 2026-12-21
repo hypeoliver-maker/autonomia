@@ -15,6 +15,7 @@ Shader "Autonomia/VoxelUnlit"
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "VoxelLights.cginc"
+            #include "CaveFog.cginc"
 
             sampler2D _MainTex;
             float _NightDim; // global, set by DayNightCycle: 0 = day (also the default), 1 = deep night
@@ -71,7 +72,9 @@ Shader "Autonomia/VoxelUnlit"
                     c.rgb = VoxelApplyPointLight(c.rgb, tex.rgb, lit, lerp(0.10, 0.9, dark));
                 }
                 UNITY_APPLY_FOG(i.fogCoord, c);
-                c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze);
+                c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze * (1.0 - _CaveFog)); // the two-layer cave fog takes over from this
+                float glows = (1.0 - i.color.a) * saturate(i.color.r * 4.0 - 3.0); // lava, flames
+                c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, glows);
                 c.a = 1;
                 return c;
             }

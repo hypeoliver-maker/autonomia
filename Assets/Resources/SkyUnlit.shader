@@ -18,6 +18,7 @@ Shader "Autonomia/SkyUnlit"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "CaveFog.cginc"
 
             sampler2D _MainTex;
             fixed4 _Color;
@@ -48,6 +49,7 @@ Shader "Autonomia/SkyUnlit"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv) * _Color * i.color;
+                c.rgb = lerp(c.rgb, CAVE_THICK_COLOUR, _CaveFog); // no sun or sky glimpsed through gaps in a foggy cave
                 c.a = 1;
                 return c;
             }

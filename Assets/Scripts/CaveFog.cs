@@ -2,22 +2,32 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    // Scope the existing linear fog to the player's render. Weather and the sky
-    // retain their own settings even when a second camera renders this frame.
+    /// <summary>
+    /// The two-layer fog of the tier 2 caves (the regular stone): how much of it the player is in. The look itself is
+    /// in Resources/CaveFog.cginc. It is switched on only while the player's own camera renders, so weather, the map and
+    /// the title screen keep their own settings. No fog in tier 1 (soft stone) or tier 3 (hard stone), or under open sky.
+    /// </summary>
     [DefaultExecutionOrder(900)]
     public sealed class CaveFog : MonoBehaviour
     {
-        public const float Clear = 7f, Far = 36f;
-        static readonly Color Slate = new Color(0.036f, 0.050f, 0.068f);
+        /// <summary>The colour of the thick fog, the same as CAVE_THICK_COLOUR in CaveFog.cginc.</summary>
+        public static readonly Color Thick = new Color(0.030f, 0.039f, 0.053f, 1f);
+
+        const float FadeSeconds = 1.5f;
+        static readonly int Amount = Shader.PropertyToID("_CaveFog");
+
         Camera view;
         WorldInfo world;
         float amount, target, nextProbe;
-        float start, end;
-        Color colour;
+        Vector3 lastEye;
+        Color background;
         bool applied;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install() => new GameObject("Cave fog").AddComponent<CaveFog>();
+
+        /// <summary>How foggy the player's view is right now, 0 to 1.</summary>
+        public static float Current { get; private set; }
 
         void OnEnable()
         {
@@ -30,8 +40,18 @@ namespace Autonomia
             Camera.onPreCull -= Before;
             Camera.onPostRender -= After;
             Restore();
+            Current = 0f;
         }
 
+        /// <summary>1 inside the regular stone layer, fading to 0 across its borders with the soft and the hard stone.</summary>
+        public static float TierTwo(float y, int hardTop, int softBottom)
+        {
+            float below = Mathf.InverseLerp(-1f, 5f, softBottom - y);   // full a few blocks down into the regular stone
+            float above = Mathf.InverseLerp(-1f, 4f, y - hardTop);      // and gone again as the hard stone starts
+            return Mathf.SmoothStep(0f, 1f, below) * Mathf.SmoothStep(0f, 1f, above);
+        }
+
+        /// <summary>1 with rock overhead, 0 under open sky (a quarry or a shaft seen from below stays clear).</summary>
         public static float Shelter(VoxelWorld w, Vector3 eye)
         {
             int x = Mathf.FloorToInt(eye.x), z = Mathf.FloorToInt(eye.z);
@@ -58,13 +78,22 @@ namespace Autonomia
             return Mathf.SmoothStep(0,1,depth) * Mathf.SmoothStep(0,1,roof / 7f);
         }
 
+        /// <summary>The fog a player with their eyes at this point should see.</summary>
+        public static float At(VoxelWorld w, Vector3 eye)
+        {
+            if (w.Generator == null) return 0f;
+            w.Generator.StoneLayers(Mathf.FloorToInt(eye.x), Mathf.FloorToInt(eye.z), out int hardTop, out int softBottom);
+            float tier = TierTwo(eye.y, hardTop, softBottom);
+            return tier <= 0f ? 0f : tier * Shelter(w, eye);
+        }
+
         public static float Fade(float current, float goal, float dt) =>
-            Mathf.MoveTowards(current, goal, dt / 1.5f);
+            Mathf.MoveTowards(current, goal, dt / FadeSeconds);
 
         void LateUpdate()
         {
             var gm = GameManager.Instance;
-            if (gm == null || !gm.InGame) { world = null; amount = target = 0; return; }
+            if (gm == null || !gm.InGame) { world = null; amount = target = Current = 0; return; }
             if (world != gm.CurrentWorld || view == null)
             {
                 world = gm.CurrentWorld;
@@ -72,31 +101,27 @@ namespace Autonomia
                 nextProbe = amount = 0;
                 if (view == null) return;
             }
-            if (Time.time >= nextProbe)
+            var eye = view.transform.position;
+            bool jumped = (eye - lastEye).sqrMagnitude > 400f;   // teleport or respawn: no leftover fog at the new place
+            lastEye = eye;
+            if (jumped || Time.time >= nextProbe)
             {
-                target = Shelter(gm.World, view.transform.position);
+                target = At(gm.World, eye);
                 nextProbe = Time.time + 0.10f;
             }
+            if (jumped) amount = Mathf.Min(amount, target);
             amount = Fade(amount, target, Time.deltaTime);
+            Current = amount;
         }
 
         void Before(Camera cam)
         {
-            if (cam != view || applied || amount <= 0 || !RenderSettings.fog) return;
-            colour = RenderSettings.fogColor;
-            start = RenderSettings.fogStartDistance;
-            end = RenderSettings.fogEndDistance;
+            if (cam != view || applied || amount <= 0f) return;
+            background = cam.backgroundColor;
+            float a = Mathf.SmoothStep(0f, 1f, amount);
+            cam.backgroundColor = Color.Lerp(background, Thick, a);   // gaps behind the world are fog too, not sky
+            Shader.SetGlobalFloat(Amount, a);
             applied = true;
-            Blend(amount);
-        }
-
-        public static void Blend(float weight)
-        {
-            // Darken the haze before bringing it close, to avoid a bright sky-coloured veil.
-            float t = Mathf.SmoothStep(0,1,weight);
-            RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, Slate, Mathf.SmoothStep(0,1,weight * 2.5f));
-            RenderSettings.fogStartDistance = Mathf.Lerp(RenderSettings.fogStartDistance, Clear, 1f - (1f-t)*(1f-t)*(1f-t));
-            RenderSettings.fogEndDistance = 1f / Mathf.Lerp(1f / RenderSettings.fogEndDistance, 1f / Far, t);
         }
 
         void After(Camera cam) { if (cam == view) Restore(); }
@@ -104,9 +129,8 @@ namespace Autonomia
         void Restore()
         {
             if (!applied) return;
-            RenderSettings.fogColor = colour;
-            RenderSettings.fogStartDistance = start;
-            RenderSettings.fogEndDistance = end;
+            if (view != null) view.backgroundColor = background;
+            Shader.SetGlobalFloat(Amount, 0f);
             applied = false;
         }
     }

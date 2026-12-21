@@ -67,7 +67,7 @@ namespace Autonomia
             {
                 itemMesh = new Mesh { name = "Items in pipes" };
                 itemMesh.MarkDynamic();
-                itemMat = new Material(Shader.Find("Sprites/Default")) { mainTexture = ItemIcons.Atlas, renderQueue = 2900 };
+                itemMat = new Material(Resources.Load<Shader>("CaveSprite")) { mainTexture = ItemIcons.Atlas, renderQueue = 2900 };
             }
             itemMesh.Clear();
             itemMesh.SetVertices(mv);
