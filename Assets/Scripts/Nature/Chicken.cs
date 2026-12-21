@@ -133,12 +133,15 @@ namespace Autonomia
             var yellow = BlockMesh.MakeMaterial(new Color(0.95f, 0.72f, 0.15f));
             var black = BlockMesh.MakeMaterial(Color.black);
 
-            body = Part("Body", transform, new Vector3(0f, 0.38f, 0f), new Vector3(0.34f, 0.30f, 0.46f), white);
+            // Body and head are unscaled pivots with a box inside: parts hung on a scaled box would shrink into it.
+            body = Pivot("Body", transform, new Vector3(0f, 0.38f, 0f));
+            Part("Torso", body, Vector3.zero, new Vector3(0.34f, 0.30f, 0.46f), white);
             Part("Tail", body, new Vector3(0f, 0.12f, -0.30f), new Vector3(0.12f, 0.22f, 0.10f), shade);
             Part("WingL", body, new Vector3(-0.19f, 0f, -0.02f), new Vector3(0.05f, 0.20f, 0.30f), shade);
             Part("WingR", body, new Vector3(0.19f, 0f, -0.02f), new Vector3(0.05f, 0.20f, 0.30f), shade);
 
-            head = Part("Head", body, new Vector3(0f, 0.22f, 0.25f), new Vector3(0.17f, 0.20f, 0.17f), white);
+            head = Pivot("Head", body, new Vector3(0f, 0.22f, 0.25f));
+            Part("Skull", head, Vector3.zero, new Vector3(0.17f, 0.20f, 0.17f), white);
             Part("Beak", head, new Vector3(0f, -0.02f, 0.12f), new Vector3(0.07f, 0.05f, 0.08f), yellow);
             Part("Comb", head, new Vector3(0f, 0.12f, 0.01f), new Vector3(0.04f, 0.07f, 0.11f), red);
             Part("Wattle", head, new Vector3(0f, -0.10f, 0.07f), new Vector3(0.04f, 0.07f, 0.04f), red);

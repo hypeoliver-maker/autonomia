@@ -300,7 +300,7 @@ namespace Autonomia
             cam.transform.position = At(1f, -5.5f) + Vector3.up * 2f;
             cam.transform.rotation = Quaternion.Euler(14f, 0f, 0f);
             float oldView = cam.fieldOfView;
-            cam.fieldOfView = 42f;
+            cam.fieldOfView = 48f;
             var rt = new RenderTexture(1400, 700, 24);
             cam.targetTexture = rt;
             cam.Render();
