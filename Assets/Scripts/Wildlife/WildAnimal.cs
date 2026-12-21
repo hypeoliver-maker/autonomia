@@ -61,33 +61,57 @@ namespace Autonomia
         public static readonly List<WildAnimal> All = new List<WildAnimal>();
         public int Health { get; private set; }
         public bool Bear { get; private set; }
-        public bool Running { get; private set; }
-        public float Attack { get; private set; }
+        public bool Running { get; internal set; }
+        public float Attack { get; internal set; }
         public int NetId;
         Interp path;
         WildlifeModel model;
         SpiderModel spiderModel;
         public SpiderKind Spider { get; private set; }
         bool Weaver => Spider == SpiderKind.Weaver;
-        int MeleeDamage => Bear ? 8 : Spider == SpiderKind.Hunter ? 3 : 4;
+        int MeleeDamage => Bear ? 8 : 4;   // bears and wolves; a spider bites through its Brain
+        /// <summary>What a spider thinks and how it climbs, on the game that owns it (null for bears, wolves and copies).</summary>
+        public SpiderBrain Brain { get; private set; }
+        /// <summary>Spiders: in mid leap, and the threat pose. Sent to joined games.</summary>
+        public bool Flying { get; private set; }
+        public bool Rearing { get; private set; }
+        SpiderNest nest;
+        Vector3 sampled, behind;                 // copies: where the host had it, and how far the drawn one still trails
         WildlifeGroup group;
         Vector3 offset;
         float cooldown, detourTime, detourAngle;
         int ground;
 
-        public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet, SpiderKind spider = SpiderKind.None)
+        public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet)
         {
-            var a = new GameObject(spider == SpiderKind.Weaver ? "Web spider" :
-                spider == SpiderKind.Hunter ? "Hunting spider" : group.Bear ? "Brown bear" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
+            var a = new GameObject(group.Bear ? "Brown bear" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
             a.group = group;
             group.Members.Add(a);
             a.Bear = group.Bear;
             a.Health = a.Bear ? 60 : 16;
             a.ground = Mathf.RoundToInt(feet.y);
             a.transform.SetPositionAndRotation(feet, Quaternion.Euler(0, Random.Range(0f,360f), 0));
-            a.Spider = spider;
-            if (spider == SpiderKind.None) a.model = new WildlifeModel(a.transform, a.Bear);
-            else a.spiderModel = new SpiderModel(a.transform, a.Weaver);
+            a.model = new WildlifeModel(a.transform, a.Bear);
+            return a;
+        }
+
+        /// <summary>A spider of a nest, on any face of any block.</summary>
+        public static WildAnimal SpawnSpider(SpiderNest nest, SurfaceNode at, SpiderKind kind)
+        {
+            var a = NewSpider(kind, at.Point, Quaternion.identity);
+            a.nest = nest;
+            a.Brain = new SpiderBrain(a, nest, at, a.Weaver);
+            a.transform.SetPositionAndRotation(a.Brain.Body.DrawnPoint, a.Brain.Body.DrawnTurn);
+            return a;
+        }
+
+        static WildAnimal NewSpider(SpiderKind kind, Vector3 at, Quaternion turn)
+        {
+            var a = new GameObject(kind == SpiderKind.Weaver ? "Web spider" : "Hunting spider").AddComponent<WildAnimal>();
+            a.transform.SetPositionAndRotation(at, turn);
+            a.Health = 16;
+            a.Spider = kind;
+            a.spiderModel = new SpiderModel(a.transform, a.Weaver);
             return a;
         }
 
@@ -96,11 +120,12 @@ namespace Autonomia
         {
             All.Remove(this);
             group?.Members.Remove(this);
+            nest?.Remove(this);
         }
 
         public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None)
         {
-            var a = Spawn(new WildlifeGroup(bear, false), feet, spider);
+            var a = spider != SpiderKind.None ? NewSpider(spider, feet, Quaternion.identity) : Spawn(new WildlifeGroup(bear, false), feet);
             a.path = new Interp();
             a.NetId = id;
             return a;
@@ -114,28 +139,83 @@ namespace Autonomia
             Attack = attack / 255f;
         }
 
+        /// <summary>A spider's update: it needs its whole turn, not only a compass direction.</summary>
+        public void ApplyRemoteSpider(double time, Vector3 at, Quaternion turn, byte flags, byte health, byte attack)
+        {
+            path.Add(time, at, 0f, turn);
+            Running = (flags & 1) != 0;
+            Flying = (flags & 2) != 0;
+            Rearing = (flags & 4) != 0;
+            if (health < Health) spiderModel.Flinch();
+            Health = health;
+            Attack = attack / 255f;
+        }
+
+        /// <summary>A spider's voice, heard in every game near it.</summary>
+        public void Cry(SpiderCry cry)
+        {
+            SpiderSound.Play(cry, transform.position);
+            NetServer.Instance?.MobEvent(NetServer.SpiderVoice, NetId, transform.position, new Vector3((int)cry, 0, 0));
+        }
+
+        /// <summary>Leaves a body behind (each game shows its own).</summary>
+        public void DropCorpse()
+        {
+            var push = Brain != null && Brain.Body.Air ? Brain.Body.Velocity * .5f : transform.up * 1.5f;
+            SpiderCorpse.Drop(transform.position, transform.rotation, Weaver, push);
+        }
+
         void Update()
         {
             if (path == null || path.Empty) return;
+            if (spiderModel != null)
+            {
+                path.Sample(NetClient.RenderTime, out var at, out _, out var turn);
+                // After a lost update the next one is far off: glide there instead of jumping. (Many blocks are a new place.)
+                float dt = Time.deltaTime, most = 16f * dt + .02f;
+                var step = at - sampled;
+                if (step.magnitude > most && step.sqrMagnitude < 36f && sampled != Vector3.zero) behind -= step - step.normalized * most;
+                else if (step.sqrMagnitude >= 36f) behind = Vector3.zero;
+                sampled = at;
+                behind *= Mathf.Exp(-14f * dt);
+                transform.SetPositionAndRotation(at + behind, turn);
+                spiderModel.Pose(VoxelWorld.Instance, Attack, Rearing, Flying, false, Time.deltaTime);
+                return;
+            }
             path.Sample(NetClient.RenderTime, out var feet, out float yaw);
             Vector3 delta = feet - transform.position;
             delta.y = 0;
             transform.SetPositionAndRotation(feet, Quaternion.Euler(0, yaw, 0));
-            Pose(delta.magnitude, Time.deltaTime);
-        }
-
-        void Pose(float distance, float dt)
-        {
-            if (spiderModel != null) spiderModel.Pose(distance, Attack, dt);
-            else model.Pose(distance, Running, Attack, dt);
+            model.Pose(delta.magnitude, Running, Attack, Time.deltaTime);
         }
 
         public void Hurt(int damage)
         {
             if (Health <= 0 || !Net.IsAuthority) return;
             Health = Mathf.Max(0, Health - damage);
+            if (Brain != null)
+            {
+                nest.Hurt(this, Time.time);
+                NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
+                if (Health > 0) { Brain.Knock(NearestPlayer()); spiderModel.Flinch(); }
+                else DropCorpse();
+            }
             if (Health == 0) Destroy(gameObject);
         }
+
+        Vector3 NearestPlayer()
+        {
+            var at = transform.position;
+            float best = float.MaxValue;
+            foreach (var who in WorldPlayers.All())
+            {
+                float d = (who.Feet - transform.position).sqrMagnitude;
+                if (d < best) { best = d; at = who.Feet; }
+            }
+            return at;
+        }
+
+        internal void PoseForTest(VoxelWorld world, bool rearing, float attack, float dt) => spiderModel.Pose(world, attack, rearing, Brain.Body.Air, false, dt);
 
         // Two local boxes keep shots above a wolf's back and beside the muzzle from counting.
         public float RayHit(Vector3 origin, Vector3 direction)
@@ -156,7 +236,7 @@ namespace Autonomia
 
         public bool CanSee(VoxelWorld world, Vector3 eye)
         {
-            var start = transform.position + Vector3.up * (spiderModel != null ? .46f : Bear ? 1.3f : .96f);
+            var start = spiderModel != null ? transform.position + transform.up * .46f : transform.position + Vector3.up * (Bear ? 1.3f : .96f);
             Vector3 delta = eye - start;
             int steps = Mathf.CeilToInt(delta.magnitude / .35f);
             for (int i = 1; i < steps; i++)
@@ -176,6 +256,16 @@ namespace Autonomia
         public void Tick(VoxelWorld world, float dt)
         {
             if (Health == 0) return;
+            if (Brain != null)
+            {
+                Brain.Tick(world, dt);
+                Flying = Brain.Body.Air;
+                Rearing = Brain.Rearing;
+                transform.SetPositionAndRotation(Brain.Body.DrawnPoint, Brain.Body.DrawnTurn);
+                spiderModel.Pose(world, Attack, Rearing, Flying, false, dt);
+                if (Brain.Body.Drowned) { Health = 0; Destroy(gameObject); }
+                return;
+            }
             Vector3 p = transform.position;
             bool flee = group.Alert && !Bear && !group.Pack;
             Vector3 to = group.Alert ? group.Target.Feet - p : group.Destination + offset - p;
@@ -184,8 +274,8 @@ namespace Autonomia
             float distance = to.magnitude;
             Vector3 wish = flee ? -to.normalized : to.normalized;
             if (flee && distance < .01f) wish = transform.forward;
-            float reach = Weaver ? 9f : Bear ? 2.05f : 1.52f;
-            float maxRise = Weaver ? 4f : 1.35f;
+            float reach = Bear ? 2.05f : 1.52f;
+            const float maxRise = 1.35f;
             bool engage = group.Alert && !flee && distance < reach && rise < maxRise;
             bool move = group.Alert ? !engage || distance > reach - .35f :
                         distance > .5f && (group.Moving || (group.Pack && distance > 5f));
@@ -212,7 +302,7 @@ namespace Autonomia
             if (Attack > 0)
             {
                 float old = Attack;
-                Attack += dt / (Weaver ? .85f : Bear ? .62f : .36f);
+                Attack += dt / (Bear ? .62f : .36f);
                 if (old < .55f && Attack >= .55f && engage && facing)
                 {
                     // Recheck at contact so a last-moment dodge or disconnect is respected.
@@ -221,16 +311,7 @@ namespace Autonomia
                         if (who.Remote != group.Target.Remote || who.Ignored) continue;
                         var delta = who.Feet - p;
                         if (Mathf.Abs(delta.y) < maxRise && delta.x*delta.x + delta.z*delta.z < reach*reach && CanSee(world, who.Eye))
-                        {
-                            if (Weaver)
-                            {
-                                var start = p + Vector3.up*1.04f - transform.forward*.42f;
-                                var aim = who.Feet + Vector3.up;
-                                SpiderWeb.Fire(start, aim);
-                                NetServer.Instance?.MobEvent(NetServer.WebShot, NetId, start, aim);
-                            }
-                            else WorldPlayers.Hit(who, MeleeDamage, p, Bear ? 7f : 3f);
-                        }
+                            WorldPlayers.Hit(who, MeleeDamage, p, Bear ? 7f : 3f);
                         break;
                     }
                 }
@@ -239,14 +320,13 @@ namespace Autonomia
             else if (engage && facing && cooldown <= 0 && CanSee(world, group.Target.Eye))
             {
                 Attack = .001f;
-                cooldown = Weaver ? 2.4f : Bear ? 1.5f : 1.15f;
+                cooldown = Bear ? 1.5f : 1.15f;
             }
 
             float travelled = 0;
             if (move && Attack == 0 && Vector3.Dot(transform.forward, wish.normalized) > .88f)
             {
                 float speed = Running ? (Bear ? 5.3f : 6.1f) : (Bear ? .95f : 1.55f);
-                if (Weaver) speed *= .88f;
                 var next = p + transform.forward * Mathf.Min(.3f, speed * dt);
                 if (Step(world, next))
                 {
@@ -261,14 +341,14 @@ namespace Autonomia
             }
             p.y = Mathf.MoveTowards(p.y, ground, dt * 8f);
             transform.position = p;
-            Pose(travelled, dt);
+            model.Pose(travelled, Running, Attack, dt);
         }
 
         // Same dry, single-block steps as chickens. Check the full width before
         // moving, and never query a missing chunk through a generating accessor.
         bool Step(VoxelWorld world, Vector3 next)
         {
-            float r = spiderModel != null ? .39f : Bear ? .59f : .28f;
+            float r = Bear ? .59f : .28f;
             int high = ground - 1;
             for (int x = Mathf.FloorToInt(next.x-r); x <= Mathf.FloorToInt(next.x+r); x++)
                 for (int z = Mathf.FloorToInt(next.z-r); z <= Mathf.FloorToInt(next.z+r); z++)

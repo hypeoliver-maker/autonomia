@@ -377,14 +377,17 @@ namespace Autonomia
                 int id = r.ReadInt32();
                 byte kind = r.ReadByte();
                 var pos = r.ReadVector3();
-                float yaw = r.ReadSingle();
+                bool spider = kind == NetServer.MobHunter || kind == NetServer.MobWeaver;
+                float yaw = 0f;
+                var turn = Quaternion.identity;
+                if (spider) turn = NetIO.UnpackTurn(r.ReadUInt32()); else yaw = r.ReadSingle();
                 byte flags = r.ReadByte(), health = r.ReadByte(), fuse = r.ReadByte();
                 mobsSeen.Add(id);
                 mobs.TryGetValue(id, out var m);
                 if (m == null)
                 {
-                    if (kind == NetServer.MobBear || kind == NetServer.MobWolf ||
-                        kind == NetServer.MobHunter || kind == NetServer.MobWeaver)
+                    if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos);
+                    else if (kind == NetServer.MobBear || kind == NetServer.MobWolf || spider)
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
                             kind == NetServer.MobWeaver ? SpiderKind.Weaver : SpiderKind.None);
@@ -392,6 +395,8 @@ namespace Autonomia
                     mobs[id] = m;
                 }
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f);
+                else if (m is SpiderNestView) { }
+                else if (m is WildAnimal climber && spider) climber.ApplyRemoteSpider(t, pos, turn, flags, health, fuse);
                 else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, (flags & 1) != 0, health, fuse);
                 else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0);
             }
@@ -438,11 +443,15 @@ namespace Autonomia
                     break;
                 case MobEv.Died:
                     if (m is Goblin) Sfx.GoblinDie(at + Vector3.up);
+                    else if (m is WildAnimal dead && dead.Spider != SpiderKind.None) dead.DropCorpse();
                     else Sfx.ChickenHurt(at + Vector3.up * 0.3f);
                     if (MultiplayerTest.Mode != null) Debug.Log($"[Net] mob {id} died at {at}"); RemoveMob(id);
                     break;
                 case NetServer.WebShot:
                     SpiderWeb.Fire(at,extra);
+                    break;
+                case NetServer.SpiderVoice:
+                    SpiderSound.Play((SpiderCry)Mathf.Clamp((int)extra.x, 0, 2), at);
                     break;
                 case MobEv.Blast:
                     Blast.Show(at);

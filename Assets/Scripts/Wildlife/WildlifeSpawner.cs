@@ -5,7 +5,9 @@ namespace Autonomia
 {
     public sealed class WildlifeSpawner : MonoBehaviour
     {
-        const float Despawn = 88f;
+        const float Despawn = 88f, NestDespawn = 84f;
+        const int NestsEach = 2;                 // spider nests around one player
+        public readonly List<SpiderNest> Nests = new List<SpiderNest>();
         readonly List<WildlifeGroup> groups = new List<WildlifeGroup>();
         readonly Vector3[] spots = new Vector3[4];
         WorldInfo activeWorld;
@@ -36,12 +38,13 @@ namespace Autonomia
                         var a = g.Members[j];
                         var pos = a.transform.position;
                         if (!world.IsStreamed((int)pos.x / Chunk.S, (int)pos.z / Chunk.S) ||
-                            WorldPlayers.Nearest(players, pos) > (a.Spider != SpiderKind.None ? 38f : Despawn))
+                            WorldPlayers.Nearest(players, pos) > Despawn)
                             Remove(a);
                     }
                     if (g.Members.Count == 0) groups.RemoveAt(i);
                     else g.Think(world, players, Time.time);
                 }
+                ThinkNests(world, players);
                 if (Time.time >= nextSpawn)
                 {
                     nextSpawn = Time.time + Random.Range(3f, 6f);
@@ -51,6 +54,43 @@ namespace Autonomia
             }
             foreach (var g in groups)
                 foreach (var a in g.Members) a.Tick(world, Time.deltaTime);
+            foreach (var n in Nests)
+                for (int i = n.Members.Count - 1; i >= 0; i--) n.Members[i].Tick(world, Time.deltaTime);
+        }
+
+        void ThinkNests(VoxelWorld world, List<WorldPlayer> players)
+        {
+            for (int i = Nests.Count - 1; i >= 0; i--)
+            {
+                var n = Nests[i];
+                var home = n.Home.Point;
+                bool away = WorldPlayers.Nearest(players, home) > NestDespawn || !world.IsStreamed((int)home.x / Chunk.S, (int)home.z / Chunk.S);
+                for (int j = n.Members.Count - 1; j >= 0; j--)
+                {
+                    var p = n.Members[j].transform.position;
+                    if (away || !world.IsStreamed((int)p.x / Chunk.S, (int)p.z / Chunk.S)) Remove(n.Members[j]);
+                }
+                if (away) { Close(n); Nests.RemoveAt(i); }
+                else if (n.Members.Count > 0) n.Think(world, players, Time.time);
+                else SpiderCaves.Wiped(n.Region);          // the webs stay until the player has left
+            }
+        }
+
+        /// <summary>Founds a nest here (the spawner, and tests).</summary>
+        public SpiderNest Found(VoxelWorld world, SurfaceNode home, Vector3Int region, int spiders, int weavers)
+        {
+            var n = new SpiderNest(world, home, region) { View = SpiderNestView.Create(home) };
+            n.Populate(spiders, weavers);
+            Nests.Add(n);
+            return n;
+        }
+
+        static void Close(SpiderNest n)
+        {
+            while (n.Members.Count > 0) Remove(n.Members[0]);
+            if (n.View == null) return;
+            n.View.gameObject.SetActive(false);
+            Destroy(n.View.gameObject);
         }
 
         static void Remove(WildAnimal a)
@@ -64,6 +104,9 @@ namespace Autonomia
             foreach (var g in groups)
                 while (g.Members.Count > 0) Remove(g.Members[0]);
             groups.Clear();
+            foreach (var n in Nests) Close(n);
+            Nests.Clear();
+            SpiderCaves.Forget();
         }
 
         void OnDestroy() => Clear();
@@ -74,19 +117,10 @@ namespace Autonomia
             if (cell.y < world.Generator.Height(cell.x, cell.z) - 4)
             {
                 if (world.Generator.StoneAt(cell.x, cell.y, cell.z) != BlockType.Stone) return;
-                bool hunter = false, weaver = false;
-                foreach (var a in WildAnimal.All)
-                {
-                    if ((a.transform.position-player).sqrMagnitude > 32*32) continue;
-                    hunter |= a.Spider == SpiderKind.Hunter;
-                    weaver |= a.Spider == SpiderKind.Weaver;
-                }
-                if (hunter && weaver || !SpiderCaves.FindSpot(world,players,player,out var cave)) return;
-                var kind = hunter || (!weaver && Random.value < .4f) ? SpiderKind.Weaver : SpiderKind.Hunter;
-                var spiders = new WildlifeGroup(false,true);
-                WildAnimal.Spawn(spiders,cave,kind);
-                spiders.Think(world,players,Time.time);
-                groups.Add(spiders);
+                int near = 0;
+                foreach (var n in Nests) if ((n.Home.Point - player).sqrMagnitude < NestDespawn * NestDespawn) near++;
+                if (near < NestsEach && SpiderCaves.FindNest(world, players, player, r => Nests.Exists(n => n.Region == r), out var home, out var region))
+                    Found(world, home, region, Random.Range(5, 8), Random.Range(1, 3));
                 return;
             }
             // At most one of each encounter nearby. Only roll for missing types.
@@ -96,7 +130,6 @@ namespace Autonomia
                 foreach (var a in group.Members)
                 {
                     if ((a.transform.position - player).sqrMagnitude > Despawn * Despawn) continue;
-                    if (a.Spider != SpiderKind.None) continue;
                     if (group.Bear) bearHere = true;
                     else if (group.Pack) packHere = true;
                     else loneHere = true;

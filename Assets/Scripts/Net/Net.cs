@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)7787 : (ushort)7777;
-        public const string Version = "mp17";  // host and client must match (change when the protocol changes). mp17: automatic rubber line (mp14 and mp15 are the armor branch, mp16 the animals). mp13: tier 3 without the canister, forest scenery, wildlife (mp10 is the live game of 21 Dec 2026)
+        public const string Version = "mp17";  // host and client must match (change when the protocol changes). mp17: automatic rubber line (mp15: spider nests, mp14 the armor branch, mp16 the animals). mp13: tier 3 without the canister, forest scenery, wildlife (mp10 is the live game of 21 Dec 2026)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -87,6 +87,36 @@ namespace Autonomia
     {
         public static void Write(this BinaryWriter w, Vector3 v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
         public static Vector3 ReadVector3(this BinaryReader r) => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+
+        /// <summary>A turn in four bytes: which of the four numbers is the biggest, and the other three in 10 bits each.</summary>
+        public static uint PackTurn(Quaternion q)
+        {
+            q.Normalize();
+            int big = 0;
+            for (int i = 1; i < 4; i++) if (Mathf.Abs(q[i]) > Mathf.Abs(q[big])) big = i;
+            float sign = q[big] < 0f ? -1f : 1f;
+            uint bits = (uint)big;
+            for (int i = 0; i < 4; i++)
+                if (i != big) bits = bits << 10 | (uint)Mathf.Clamp(Mathf.RoundToInt((q[i] * sign * 1.41421356f * .5f + .5f) * 1023f), 0, 1023);
+            return bits;
+        }
+
+        public static Quaternion UnpackTurn(uint bits)
+        {
+            int big = (int)(bits >> 30), shift = 20;
+            var q = new Quaternion();
+            float sum = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                if (i == big) continue;
+                float v = ((bits >> shift & 1023) / 1023f - .5f) * 1.41421356f;
+                q[i] = v;
+                sum += v * v;
+                shift -= 10;
+            }
+            q[big] = Mathf.Sqrt(Mathf.Max(0f, 1f - sum));
+            return q.normalized;
+        }
         public static void Write(this BinaryWriter w, Vector3Int v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
         public static Vector3Int ReadVector3Int(this BinaryReader r) => new Vector3Int(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
         public static void Write(this BinaryWriter w, ItemStack s) { w.Write(s.IsEmpty ? (ushort)0 : s.id); w.Write(s.IsEmpty ? 0 : s.count); w.Write(s.IsEmpty ? 0 : s.wear); }
