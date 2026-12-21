@@ -591,6 +591,17 @@ namespace Autonomia
             }
         }
 
+        /// <summary>Extra tooltip lines shown under the name in the inventory: burn time for fuel, mining tier for pickaxes and drills. Null if none.</summary>
+        public static string ExtraInfo(ushort id)
+        {
+            string s = null;
+            var tool = Tool(id);
+            if (tool == ToolKind.Pickaxe || tool == ToolKind.Drill) s = "Mining tier " + ToolTier(id);
+            float burn = FuelSeconds(id);
+            if (burn > 0f) s = (s == null ? "" : s + "\n") + "Burn time " + burn.ToString("0.#") + "s";
+            return s;
+        }
+
         /// <summary>Seconds of burning in a generator (the clay kiln uses HeatUnits), or 0 if it doesn't burn.</summary>
         public static float FuelSeconds(ushort id)
         {

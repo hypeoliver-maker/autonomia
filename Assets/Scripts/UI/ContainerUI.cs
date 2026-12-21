@@ -122,6 +122,8 @@ namespace Autonomia
                             if ((ushort)tier.Kit==st.id)
                                 tooltip += "  /  Right-click a placed " + ItemInfo.Name((ushort)tier.From).ToLowerInvariant();
                     ItemBook.Hover(st.id);
+                    var extra = ItemInfo.ExtraInfo(st.id);
+                    if (extra != null) tooltip += "\n" + extra;
                     if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
                     if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
                 }
