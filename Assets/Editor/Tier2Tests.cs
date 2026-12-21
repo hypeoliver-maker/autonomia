@@ -13,7 +13,7 @@ namespace Autonomia.EditorTools
     /// smallest, largest and average vein, and blocks per chunk; the tier totals (tier 2 must be higher); cobaltine never in
     /// tier 2, zinc and nickel never in tier 1, bauxite and sapphire next to lava, gold at most 4 a vein, ruby in the whole
     /// soft stone and rarer than iron, coal, copper and tin. Then the tier 1 tool nerf in regular stone, the oil lake
-    /// (rarity, size, sealed in), the recipes, and a working pump, refinery and beacon in a small test world.
+    /// (rarity, size, hidden in its own cavern off a cave, sealed in, reached by a walkable passage), the recipes, and a working pump, refinery and beacon in a small test world.
     /// Every line starts with TIER2; failures with TIER2 FAIL. Exit code 1 if anything failed.
     /// </summary>
     public static class Tier2Tests
@@ -49,6 +49,18 @@ namespace Autonomia.EditorTools
             catch (System.Exception ex) { text = "TIER2 FAIL exception: " + ex; ok = false; }
             Debug.Log(text);
             Debug.Log(ok ? "[Autonomia] TIER2 CHECKS PASSED" : "[Autonomia] TIER2 CHECKS FAILED");
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        /// <summary>Only the oil lake checks (about a minute): -executeMethod Autonomia.EditorTools.Tier2Tests.RunLake</summary>
+        public static void RunLake()
+        {
+            sb = new StringBuilder();
+            ok = true;
+            try { LakeChecks(); }
+            catch (System.Exception ex) { sb.AppendLine("TIER2 FAIL exception: " + ex); ok = false; }
+            Debug.Log(sb.ToString());
+            Debug.Log(ok ? "[Autonomia] TIER2 LAKE CHECKS PASSED" : "[Autonomia] TIER2 LAKE CHECKS FAILED");
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
         }
 
@@ -222,50 +234,154 @@ namespace Autonomia.EditorTools
         static void LakeChecks()
         {
             var gen = new WorldGenerator(Seed);
-            gen.Lakes.Count(0, 0, WorldSettings.SizeBlocks, out int lakes, out long volume, out float chunks);
-            Line($"oil lakes in the whole world: {lakes} (one per {(lakes > 0 ? chunks / lakes : 0):F0} chunks), average {(lakes > 0 ? volume / (double)lakes : 0):F0} oil blocks (setting {Tier2Settings.OilLakeBlocks}, {Tier2Settings.OilLakeCell}-block squares, chance {Tier2Settings.OilLakeChance})");
+            const int Size = 4000;
+            int mid = WorldSettings.SizeBlocks / 2;
+            gen.Lakes.Count(mid - Size / 2, mid - Size / 2, Size, out int lakes, out long volume, out float chunks);
+            Line($"oil lakes in a {Size} x {Size} block square: {lakes} (one per {(lakes > 0 ? chunks / lakes : 0):F0} chunks), average {(lakes > 0 ? volume / (double)lakes : 0):F0} oil blocks (setting {Tier2Settings.OilLakeBlocks}, {Tier2Settings.OilLakeCell}-block squares, chance {Tier2Settings.OilLakeChance}); {gen.Lakes.Failed} of {gen.Lakes.Planned} squares that rolled a lake found no cave to hang it from");
             Check(lakes > 0, "the world has oil lakes");
             Check(lakes > 0 && Mathf.Abs(volume / (float)lakes - Tier2Settings.OilLakeBlocks) <= Tier2Settings.OilLakeBlocks * 0.1f, "a lake holds about OilLakeBlocks of oil (within 10%)");
+            Check(gen.Lakes.Failed * 10 <= gen.Lakes.Planned, "nearly every square that rolled a lake finds a cave to hang it from (at most 10% fail)");
 
-            // The lake nearest the middle: generate its chunks, count its oil, and check that none of it touches open space.
-            OilLake lake = null;
-            int cell = Tier2Settings.OilLakeCell, mid = WorldSettings.SizeBlocks / 2 / cell;
-            for (int r = 0; r < 10 && lake == null; r++)
-                for (int cz = mid - r; cz <= mid + r && lake == null; cz++)
-                    for (int cx = mid - r; cx <= mid + r && lake == null; cx++)
-                        lake = gen.Lakes.LakeInCell(cx, cz);
-            if (lake == null) { Check(false, "found a lake near the middle"); return; }
-            int S = Chunk.S;
-            var loaded = new Dictionary<long, Chunk>();
-            int c0x = (lake.X - lake.Reach - 1) / S, c1x = (lake.X + lake.Reach + 1) / S;
-            int c0z = (lake.Z - lake.Reach - 1) / S, c1z = (lake.Z + lake.Reach + 1) / S;
-            for (int cz = c0z; cz <= c1z; cz++)
-                for (int cx = c0x; cx <= c1x; cx++) { var c = new Chunk(cx, cz); gen.Fill(c); loaded[((long)cx << 32) ^ (uint)cz] = c; }
-            BlockType At(int x, int y, int z) =>
-                loaded.TryGetValue(((long)(x / S) << 32) ^ (uint)(z / S), out var c) ? (BlockType)c.Blocks[Chunk.Index(x % S, y, z % S)] : BlockType.Stone;
-            int oil = 0, leaks = 0, roof = 0;
-            for (int z = lake.Z - lake.Reach; z <= lake.Z + lake.Reach; z++)
-                for (int x = lake.X - lake.Reach; x <= lake.X + lake.Reach; x++)
-                    for (int y = lake.Top - lake.Depth + 1; y <= lake.Top + lake.Headroom; y++)
+            // The lakes nearest the middle: generate their chunks (the real generator, caves and ordinary oil pools too) and look at them.
+            var found = new List<OilLake>();
+            int cell = Mathf.Max(2 * OilLakes.MaxReach + 16, Tier2Settings.OilLakeCell), midCell = mid / cell;
+            for (int r = 0; r < 12 && found.Count < 3; r++)
+                for (int cz = midCell - r; cz <= midCell + r && found.Count < 3; cz++)
+                    for (int cx = midCell - r; cx <= midCell + r && found.Count < 3; cx++)
                     {
-                        if (lake.IsRoof(x, y, z) && At(x, y, z) == BlockType.Air) roof++;
-                        if (!lake.IsOil(x, y, z) || At(x, y, z) != BlockType.Oil) continue;
-                        oil++;
-                        for (int d = 0; d < 5; d++)   // sides and below (above is its own roof or rock)
-                        {
-                            int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0), ny = d == 4 ? y - 1 : y;
-                            var n = At(nx, ny, nz);
-                            if (n == BlockType.Air || n == BlockType.Water || n == BlockType.Lava) leaks++;
-                        }
-                        var up = At(x, y + 1, z);
-                        if ((up == BlockType.Air || up == BlockType.Water || up == BlockType.Lava) && !lake.IsRoof(x, y + 1, z)) leaks++;
+                        if (Mathf.Max(Mathf.Abs(cx - midCell), Mathf.Abs(cz - midCell)) != r) continue;
+                        var l = gen.Lakes.LakeInCell(cx, cz);
+                        if (l != null) found.Add(l);
                     }
-            Line($"lake at ({lake.X}, {lake.Top}, {lake.Z}): {oil} oil blocks placed of {lake.Volume}, {roof} blocks of air roof, in {gen.StoneAt(lake.X, lake.Top, lake.Z)}");
-            Check(gen.StoneAt(lake.X, lake.Top, lake.Z) == BlockType.Stone && gen.StoneAt(lake.X, lake.Top - lake.Depth, lake.Z) == BlockType.Stone, "the lake lies in regular (tier 2) stone");
-            Check(oil >= lake.Volume * 0.7f && oil <= lake.Volume, $"most of the lake's oil is placed ({oil} of {lake.Volume}; cells by caves stay rock)");
-            Check(leaks == 0, $"no oil of the lake touches open space it could pour into ({leaks})");
-            Check(roof > 0, "the lake has its roof of air");
+            Check(found.Count > 0, "found lakes near the middle of the world");
+            foreach (var lake in found) OneLake(gen, lake);
         }
+
+        static Dictionary<long, Chunk> loaded;
+
+        static BlockType LakeBlock(int x, int y, int z)
+        {
+            int S = Chunk.S;
+            if (y < 0 || y >= Chunk.H || x < 0 || z < 0) return BlockType.Stone;
+            return loaded.TryGetValue(((long)(x / S) << 32) ^ (uint)(z / S), out var c) ? (BlockType)c.Blocks[Chunk.Index(x % S, y, z % S)] : BlockType.Stone;
+        }
+
+        static bool LakeOpen(BlockType b) => b == BlockType.Air || b == BlockType.Water || b == BlockType.Lava;
+        static bool LakeFloor(BlockType b) => b != BlockType.Air && b != BlockType.Water && b != BlockType.Lava && b != BlockType.Oil;
+
+        static void OneLake(WorldGenerator gen, OilLake lake)
+        {
+            int S = Chunk.S;
+            loaded = new Dictionary<long, Chunk>();
+            int x0 = lake.X - lake.Reach - 2, x1 = lake.X + lake.Reach + 2, z0 = lake.Z - lake.Reach - 2, z1 = lake.Z + lake.Reach + 2;
+            for (int cz = z0 / S; cz <= z1 / S; cz++)
+                for (int cx = x0 / S; cx <= x1 / S; cx++) { var c = new Chunk(cx, cz); gen.Fill(c); loaded[((long)cx << 32) ^ (uint)cz] = c; }
+
+            int oil = 0, leaks = 0, strayOil = 0, strayOpen = 0, cavernAir = 0, tubeAir = 0;
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    float q = lake.Q(x, z);
+                    bool shell = lake.Shell(x, z, q, out int slo, out int shi);
+                    for (int y = lake.Top - lake.Depth - 3; y <= lake.Top + lake.CeilH + 8; y++)
+                    {
+                        var b = LakeBlock(x, y, z);
+                        if (b == BlockType.Oil)
+                        {
+                            if (!lake.IsOil(x, y, z)) { if (shell || lake.TubeValue(x + .5f, y + .5f, z + .5f) <= 4f) strayOil++; continue; }
+                            oil++;
+                            for (int d = 0; d < 5; d++)   // sides and below (above is the cavern air)
+                            {
+                                var n = LakeBlock(x + (d == 0 ? 1 : d == 1 ? -1 : 0), d == 4 ? y - 1 : y, z + (d == 2 ? 1 : d == 3 ? -1 : 0));
+                                if (LakeOpen(n)) leaks++;
+                            }
+                            continue;
+                        }
+                        bool inCavern = lake.CavernAir(x, y, z), inTube = lake.InTube(x, y, z);
+                        if (b == BlockType.Air) { if (inCavern) cavernAir++; else if (inTube) tubeAir++; }
+                        if (shell && y >= slo && y <= shi && LakeOpen(b) && !inCavern && !inTube) strayOpen++;
+                    }
+                }
+            Line($"lake at ({lake.X}, {lake.Top}, {lake.Z}) in {gen.StoneAt(lake.X, lake.Top, lake.Z)}: {oil} oil blocks of {lake.Volume}, cavern air {cavernAir}, passage {tubeAir} air blocks and {lake.PathLength:F1} blocks long");
+            Check(gen.StoneAt(lake.X, lake.Top, lake.Z) == BlockType.Stone && gen.StoneAt(lake.X, lake.Top - lake.Depth, lake.Z) == BlockType.Stone && gen.StoneAt(lake.X, lake.Top + lake.CeilH, lake.Z) == BlockType.Stone, "the lake and its dome lie in regular (tier 2) stone");
+            Check(oil == lake.Volume, $"all the lake's oil is placed ({oil} of {lake.Volume})");
+            Check(leaks == 0, $"no oil touches open air, water or lava where it could run out ({leaks})");
+            Check(strayOil == 0, $"no oil of an ordinary pool is left beside the cavern or the passage ({strayOil})");
+            Check(strayOpen == 0, $"no other cave breaks into the cavern's rock shell ({strayOpen} stray open blocks)");
+            Check(cavernAir > 4000, $"the cavern is big ({cavernAir} air blocks)");
+
+            // The way in: from the cave floor at the mouth, on foot, to the ledge at the entry.
+            var mouth = lake.Mouth; var entry = lake.Entry;
+            Check(LakeBlock(mouth.x, mouth.y, mouth.z) == BlockType.Air && LakeFloor(LakeBlock(mouth.x, mouth.y - 1, mouth.z)), "the mouth is open air standing on rock");
+            Check(LakeBlock(entry.x, entry.y, entry.z) == BlockType.Air && LakeFloor(LakeBlock(entry.x, entry.y - 1, entry.z)), "the entry on the ledge is open air standing on rock");
+            int steps = LakeWalk(mouth, entry, x0, x1, z0, z1);
+            Check(steps > 0, $"you can walk from the cave to the lake ledge ({(steps > 0 ? steps + " steps" : "no way")})");
+            Check(lake.PathLength >= 18f && lake.PathLength <= 32f, $"the passage takes about 5 seconds to walk at 4.5 blocks a second ({lake.PathLength:F1} blocks = {lake.PathLength / 4.5f:F1} s)");
+            int reach = LakeFlood(entry, mouth, x0, x1, z0, z1, cavernAir + tubeAir + 500, out bool joins);
+            Check(joins, "the air of the cavern joins the cave only through its passage (flood fill from the ledge reaches the mouth)");
+            Check(reach > cavernAir + tubeAir + 500, $"the passage leads on into a much bigger cave ({reach} air blocks reachable from the ledge)");
+        }
+
+        // Standing places: air with air over it and something solid under it. Steps up one block, drops up to three.
+        static int LakeWalk(Vector3Int from, Vector3Int to, int x0, int x1, int z0, int z1)
+        {
+            var dist = new Dictionary<long, int>();
+            var queue = new Queue<Vector3Int>();
+            long K(int x, int y, int z) => ((long)(x - x0) * 4096 + (z - z0)) * 1024 + y;
+            bool Stand(int x, int y, int z) => LakeBlock(x, y, z) == BlockType.Air && LakeBlock(x, y + 1, z) == BlockType.Air && LakeFloor(LakeBlock(x, y - 1, z));
+            dist[K(from.x, from.y, from.z)] = 0; queue.Enqueue(from);
+            int[] dxs = { 1, -1, 0, 0 }, dzs = { 0, 0, 1, -1 };
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue(); int d = dist[K(c.x, c.y, c.z)];
+                if (c.x == to.x && c.y == to.y && c.z == to.z) return d;
+                for (int k = 0; k < 4; k++)
+                {
+                    int nx = c.x + dxs[k], nz = c.z + dzs[k];
+                    if (nx < x0 || nx > x1 || nz < z0 || nz > z1) continue;
+                    for (int dy = 1; dy >= -3; dy--)
+                    {
+                        int ny = c.y + dy;
+                        if (!Stand(nx, ny, nz)) continue;
+                        if (dy == 1 && LakeBlock(c.x, c.y + 2, c.z) != BlockType.Air) continue;   // room to jump
+                        if (dy < 0 && LakeBlock(nx, c.y + 1, nz) != BlockType.Air) continue;       // room to step off
+                        long key = K(nx, ny, nz);
+                        if (dist.ContainsKey(key)) break;
+                        dist[key] = d + 1; queue.Enqueue(new Vector3Int(nx, ny, nz));
+                        break;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        // Flood fill through air from a block: how many air blocks, and whether it reaches 'target' (stops early once both are known).
+        static int LakeFlood(Vector3Int from, Vector3Int target, int x0, int x1, int z0, int z1, int enough, out bool reached)
+        {
+            reached = false;
+            var seen = new HashSet<long>();
+            var queue = new Queue<Vector3Int>();
+            long K(int x, int y, int z) => ((long)(x - x0) * 4096 + (z - z0)) * 1024 + y;
+            seen.Add(K(from.x, from.y, from.z)); queue.Enqueue(from);
+            int count = 0;
+            int[] dx = { 1, -1, 0, 0, 0, 0 }, dy = { 0, 0, 1, -1, 0, 0 }, dz = { 0, 0, 0, 0, 1, -1 };
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue(); count++;
+                if (c.x == target.x && c.y == target.y && c.z == target.z) reached = true;
+                if (reached && count > enough) break;
+                for (int k = 0; k < 6; k++)
+                {
+                    int nx = c.x + dx[k], ny = c.y + dy[k], nz = c.z + dz[k];
+                    if (nx < x0 || nx > x1 || nz < z0 || nz > z1) continue;
+                    if (LakeBlock(nx, ny, nz) != BlockType.Air) continue;
+                    if (!seen.Add(K(nx, ny, nz))) continue;
+                    queue.Enqueue(new Vector3Int(nx, ny, nz));
+                }
+            }
+            return count;
+        }
+
 
         // ---- recipes ---------------------------------------------------------------------------------
 
