@@ -591,10 +591,23 @@ namespace Autonomia
                 if (t < 0f || t > bestT || !a.CanSee(gm.World, origin)) continue;
                 animal = a; bestT = t;
             }
-            if (best == null && animal == null) return false;
+            Animal beast = null;   // goats, pigs, deer, foxes
+            foreach (var a in Animal.All)
+            {
+                if (a == null || a.Health <= 0) continue;
+                float t = a.RayHit(origin, dir);
+                if (t < 0f || t > bestT) continue;
+                beast = a; bestT = t;
+            }
+            if (best == null && animal == null && beast == null) return false;
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
-            if (animal != null)
+            if (beast != null)
+            {
+                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(beast.NetId, 3, 0), Vector3Int.zero, false);
+                else StrikeBeast(beast);
+            }
+            else if (animal != null)
             {
                 if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(animal.NetId, 2, 0), Vector3Int.zero, false);
                 else StrikeAnimal(animal);
@@ -616,6 +629,14 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             animal.Hurt(Combat.WeaponDamage(held));
+            WearWeapon(held);
+        }
+
+        void StrikeBeast(Animal a)
+        {
+            ushort held = gm.Inventory.SelectedId;
+            if (a.Hurt(Combat.WeaponDamage(held)) && !Dev)
+                DropAt(new List<ItemStack> { a.Drop() }, a.transform.position + Vector3.up * 0.4f);
             WearWeapon(held);
         }
 
@@ -652,7 +673,7 @@ namespace Autonomia
                 DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, c.transform.position + Vector3.up * 0.3f);
         }
 
-        /// <summary>Host checks reach for goblins (0), chickens (1) and wildlife (2).</summary>
+        /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2) and goats, pigs, deer and foxes (3).</summary>
         void RemoteHitMob(PlayerState p, int id, int kind)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
@@ -667,6 +688,11 @@ namespace Autonomia
                 var a = WildAnimal.All.Find(x => x != null && x.NetId == id && x.Health > 0);
                 if (a != null && Vector3.Distance(p.Eye, a.transform.position + Vector3.up) <= Combat.AttackReach + Slack &&
                     a.CanSee(gm.World, p.Eye)) StrikeAnimal(a);
+            }
+            else if (kind == 3)
+            {
+                var a = Animal.All.Find(x => x != null && x.NetId == id && x.Health > 0);
+                if (a != null && Vector3.Distance(p.Eye, a.transform.position + Vector3.up * 0.6f) <= Combat.AttackReach + Slack) StrikeBeast(a);
             }
             else if (kind == 1)
             {

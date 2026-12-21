@@ -383,7 +383,9 @@ namespace Autonomia
                 mobs.TryGetValue(id, out var m);
                 if (m == null)
                 {
-                    if (kind == NetServer.MobBear || kind == NetServer.MobWolf ||
+                    if (kind >= NetServer.MobAnimal)
+                        m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Fox), pos);
+                    else if (kind == NetServer.MobBear || kind == NetServer.MobWolf ||
                         kind == NetServer.MobHunter || kind == NetServer.MobWeaver)
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
@@ -393,6 +395,7 @@ namespace Autonomia
                 }
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f);
                 else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, (flags & 1) != 0, health, fuse);
+                else if (m is Animal beast) beast.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, health);
                 else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0);
             }
             // Out of range, despawned or killed on the host: gone here too.
@@ -435,9 +438,11 @@ namespace Autonomia
                 case MobEv.Hurt:
                     if (m is Goblin g) g.RemoteHurt();
                     else if (m is Chicken c) c.RemoteHurt();
+                    else if (m is Animal hurt) hurt.HurtSound();
                     break;
                 case MobEv.Died:
                     if (m is Goblin) Sfx.GoblinDie(at + Vector3.up);
+                    else if (m is Animal dead) dead.HurtSound();
                     else Sfx.ChickenHurt(at + Vector3.up * 0.3f);
                     if (MultiplayerTest.Mode != null) Debug.Log($"[Net] mob {id} died at {at}"); RemoveMob(id);
                     break;

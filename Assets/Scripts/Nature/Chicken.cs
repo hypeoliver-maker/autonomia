@@ -12,6 +12,8 @@ namespace Autonomia
     {
         public float wanderRadius = 6f;
         public float walkSpeed = 1.1f;
+        public float runSpeed = 3.2f;
+        public float scareRange = 2.2f;   // it only runs when you are really close; berries in your hand make it follow you instead
         public float turnSpeed = 240f;
         public Vector2 idleTime = new Vector2(1.5f, 5f);
         public Vector2 walkTime = new Vector2(1.5f, 4f);
@@ -27,6 +29,10 @@ namespace Autonomia
         float peckTimer;
         System.Random rng;
         float groundY;
+        readonly AnimalMind mind = new AnimalMind();   // Assets/Scripts/Animals/
+        public AnimalMood Mood => mind.Mood;
+        AnimalMood lastMood;
+        float detourTime, detourAngle;
 
         /// <summary>Every live chicken (the player's attack checks these).</summary>
         public static readonly System.Collections.Generic.List<Chicken> All = new System.Collections.Generic.List<Chicken>();
@@ -42,7 +48,7 @@ namespace Autonomia
             hits--;
             Sfx.ChickenHurt(transform.position + Vector3.up * 0.3f);
             NetServer.Instance?.MobEvent(hits > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
-            if (hits > 0) { timer = 0f; return false; } // it runs off
+            if (hits > 0) { mind.Panic(); return false; } // it runs off
             Destroy(gameObject);
             return true;
         }
@@ -174,6 +180,9 @@ namespace Autonomia
         {
             if (rng == null) return;
             if (Remote) { UpdateRemote(); return; }
+            mind.Think(transform.position, scareRange, true);
+            if (mind.Mood != AnimalMood.Calm) { React(); Animate(); lastMood = mind.Mood; return; }
+            if (lastMood != AnimalMood.Calm) { home = transform.position; lastMood = AnimalMood.Calm; StartIdle(); }   // it lives here now
             timer -= Time.deltaTime;
 
             if (walking)
@@ -201,6 +210,35 @@ namespace Autonomia
             Animate();
         }
 
+        // Running from a player, or walking to one with berries.
+        void React()
+        {
+            bool flee = mind.Mood == AnimalMood.Flee;
+            Vector3 to = mind.Player - transform.position;
+            to.y = 0f;
+            walking = flee || to.magnitude > AnimalMind.FollowStop;
+            pecking = false;
+            if (flee) to = -to;
+            if (to.sqrMagnitude < 0.0001f) to = transform.forward;
+            detourTime -= Time.deltaTime;
+            if (walking && detourTime > 0f) to = Quaternion.Euler(0f, detourAngle, 0f) * to;
+            var want = Quaternion.LookRotation(to);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, want, turnSpeed * 2f * Time.deltaTime);
+            float speed = flee ? runSpeed : walkSpeed * 1.8f;
+            if (walking && Quaternion.Angle(transform.rotation, want) < 40f)
+            {
+                Vector3 next = transform.position + transform.forward * speed * Time.deltaTime;
+                if (CanStep(next)) transform.position = next;
+                else if (detourTime <= 0f)
+                {
+                    detourTime = 0.4f + (float)rng.NextDouble() * 0.4f;
+                    detourAngle = (rng.Next(2) == 0 ? -1f : 1f) * (60f + (float)rng.NextDouble() * 60f);
+                }
+            }
+            SnapToGround();
+            if (walking) walkPhase += Time.deltaTime * speed * 9f;
+        }
+
         // Can the chicken stand at 'next'? In the voxel world: there must be dry ground that is at most
         // one block up or about one and a half down. Without a world (a preview scene) anything goes.
         bool CanStep(Vector3 next)
@@ -209,6 +247,7 @@ namespace Autonomia
             if (world == null) return true;
             float gy;
             if (!NatureGround.TryGround(world, next.x, next.z, groundY + 2f, 5, out gy)) return false;
+            if (NatureGround.IsFence(world, Mathf.FloorToInt(next.x), Mathf.RoundToInt(gy) - 1, Mathf.FloorToInt(next.z))) return false;
             return gy - groundY <= 1.1f && groundY - gy <= 1.6f;
         }
 

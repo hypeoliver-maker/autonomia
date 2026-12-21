@@ -100,6 +100,9 @@ namespace Autonomia
         OilCanister,       // retired: the first version of the charge used it. Kept so saved worlds load; nothing makes or uses it now
         ExplosiveCharge,   // gasoline in a machine casing: right click it against Voltite to blow that block free
         VoltiteDrill,      // tier 3 drill: mines the hard stone layer
+        // GoldCoil + 9 .. + 35 belong to the armor branch (armor-and-equipment): leave that gap.
+        RawMeat = GoldCoil + 40,   // from goats, pigs, deer and foxes (Assets/Scripts/Animals/)
+        CookedMeat,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -143,6 +146,8 @@ namespace Autonomia
                 case ItemId.BatteryCell: return "Battery cell";
                 case ItemId.RawChicken: return "Raw chicken";
                 case ItemId.CookedChicken: return "Cooked chicken";
+                case ItemId.RawMeat: return "Raw meat";
+                case ItemId.CookedMeat: return "Cooked meat";
                 case ItemId.QuantumDrill: return "Quantum drill";
                 case ItemId.TinWire: return "Tin wire";
                 case ItemId.TinWireCoil: return "Tin wire coil";
@@ -303,6 +308,8 @@ namespace Autonomia
                 case ItemId.BatteryCell: return new Color(0.25f, 0.75f, 0.30f);
                 case ItemId.RawChicken: return new Color(0.95f, 0.70f, 0.65f);
                 case ItemId.CookedChicken: return new Color(0.70f, 0.42f, 0.18f);
+                case ItemId.RawMeat: return new Color(0.78f, 0.24f, 0.22f);
+                case ItemId.CookedMeat: return new Color(0.45f, 0.24f, 0.12f);
                 case ItemId.Cheeseburger: return new Color(0.95f, 0.75f, 0.20f);
                 case ItemId.QuantumDrill: return new Color(0.70f, 0.30f, 0.95f);
                 case ItemId.TinWire: return new Color(0.70f, 0.72f, 0.76f);
@@ -628,6 +635,8 @@ namespace Autonomia
                 case ItemId.Berries: return 2;
                 case ItemId.RawChicken: return 3;
                 case ItemId.CookedChicken: return 8;
+                case ItemId.RawMeat: return 3;
+                case ItemId.CookedMeat: return 9;
                 case ItemId.Cheeseburger: return 20;
                 default: return 0;
             }

@@ -457,6 +457,12 @@ namespace Autonomia
                     float d = (animal.transform.position - p.Position).sqrMagnitude;
                     if (d <= MobRange * MobRange) mobBuffer.Add((d, animal));
                 }
+                foreach (var beast in Animal.All)
+                {
+                    if (beast == null || beast.Health <= 0) continue;
+                    float d = (beast.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, beast));
+                }
                 if (mobBuffer.Count > MobsPerMessage) { mobBuffer.Sort((a, b) => a.d.CompareTo(b.d)); mobBuffer.RemoveRange(MobsPerMessage, mobBuffer.Count - MobsPerMessage); }
                 Send(p.ClientId, Msg.Mobs, w =>
                 {
@@ -486,6 +492,15 @@ namespace Autonomia
                             w.Write((byte)animal.Health);
                             w.Write((byte)Mathf.RoundToInt(animal.Attack * 255f)); // attack progress in the fuse byte
                         }
+                        else if (m is Animal beast)
+                        {
+                            if (beast.NetId == 0) beast.NetId = nextMobId++;
+                            w.Write(beast.NetId);
+                            w.Write((byte)(MobAnimal + (int)beast.Kind));
+                            w.Write(t.position); w.Write(t.eulerAngles.y);
+                            w.Write((byte)((beast.Running ? 1 : 0) | (beast.Following ? 2 : 0)));
+                            w.Write((byte)beast.Health); w.Write((byte)255);
+                        }
                         else
                         {
                             var c = (Chicken)m;
@@ -503,6 +518,7 @@ namespace Autonomia
 
         public const byte MobChicken = 10;   // lower values reserved for goblins
         public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14;
+        public const byte MobAnimal = 20;    // 20 and up: Animal, plus its AnimalKind
         public const MobEv WebShot = (MobEv)4;
 
 

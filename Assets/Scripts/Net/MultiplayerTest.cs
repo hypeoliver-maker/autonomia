@@ -580,7 +580,26 @@ namespace Autonomia
                 yield return new WaitForSeconds(0.5f);
             }
             Check(inv.CountOf((ushort)ItemId.RawChicken) > meat, "client picked up the meat (" + inv.CountOf((ushort)ItemId.RawChicken) + ")");
+
+            // The goat: a copy of the host's, killed through the host.
+            Animal Goat() => Animal.All.FirstOrDefault(x => x != null && x.Remote && x.Kind == AnimalKind.Goat && Vector3.Distance(x.transform.position, hostYard) < 30f);
+            hostYard = gm.Player.transform.position;
+            yield return Until(() => Goat() != null, 3f);
+            Check(Goat() != null, "client sees the host's goat");
+            int goatId = Goat() != null ? Goat().NetId : 0;
+            Animal Same() => Animal.All.FirstOrDefault(x => x != null && x.NetId == goatId);
+            end = Time.realtimeSinceStartup + 12f;
+            while (goatId != 0 && Same() != null && Time.realtimeSinceStartup < end)
+            {
+                gm.Player.Teleport(Same().transform.position + new Vector3(1.2f, 0.01f, 0f));
+                yield return new WaitForSeconds(0.2f);
+                NetClient.SendAct(ActKind.HitMob, new Vector3Int(goatId, 3, 0), Vector3Int.zero, false);
+                yield return new WaitForSeconds(0.4f);
+            }
+            Check(goatId != 0 && Same() == null, "client killed the goat");
         }
+
+        Vector3 hostYard;
 
         // Host side of the fight.
         Goblin testGoblin;
@@ -607,6 +626,7 @@ namespace Autonomia
                 world.EndBatch();
                 testGoblin = Goblin.Spawn(GoblinKind.Warrior, c + new Vector3(5.5f, 0.01f, 0.5f));
                 Chicken.Spawn(c + new Vector3(-2.5f, 0f, 3.5f), 77);
+                Animal.Spawn(AnimalKind.Goat, c + new Vector3(-3.5f, 0f, -3.5f));
                 p.Inventory.Add(ItemStack.Of(ItemId.IronSword, 1));
                 Pass("host built a yard with a goblin and a chicken next to the far client");
             }

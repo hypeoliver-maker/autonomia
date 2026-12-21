@@ -71,17 +71,7 @@ namespace Autonomia
             {
                 var boxes = new BoxMesh();
                 if (bear) Bear(boxes, part); else Wolf(boxes, part);
-                var mesh = boxes.ToMesh((bear ? "Bear " : "Wolf ") + name);
-                // Project the same pixel scale onto each face, including the sides of the legs.
-                var v = mesh.vertices;
-                var uv = new Vector2[v.Length];
-                for (int i = 0; i < v.Length; i++)
-                {
-                    int axis = i / 8 % 3; // BoxMesh pairs: Y, X, Z
-                    uv[i] = new Vector2(axis == 1 ? v[i].z : v[i].x, axis == 0 ? v[i].z : v[i].y);
-                }
-                mesh.uv = uv;
-                shapes[species, part] = mesh;
+                shapes[species, part] = FurMesh(boxes, (bear ? "Bear " : "Wolf ") + name);
             }
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -91,7 +81,22 @@ namespace Autonomia
             return go.transform;
         }
 
-        static Material Fur()
+        // Project the same pixel scale onto each face, including the sides of the legs (Animals/AnimalModel uses this too).
+        internal static Mesh FurMesh(BoxMesh boxes, string name)
+        {
+            var mesh = boxes.ToMesh(name);
+            var v = mesh.vertices;
+            var uv = new Vector2[v.Length];
+            for (int i = 0; i < v.Length; i++)
+            {
+                int axis = i / 8 % 3; // BoxMesh pairs: Y, X, Z
+                uv[i] = new Vector2(axis == 1 ? v[i].z : v[i].x, axis == 0 ? v[i].z : v[i].y);
+            }
+            mesh.uv = uv;
+            return mesh;
+        }
+
+        internal static Material Fur()
         {
             var rng = new System.Random(462);
             var tex = new Texture2D(16, 16, TextureFormat.RGB24, true) { filterMode = FilterMode.Point, name = "Wildlife fur" };
@@ -105,7 +110,7 @@ namespace Autonomia
             return new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = tex };
         }
 
-        static void Box(BoxMesh m, int color, float x, float y, float z, float w, float h, float d)
+        internal static void Box(BoxMesh m, int color, float x, float y, float z, float w, float h, float d)
         {
             Vector3 center = new Vector3(x,y,z) * Unit, half = new Vector3(w,h,d) * (Unit * .5f);
             m.Add(center - half, center + half, new Color32((byte)(color >> 16), (byte)(color >> 8), (byte)color, 255));
