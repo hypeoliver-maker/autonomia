@@ -32,7 +32,7 @@ namespace Autonomia
     /// if it is a farm animal, follows berries. It steps up and down single blocks, stays out of water and cannot climb
     /// fences. The host runs it; joined games show copies.
     /// </summary>
-    public sealed class Animal : MonoBehaviour
+    public sealed class Animal : MonoBehaviour, IFarmAnimal
     {
         public static readonly List<Animal> All = new List<Animal>();
 
@@ -42,6 +42,11 @@ namespace Autonomia
         public bool Running { get; private set; }
         public bool Following { get; private set; }
         public AnimalMood Mood => mind.Mood;
+        /// <summary>Yours or wild, baby or grown (AnimalFarm; only used for goats and pigs).</summary>
+        public FarmLife Farm { get; } = new FarmLife();
+        public int FarmKind => (int)Kind;
+        public int FarmHealth { get => Health; set => Health = Mathf.Min(value, Traits.Health); }
+        public Transform Body => transform;
 
         readonly AnimalMind mind = new AnimalMind();
         AnimalModel model;
@@ -85,12 +90,12 @@ namespace Autonomia
 
         /// <summary>Distance along the ray to its (turned) hit box, or -1.</summary>
         public float RayHit(Vector3 origin, Vector3 dir) =>
-            Combat.RayBox(transform.InverseTransformPoint(origin), transform.InverseTransformDirection(dir),
+            Combat.RayBox(transform.InverseTransformPoint(origin), transform.InverseTransformVector(dir),   // Vector: babies are scaled down
                 new Vector3(-Traits.HalfWidth, 0f, -Traits.Back), new Vector3(Traits.HalfWidth, Traits.Height, Traits.Front));
 
         // ---- multiplayer --------------------------------------------------------------------------------
 
-        public int NetId;
+        public int NetId { get; set; }
         public bool Remote => path != null;
         Interp path;
 
@@ -102,8 +107,9 @@ namespace Autonomia
             return a;
         }
 
-        public void ApplyRemote(double time, Vector3 feet, float yaw, bool running, bool following, byte health)
+        public void ApplyRemote(double time, Vector3 feet, float yaw, bool running, bool following, bool baby, byte health)
         {
+            transform.localScale = Vector3.one * (baby ? 0.55f : 1f);
             path.Add(time, feet, yaw);
             Running = running;
             Following = following;
@@ -136,6 +142,8 @@ namespace Autonomia
             mind.Think(p, Traits.Scare, Traits.Farm);
             Running = mind.Mood == AnimalMood.Flee;
             Following = mind.Mood == AnimalMood.Follow;
+            if (Following) Farm.Followed(dt);
+            if (transform.localScale.x != Farm.Scale) transform.localScale = Vector3.one * Farm.Scale;
 
             Vector3 wish = Vector3.zero;
             float speed = Traits.Walk;

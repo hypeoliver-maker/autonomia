@@ -565,7 +565,8 @@ namespace Autonomia
                 yield return new WaitForSeconds(0.2f);
                 if ((chicken = C()) == null) break;
                 NetClient.SendAct(ActKind.HitMob, new Vector3Int(chicken.NetId, 1, 0), Vector3Int.zero, false);
-                yield return new WaitForSeconds(0.5f);
+                // It runs away: follow it with the eyes to where it falls.
+                for (float until = Time.time + 0.5f; Time.time < until && (chicken = C()) != null;) { lastSeen = chicken.transform.position; yield return null; }
             }
             Check((chicken = C()) == null && lastSeen != Vector3.zero, "client killed the chicken it saw");
             // The meat lands where it died (the goblin's loot may lie close by too): look there, then walk over it.
@@ -597,6 +598,25 @@ namespace Autonomia
                 yield return new WaitForSeconds(0.4f);
             }
             Check(goatId != 0 && Same() == null, "client killed the goat");
+
+            // Two pigs: the client feeds both and sees their baby.
+            Select(inv, (ushort)ItemId.Berries);
+            int berries = inv.CountOf((ushort)ItemId.Berries);
+            yield return new WaitForSeconds(0.5f);   // the host learns what is in hand
+            for (int i = 0; i < 2; i++)
+            {
+                var pig = Animal.All.Where(x => x != null && x.Remote && x.Kind == AnimalKind.Pig).OrderBy(x => x.NetId).Skip(i).FirstOrDefault();
+                if (pig == null) break;
+                gm.Player.Teleport(pig.transform.position + new Vector3(1.2f, 0.01f, 0f));
+                yield return new WaitForSeconds(0.3f);
+                NetClient.SendAct(ActKind.FeedMob, new Vector3Int(pig.NetId, 0, 0), Vector3Int.zero, false);
+                yield return new WaitForSeconds(0.3f);
+            }
+            bool Piglet() => Animal.All.Any(x => x != null && x.Remote && x.Kind == AnimalKind.Pig && x.transform.localScale.x < 0.9f);
+            yield return Until(() => Piglet() && inv.CountOf((ushort)ItemId.Berries) == berries - 2, 10f);   // they may have to walk up to each other
+            Check(Piglet(), "client fed two pigs and sees their baby");
+            Check(berries >= 2 && inv.CountOf((ushort)ItemId.Berries) == berries - 2, $"feeding took two berries ({berries} -> {inv.CountOf((ushort)ItemId.Berries)})");
+            Select(inv, (ushort)ItemId.IronSword);
         }
 
         Vector3 hostYard;
@@ -627,6 +647,9 @@ namespace Autonomia
                 testGoblin = Goblin.Spawn(GoblinKind.Warrior, c + new Vector3(5.5f, 0.01f, 0.5f));
                 Chicken.Spawn(c + new Vector3(-2.5f, 0f, 3.5f), 77);
                 Animal.Spawn(AnimalKind.Goat, c + new Vector3(-3.5f, 0f, -3.5f));
+                Animal.Spawn(AnimalKind.Pig, c + new Vector3(3.5f, 0f, -3.5f));
+                Animal.Spawn(AnimalKind.Pig, c + new Vector3(3.5f, 0f, -1.5f));
+                p.Inventory.Add(ItemStack.Of(ItemId.Berries, 6));
                 p.Inventory.Add(ItemStack.Of(ItemId.IronSword, 1));
                 Pass("host built a yard with a goblin and a chicken next to the far client");
             }

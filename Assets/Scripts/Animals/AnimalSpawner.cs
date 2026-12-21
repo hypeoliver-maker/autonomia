@@ -5,7 +5,7 @@ namespace Autonomia
 {
     /// <summary>
     /// Keeps some goats, pigs, deer and foxes on the grass around every player (on the host). Chickens have their own
-    /// spawner (NatureManager). Like the other creatures they are not saved: far from everyone they are taken away.
+    /// spawner (NatureManager). Far from everyone they are taken away, except the ones that became yours (AnimalFarm).
     /// </summary>
     public sealed class AnimalSpawner : MonoBehaviour
     {
@@ -29,7 +29,7 @@ namespace Autonomia
             for (int i = mine.Count - 1; i >= 0; i--)
             {
                 var a = mine[i];
-                if (a != null)
+                if (a != null && !a.Farm.Kept)   // yours now: AnimalFarm looks after it
                 {
                     var p = a.transform.position;
                     if (world.IsStreamed((int)p.x / Chunk.S, (int)p.z / Chunk.S) && WorldPlayers.NearestFlat(players, p) <= Despawn) continue;

@@ -8,7 +8,7 @@ namespace Autonomia
     /// <summary>
     /// -animaltest: in the built game, checks how goats, pigs, chickens, deer and foxes react to the player on a flat
     /// test yard, then that the spawner brings them. Without -nographics it also saves a picture next to the log
-    /// (-animalshot path.png). "-animaltest kinds", "yard" or "spawn" runs one part, so the three can run side by side.
+    /// (-animalshot path.png). "-animaltest kinds", "yard", "farm" or "spawn" runs one part, so they can run side by side.
     /// </summary>
     public sealed class AnimalTests : MonoBehaviour
     {
@@ -77,6 +77,7 @@ namespace Autonomia
                 yield return Hunt();
                 yield return Picture();
             }
+            if (part == "all" || part == "farm") yield return Farming(info);
             if (part == "all" || part == "spawn") yield return Spawning();
 
             gm.ExitToTitle();
@@ -174,6 +175,83 @@ namespace Autonomia
             world.BeginBatch();
             for (int x = -3; x <= 3; x++) for (int z = 7; z <= 13; z++) world.SetBlock(X + x, Y, Z + z, BlockType.Air);
             world.EndBatch();
+        }
+
+        static List<IFarmAnimal> Mine() => AnimalFarm.Living().FindAll(a => a.Farm.Kept);
+
+        // Feeding, a baby for each farm kind, then: put away when far, back when near, and back after leaving the world.
+        IEnumerator Farming(WorldInfo info)
+        {
+            Hold(ItemId.Berries);
+            Stand(0, 0);
+            foreach (int kind in new[] { (int)AnimalKind.Goat, (int)AnimalKind.Pig, AnimalFarm.ChickenKind })
+            {
+                IFarmAnimal New(float x) => kind == AnimalFarm.ChickenKind ? Chicken.Spawn(At(x, 3), 4) : (IFarmAnimal)Animal.Spawn((AnimalKind)kind, At(x, 3));
+                IFarmAnimal a = New(-1), b = New(1);
+                yield return new WaitForSeconds(0.5f);
+                int before = AnimalFarm.Living().Count;
+                bool first = AnimalFarm.Feed(a, out _), again = AnimalFarm.Feed(a, out _), second = AnimalFarm.Feed(b, out string said);
+                yield return new WaitForSeconds(0.3f);
+                var baby = AnimalFarm.Living().Find(x => x.FarmKind == kind && x.Farm.Baby);
+                Check(first && !again && second && AnimalFarm.Living().Count == before + 1 && baby != null && baby.Body.localScale.x < 0.6f, $"two fed animals have one small baby ({said})");
+                Check(!AnimalFarm.Feed(a, out _) && baby != null && !AnimalFarm.Feed(baby, out _), "parents need a rest and a baby can't breed");
+            }
+            float t = Mine().Find(x => x.Farm.Baby).RayHit(Mine().Find(x => x.Farm.Baby).Body.position + new Vector3(0f, 0.3f, -3f), Vector3.forward);
+            Check(t > 2f && t < 3.2f, $"you can aim at a baby ({t:0.00})");
+            Check(Mine().Count == 9, $"all nine are yours ({Mine().Count})");
+            var led = Animal.Spawn(AnimalKind.Goat, At(0, 6));
+            var wild = Animal.Spawn(AnimalKind.Goat, At(20, 20));
+            yield return new WaitForSeconds(9.5f);
+            Check(led.Farm.Kept && !wild.Farm.Kept, "a goat led by berries for a while becomes yours, one that never met you doesn't");
+            Remove(led); Remove(wild);
+
+            // Fed too far apart: nothing yet, until they come together.
+            IFarmAnimal p1 = Animal.Spawn(AnimalKind.Pig, At(-6, 4)), p2 = Animal.Spawn(AnimalKind.Pig, At(6, 4));
+            int count = AnimalFarm.Living().Count;
+            bool fed = AnimalFarm.Feed(p1, out _) && AnimalFarm.Feed(p2, out _);
+            yield return new WaitForSeconds(0.7f);
+            bool none = AnimalFarm.Living().Count == count;
+            yield return new WaitForSeconds(7f);
+            var late = AnimalFarm.Living().FindAll(x => x.FarmKind == (int)AnimalKind.Pig && x.Farm.Baby);
+            Check(fed && none && late.Count == 2, $"two fed far apart have their baby once they meet ({late.Count})");
+            Remove((Component)p1); Remove((Component)p2);
+            if (late.Count > 1) Remove((Component)late[1]);
+
+            // Far away and back.
+            Hold(ItemId.None);
+            gm.SetDevMode(true);
+            gm.Player.Teleport(At(300, 0));
+            yield return new WaitForSeconds(2f);
+            Check(Mine().Count == 0, $"far away they are put away ({Mine().Count} left)");
+            gm.SaveNow(false);
+            Check(info.Data.animals.Count == 9, $"and still saved ({info.Data.animals.Count})");
+            Stand(0, -12);
+            yield return new WaitForSeconds(2f);
+            Check(Mine().Count == 9, $"near again they are back ({Mine().Count})");
+
+            // Leave the world and read it from disk, as after a restart.
+            Mine()[0].FarmHealth = 4;
+            gm.ExitToTitle();
+            yield return null;
+            yield return null;
+            Check(AnimalFarm.Living().Count == 0, "leaving takes them away");
+            gm.OpenWorld(SaveSystem.List().Find(w => w.Folder == info.Folder));
+            gm.SaveNow(false);   // saving before the farm has even looked must not lose them
+            yield return new WaitForSeconds(3f);
+            var back = Mine();
+            bool onGround = back.TrueForAll(x => Mathf.Abs(x.Body.position.y - Y) < 0.1f);
+            Check(back.Count == 9 && back.FindAll(x => x.Farm.Baby).Count == 3 && onGround, $"after opening the world again all nine are there, three of them babies ({back.Count}, {back.FindAll(x => x.Farm.Baby).Count})");
+            Check(back.Exists(x => x.FarmHealth == 4), "a hurt one is still hurt");
+
+            SharedClock.Seconds += AnimalFarm.GrowSeconds + 1;
+            yield return new WaitForSeconds(0.5f);
+            Check(back.TrueForAll(x => !x.Farm.Baby && x.Body.localScale.x == 1f), "babies grow up");
+            var pig = back.Find(x => x.FarmKind == (int)AnimalKind.Pig);
+            Check(AnimalFarm.Feed(pig, out _), "and rested ones can be fed again");
+            ((Animal)pig).Hurt(100);
+            gm.SaveNow(false);
+            Check(gm.CurrentWorld.Data.animals.Count == 8, $"a dead one is not saved ({gm.CurrentWorld.Data.animals.Count})");
+            foreach (var a in Mine()) Remove((Component)a);
         }
 
         // Chases a deer at sprint speed across the yard, then looks at the hit box, damage and meat.

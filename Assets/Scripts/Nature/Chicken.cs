@@ -8,7 +8,7 @@ namespace Autonomia
     /// Chicken.Spawn(position). Standalone: it does not depend on the voxel world. It snaps to the
     /// ground if there is a collider below it; otherwise it keeps its starting height.
     /// </summary>
-    public class Chicken : MonoBehaviour
+    public class Chicken : MonoBehaviour, IFarmAnimal
     {
         public float wanderRadius = 6f;
         public float walkSpeed = 1.1f;
@@ -38,6 +38,20 @@ namespace Autonomia
         public static readonly System.Collections.Generic.List<Chicken> All = new System.Collections.Generic.List<Chicken>();
         int hits = 2;
 
+        /// <summary>Yours or wild, baby or grown (Assets/Scripts/Animals/AnimalFarm.cs).</summary>
+        public FarmLife Farm { get; } = new FarmLife();
+        public int FarmKind => AnimalFarm.ChickenKind;
+        public int FarmHealth { get => hits; set => hits = Mathf.Min(value, 2); }
+        public Transform Body => transform;
+
+        /// <summary>Distance along the ray to it (a ball around its body), or -1.</summary>
+        public float RayHit(Vector3 origin, Vector3 dir)
+        {
+            Vector3 centre = transform.position + Vector3.up * 0.35f;
+            float t = Vector3.Dot(centre - origin, dir);
+            return t >= 0f && (origin + dir * t - centre).sqrMagnitude <= 0.45f * 0.45f ? t : -1f;
+        }
+
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
@@ -57,7 +71,7 @@ namespace Autonomia
         // The host runs every chicken; a joined game has mirrors drawn where the host says (Interp), walking when it walks.
 
         /// <summary>The host's number for this chicken (0 until it is first sent to a friend).</summary>
-        public int NetId;
+        public int NetId { get; set; }
         /// <summary>A joined game's copy of a chicken the host runs.</summary>
         public bool Remote { get; private set; }
         public bool Walking => walking;
@@ -73,8 +87,9 @@ namespace Autonomia
         }
 
         /// <summary>A joined game: the host's state of this chicken at host time t.</summary>
-        public void ApplyRemote(double t, Vector3 pos, float yaw, bool isWalking)
+        public void ApplyRemote(double t, Vector3 pos, float yaw, bool isWalking, bool baby)
         {
+            transform.localScale = Vector3.one * (baby ? 0.55f : 1f);
             path.Add(t, pos, yaw);
             if (isWalking != walking) { walking = isWalking; pecking = false; }
         }
@@ -181,6 +196,8 @@ namespace Autonomia
             if (rng == null) return;
             if (Remote) { UpdateRemote(); return; }
             mind.Think(transform.position, scareRange, true);
+            if (mind.Mood == AnimalMood.Follow) Farm.Followed(Time.deltaTime);
+            if (transform.localScale.x != Farm.Scale) transform.localScale = Vector3.one * Farm.Scale;
             if (mind.Mood != AnimalMood.Calm) { React(); Animate(); lastMood = mind.Mood; return; }
             if (lastMood != AnimalMood.Calm) { home = transform.position; lastMood = AnimalMood.Calm; StartIdle(); }   // it lives here now
             timer -= Time.deltaTime;

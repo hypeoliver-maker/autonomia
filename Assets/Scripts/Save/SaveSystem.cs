@@ -33,6 +33,7 @@ namespace Autonomia
         public float goblinClock;          // seconds of play, for refilling those camps slowly
         public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
+        public List<AnimalSave> animals;   // your goats, pigs and chickens (Animals/AnimalFarm.cs)
     }
 
     /// <summary>Old saves contain edits but no terrain snapshots. Freeze the choice
@@ -174,6 +175,7 @@ namespace Autonomia
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
             d.liquidQueue = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportQueue() : null;
             MapSystem.Instance?.Export(d);
+            AnimalFarm.Instance?.Export(info);
             NetServer.Instance?.StoreAll(d);   // friends who are connected right now (the ones who left were stored then)
             d.worldSeconds = SharedClock.Seconds;
             string path = FileOf(info.Folder), tmp = path + ".tmp";

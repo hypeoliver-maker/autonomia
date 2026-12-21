@@ -395,8 +395,8 @@ namespace Autonomia
                 }
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f);
                 else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, (flags & 1) != 0, health, fuse);
-                else if (m is Animal beast) beast.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, health);
-                else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0);
+                else if (m is Animal beast) beast.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health);
+                else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 4) != 0);
             }
             // Out of range, despawned or killed on the host: gone here too.
             mobsGone.Clear();

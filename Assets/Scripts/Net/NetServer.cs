@@ -157,6 +157,7 @@ namespace Autonomia
             d.worldSeconds = SharedClock.Seconds;
             // The map, home, waypoints and pending items are the host's own.
             d.mapSeen = null; d.waypoints = null; d.hasHome = false; d.pendingReturns = null; d.players = null;
+            d.animals = null;   // creatures arrive as mobs
 
             byte[] packed = NetIO.Gzip(Encoding.UTF8.GetBytes(JsonUtility.ToJson(d)));
             const int Part = 48 * 1024;
@@ -498,7 +499,7 @@ namespace Autonomia
                             w.Write(beast.NetId);
                             w.Write((byte)(MobAnimal + (int)beast.Kind));
                             w.Write(t.position); w.Write(t.eulerAngles.y);
-                            w.Write((byte)((beast.Running ? 1 : 0) | (beast.Following ? 2 : 0)));
+                            w.Write((byte)((beast.Running ? 1 : 0) | (beast.Following ? 2 : 0) | (beast.Farm.Baby ? 4 : 0)));
                             w.Write((byte)beast.Health); w.Write((byte)255);
                         }
                         else
@@ -508,7 +509,7 @@ namespace Autonomia
                             w.Write(c.NetId);
                             w.Write(MobChicken);
                             w.Write(t.position); w.Write(t.eulerAngles.y);
-                            w.Write((byte)(c.Walking ? 1 : 0));
+                            w.Write((byte)((c.Walking ? 1 : 0) | (c.Farm.Baby ? 4 : 0)));
                             w.Write((byte)0); w.Write((byte)255);
                         }
                     }
