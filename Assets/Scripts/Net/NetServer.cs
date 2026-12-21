@@ -457,6 +457,11 @@ namespace Autonomia
                     float d = (animal.transform.position - p.Position).sqrMagnitude;
                     if (d <= MobRange * MobRange) mobBuffer.Add((d, animal));
                 }
+                foreach (var nest in SpiderNestView.All)
+                {
+                    float d = (nest.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, nest));
+                }
                 if (mobBuffer.Count > MobsPerMessage) { mobBuffer.Sort((a, b) => a.d.CompareTo(b.d)); mobBuffer.RemoveRange(MobsPerMessage, mobBuffer.Count - MobsPerMessage); }
                 Send(p.ClientId, Msg.Mobs, w =>
                 {
@@ -475,12 +480,29 @@ namespace Autonomia
                             w.Write((byte)Mathf.Clamp(g.Health, 0, 255));
                             w.Write((byte)(g.Fuse < 0f ? 255 : Mathf.Clamp(Mathf.RoundToInt(g.Fuse * 100f), 0, 254)));
                         }
+                        else if (m is SpiderNestView nest)
+                        {
+                            if (nest.NetId == 0) nest.NetId = nextMobId++;
+                            w.Write(nest.NetId);
+                            w.Write(MobNest);
+                            w.Write(t.position); w.Write(0f);
+                            w.Write((byte)0); w.Write((byte)0); w.Write((byte)0);
+                        }
+                        else if (m is WildAnimal spider && spider.Spider != SpiderKind.None)
+                        {
+                            if (spider.NetId == 0) spider.NetId = nextMobId++;
+                            w.Write(spider.NetId);
+                            w.Write(spider.Spider == SpiderKind.Weaver ? MobWeaver : MobHunter);
+                            w.Write(t.position); w.Write(NetIO.PackTurn(t.rotation));   // in place of the yaw: it may hang from a roof
+                            w.Write((byte)((spider.Running ? 1 : 0) | (spider.Flying ? 2 : 0) | (spider.Rearing ? 4 : 0)));
+                            w.Write((byte)spider.Health);
+                            w.Write((byte)Mathf.RoundToInt(spider.Attack * 255f));
+                        }
                         else if (m is WildAnimal animal)
                         {
                             if (animal.NetId == 0) animal.NetId = nextMobId++;
                             w.Write(animal.NetId);
-                            w.Write(animal.Spider == SpiderKind.Weaver ? MobWeaver :
-                                animal.Spider == SpiderKind.Hunter ? MobHunter : animal.Bear ? MobBear : MobWolf);
+                            w.Write(animal.Bear ? MobBear : MobWolf);
                             w.Write(t.position); w.Write(t.eulerAngles.y);
                             w.Write((byte)(animal.Running ? 1 : 0));
                             w.Write((byte)animal.Health);
@@ -502,8 +524,8 @@ namespace Autonomia
         }
 
         public const byte MobChicken = 10;   // lower values reserved for goblins
-        public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14;
-        public const MobEv WebShot = (MobEv)4;
+        public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14, MobNest = 15;
+        public const MobEv WebShot = (MobEv)4, SpiderVoice = (MobEv)5;
 
 
 

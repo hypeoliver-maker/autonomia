@@ -9,7 +9,7 @@ namespace Autonomia
     /// </summary>
     public sealed class Interp
     {
-        struct Point { public double t; public Vector3 pos; public float yaw; }
+        struct Point { public double t; public Vector3 pos; public float yaw; public Quaternion turn; }
 
         const int Size = 16;
         readonly Point[] buf = new Point[Size];
@@ -21,7 +21,10 @@ namespace Autonomia
         public double NewestTime => count == 0 ? 0 : buf[newest].t;
 
         /// <summary>Adds the host's position at host time t. Older or repeated times are ignored.</summary>
-        public void Add(double t, Vector3 pos, float yaw = 0f)
+        public void Add(double t, Vector3 pos, float yaw = 0f) => Add(t, pos, yaw, Quaternion.identity);
+
+        /// <summary>The same for things that turn every way (spiders on walls).</summary>
+        public void Add(double t, Vector3 pos, float yaw, Quaternion turn)
         {
             if (count > 0)
             {
@@ -29,25 +32,27 @@ namespace Autonomia
                 if (t <= last.t) return;
                 // After a quiet spell (a drop lying still is not resent) the thing starts moving from where it lay,
                 // not in a slow slide that began at the last update seconds ago.
-                if (t - last.t > 0.3) Push(t - 0.1, last.pos, last.yaw);
+                if (t - last.t > 0.3) Push(t - 0.1, last.pos, last.yaw, last.turn);
             }
-            Push(t, pos, yaw);
+            Push(t, pos, yaw, turn);
         }
 
-        void Push(double t, Vector3 pos, float yaw)
+        void Push(double t, Vector3 pos, float yaw, Quaternion turn)
         {
             newest = (newest + 1) % Size;
-            buf[newest] = new Point { t = t, pos = pos, yaw = yaw };
+            buf[newest] = new Point { t = t, pos = pos, yaw = yaw, turn = turn };
             if (count < Size) count++;
         }
 
         /// <summary>Where it is at host time t (held at the oldest or newest update outside the stored range).</summary>
-        public void Sample(double t, out Vector3 pos, out float yaw)
+        public void Sample(double t, out Vector3 pos, out float yaw) => Sample(t, out pos, out yaw, out _);
+
+        public void Sample(double t, out Vector3 pos, out float yaw, out Quaternion turn)
         {
-            pos = Vector3.zero; yaw = 0f;
+            pos = Vector3.zero; yaw = 0f; turn = Quaternion.identity;
             if (count == 0) return;
             var after = buf[newest];
-            if (t >= after.t) { pos = after.pos; yaw = after.yaw; return; }
+            if (t >= after.t) { pos = after.pos; yaw = after.yaw; turn = after.turn; return; }
             for (int i = 1; i < count; i++)
             {
                 var before = buf[(newest - i + Size) % Size];
@@ -58,11 +63,12 @@ namespace Autonomia
                     if ((after.pos - before.pos).sqrMagnitude > 64f) k = 1f;
                     pos = Vector3.LerpUnclamped(before.pos, after.pos, k);
                     yaw = Mathf.LerpAngle(before.yaw, after.yaw, k);
+                    turn = Quaternion.Slerp(before.turn, after.turn, k);
                     return;
                 }
                 after = before;
             }
-            pos = after.pos; yaw = after.yaw;   // older than everything stored
+            pos = after.pos; yaw = after.yaw; turn = after.turn;   // older than everything stored
         }
     }
 }
