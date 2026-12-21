@@ -17,11 +17,13 @@ namespace Autonomia
         readonly Dictionary<int, PlacedDungeon> active = new Dictionary<int, PlacedDungeon>();
         readonly HashSet<int> chickensOut = new HashSet<int>();
 
+        readonly TierTwoMines mines;
         public DungeonSites(SaveData save, WorldSites sites)
         {
             data = save;
             owner = sites;
             placed = new HashSet<int>(data.dungeonSites ??= new List<int>());
+            mines = new TierTwoMines(data, placed);
         }
 
         /// <summary>Stamps this chunk's dungeon, if it has one. Only untouched chunks, or ones the save already knows.</summary>
@@ -33,6 +35,21 @@ namespace Autonomia
             var bp = DungeonPlacer.Blueprint(pick);
             if (!DungeonPlacer.TryStamp(c, bp, out var site)) return false;
             owner.Guards.Register(key, site.Kind, new BoundsInt(site.Origin, bp.Size), site.Guards, true);
+            Register(key, site);
+            return true;
+        }
+
+        // A mine can share a column with an older surface or soft-stone site.
+        internal void StampMine(Chunk c, int key)
+        {
+            var site = mines.Stamp(c);
+            if (site == null) return;
+            owner.Guards.Register(~key, site.Kind, new BoundsInt(c.X * Chunk.S, site.Origin.y - 6, c.Z * Chunk.S, Chunk.S, 16, Chunk.S), site.Guards, true);
+            Register(~key, site);
+        }
+
+        void Register(int key, PlacedDungeon site)
+        {
             if (placed.Add(key))
             {
                 data.dungeonSites.Add(key);
@@ -40,11 +57,15 @@ namespace Autonomia
                 if (machines != null) foreach (var (pos, loot) in site.Crates) machines.SeedCrate(pos, loot);
             }
             active[key] = site;
-            owner.Lamps[key] = site.Lamps;
-            return true;
+            if (key < 0 && owner.Lamps.TryGetValue(~key, out var lamps)) lamps.AddRange(site.Lamps);
+            else owner.Lamps[key < 0 ? ~key : key] = site.Lamps;
         }
 
-        public void Unload(int key) => active.Remove(key);
+        public void Unload(int key)
+        {
+            active.Remove(key);
+            active.Remove(~key);
+        }
 
         /// <summary>Where the loaded dungeons are (for the map or debugging).</summary>
         public IEnumerable<PlacedDungeon> Loaded => active.Values;
