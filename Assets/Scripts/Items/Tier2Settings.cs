@@ -16,16 +16,20 @@ namespace Autonomia
         public static float Tier1ToolSlowdown = 25f;
 
         // ---- underground oil lake (World/OilLakes.cs) ---------------------------------------------------
-        /// <summary>The world is cut into squares this many blocks wide; each holds at most one oil lake.</summary>
+        // A big domed cavern with a lake of oil on its floor, hidden off the side of an ordinary regular-stone cave: a
+        // winding passage, a few seconds long, leads from the cave into it (Oliver, 21 Dec 2026).
+        /// <summary>The world is cut into squares this many blocks wide; each holds at most one oil lake (at least 144).</summary>
         public static int OilLakeCell = 200;
-        /// <summary>Chance a square holds a lake (0.5 with 200-block squares: about one lake per 200 chunks).</summary>
-        public static float OilLakeChance = 0.5f;
+        /// <summary>Chance a square holds a lake: 0.3 with 200-block squares is about one lake per 330 chunks (one in a 365 x 365 block area). Every lake finds a cave to hang off.</summary>
+        public static float OilLakeChance = 0.3f;
         /// <summary>Oil blocks in a lake, about (each block is one pumpable source of Machines.SourceLitres litres).</summary>
-        public static int OilLakeBlocks = 500;
+        public static int OilLakeBlocks = 1200;
         /// <summary>Oil depth in the middle of a lake (it gets shallower towards the shore).</summary>
-        public static int OilLakeDepth = 4;
-        /// <summary>Blocks of air over the oil in the middle (a low cave roof; 0 = the oil fills the hollow to the top).</summary>
-        public static int OilLakeHeadroom = 3;
+        public static int OilLakeDepth = 5;
+        /// <summary>Blocks of air over the oil in the middle of the cavern (the height of its dome).</summary>
+        public static int OilLakeCavernHeight = 14;
+        /// <summary>Length of the winding passage from the cave to the lake cavern, in blocks (4.5 blocks a second walking: 24 is about 5 seconds).</summary>
+        public static int OilLakePassage = 24;
 
         // ---- beacon (Machines/GroundPump.cs, Lighting/LightSystem.cs) ------------------------------------
         /// <summary>How far up the beacon's red line reaches, in blocks. It passes through blocks.</summary>
