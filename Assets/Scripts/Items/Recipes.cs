@@ -114,6 +114,16 @@ namespace Autonomia
             Shaped(1, I(ItemId.IndustrialDrill), 1, new[] { "CCC", ".D.", ".A." },
                 'C', I(ItemId.Cobaltine), 'D', I(ItemId.BasicDrill), 'A', I(ItemId.AdvancedCircuit));
 
+            // ---- tier 3 (Tier3/, numbers in Tier3/Tier3Settings.cs) ----
+            // The Voltite drill is built from Voltite the way the industrial drill is built from cobaltine: 3 Voltite on top.
+            // PLACEHOLDER (only the Voltite is decided): the industrial drill in the middle and an industrial electronic circuit below.
+            Shaped(3, I(ItemId.VoltiteDrill), 1, new[] { "VVV", ".D.", ".E." },
+                'V', I(ItemId.Voltite), 'D', I(ItemId.IndustrialDrill), 'E', I(ItemId.IndustrialCircuit));
+            // PLACEHOLDER (only "oil and a casing" is decided): gasoline (the refinery makes it from pumped oil) on a machine casing
+            // makes 2 charges, so the tier 2 pump and refinery feed tier 3.
+            Shaped(3, I(ItemId.ExplosiveCharge), Tier3Settings.ChargesPerCraft, new[] { "G", "C" },
+                'G', I(ItemId.Gasoline), 'C', I(ItemId.MachineCasing));
+
             // Pipes (Machines/ItemTransport.cs, FluidTransport.cs): cheap, so long runs are easy to build.
             Shaped(1, B(BlockType.TransportPipe), 4, new[] { "IGI" }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass));
             // Waterproof pipe (the block is FluidPipe): an item pipe sealed with cactus substance from the desert. Only these carry liquids.
@@ -299,7 +309,7 @@ namespace Autonomia
             float charge = 0f;
             for (int i = 0; i < grid.Length; i++)
             {
-                if (grid[i].id == I(ItemId.BasicDrill)) charge = grid[i].ChargeWh;
+                if (grid[i].id == I(ItemId.BasicDrill) || grid[i].id == I(ItemId.IndustrialDrill)) charge = grid[i].ChargeWh;   // a drill built from a drill keeps its charge
                 if (grid[i].IsEmpty) continue;
                 if (ItemInfo.IsCraftingTool(grid[i].id))   // flint knife and saw: wear instead of being used up
                 {
@@ -309,7 +319,7 @@ namespace Autonomia
             }
             if (held.IsEmpty) held = ItemStack.Of(recipe.Output, recipe.Count);
             else held.count += recipe.Count;
-            if (held.id == I(ItemId.IndustrialDrill)) held.ChargeWh = charge;
+            if (held.id == I(ItemId.IndustrialDrill) || held.id == I(ItemId.VoltiteDrill)) held.ChargeWh = charge;
             return true;
         }
 

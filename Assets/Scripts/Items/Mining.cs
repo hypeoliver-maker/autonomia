@@ -96,17 +96,24 @@ namespace Autonomia
             var tool = ItemInfo.Tool(held);
             int tier = ItemInfo.ToolTier(held);
             if (tool == ToolKind.Drill) { seconds = 0.06f; return true; }
+            // Tier 3 (Oliver, 21 Dec 2026): no pickaxe or drill digs Voltite. An explosive charge blows it free (Tier3/ExplosiveCharge.cs).
+            if (b == BlockType.Voltite) { why = "Too hard for any tool: blast it free with an explosive charge"; return false; }
             if (BlockInfo.IsLog(b) && tool != ToolKind.Axe) { why = "Too tough: needs an axe"; return false; }
 
             if (ItemInfo.IsPoweredTool(held))
             {
-                if (b == BlockType.HardStone || b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
+                if (b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
+                // The hard stone layer is tier 3: only the Voltite drill digs it (the iron pickaxe still can, very slowly).
+                if (b == BlockType.HardStone && tier < 3) { why = "Too hard: needs a Voltite drill"; return false; }
                 if (tier < 2 && BlockInfo.IsTier2Rock(b))   // regular stone and every tier 2 ore
                 {
                     why = "Requires an industrial drill";
                     return false;
                 }
-                if (NeedsPickaxe(b) || IsMachine(b)) seconds = b == BlockType.Stone ? 1.4f : seconds / (tier == 2 ? 3f : 1.9f);
+                if (NeedsPickaxe(b) || IsMachine(b))
+                    seconds = b == BlockType.HardStone ? Tier3Settings.DrillHardStoneSeconds
+                            : b == BlockType.Stone ? (tier >= 3 ? Tier3Settings.DrillStoneSeconds : 1.4f)
+                            : seconds / (tier >= 3 ? 4f : tier == 2 ? 3f : 1.9f);
                 return true;
             }
 
@@ -176,6 +183,7 @@ namespace Autonomia
                 case BlockType.CobaltineOre: drops.Add(ItemStack.Of(ItemId.Cobaltine, yield)); return;
                 case BlockType.RubyOre: drops.Add(ItemStack.Of(ItemId.Ruby)); return;   // a gem: no smelting
                 case BlockType.SapphireOre: drops.Add(ItemStack.Of(ItemId.Sapphire)); return;   // a gem, like ruby
+                case BlockType.Voltite: drops.Add(ItemStack.Of(ItemId.Voltite)); return;     // freed by a charge (Tier3/ExplosiveCharge.cs)
                 case BlockType.BeaconLit: drops.Add(ItemStack.Of(BlockType.Beacon)); return;
                 case BlockType.PumpPipe: return;   // part of the pump: it lays its own pipe
             }

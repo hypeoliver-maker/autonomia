@@ -153,6 +153,9 @@ namespace Autonomia
         IndustrialMacerator = 131,          // twice the power draw of the macerator, and twice as fast
         LargeCraftingTable = 132,           // the crafting table with a 4 x 4 grid
         AutoCraftingTable = 133,            // a copy of the crafting table (3 x 3) for now; the automatic part is not made yet
+        // Tier 3 (Tier3/, numbers in Tier3/Tier3Settings.cs and Resources/OreSettings.asset): a white crystal deep in the
+        // regular stone that glows a little. No tool mines it: an explosive charge blows it free.
+        Voltite = 134,
     }
 
     public static class BlockInfo
@@ -187,7 +190,9 @@ namespace Autonomia
         public const int CrateTileStart = Tier2TileStart + Tier2Tiles;
         /// <summary>Grid monitor (World/MachinePanels.cs, design 105): lid, side, front, after the crates.</summary>
         public const int MonitorTileStart = CrateTileStart + 6;
-        public const int TileCount = MonitorTileStart + 3; // crates: lid and reinforced face per tier; then the grid monitor
+        /// <summary>Voltite: white crystals in dark rock (Tier3/VoltiteArt.cs), after the grid monitor.</summary>
+        public const int VoltiteTile = MonitorTileStart + 3;
+        public const int TileCount = VoltiteTile + 1; // crates: lid and reinforced face per tier; then the grid monitor and Voltite
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -305,6 +310,7 @@ namespace Autonomia
                 case BlockType.TinOreT2: case BlockType.RubyOreT2: return Tier2TileStart + (type - BlockType.CoalOreT2);
                 case BlockType.BauxiteOre: return BauxiteTile;
                 case BlockType.SapphireOre: return SapphireTile;
+                case BlockType.Voltite: return VoltiteTile;
                 case BlockType.Beacon: case BlockType.BeaconLit: return BeaconTile;
                 case BlockType.GroundPump: return face == 0 ? PumpTopTile : MachinePanels.Face(6, face);
                 case BlockType.PumpPipe: return face < 2 ? PumpPipeEndTile : PumpPipeTile;
@@ -382,7 +388,7 @@ namespace Autonomia
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
         /// <summary>Any ore block, normal or rich.</summary>
         public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type) || type == BlockType.RubyOre ||
-                                                    (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre);
+                                                    (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) || type == BlockType.Voltite;
 
         /// <summary>The tier 1 ore a tier 2 variant stands for (coal ore in regular stone -> coal ore), for drops. Anything else as it is.</summary>
         public static BlockType Tier1Of(BlockType type)
@@ -406,7 +412,8 @@ namespace Autonomia
         {
             type = BaseOre(type);
             return type == BlockType.Stone || type == BlockType.OilStone || type == BlockType.ZincOre || type == BlockType.NickelOre ||
-                   type == BlockType.GoldOre || (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre);
+                   type == BlockType.GoldOre || (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) ||
+                   type == BlockType.Voltite;   // it lies in regular stone, but no tool digs it (Items/Mining.cs)
         }
 
         /// <summary>The one-per-vein rich ore blocks.</summary>
@@ -423,7 +430,8 @@ namespace Autonomia
         public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava || type == BlockType.Oil;
 
         /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
-        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type) || IsBeacon(type);
+        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type) || IsBeacon(type) ||
+                                                    type == BlockType.Voltite;   // seen from far in a dark tunnel (Tier3/VoltiteGlow.cs adds its faint light)
 
         /// <summary>Marble, sandstone, basalt and everything cut from them.</summary>
         public static bool IsBuildingStone(BlockType type) => (type >= BlockType.Marble && type <= BlockType.ChiseledSandstone) || IsBasalt(type);

@@ -21,7 +21,7 @@ namespace Autonomia
         const float Wide3x3Time = 1.6f, Tunnel3x4Time = 2.0f;
 
         public static bool IsDrill(ushort id) =>
-            id == (ushort)ItemId.BasicDrill || id == (ushort)ItemId.IndustrialDrill || id == (ushort)ItemId.QuantumDrill;
+            id == (ushort)ItemId.BasicDrill || id == (ushort)ItemId.IndustrialDrill || id == (ushort)ItemId.VoltiteDrill || id == (ushort)ItemId.QuantumDrill;
 
         public static void Cycle() { Current = (DrillMode)(((int)Current + 1) % 3); PlayerPrefs.SetInt("Autonomia.DrillMode", (int)Current); }
 

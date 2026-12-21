@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)7787 : (ushort)7777;
-        public const string Version = "mp8";   // host and client must match (change when the protocol changes)
+        public const string Version = "mp12";  // host and client must match (change when the protocol changes). mp12: tier 3 without the canister (mp10 is the live game of 21 Dec 2026)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>

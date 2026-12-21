@@ -708,6 +708,13 @@ namespace Autonomia
                 }
                 return true;
             }
+            // Tier 3: an explosive charge right-clicked against Voltite goes off at once (Tier3/ExplosiveCharge.cs).
+            if (held == (ushort)ItemId.ExplosiveCharge && type == BlockType.Voltite)
+            {
+                pebbleClick = true;
+                PlaceCharge(world, cell);
+                return true;
+            }
             if (type == BlockType.Anvil) { UseAnvil(cell,false); return true; }
             if (type == BlockType.Crank && Machines.Instance != null) { UseCrank(cell); return true; }
             if (!Dev && BlockInfo.IsPebble(type))
@@ -815,7 +822,46 @@ namespace Autonomia
                 SwingTimer = 0.25f;
                 return true;
             }
+            if (held == (ushort)ItemId.ExplosiveCharge) { Message("An explosive charge only works against Voltite"); return true; }
             return UseItemInAir();
+        }
+
+        /// <summary>
+        /// Tier 3: the explosive charge in hand goes off against the Voltite block 'cell' (Tier3/ExplosiveCharge.cs). The host
+        /// does it, also for a friend (RunRemote): what it frees goes into the inventory of whoever placed the charge, and what
+        /// does not fit drops at their feet. Dev mode keeps the charge but still gets the Voltite.
+        /// </summary>
+        void PlaceCharge(VoxelWorld world, Vector3Int cell)
+        {
+            var drops = new List<ItemStack>();
+            var removed = new List<(Vector3Int at, BlockType was)>();
+            if (ExplosiveCharge.Detonate(world, cell, drops, removed) == 0) return;
+            if (!Dev) gm.Inventory.TakeSelected();
+            ExplosiveCharge.Effects(cell, removed);
+            int voltite = 0;
+            var left = new List<ItemStack>();
+            foreach (var d in drops)
+            {
+                if (d.id == (ushort)ItemId.Voltite) voltite += d.count;
+                int rest = gm.Inventory.Add(d);
+                if (rest > 0) { var s = d; s.count = rest; left.Add(s); }
+            }
+            var feet = gm.ActingRemote ? gm.Acting.Position : transform.position;
+            if (left.Count > 0) DroppedItems.SpawnAll(left, feet + Vector3.up * 0.4f);
+            if (voltite > 0) gm.ShowToast(voltite == 1 ? "Blasted free: 1 Voltite" : $"Blasted free: {voltite} Voltite");
+            SwingTimer = 0.25f;
+        }
+
+        /// <summary>Tests (Tier3/Tier3GameTest.cs): a right click on 'cell' from 'before', as the local player.</summary>
+        internal bool TestUse(Vector3Int cell, Vector3Int before) => Use(VoxelWorld.Instance, cell, before);
+
+        /// <summary>Tests (Tier3/Tier3GameTest.cs): one frame of holding the left button on 'cell' (true once it is broken).</summary>
+        internal bool TestHoldBreak(Vector3Int cell)
+        {
+            var world = VoxelWorld.Instance;
+            breakNormal = Vector3Int.up;
+            HoldBreak(world, cell);
+            return world.GetBlock(cell.x, cell.y, cell.z) == BlockType.Air;
         }
 
         /// <summary>Things you can do with the item in hand without a block: eat, read the book.</summary>

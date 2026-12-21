@@ -249,7 +249,17 @@ namespace Autonomia
             T2("Bauxite: long ribbons next to lava", BlockType.BauxiteOre, BlockType.IronOre, VeinShape.Ribbon, 6, 14, 10f, 12, 233, LavaRule.Near, 0f, 1.55f),
             T2("Gold: rare, 2-4 a vein",       BlockType.GoldOre,     BlockType.CopperOre, VeinShape.Lump,   2, 4,  3f,   6, 234),
             T2("Sapphire: in the wall beside lava", BlockType.SapphireOre, BlockType.RubyOre, VeinShape.Lump, 2, 4, 3f, 6, 235, LavaRule.Wall, 0f, 1.45f),
+
+            // ---- tier 3 gate (Oliver, 21 Dec 2026): Voltite deep in the regular stone, like cobaltine deep in the soft stone. ----
+            // Veins of 2-4, only in the lower half of the regular stone, strip mining only (never touching cave air or liquid),
+            // rarer than cobaltine (1.2 veins a chunk against cobaltine's 4.03, same vein sizes). Only an explosive charge frees it.
+            new OreEntry { Note = "Voltite: strip mining only, lower half of regular stone, rarer than cobaltine", Ore = BlockType.Voltite, Layer = StoneLayer.Regular,
+                           Shape = VeinShape.Lump, VeinsPerChunk = VoltiteVeins, MinSize = 2, MaxSize = 4, AverageSize = 3f, MinY = 1, MaxY = 560, NoiseId = 236,
+                           StripMineOnly = true, DepthByLayer = true, LayerFrom = 0f, LayerTo = 0.5f },
         };
+
+        /// <summary>Voltite veins per chunk (Oliver: a rare find, rarer than cobaltine).</summary>
+        const float VoltiteVeins = 1.2f;
 
         /// <summary>A tier 2 entry: the whole regular stone layer, veins from the Tier 2 rates share of the tier 1 ore 'rateOf'.</summary>
         static OreEntry T2(string note, BlockType ore, BlockType rateOf, VeinShape shape, int min, int max, float avg, int ribbon, uint noise,
