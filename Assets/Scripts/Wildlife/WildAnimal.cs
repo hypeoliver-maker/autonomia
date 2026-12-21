@@ -69,6 +69,7 @@ namespace Autonomia
         SpiderModel spiderModel;
         public SpiderKind Spider { get; private set; }
         bool Weaver => Spider == SpiderKind.Weaver;
+        int MeleeDamage => Bear ? 8 : Spider == SpiderKind.Hunter ? 3 : 4;
         WildlifeGroup group;
         Vector3 offset;
         float cooldown, detourTime, detourAngle;
@@ -228,7 +229,7 @@ namespace Autonomia
                                 SpiderWeb.Fire(start, aim);
                                 NetServer.Instance?.MobEvent(NetServer.WebShot, NetId, start, aim);
                             }
-                            else WorldPlayers.Hit(who, Bear ? 8 : 3, p, Bear ? 7f : 3f);
+                            else WorldPlayers.Hit(who, MeleeDamage, p, Bear ? 7f : 3f);
                         }
                         break;
                     }
