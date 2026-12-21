@@ -61,7 +61,7 @@ namespace Autonomia
         /// <summary>The biome map (World/Biomes.cs, numbers in World/BiomeSettings.cs).</summary>
         public readonly Biomes Biomes;
         public readonly OilPools Oil;   // underground oil lakes, springs and seeps (World/OilPools.cs)
-        public readonly OilLakes Lakes; // the rare big tier 2 oil lake under a low roof of air (World/OilLakes.cs)
+        public readonly OilLakes Lakes; // the rare tier 2 oil lake in a hidden domed cavern off a regular-stone cave (World/OilLakes.cs)
 
         readonly int pondCellsPerSide;
         readonly Pond[] ponds;      // worked out the first time a square is needed (the world has 15,625 squares)
@@ -443,7 +443,7 @@ namespace Autonomia
 
             Caves.Carve(c, caveGround, colHard, colSoft);
             Oil.Stamp(c);   // oil pools: only the parts sealed in by rock
-            Lakes.Stamp(c); // the tier 2 oil lake (not a cave: it may only touch them)
+            Lakes.Stamp(c); // the tier 2 oil lake: a cavern with its own passage into a regular-stone cave
             c.UpdateOpenSlices();
 
             // Nature (Assets/Scripts/Nature/): ore veins in the stone, small bonus veins in bare cave walls

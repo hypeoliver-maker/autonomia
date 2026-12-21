@@ -22,6 +22,10 @@ namespace Autonomia
         /// <summary>How much faster than by hand a pickaxe digs what needs one (iron, and the slightly quicker ruby).</summary>
         public const float IronPickSpeed = 1.2f, RubyPickSpeed = 1.45f;
 
+        // Scenery uses ordinary tools and yields existing materials, never directional log items.
+        static BlockType MaterialOf(BlockType b) => b == BlockType.MossyRock ? BlockType.SoftStone :
+            b == BlockType.DeadTrunk || b == BlockType.FallenLogX || b == BlockType.FallenLogZ ? BlockType.Log : b;
+
         public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
 
         static bool NeedsPickaxe(BlockType b) =>
@@ -88,7 +92,8 @@ namespace Autonomia
         public static bool BreakTime(BlockType b, ushort held, out float seconds, out string why)
         {
             why = null;
-            b = BlockInfo.BaseOre(b); // rich ore breaks like its normal ore
+            if (b == BlockType.Reeds) { seconds = 0f; return true; }
+            b = BlockInfo.BaseOre(MaterialOf(b)); // rich ore breaks like its normal ore
             if (b == BlockType.OilStone) b = BlockType.Stone; // oil-stained stone is just stone to dig
             seconds = BaseSeconds(b);
             if (b == BlockType.Air || BlockInfo.IsLiquid(b)) { seconds = 0f; why = ""; return false; }
@@ -96,17 +101,24 @@ namespace Autonomia
             var tool = ItemInfo.Tool(held);
             int tier = ItemInfo.ToolTier(held);
             if (tool == ToolKind.Drill) { seconds = 0.06f; return true; }
+            // Tier 3 (Oliver, 21 Dec 2026): no pickaxe or drill digs Voltite. An explosive charge blows it free (Tier3/ExplosiveCharge.cs).
+            if (b == BlockType.Voltite) { why = "Too hard for any tool: blast it free with an explosive charge"; return false; }
             if (BlockInfo.IsLog(b) && tool != ToolKind.Axe) { why = "Too tough: needs an axe"; return false; }
 
             if (ItemInfo.IsPoweredTool(held))
             {
-                if (b == BlockType.HardStone || b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
+                if (b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
+                // The hard stone layer is tier 3: only the Voltite drill digs it (the iron pickaxe still can, very slowly).
+                if (b == BlockType.HardStone && tier < 3) { why = "Too hard: needs a Voltite drill"; return false; }
                 if (tier < 2 && BlockInfo.IsTier2Rock(b))   // regular stone and every tier 2 ore
                 {
                     why = "Requires an industrial drill";
                     return false;
                 }
-                if (NeedsPickaxe(b) || IsMachine(b)) seconds = b == BlockType.Stone ? 1.4f : seconds / (tier == 2 ? 3f : 1.9f);
+                if (NeedsPickaxe(b) || IsMachine(b))
+                    seconds = b == BlockType.HardStone ? Tier3Settings.DrillHardStoneSeconds
+                            : b == BlockType.Stone ? (tier >= 3 ? Tier3Settings.DrillStoneSeconds : 1.4f)
+                            : seconds / (tier >= 3 ? 4f : tier == 2 ? 3f : 1.9f);
                 return true;
             }
 
@@ -129,6 +141,7 @@ namespace Autonomia
         /// <summary>How many uses breaking this block costs the tool in hand (0 if the tool isn't the right one).</summary>
         public static int Wear(BlockType b, ushort held)
         {
+            b = MaterialOf(b);
             var tool = ItemInfo.Tool(held);
             if (tool == ToolKind.None || tool == ToolKind.Drill) return 0;
             if (tool == ToolKind.Axe) return IsWood(b) ? 1 : 0;
@@ -147,6 +160,8 @@ namespace Autonomia
         /// <summary>What breaking this block gives.</summary>
         public static void Drops(BlockType b, int x, int y, int z, List<ItemStack> drops)
         {
+            if (b == BlockType.Reeds) return;
+            b = MaterialOf(b);
             int yield = OreYield(b);
             b = BlockInfo.Tier1Of(BlockInfo.BaseOre(b));   // tier 2 coal, iron, copper, tin and ruby drop what the tier 1 ore drops
             if (b == BlockType.OilStone) b = BlockType.Stone;
@@ -176,6 +191,7 @@ namespace Autonomia
                 case BlockType.CobaltineOre: drops.Add(ItemStack.Of(ItemId.Cobaltine, yield)); return;
                 case BlockType.RubyOre: drops.Add(ItemStack.Of(ItemId.Ruby)); return;   // a gem: no smelting
                 case BlockType.SapphireOre: drops.Add(ItemStack.Of(ItemId.Sapphire)); return;   // a gem, like ruby
+                case BlockType.Voltite: drops.Add(ItemStack.Of(ItemId.Voltite)); return;     // freed by a charge (Tier3/ExplosiveCharge.cs)
                 case BlockType.BeaconLit: drops.Add(ItemStack.Of(BlockType.Beacon)); return;
                 case BlockType.PumpPipe: return;   // part of the pump: it lays its own pipe
             }

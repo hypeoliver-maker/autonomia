@@ -426,7 +426,7 @@ namespace Autonomia
             }
         }
 
-        // ---- goblins and chickens -----------------------------------------------------------------------
+        // ---- creatures -----------------------------------------------------------------------
 
         public const float MobRange = 64f;
         const int MobsPerMessage = 32;   // about 800 bytes: one unreliable packet
@@ -434,9 +434,9 @@ namespace Autonomia
         readonly List<(float d, Component m)> mobBuffer = new List<(float, Component)>();
 
         /// <summary>
-        /// 20 times a second, each friend gets the goblins and chickens near their own player (the nearest 32 within
+        /// 20 times a second, each friend gets the creatures near their own player (the nearest 32 within
         /// 64 blocks): where they are, which way they face, walking, swinging, hunting, health and fuse. Unreliable: a lost
-        /// one is simply replaced by the next. A goblin or chicken that is not in the message is gone from their game.
+        /// one is simply replaced by the next. Clients drop creatures after three consecutive misses.
         /// </summary>
         void SendMobs()
         {
@@ -457,6 +457,12 @@ namespace Autonomia
                     float d = (c.transform.position - p.Position).sqrMagnitude;
                     if (d <= MobRange * MobRange) mobBuffer.Add((d, c));
                 }
+                foreach (var animal in WildAnimal.All)
+                {
+                    if (animal == null || animal.Health <= 0) continue;
+                    float d = (animal.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, animal));
+                }
                 if (mobBuffer.Count > MobsPerMessage) { mobBuffer.Sort((a, b) => a.d.CompareTo(b.d)); mobBuffer.RemoveRange(MobsPerMessage, mobBuffer.Count - MobsPerMessage); }
                 Send(p.ClientId, Msg.Mobs, w =>
                 {
@@ -475,6 +481,17 @@ namespace Autonomia
                             w.Write((byte)Mathf.Clamp(g.Health, 0, 255));
                             w.Write((byte)(g.Fuse < 0f ? 255 : Mathf.Clamp(Mathf.RoundToInt(g.Fuse * 100f), 0, 254)));
                         }
+                        else if (m is WildAnimal animal)
+                        {
+                            if (animal.NetId == 0) animal.NetId = nextMobId++;
+                            w.Write(animal.NetId);
+                            w.Write(animal.Spider == SpiderKind.Weaver ? MobWeaver :
+                                animal.Spider == SpiderKind.Hunter ? MobHunter : animal.Bear ? MobBear : MobWolf);
+                            w.Write(t.position); w.Write(t.eulerAngles.y);
+                            w.Write((byte)(animal.Running ? 1 : 0));
+                            w.Write((byte)animal.Health);
+                            w.Write((byte)Mathf.RoundToInt(animal.Attack * 255f)); // attack progress in the fuse byte
+                        }
                         else
                         {
                             var c = (Chicken)m;
@@ -490,7 +507,9 @@ namespace Autonomia
             }
         }
 
-        public const byte MobChicken = 10;   // goblin kinds are 0..2
+        public const byte MobChicken = 10;   // lower values reserved for goblins
+        public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14;
+        public const MobEv WebShot = (MobEv)4;
 
 
 

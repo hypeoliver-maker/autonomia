@@ -284,6 +284,12 @@ namespace Autonomia.EditorTools
                 float expectGain = PackSettings.BatteryPackChargeW * 10f / 3600f;
                 Check(Mathf.Abs(gained - expectGain) <= 0.1f && Mathf.Abs(gained - lost) <= 0.01f, "a worn battery pack charges the drills at its rate and loses exactly what they gain", gained.ToString("0.000") + " Wh gained, " + lost.ToString("0.000") + " lost");
                 Check(b.Inventory.Slots[0].ChargeWh > 0f, "the drill in hand is charged first", b.Inventory.Slots[0].ChargeWh.ToString("0.000") + " Wh");
+                var vb = new PlayerState(false);
+                vb.Equip[Pk] = ItemStack.Of(pack, 1);
+                vb.Equip[Pk].ChargeWh = ItemInfo.CapacityWh(pack);
+                vb.Inventory.Slots[2] = ItemStack.Of(ItemId.VoltiteDrill, 1);
+                for (int i = 0; i < 100; i++) Packs.Tick(vb, 0.05f);
+                Check(vb.Inventory.Slots[2].ChargeWh > 0f, "a worn battery pack also charges the tier 3 Voltite drill", vb.Inventory.Slots[2].ChargeWh.ToString("0.000") + " Wh");
                 var notWorn = new PlayerState(false);
                 notWorn.Inventory.Slots[0] = ItemStack.Of(ItemId.BasicDrill, 1);
                 notWorn.Inventory.Slots[1] = ItemStack.Of(pack, 1);

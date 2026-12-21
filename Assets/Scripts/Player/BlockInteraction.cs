@@ -133,6 +133,7 @@ namespace Autonomia
                         {
                             var type = world.GetBlock(cell.x, cell.y, cell.z);
                             if (cell.y <= 0 || type == BlockType.Air || !BlockInfo.IsTargetable(type)) break;
+                            if (type == BlockType.Reeds) { CutReeds(world, cell); break; }
                             ushort held = gm.Inventory.SelectedId;
                             if (!Dev && !Mining.BreakTime(type, held, out _, out _)) break;   // this tool cannot break it
                             if (!Dev && gm.Inventory.SelectedStack.ChargeWh < ItemInfo.MiningCostWh(held) * (DrillModes.IsDrill(held) ? DrillModes.PowerFactor(DrillModes.Current) : 1f)) break;
@@ -215,8 +216,7 @@ namespace Autonomia
             bool hitBlock = Raycast(world, origin, dir, Reach, out var cell, out var before);
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
-            // Chickens in front of the block?
-            if (Input.GetMouseButtonDown(0) && hitCooldown <= 0f && (TryHitGoblin(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist))) { ResetBreak(); return; }
+            if (Input.GetMouseButtonDown(0) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist))) { ResetBreak(); return; }
 
             if (!hitBlock)
             {
@@ -279,10 +279,23 @@ namespace Autonomia
 
         // ---- breaking -------------------------------------------------------------------------
 
+        void CutReeds(VoxelWorld world, Vector3Int cell)
+        {
+            if (world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air))
+                Sfx.Break(BlockType.TallGrass, cell + Vector3.one * .5f);
+        }
+
         void HoldBreak(VoxelWorld world, Vector3Int cell)
         {
             if (cell.y <= 0) return;                              // the bottom layer of the world cannot be dug
             var type = world.GetBlock(cell.x, cell.y, cell.z);
+            if (type == BlockType.Reeds)
+            {
+                if (Net.IsClient) NetClient.SendAct(ActKind.Break, cell, cell + breakNormal, false);
+                else CutReeds(world, cell);
+                ResetBreak();
+                return;
+            }
             ushort held = gm.Inventory.SelectedId;
 
             bool drill = DrillModes.IsDrill(held);
@@ -556,8 +569,8 @@ namespace Autonomia
             SwingTimer = 0.25f;
         }
 
-        /// <summary>Left click on a goblin: weapon damage (see Combat) and a push back. Swords and axes wear a little.</summary>
-        bool TryHitGoblin(Vector3 origin, Vector3 dir, float maxDist)
+        /// <summary>Resolve the nearest goblin or wild animal in melee range.</summary>
+        bool TryHitCreature(Vector3 origin, Vector3 dir, float maxDist)
         {
             Goblin best = null;
             float bestT = Mathf.Min(maxDist, Combat.AttackReach);
@@ -570,11 +583,23 @@ namespace Autonomia
                 if (t < 0f || t > bestT) continue;
                 best = g; bestT = t;
             }
-            if (best == null) return false;
+            WildAnimal animal = null;
+            foreach (var a in WildAnimal.All)
+            {
+                if (a == null || a.Health <= 0) continue;
+                float t = a.RayHit(origin, dir);
+                if (t < 0f || t > bestT || !a.CanSee(gm.World, origin)) continue;
+                animal = a; bestT = t;
+            }
+            if (best == null && animal == null) return false;
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
-            // A joined friend hits the goblin it sees; the host checks the reach and does the rest (RunRemote, HitMob).
-            if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(best.NetId, 0, 0), Vector3Int.zero, false);
+            if (animal != null)
+            {
+                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(animal.NetId, 2, 0), Vector3Int.zero, false);
+                else StrikeAnimal(animal);
+            }
+            else if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(best.NetId, 0, 0), Vector3Int.zero, false);
             else StrikeGoblin(best, dir);
             return true;
         }
@@ -584,6 +609,18 @@ namespace Autonomia
             ushort held = gm.Inventory.SelectedId;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
             g.Hurt(Combat.WeaponDamage(held), knock);
+            WearWeapon(held);
+        }
+
+        void StrikeAnimal(WildAnimal animal)
+        {
+            ushort held = gm.Inventory.SelectedId;
+            animal.Hurt(Combat.WeaponDamage(held));
+            WearWeapon(held);
+        }
+
+        void WearWeapon(ushort held)
+        {
             if (!Dev && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 ToolBroke(held);
         }
@@ -615,7 +652,7 @@ namespace Autonomia
                 DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, c.transform.position + Vector3.up * 0.3f);
         }
 
-        /// <summary>Host: a friend hit goblin or chicken number id (kind 0 goblin, 1 chicken) that it saw within reach.</summary>
+        /// <summary>Host checks reach for goblins (0), chickens (1) and wildlife (2).</summary>
         void RemoteHitMob(PlayerState p, int id, int kind)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
@@ -625,7 +662,13 @@ namespace Autonomia
                 var g = Goblin.All.Find(x => x != null && x.NetId == id);
                 if (g != null && Vector3.Distance(p.Eye, g.transform.position + Vector3.up * 0.9f) <= Combat.AttackReach + Slack) StrikeGoblin(g, p.Look);
             }
-            else
+            else if (kind == 2)
+            {
+                var a = WildAnimal.All.Find(x => x != null && x.NetId == id && x.Health > 0);
+                if (a != null && Vector3.Distance(p.Eye, a.transform.position + Vector3.up) <= Combat.AttackReach + Slack &&
+                    a.CanSee(gm.World, p.Eye)) StrikeAnimal(a);
+            }
+            else if (kind == 1)
             {
                 var c = Chicken.All.Find(x => x != null && x.NetId == id);
                 if (c != null && Vector3.Distance(p.Eye, c.transform.position + Vector3.up * 0.35f) <= Reach + Slack) StrikeChicken(c);
@@ -706,6 +749,13 @@ namespace Autonomia
                     Sfx.Place(world.GetBlock(cell.x,cell.y,cell.z),cell + Vector3.one * .5f);
                     SwingTimer = .25f;
                 }
+                return true;
+            }
+            // Tier 3: an explosive charge right-clicked against Voltite goes off at once (Tier3/ExplosiveCharge.cs).
+            if (held == (ushort)ItemId.ExplosiveCharge && type == BlockType.Voltite)
+            {
+                pebbleClick = true;
+                PlaceCharge(world, cell);
                 return true;
             }
             if (type == BlockType.Anvil) { UseAnvil(cell,false); return true; }
@@ -815,7 +865,46 @@ namespace Autonomia
                 SwingTimer = 0.25f;
                 return true;
             }
+            if (held == (ushort)ItemId.ExplosiveCharge) { Message("An explosive charge only works against Voltite"); return true; }
             return UseItemInAir();
+        }
+
+        /// <summary>
+        /// Tier 3: the explosive charge in hand goes off against the Voltite block 'cell' (Tier3/ExplosiveCharge.cs). The host
+        /// does it, also for a friend (RunRemote): what it frees goes into the inventory of whoever placed the charge, and what
+        /// does not fit drops at their feet. Dev mode keeps the charge but still gets the Voltite.
+        /// </summary>
+        void PlaceCharge(VoxelWorld world, Vector3Int cell)
+        {
+            var drops = new List<ItemStack>();
+            var removed = new List<(Vector3Int at, BlockType was)>();
+            if (ExplosiveCharge.Detonate(world, cell, drops, removed) == 0) return;
+            if (!Dev) gm.Inventory.TakeSelected();
+            ExplosiveCharge.Effects(cell, removed);
+            int voltite = 0;
+            var left = new List<ItemStack>();
+            foreach (var d in drops)
+            {
+                if (d.id == (ushort)ItemId.Voltite) voltite += d.count;
+                int rest = gm.Inventory.Add(d);
+                if (rest > 0) { var s = d; s.count = rest; left.Add(s); }
+            }
+            var feet = gm.ActingRemote ? gm.Acting.Position : transform.position;
+            if (left.Count > 0) DroppedItems.SpawnAll(left, feet + Vector3.up * 0.4f);
+            if (voltite > 0) gm.ShowToast(voltite == 1 ? "Blasted free: 1 Voltite" : $"Blasted free: {voltite} Voltite");
+            SwingTimer = 0.25f;
+        }
+
+        /// <summary>Tests (Tier3/Tier3GameTest.cs): a right click on 'cell' from 'before', as the local player.</summary>
+        internal bool TestUse(Vector3Int cell, Vector3Int before) => Use(VoxelWorld.Instance, cell, before);
+
+        /// <summary>Tests (Tier3/Tier3GameTest.cs): one frame of holding the left button on 'cell' (true once it is broken).</summary>
+        internal bool TestHoldBreak(Vector3Int cell)
+        {
+            var world = VoxelWorld.Instance;
+            breakNormal = Vector3Int.up;
+            HoldBreak(world, cell);
+            return world.GetBlock(cell.x, cell.y, cell.z) == BlockType.Air;
         }
 
         /// <summary>Things you can do with the item in hand without a block: eat, read the book.</summary>

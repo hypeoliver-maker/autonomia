@@ -53,12 +53,12 @@ namespace Autonomia
         internal void Register(int key, StructureKind kind, BoundsInt room, List<StructureMarker> posts,
                                bool dungeon, BoundsInt stairs = default)
         {
-            int first = dungeon ? 0x10000000 + key * 16 : key * 4;
+            int first = key < 0 ? 0x30000000 + (~key) * 32 : dungeon ? 0x10000000 + key * 16 : key * 4;
             loaded.Add(key, new Site { Room = room, Stairs = stairs, Posts = posts, FirstId = first, Dungeon = dungeon });
             if (Net.IsClient) return;
             if (!rosters.ContainsKey(key))
             {
-                int count = Mathf.Clamp(DungeonSettings.GuardCount(kind), 0, posts.Count);
+                int count = key < 0 ? posts.Count : Mathf.Clamp(DungeonSettings.GuardCount(kind), 0, posts.Count);
                 int living = 0;
                 for (int i = 0; i < count; i++)
                     if (!defeated.Contains(first + i)) living |= 1 << i;
@@ -92,7 +92,7 @@ namespace Autonomia
         public bool Inside(Vector3Int p)
         {
             int key = p.x / Chunk.S * WorldSettings.ChunksPerSide + p.z / Chunk.S;
-            return loaded.TryGetValue(key, out var s) && s.Contains(p);
+            return (loaded.TryGetValue(key, out var s) && s.Contains(p)) || (loaded.TryGetValue(~key, out var mine) && mine.Contains(p));
         }
 
         public bool BlocksAmbient(Vector3 feet, List<WorldPlayer> players)

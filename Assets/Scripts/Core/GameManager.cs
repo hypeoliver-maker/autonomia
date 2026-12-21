@@ -122,6 +122,7 @@ namespace Autonomia
 
             hud = gameObject.AddComponent<GameHud>();
             gameObject.AddComponent<GoblinSpawner>();   // goblins in caves and on the surface at night (Assets/Scripts/Combat/)
+            gameObject.AddComponent<WildlifeSpawner>();
             gameObject.AddComponent<CombatHud>();
             if (FlightTest.Requested) gameObject.AddComponent<FlightTest>();   // jetpack and hoverpack check (-flighttest)
             if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();   // automatic check of the built game (-smoketest)

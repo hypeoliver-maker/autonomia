@@ -94,6 +94,12 @@ namespace Autonomia
         DenseGoldCable,    // golden power cable wound around a gold coil
         CarbonSupportCasing, // "Carbon machine support casing": thin carbon plating around a machine casing
         Gasoline,          // made from oil in the refinery; the gasoline generator burns it
+        // Tier 3 (Tier3/, numbers in Tier3/Tier3Settings.cs).
+        // The live game of 21 Dec 2026 already saved these four ids (337-340): never move them. New items go after VoltiteDrill.
+        Voltite,           // the white crystal an explosive charge frees from Voltite ore: the gate to tier 3
+        OilCanister,       // retired: the first version of the charge used it. Kept so saved worlds load; nothing makes or uses it now
+        ExplosiveCharge,   // gasoline in a machine casing: right click it against Voltite to blow that block free
+        VoltiteDrill,      // tier 3 drill: mines the hard stone layer
         // Armor (Items/Armor.cs): 7 tiers of helmet, chestplate and greaves in this order. Keep the 21 together and in order.
         // GoldCoil + 5 .. + 8 are the tier 3 items of the live game (Voltite, OilCanister, ExplosiveCharge, VoltiteDrill): saved worlds already hold them.
         IronHelmet = GoldCoil + 9,
@@ -119,10 +125,10 @@ namespace Autonomia
         PlatinumGreaves,
         HeavyCompressedCarbon, // 4 thin carbon plating pressed together: what Kelvar armor is made of
         TitaniumPlatinumPlate, // placeholder material for the endgame armor (no platinum or titanium ore yet)
-        Jetpack,           // back slot (no flight yet)
-        BatteryPack,       // back slot (no function yet)
-        Hoverpack,         // back slot (no flight yet)
-        Wristwatch,        // wrist slot (no function yet)
+        Jetpack,           // back slot (Items/Packs.cs)
+        BatteryPack,       // back slot (Items/Packs.cs)
+        Hoverpack,         // back slot (Items/Packs.cs)
+        Wristwatch,        // wrist slot (Items/Packs.cs)
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -209,6 +215,10 @@ namespace Autonomia
                 case ItemId.DenseGoldCable: return "Dense gold cable";
                 case ItemId.CarbonSupportCasing: return "Carbon machine support casing";
                 case ItemId.Gasoline: return "Gasoline";
+                case ItemId.Voltite: return "Voltite";
+                case ItemId.OilCanister: return "Oil canister (old)";
+                case ItemId.ExplosiveCharge: return "Explosive charge";
+                case ItemId.VoltiteDrill: return "Voltite drill";
                 default: return Armor.NameOf(id) ?? ((ItemId)id).ToString();
             }
         }
@@ -363,6 +373,10 @@ namespace Autonomia
                 case ItemId.DenseGoldCable: return new Color(0.92f, 0.70f, 0.18f);
                 case ItemId.CarbonSupportCasing: return new Color(0.16f, 0.17f, 0.20f);
                 case ItemId.Gasoline: return new Color(0.92f, 0.78f, 0.22f);
+                case ItemId.Voltite: return new Color(0.90f, 0.95f, 1.00f);
+                case ItemId.OilCanister: return new Color(0.20f, 0.18f, 0.22f);
+                case ItemId.ExplosiveCharge: return new Color(0.80f, 0.20f, 0.12f);
+                case ItemId.VoltiteDrill: return new Color(0.88f, 0.92f, 0.98f);
                 default: return Armor.ColourOf(id) ?? Color.magenta;
             }
         }
@@ -446,6 +460,7 @@ namespace Autonomia
                 case BlockType.IndustrialMacerator: return new Color(0.82f, 0.64f, 0.26f);
                 case BlockType.LargeCraftingTable: return new Color(0.48f, 0.36f, 0.23f);
                 case BlockType.AutoCraftingTable: return new Color(0.43f, 0.52f, 0.53f);
+                case BlockType.Voltite: return new Color(0.86f, 0.92f, 1.00f);
                 default: return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }
         }
@@ -518,6 +533,10 @@ namespace Autonomia
                 case ItemId.DenseGoldCable: return "DG";
                 case ItemId.CarbonSupportCasing: return "CS";
                 case ItemId.Gasoline: return "Gs";
+                case ItemId.Voltite: return "Vo";
+                case ItemId.OilCanister: return "Oi";
+                case ItemId.ExplosiveCharge: return "EX";
+                case ItemId.VoltiteDrill: return "VD";
             }
             if (IsBlock(id))
             {
@@ -578,6 +597,7 @@ namespace Autonomia
                 case ItemId.IronAxe: return ToolKind.Axe;
                 case ItemId.BasicDrill:
                 case ItemId.IndustrialDrill:
+                case ItemId.VoltiteDrill:
                 case ItemId.RubyPickaxe:
                 case ItemId.IronPickaxe: return ToolKind.Pickaxe;
                 case ItemId.QuantumDrill: return ToolKind.Drill;
@@ -596,13 +616,16 @@ namespace Autonomia
                 case ItemId.RubyPickaxe:
                 case ItemId.IronPickaxe: return 1;
                 case ItemId.IndustrialDrill: return 2;
+                case ItemId.VoltiteDrill: return 3;
                 case ItemId.QuantumDrill: return 9;
                 default: return 0;
             }
         }
 
-        public static int CapacityWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 : Packs.CapacityWh(id);
-        public static int MiningCostWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 : 0;
+        public static int CapacityWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 :
+                                                   id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCapacityWh : Packs.CapacityWh(id);
+        public static int MiningCostWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 :
+                                                     id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCostWh : 0;
         public static bool IsPoweredTool(ushort id) => CapacityWh(id) > 0;
 
         /// <summary>How many times a tool can be used before it breaks (0 = never breaks).</summary>
@@ -656,6 +679,20 @@ namespace Autonomia
                 case (ushort)BlockType.Crate: return 1.5f;
                 default: return 0f;
             }
+        }
+
+        /// <summary>Extra tooltip lines shown under the name in the inventory: burn time for fuel, mining tier for pickaxes and drills. Null if none.</summary>
+        public static string ExtraInfo(ushort id)
+        {
+            string s = null;
+            var tool = Tool(id);
+            if (tool == ToolKind.Pickaxe || tool == ToolKind.Drill) s = "Mining tier " + ToolTier(id);
+            if (id == (ushort)ItemId.VoltiteDrill) s += "\nMines hard stone";
+            if (id == (ushort)ItemId.ExplosiveCharge) s = "Right click against Voltite to blast it free";
+            if (id == (ushort)BlockType.Voltite) s = "Too hard for any tool: free it with an explosive charge";
+            float burn = FuelSeconds(id);
+            if (burn > 0f) s = (s == null ? "" : s + "\n") + "Burn time " + burn.ToString("0.#") + "s";
+            return s;
         }
 
         /// <summary>Seconds of burning in a generator (the clay kiln uses HeatUnits), or 0 if it doesn't burn.</summary>

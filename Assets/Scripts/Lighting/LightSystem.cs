@@ -103,6 +103,10 @@ namespace Autonomia
                 Add(ref n, eye + Vector3.up * 0.25f + gm.Player.CameraPivot.forward * 0.3f, HelmetRadius, HelmetColour * (1.15f * f), 0f);
             }
 
+            // Tier 3: a faint pale light around uncovered Voltite (Tier3/VoltiteGlow.cs, numbers in Tier3/Tier3Settings.cs).
+            foreach (var v in VoltiteGlow.Near(gm.World, eye))
+                Add(ref n, v, Tier3Settings.GlowRadius, VoltiteGlow.Colour, (v - eye).sqrMagnitude);
+
             if (Machines.Instance != null)
             {
                 foreach (var e in Machines.Instance.AllEntities)
