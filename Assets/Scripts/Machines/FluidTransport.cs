@@ -95,27 +95,49 @@ namespace Autonomia
             return r;
         }
 
-        /// <summary>The fluid the pump would move next: what it holds, else what a source next to it offers.</summary>
-        BlockType PumpFluid(BlockEntity pump, out BlockEntity tank, out Vector3Int block)
+        /// <summary>True when something at the end of the pump's pipes has room for this fluid.</summary>
+        bool CanDeliver(BlockEntity pump, BlockType fluid)
+        {
+            if (!Pipeable(fluid)) return false;
+            foreach (var t in ReachOf(pump).Tanks)
+                if (TankRoom(t, fluid) > 0.5f) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// For a pump that can't deliver what it holds: it can't draw anything new either, so if the fluid now at its
+        /// intake does have somewhere to go, the leftover (under one source block) is thrown away. True if it was.
+        /// </summary>
+        bool DumpLeftover(BlockEntity pump, BlockType offered)
+        {
+            if (pump.FluidAmount <= 0f || !CanDeliver(pump, offered)) return false;
+            TakeFluid(pump, pump.FluidAmount);
+            return true;
+        }
+
+        /// <summary>The fluid the pump would move next: what it holds, else what a source next to it offers.
+        /// With asIfEmpty, what it would draw if it held nothing.</summary>
+        BlockType PumpFluid(BlockEntity pump, out BlockEntity tank, out Vector3Int block, bool asIfEmpty = false)
         {
             tank = null;
             block = default;
+            bool holds = !asIfEmpty && pump.FluidAmount > 0f;
             var world = VoxelWorld.Instance;
             foreach (var side in PumpSides)
             {
                 var q = pump.Pos + side;
                 if (entities.TryGetValue(q, out var t) && t.Type == BlockType.FluidTank)
                 {
-                    if (t.FluidAmount > 0f && Pipeable(t.Fluid) && (pump.FluidAmount <= 0f || t.Fluid == pump.Fluid)) { tank = t; return t.Fluid; }
+                    if (t.FluidAmount > 0f && Pipeable(t.Fluid) && (!holds || t.Fluid == pump.Fluid)) { tank = t; return t.Fluid; }
                     continue;
                 }
                 if (world == null || !world.TryGetBlock(q.x, q.y, q.z, out var b) || !Pipeable(b)) continue;
                 if (LiquidSystem.LevelAt(q.x, q.y, q.z) != 0) continue;            // only still source blocks, not flowing ones
-                if (pump.FluidAmount > 0f && b != pump.Fluid) continue;
+                if (holds && b != pump.Fluid) continue;
                 block = q;
                 return b;
             }
-            return pump.FluidAmount > 0f ? pump.Fluid : BlockType.Air;
+            return holds ? pump.Fluid : BlockType.Air;
         }
 
         // Below first, then the sides, the top last: a pump on the edge of a pool drinks from it.
@@ -128,9 +150,8 @@ namespace Autonomia
         float FluidPumpDemand(BlockEntity pump, float dt)
         {
             var fluid = pump.FluidAmount > 0f ? pump.Fluid : PumpFluid(pump, out _, out _);
-            if (Pipeable(fluid))
-                foreach (var t in ReachOf(pump).Tanks)
-                    if (TankRoom(t, fluid) > 0.5f) return FluidPumpW;
+            if (CanDeliver(pump, fluid)) return FluidPumpW;
+            if (DumpLeftover(pump, PumpFluid(pump, out _, out _, true))) return FluidPumpW;
             if (pump.Running) fluidViewDirty = true;   // it stops: the pipes empty
             return 0f;
         }

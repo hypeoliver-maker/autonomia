@@ -364,6 +364,52 @@ namespace Autonomia.EditorTools
             var again = machines.Get(low);
             Check(again != null && again.Fluid == BlockType.Water && Mathf.Abs(again.FluidAmount - Machines.TankLitres) < 1f &&
                   machines.TanksReached(machines.Get(pump2Pos)) == 1, "tank contents and fluid pipes survive saving and loading");
+
+            LeftoverChecks(o + new Vector3Int(0, 0, 16), Check);
+        }
+
+        // A pump still holding liquid that nothing connected takes any more dumps it, if the new liquid has somewhere to go.
+        static void LeftoverChecks(Vector3Int intake, System.Action<bool, string> Check)
+        {
+            var pumpPos = intake + Vector3Int.up; var end = pumpPos + new Vector3Int(3, 0, 0);
+            var genPos = pumpPos + new Vector3Int(0, 0, -1);
+            Put(intake, BlockType.Water);
+            Put(pumpPos, BlockType.FluidPump);
+            Put(genPos, BlockType.Generator);
+            for (int x = 1; x <= 2; x++) Put(pumpPos + new Vector3Int(x, 0, 0), BlockType.FluidPipe);
+            Put(end, BlockType.FluidTank);
+            machines.Get(genPos).Slots[0] = ItemStack.Of(ItemId.Coal, 10);
+            Run(1f);
+            Put(end, BlockType.Air);   // the tank is broken while the pump is half way through a water block
+            float held = machines.Get(pumpPos).FluidAmount;
+            Put(intake, BlockType.Oil);
+            Run(1f);
+            machines.Import(machines.Export());
+            var pump = machines.Get(pumpPos);
+            Check(held > 0f && held < Machines.SourceLitres && pump.Fluid == BlockType.Water && Mathf.Approximately(pump.FluidAmount, held),
+                  "with nowhere to send water or oil the pump keeps the water it holds, also over a save (" + pump.FluidAmount.ToString("0") + " L)");
+
+            Put(end, BlockType.Refinery);
+            Run(10f);
+            var refinery = machines.Get(end);
+            Check(refinery.Fluid == BlockType.Oil && Mathf.Abs(refinery.FluidAmount - Machines.SourceLitres) < 1f,
+                  "a pump holding water that nothing takes dumps it and pumps oil into a refinery (" + refinery.FluidAmount.ToString("0") + " L)");
+
+            // Over and over: each round stops half way, so the pump starts the next one holding the other liquid.
+            int worked = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                var liquid = i % 2 == 0 ? BlockType.Water : BlockType.Oil;
+                Put(end, BlockType.Air);
+                Put(intake, liquid);
+                Put(end, liquid == BlockType.Oil ? BlockType.Refinery : BlockType.FluidTank);
+                var to = machines.Get(end);
+                if (liquid == BlockType.Water) { to.Fluid = liquid; to.FluidAmount = 100f; }   // a water tank: it takes no oil
+                float before = to.FluidAmount;
+                Run(1f);
+                if (to.Fluid == liquid && to.FluidAmount > before + 100f && machines.Get(pumpPos).FluidAmount > 0f) worked++;
+            }
+            Check(worked == 4, "the pump changes between water and oil again and again without getting stuck (" + worked + " of 4)");
         }
     }
 }

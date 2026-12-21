@@ -486,6 +486,27 @@ namespace Autonomia.EditorTools
                 var dry = machines.Get(noPower + new Vector3Int(-2, 0, 0));
                 Check(machines.PumpStatus(noPower).Reached && dry.FluidAmount == 0f, "without power the pump lays its pipe but pumps nothing");
 
+                // Its tank is broken half way through a water block: it must not stay stuck on that water when there is oil.
+                var wet = o + new Vector3Int(0, 0, -8);
+                for (int y = -1; y <= 11; y++) Put(o + new Vector3Int(0, y, -8), BlockType.Stone);
+                Put(wet, BlockType.Water);
+                var mixed = o + new Vector3Int(0, 12, -8);
+                var mixedEnd = mixed + new Vector3Int(-2, 0, 0);
+                Put(mixed, BlockType.GroundPump);
+                Put(mixed + Vector3Int.right, BlockType.Generator);
+                machines.Get(mixed + Vector3Int.right).Slots[0] = ItemStack.Of(ItemId.Coal, 20);
+                Put(mixed + Vector3Int.left, BlockType.FluidPipe);
+                Put(mixedEnd, BlockType.FluidTank);
+                for (int i = 0; i < 300 && machines.Get(mixedEnd).FluidAmount < 200f; i++) Step(0.1f);
+                Put(mixedEnd, BlockType.Air);
+                float held = machines.Get(mixed).FluidAmount;
+                Put(mixedEnd, BlockType.Refinery);
+                Put(wet, BlockType.Oil);
+                Step(10f);
+                var oilOnly = machines.Get(mixedEnd);
+                Check(held > 0f && oilOnly.Fluid == BlockType.Oil && Mathf.Abs(oilOnly.FluidAmount - Machines.SourceLitres) < 1f,
+                    $"a pump holding {held:0} L of water that nothing takes dumps it and pumps the oil ({oilOnly.FluidAmount:0} L)");
+
                 var b = o + new Vector3Int(3, 12, 3);
                 Put(b, BlockType.BeaconLit);
                 Step(0.2f);
