@@ -73,6 +73,7 @@ namespace Autonomia
                 case BlockType.Refinery: case BlockType.Crank: case BlockType.Beacon: case BlockType.BeaconLit:
                 case BlockType.CopperWire: case BlockType.InsulatedCopperWire: case BlockType.TransportPipe:
                 case BlockType.CraftingTable: case BlockType.Torch: case BlockType.Lantern:
+                case BlockType.LargeCraftingTable: case BlockType.AutoCraftingTable:   // industrial tier 2 (the power blocks are covered above)
                     return true;
                 default: return false;
             }
@@ -142,9 +143,9 @@ namespace Autonomia
                 if (list.Count==0 || list[list.Count-1]!=entry) list.Add(entry);
             }
             Add(sources,entry.Output);
-            for (int i=0;i<9;i++)
+            for (int i=0;i<16;i++)   // 16: a recipe for the 4x4 table has ingredients in its fourth row and column
             {
-                ushort id=entry.Part(i);
+                ushort id=entry.Part(i,4);
                 if (id!=0) Add(uses,id);
             }
         }
@@ -326,9 +327,10 @@ namespace Autonomia
             var rec=entry.Craft;
             var smelt=entry.Smelt;
             bool table=rec!=null && !rec.FitsInInventory;
+            bool large=rec!=null && (rec.Width>3 || rec.Height>3);   // a recipe for the 4x4 table (industrial tier 2)
             var processor=entry.Processor;
             string station=entry.Kit!=ItemId.None ? "In-place upgrade" : processor!=BlockType.Air ? ItemInfo.Name((ushort)processor) : entry.Forge?"Anvil":smelt!=null?(smelt.ElectricOnly?"Electric furnace":"Kiln or electric furnace"):
-                table?"Crafting table":"Hand crafting";
+                large?"4x4 crafting table":table?"Crafting table":"Hand crafting";
             Text(At(r,49,101,246,28),$"{station}    {variant+1}/{choices.Count}",14,Ink,0,true);
             Text(At(r,10,135,324,26),entry.Count+" × "+ItemInfo.Name(entry.Output),16,Moss,0,true);
             if (entry.Kit!=ItemId.None)
@@ -349,8 +351,9 @@ namespace Autonomia
             }
             bool missing=false;
             int line=0;
-            int size=rec!=null && rec.FitsInInventory ? 2 : 3;
+            int size=rec!=null && rec.FitsInInventory ? 2 : large ? 4 : 3;
             int offset=size==2 ? 24 : 0;
+            int pitch=size==4 ? 36 : 48, cell=size==4 ? 33 : 43, startX=size==4 ? 16 : 21+offset, startY=size==4 ? 162 : 167+offset;
             for(int i=0;i<size*size;i++)
             {
                 ushort id=entry.Part(i,size);
@@ -371,7 +374,7 @@ namespace Autonomia
                 bool shortfall=id!=0 && have<=prior;
                 missing|=shortfall;
                 if(rec!=null || id!=0)
-                    Link(At(r,21+offset+i%size*48,167+offset+i/size*48,43,43),id,1,s,shortfall);
+                    Link(At(r,startX+i%size*pitch,startY+i/size*pitch,cell,cell),id,1,s,shortfall);
             }
             Arrow(At(r,175,216,39,42));
             Link(At(r,238,204,64,64),entry.Output,entry.Count,s);
@@ -402,11 +405,12 @@ namespace Autonomia
             Fill(At(r,20,330,303,1),Shadow);
             if(rec!=null && rec.Pattern==null && size==2)
                 Text(At(r,18,277,309,24),"Any arrangement",14,Muted);
-            bool fits=grid!=null && (!table || grid.Length==9);
-            string action=rec==null?station:!fits?(table?"Use a crafting table":"Open a crafting grid"):
+            int dim=grid==null ? 0 : grid.Length==4 ? 2 : grid.Length==9 ? 3 : 4;
+            bool fits=grid!=null && (large ? dim==4 : !table || dim>=3);
+            string action=rec==null?station:!fits?(large?"Use the 4x4 crafting table":table?"Use a crafting table":"Open a crafting grid"):
                 missing?"Missing ingredients":"Fill crafting grid";
             if(Button(At(r,18,481,308,37),action,true,rec!=null && fits && !missing))
-                ContainerOps.Run(new UiOp { Kind = UiOpKind.FillRecipe, Extra = Recipes.All.IndexOf(rec), Index = grid.Length==4?2:3 });
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.FillRecipe, Extra = Recipes.All.IndexOf(rec), Index = dim });
         }
     }
 }

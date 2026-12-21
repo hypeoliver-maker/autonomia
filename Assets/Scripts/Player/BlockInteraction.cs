@@ -768,6 +768,9 @@ namespace Autonomia
             }
             if (BlockInfo.IsLight(type) || BlockInfo.IsSapling(type)) return false;   // nothing to open: right click keeps placing what you hold
             if (type == BlockType.CraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
+            // Industrial tier 2: the 4x4 table has its own screen; the automatic table is, for now, a copy of the 3x3 table.
+            if (type == BlockType.LargeCraftingTable) { gm.OpenScreen(UiScreen.CraftingTable4, null); return true; }
+            if (type == BlockType.AutoCraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
             if (type == BlockType.TreeTapBlock && Machines.Instance != null)
             {
                 // Collect what the tap has dripped.
@@ -785,7 +788,7 @@ namespace Autonomia
                 gm.OpenScreen(UiScreen.Machine, Machines.Instance.Get(cell));
                 return true;
             }
-            if ((type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire) && Machines.Instance != null)
+            if ((type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable) && Machines.Instance != null)
             {
                 var n = Machines.Instance.NetworkAt(cell);
                 Message(n == null ? "Wire: not connected to any machine"

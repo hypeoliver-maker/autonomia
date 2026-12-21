@@ -143,6 +143,16 @@ namespace Autonomia
         GoldCrate = 117,
         ChunkTotem = 118,        // keeps the chunks picked in its screen loaded, so machines and pipes there keep running (Machines/ChunkTotem.cs)
         GridMonitor = 119,       // reads its power network: what makes, stores and uses power (UI/ContainerUI.cs, Machines/GridMonitor.cs)
+        // 120-125 are the forest scenery blocks of another session (not on this branch yet): keep them free.
+        // Industrial tier 2 (Oliver, 21 Dec 2026; numbers in Machines/PowerSettings.cs and Machines/IndustrialSettings.cs).
+        GoldCable = 126,                    // "Golden power cable": carries far more than the insulated copper wire
+        AdvancedIndustrialBatteryBox = 127, // the industrial battery box, 33% bigger
+        IndustrialElectricFurnace = 128,    // twice the power draw of the electric furnace, and twice as fast
+        AdvancedIndustrialSolarPanel = 129, // made from industrial solar panels, with a bonus
+        GasolineGenerator = 130,            // burns gasoline (made by the refinery from oil) for a lot of power
+        IndustrialMacerator = 131,          // twice the power draw of the macerator, and twice as fast
+        LargeCraftingTable = 132,           // the crafting table with a 4 x 4 grid
+        AutoCraftingTable = 133,            // a copy of the crafting table (3 x 3) for now; the automatic part is not made yet
     }
 
     public static class BlockInfo
@@ -161,8 +171,11 @@ namespace Autonomia
         public const int AnvilTile = RubyOreTile + 1;
         /// <summary>Biome tiles (World/BiomeTiles.cs): ice, basalt, polished basalt, basalt bricks, cactus side, cactus top, flower.</summary>
         public const int BiomeTileStart = AnvilTile + 1, BiomeTiles = 7;
-        /// <summary>Power machine panels (World/MachinePanels.cs PaintPower): lid, side, front for each of PowerDesigns designs.</summary>
-        public const int PowerTileStart = BiomeTileStart + BiomeTiles, PowerDesigns = 4, PowerTiles = PowerDesigns * 3;
+        /// <summary>
+        /// Power machine panels (World/MachinePanels.cs): lid, side, front for each of PowerDesigns designs. Designs 0-3 are the
+        /// power pass machines, 4-11 the industrial tier 2 ones (see PowerFace).
+        /// </summary>
+        public const int PowerTileStart = BiomeTileStart + BiomeTiles, PowerDesigns = 12, PowerTiles = PowerDesigns * 3;
         /// <summary>
         /// Tier 2 tiles (World/Tier2Tiles.cs and BlockAtlas): the five tier 1 ores on regular stone (coal, iron, copper, tin,
         /// ruby), bauxite, sapphire, beacon, pump top, refinery front, pump pipe side, pump pipe end.
@@ -176,7 +189,11 @@ namespace Autonomia
         public const int MonitorTileStart = CrateTileStart + 6;
         public const int TileCount = MonitorTileStart + 3; // crates: lid and reinforced face per tier; then the grid monitor
 
-        /// <summary>Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel).</summary>
+        /// <summary>
+        /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
+        /// 4 advanced industrial battery box, 5 industrial electric furnace, 6 advanced industrial solar panel, 7 gasoline
+        /// generator, 8 industrial macerator, 9 golden power cable, 10 large crafting table, 11 automatic crafting table).
+        /// </summary>
         static int PowerFace(int design, int face) =>
             face == 1 ? MachinePanels.Face(0, 1) : PowerTileStart + design * 3 + (face == 0 ? 0 : face == 3 ? 1 : 2);
 
@@ -249,6 +266,14 @@ namespace Autonomia
                 case BlockType.Macerator: return PowerFace(1, face);
                 case BlockType.IngotSmasher: return PowerFace(2, face);
                 case BlockType.IndustrialSolarPanel: return PowerFace(3, face);
+                case BlockType.AdvancedIndustrialBatteryBox: return PowerFace(4, face);
+                case BlockType.IndustrialElectricFurnace: return PowerFace(5, face);
+                case BlockType.AdvancedIndustrialSolarPanel: return PowerFace(6, face);
+                case BlockType.GasolineGenerator: return PowerFace(7, face);
+                case BlockType.IndustrialMacerator: return PowerFace(8, face);
+                case BlockType.GoldCable: return PowerTileStart + 9 * 3 + 2;   // the gold cable's own flat picture
+                case BlockType.LargeCraftingTable: return PowerFace(10, face);
+                case BlockType.AutoCraftingTable: return PowerFace(11, face);
                 case BlockType.Crank: return MachinePanels.Face(0, 1);   // the steel hub (the arm is Machines/CrankView.cs)
                 case BlockType.TreeTapBlock: return 43;
                 case BlockType.Torch: return 44;
@@ -294,7 +319,7 @@ namespace Autonomia
         public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type);
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
-        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || IsPipe(type);
+        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || IsPipe(type);
 
         /// <summary>See-through item and fluid pipes (drawn in the transparent pass).</summary>
         public static bool IsPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.FluidPipe;

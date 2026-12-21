@@ -214,6 +214,20 @@ namespace Autonomia
                     case "BauxiteIngot": case "BauxitePlate":
                         Metal(name=="BauxitePlate",0x5e2a17,0x8c4326,0xb8653a,0xd98a5a,0xf7c29a); break;
                     case "GoldCoil": Winding(false,false,true); break;
+                    // Industrial tier 2 parts (placeholders in the style of their neighbours).
+                    case "DenseGoldCable": Winding(false,true,true); break;
+                    case "AdvancedIndustrialCircuit": CircuitBoard(0x5a4416,0xf1c34b,0xfff2a8); break;
+                    case "CarbonSupportCasing":
+                        Face(0x252930,3,10,16,4,29,10,29,23,16,29,3,23);
+                        Face(0x505867,3,10,16,4,29,10,16,16);
+                        Face(0x171a20,16,16,29,10,29,23,16,29);
+                        Face(0x0e1016,6,13,13,16,13,24,6,21);
+                        Face(0x393e47,19,17,26,14,26,20,19,23);
+                        Box(6,12,3,1,Glint); Box(11,23,2,1,Glint); break;
+                    case "Gasoline":
+                        Box(10,5,12,3,0x3a3a40); Box(11,8,10,3,0x8a8d96);
+                        Box(6,11,20,18,0x2f2a1f); Box(7,12,18,16,0xe0a423);
+                        Box(7,12,18,3,0xb77a14); Box(9,15,3,11,0xffe27a); Box(20,22,4,4,0xc98a16); break;
                     case "BauxiteCasing":
                         Face(0x8c4326,3,10,16,4,29,10,29,23,16,29,3,23);
                         Face(0xd98a5a,3,10,16,4,29,10,16,16);

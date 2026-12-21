@@ -3,9 +3,10 @@ using System.Collections.Generic;
 namespace Autonomia
 {
     /// <summary>
-    /// One crafting recipe. Shaped recipes use a pattern of up to 3 x 3 letters ('.' = empty) with a
+    /// One crafting recipe. Shaped recipes use a pattern of up to 4 x 4 letters ('.' = empty) with a
     /// key from letter to item; the pattern may sit anywhere in the grid. Shapeless recipes just need
-    /// the listed items in any slots. Recipes that fit in 2 x 2 can also be made in the inventory.
+    /// the listed items in any slots. Recipes that fit in 2 x 2 can also be made in the inventory, and a pattern
+    /// 4 wide or 4 high needs the 4 x 4 crafting table (Match only fits a pattern in a grid at least as big).
     /// </summary>
     public sealed class Recipe
     {
@@ -210,6 +211,39 @@ namespace Autonomia
             Shaped(2, B(BlockType.GridMonitor), 1, new[] { "PEP", "PMP", "PGP" },
                 'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'M', I(ItemId.BauxiteCasing), 'G', I(ItemId.GoldCoil));
 
+            // ---- tier 2: industrial (Oliver, 21 Dec 2026). The recipes for everything he did not decide are mine and easy to change. ----
+            // Golden power cable: 3 gold ingots over 3 rubber make 6 (carries PowerSettings.GoldWireW, 4 x the insulated wire).
+            Shaped(2, B(BlockType.GoldCable), PowerSettings.GoldCableMade, new[] { "GGG", "RRR" }, 'G', I(ItemId.GoldIngot), 'R', I(ItemId.Rubber));
+            // Dense gold cable: 8 golden power cables wound around a gold coil (like the dense copper coil).
+            Shaped(2, I(ItemId.DenseGoldCable), 1, new[] { "WWW", "WCW", "WWW" }, 'W', B(BlockType.GoldCable), 'C', I(ItemId.GoldCoil));
+            // Advanced industrial electronic circuit: an industrial circuit with golden power cable around it and a gold coil each side.
+            Shaped(2, I(ItemId.AdvancedIndustrialCircuit), 1, new[] { "WWW", "CIC", "WWW" },
+                'W', B(BlockType.GoldCable), 'C', I(ItemId.GoldCoil), 'I', I(ItemId.IndustrialCircuit));
+            // Carbon machine support casing: a machine casing wrapped in thin carbon plating.
+            Shaped(2, I(ItemId.CarbonSupportCasing), 1, new[] { "TTT", "TMT", "TTT" }, 'T', I(ItemId.ThinCarbonPlating), 'M', I(ItemId.MachineCasing));
+            // Industrial battery box (above) holds 2.5 x the battery box. The advanced one holds 33% more than that:
+            // the industrial battery box under a dense gold cable, between gold plates, on a bauxite casing.
+            Shaped(2, B(BlockType.AdvancedIndustrialBatteryBox), 1, new[] { "PDP", ".X.", "PCP" },
+                'P', I(ItemId.GoldPlate), 'D', I(ItemId.DenseGoldCable), 'X', B(BlockType.IndustrialBatteryBox), 'C', I(ItemId.BauxiteCasing));
+            // Industrial electric furnace, gasoline generator, industrial macerator: the plain machine in the middle,
+            // refined iron plates around it, an industrial circuit above and a bronze casing below (2 x the power cost, 2 x the speed).
+            Shaped(2, B(BlockType.IndustrialElectricFurnace), 1, new[] { "PEP", ".X.", "PCP" },
+                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.ElectricFurnace), 'C', I(ItemId.BronzeCasing));
+            Shaped(2, B(BlockType.IndustrialMacerator), 1, new[] { "PEP", ".X.", "PCP" },
+                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Macerator), 'C', I(ItemId.BronzeCasing));
+            Shaped(2, B(BlockType.GasolineGenerator), 1, new[] { "PEP", "GXG", "PCP" },
+                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Generator), 'G', I(ItemId.IronGear), 'C', I(ItemId.BronzeCasing));
+            // Advanced industrial solar panel (a 4 x 4 recipe, so it needs the 4x4 crafting table): 4 industrial solar panels in the middle,
+            // 2 advanced industrial circuits above, 4 gold plates beside them and 2 carbon machine support casings below.
+            Shaped(2, B(BlockType.AdvancedIndustrialSolarPanel), 1, new[] { ".AA.", "GSSG", "GSSG", ".MM." },
+                'A', I(ItemId.AdvancedIndustrialCircuit), 'G', I(ItemId.GoldPlate), 'S', B(BlockType.IndustrialSolarPanel), 'M', I(ItemId.CarbonSupportCasing));
+            // 4x4 crafting table: a crafting table in the middle of planks and iron plates. Made at the 3 x 3 table.
+            Shaped(2, B(BlockType.LargeCraftingTable), 1, new[] { "PPP", "ITI", "PPP" },
+                'P', B(BlockType.Planks), 'I', I(ItemId.IronPlate), 'T', B(BlockType.CraftingTable));
+            // Automatic crafting table (3 x 3): only a copy of the crafting table for now, the automatic part is not made yet.
+            Shaped(2, B(BlockType.AutoCraftingTable), 1, new[] { ".E.", "GTG", ".M." },
+                'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.IronGear), 'T', B(BlockType.CraftingTable), 'M', I(ItemId.MachineCasing));
+
             // ---- smelting (clay kiln and electric furnace) ----
             // Every dust smelts into its ingot (coal dust has no ingot). Same heat as the ore; refined iron costs more.
             Smelt(I(ItemId.IronDust), I(ItemId.IronIngot), heat: 1f);
@@ -256,7 +290,7 @@ namespace Autonomia
         /// <summary>Commit one craft only if all ingredients match and the whole output fits.</summary>
         public static bool TryCraft(ItemStack[] grid, int size, ref ItemStack held)
         {
-            if ((size != 2 && size != 3) || grid.Length != size * size) return false;
+            if (size < 2 || size > 4 || grid.Length != size * size) return false;   // 2 x 2 inventory, 3 x 3 table, 4 x 4 table
             var recipe = Match(grid, size);
             if (recipe == null) return false;
             int max = ItemInfo.MaxStackOf(recipe.Output);

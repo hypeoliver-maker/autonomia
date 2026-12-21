@@ -32,14 +32,21 @@ namespace Autonomia
         public const float OriginalBatteryWh = 1000f;
         /// <summary>Battery box: 33% less than the original 1000 Wh.</summary>
         public static float BatteryWh = OriginalBatteryWh * (1f - 0.33f);
-        /// <summary>Industrial battery box: 33% more than the original 1000 Wh.</summary>
-        public static float IndustrialBatteryWh = OriginalBatteryWh * (1f + 0.33f);
-        /// <summary>The most a battery box can take in or give out (each box, both kinds).</summary>
+        /// <summary>Industrial battery box: this many times the battery box (Oliver, 21 Dec 2026: 2.5 times; it was 33% more than 1000 Wh).</summary>
+        public static float IndustrialBatteryTimes = 2.5f;
+        public static float IndustrialBatteryWh = BatteryWh * IndustrialBatteryTimes;
+        /// <summary>Advanced industrial battery box: this much more than the industrial battery box (33% more).</summary>
+        public static float AdvancedBatteryBonus = 1.33f;
+        public static float AdvancedIndustrialBatteryWh = IndustrialBatteryWh * AdvancedBatteryBonus;
+        /// <summary>The most a battery box can take in or give out (each box, all kinds).</summary>
         public static float BatteryRateW = 4000f;
         public static float IndustrialBatteryRateW = 4000f;
+        public static float AdvancedIndustrialBatteryRateW = 4000f;
 
         // ---- wires ------------------------------------------------------------------------------------
         public static float WireW = 4000f, InsulatedWireW = 16000f;
+        /// <summary>Golden power cable: four times the insulated copper wire.</summary>
+        public static float GoldWireW = 64000f;
 
         // ---- crank and grinder (no power: turned by hand) ---------------------------------------------
         /// <summary>Right clicks for one full turn (360 degrees) of the crank: each click turns it 360 / this.</summary>
@@ -69,5 +76,6 @@ namespace Autonomia
         public static int CrankMade = 1;              // 2 sticks + 2 iron plates
         public static int IndustrialCircuitMade = 1;
         public static int BronzeCasingMade = 1;       // 8 bronze plates
+        public static int GoldCableMade = 6;          // 3 gold ingots and 3 rubber
     }
 }

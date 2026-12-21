@@ -241,6 +241,7 @@ namespace Autonomia
             me.Held = r.ReadStack();
             r.ReadStacksInto(me.Grid2);
             r.ReadStacksInto(me.Grid3);
+            r.ReadStacksInto(me.Grid4);
         }
 
         void OnPoses(BinaryReader r)

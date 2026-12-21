@@ -20,6 +20,7 @@ namespace Autonomia
         public ItemStack Held;            // the stack on the mouse cursor while a panel is open
         public readonly ItemStack[] Grid2 = new ItemStack[4];   // inventory crafting grid
         public readonly ItemStack[] Grid3 = new ItemStack[9];   // crafting table grid
+        public readonly ItemStack[] Grid4 = new ItemStack[16];  // 4x4 crafting table grid (industrial tier 2)
 
         public UiScreen Screen;
         public Vector3Int OpenEntity;     // the block entity whose panel is open (Screen == Machine)
@@ -63,6 +64,7 @@ namespace Autonomia
             Held = default;
             Array.Clear(Grid2, 0, Grid2.Length);
             Array.Clear(Grid3, 0, Grid3.Length);
+            Array.Clear(Grid4, 0, Grid4.Length);
             Screen = UiScreen.None;
         }
 
@@ -76,6 +78,7 @@ namespace Autonomia
                 h = h * 31 + Hash(Held);
                 foreach (var s in Grid2) h = h * 31 + Hash(s);
                 foreach (var s in Grid3) h = h * 31 + Hash(s);
+                foreach (var s in Grid4) h = h * 31 + Hash(s);
                 return h;
             }
         }

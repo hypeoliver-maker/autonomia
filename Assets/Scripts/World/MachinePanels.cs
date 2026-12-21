@@ -15,7 +15,17 @@ namespace Autonomia
         // Industrial battery box = the battery box in bronze, macerator = the grinder in bronze, 101 = the ingot
         // smasher's own press, industrial solar panel = the solar panel in a bronze frame.
         const int Bronze = 1000, Smasher = 101, Monitor = 105;   // 105: the grid monitor (BlockInfo.MonitorTileStart)
-        static readonly int[] PowerDesigns = { Bronze + 37, Bronze + 42, Smasher, Bronze + 29 };
+        // Industrial tier 2 (21 Dec 2026): 2000 + a design = that design in gold (the advanced industrial machines);
+        // 106 and 107 are the two work surfaces, 108 the flat gold of the golden power cable.
+        const int Gold = 2000, LargeTable = 106, AutoTable = 107, GoldWire = 108;
+        // Order = BlockInfo.PowerFace designs: 0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
+        // 4 advanced battery box, 5 industrial furnace, 6 advanced solar panel, 7 gasoline generator (a red-lit bronze
+        // generator), 8 industrial macerator, 9 golden power cable, 10 large crafting table, 11 automatic crafting table.
+        static readonly int[] PowerDesigns =
+        {
+            Bronze + 37, Bronze + 42, Smasher, Bronze + 29,
+            Gold + 37, Bronze + 27, Gold + 29, Bronze + 26, Gold + 42, GoldWire, LargeTable, AutoTable,
+        };
 
         // Preserve the original front indices. The icon renderer also uses faces 0 and 2.
         public static int Face(int design, int face)
@@ -155,6 +165,18 @@ namespace Autonomia
 
             void Lid(int tile)
             {
+                if (tile == LargeTable || tile == AutoTable)
+                {
+                    // A work surface: a wooden top with a 4 x 4 (large) or 3 x 3 (automatic) grid cut into it.
+                    int n = tile == LargeTable ? 4 : 3;
+                    Rect(4,4,27,27,Hex(0x8a6a44)); Rim(4,4,27,27,Hex(0xb08a5a),Hex(0x4e3822));
+                    for (int i = 0; i <= n; i++)
+                    {
+                        int p = 5 + i * 21 / n;
+                        Rect(p,5,p,26,Hex(0x3b2a18)); Rect(5,p,26,p,Hex(0x3b2a18));
+                    }
+                    return;
+                }
                 if (tile == 29)
                 {
                     Port(2,2,29,29);
@@ -315,6 +337,13 @@ namespace Autonomia
                         Rect(10,25,21,25,Edge);
                         Rect(7,28,16,28,Lip); Lamp(21,27,Amber);
                         break;
+                    case LargeTable:
+                    case AutoTable: // A tool rack under the work surface; the automatic one has a teal lamp.
+                        Port(4,6,27,24);
+                        Rect(7,9,24,10,Steel); Rect(7,14,24,15,Steel);
+                        for (int x=9;x<=22;x+=4) Rect(x,17,x+1,22,Edge);
+                        Slots(7,26,12,1); Lamp(22,26,tile == AutoTable ? Teal : Brass);
+                        break;
                     case Monitor: // Grid monitor: a dark screen with three bar charts (made, stored, used) over a grid trace.
                         Port(3,3,28,24);
                         Rect(5,5,26,22,Hex(0x0d1a17));
@@ -408,16 +437,53 @@ namespace Autonomia
 
             bool bronze;   // drawing a power pass bronze design (see PowerDesigns)
 
+            /// <summary>
+            /// The golden power cable, read like the insulated wire (BlockAtlas.CableColor, twice the size): x runs along the
+            /// cable, the thick core is the middle rows 10..21, the cut end of a dead end is the small square at the bottom.
+            /// </summary>
+            void GoldWireTile()
+            {
+                Color rim = Hex(0x6b4a0f), dark = Hex(0xa8740f), mid = Hex(0xd9a42a), bright = Hex(0xffdf6a);
+                for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    int bottom = N - 1 - y;   // row counted from the bottom of the tile, as the atlas reads it
+                    Color c = mid;
+                    if (bottom <= 11 && x >= 10 && x <= 21)   // cut end: bright gold strands in a dark rim
+                    {
+                        bool edge = x == 10 || x == 21 || bottom == 11 || bottom == 0;
+                        c = edge ? rim : (x >= 14 && x <= 17 && bottom >= 4 && bottom <= 7) ? bright : dark;
+                    }
+                    else if (y >= 10 && y <= 21)
+                    {
+                        int r = y - 10;
+                        if (r == 0 || r == 11) c = rim;
+                        else if (x % 16 == 6) c = r < 3 || r > 8 ? dark : mid * 0.8f;   // a binding ring every 16 px
+                        else
+                        {
+                            int wrap = (x + r) % 4;   // diagonal braid
+                            c = wrap == 0 ? dark : wrap == 1 ? bright : mid;
+                            if (r >= 4 && r <= 7 && wrap == 2) c = bright * 0.9f;
+                        }
+                    }
+                    c.a = 1f;
+                    art[x,y] = c;
+                }
+            }
+
             public void Draw(int design, int face)
             {
                 bronze = design >= Bronze;
+                bool gold = design >= Gold;
                 int tile = design % Bronze;
                 if (tile >= 102 && tile <= 104) ReinforcedCrate(tile-102,face);
                 else if (tile == 36) Crate(face);
                 else if (tile == 17) Kiln(face);
+                else if (tile == GoldWire) GoldWireTile();
                 else
                 {
-                    Shell(face == 1 ? Edge : bronze ? Hex(0xb27a42) : tile == Smasher ? Hex(0x7f8788) : tile == Monitor ? Hex(0x63777c) : tile == 37 ? Hex(0x85969a) :
+                    Shell(face == 1 ? Edge : gold ? Hex(0xd9ad42) : tile == LargeTable ? Hex(0x7a5c3a) : tile == AutoTable ? Hex(0x6d8587) :
+                          bronze ? Hex(0xb27a42) : tile == Smasher ? Hex(0x7f8788) : tile == Monitor ? Hex(0x63777c) : tile == 37 ? Hex(0x85969a) :
                           tile == 28 ? Hex(0x666464) : tile == 46 ? Hex(0x77938b) :
                           tile == 26 ? Hex(0x858c87) : tile == 42 ? Hex(0x898680) : Steel);
                     if (face == 0) Lid(tile);

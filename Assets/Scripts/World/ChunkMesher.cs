@@ -455,7 +455,8 @@ namespace Autonomia
         /// </summary>
         static void AddWire(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
-            float lo = type == BlockType.InsulatedCopperWire ? 5f / 16f : 6f / 16f, hi = 1f - lo;  // 6 px or 4 px thick
+            // 6 px thick (insulated wire, golden power cable) or 4 px (bare copper wire).
+            float lo = type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable ? 5f / 16f : 6f / 16f, hi = 1f - lo;
             int joins = 0, axes = 0;
             for (int f = 0; f < 6; f++)
                 if (CableJoins(type, Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2])))

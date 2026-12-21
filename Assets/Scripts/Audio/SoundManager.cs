@@ -417,8 +417,10 @@ namespace Autonomia
             {
                 case BlockType.ClayKiln:
                 case BlockType.BlastFurnace: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Furnace : -1;
-                case BlockType.Generator: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
-                case BlockType.ElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
+                case BlockType.Generator:
+                case BlockType.GasolineGenerator: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
+                case BlockType.ElectricFurnace:
+                case BlockType.IndustrialElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
                 case BlockType.Quarry: return e.Quarry != null && e.Quarry.Moving ? (int)SoundLib.LoopKind.Drill : -1;
                 case BlockType.ItemPump:
                 case BlockType.FluidPump: return e.Running ? (int)SoundLib.LoopKind.Pump : -1;
@@ -504,6 +506,8 @@ namespace Autonomia
                 case BlockType.RubberLog:
                 case BlockType.Planks:
                 case BlockType.CraftingTable:
+                case BlockType.LargeCraftingTable:
+                case BlockType.AutoCraftingTable:
                 case BlockType.Crate:
                 case BlockType.TreeTapBlock:
                 case BlockType.Torch: return SfxMat.Wood;
@@ -513,6 +517,13 @@ namespace Autonomia
                 case BlockType.SaplingOak:
                 case BlockType.SaplingPine:
                 case BlockType.SaplingRubber: return SfxMat.Leaves;
+                case BlockType.GasolineGenerator:
+                case BlockType.IndustrialElectricFurnace:
+                case BlockType.IndustrialMacerator:
+                case BlockType.AdvancedIndustrialBatteryBox:
+                case BlockType.AdvancedIndustrialSolarPanel:
+                case BlockType.GoldCable:
+                case BlockType.Refinery:
                 case BlockType.Generator:
                 case BlockType.ElectricFurnace:
                 case BlockType.BlastFurnace:

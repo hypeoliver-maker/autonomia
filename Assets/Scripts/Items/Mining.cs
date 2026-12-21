@@ -29,7 +29,8 @@ namespace Autonomia
             BlockInfo.IsBuildingStone(b);
 
         static bool IsWood(BlockType b) =>
-            BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || Crates.IsCrate(b) || BlockInfo.IsWoodPiece(b);
+            BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || Crates.IsCrate(b) || BlockInfo.IsWoodPiece(b) ||
+            b == BlockType.LargeCraftingTable || b == BlockType.AutoCraftingTable;
 
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
@@ -37,7 +38,9 @@ namespace Autonomia
             b == BlockType.Anvil || b == BlockType.Quarry || b == BlockType.Grinder || b == BlockType.ItemPump ||
             b == BlockType.FluidPipe || b == BlockType.FluidTank || b == BlockType.FluidPump ||
             b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher ||
-            b == BlockType.GroundPump || b == BlockType.Refinery || b == BlockType.ChunkTotem || b == BlockType.GridMonitor;
+            b == BlockType.GroundPump || b == BlockType.Refinery || b == BlockType.ChunkTotem || b == BlockType.GridMonitor ||
+            b == BlockType.GoldCable || b == BlockType.AdvancedIndustrialBatteryBox || b == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
+            b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator;
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)
@@ -62,6 +65,8 @@ namespace Autonomia
                 case BlockType.Snow: return 0.75f;
                 case BlockType.Planks:
                 case BlockType.CraftingTable:
+                case BlockType.LargeCraftingTable:
+                case BlockType.AutoCraftingTable:
                 case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: return 2f;
                 case BlockType.ClayKiln: return 1.5f;
                 case BlockType.RuinBrick:

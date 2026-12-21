@@ -7,7 +7,7 @@ namespace Autonomia
     public static class TransportUI
     {
         public static bool Handles(BlockType t) => t == BlockType.ItemPump || t == BlockType.FluidPump || t == BlockType.FluidTank ||
-                                                   t == BlockType.GroundPump || t == BlockType.Refinery || t == BlockType.ChunkTotem;
+                                                   t == BlockType.GroundPump || t == BlockType.ChunkTotem;   // the refinery has its own panel (UI/ContainerUI.cs)
 
         static string Fluid(BlockType f) => f == BlockType.Air ? "Empty" : ItemInfo.Name((ushort)f);
 
@@ -112,10 +112,6 @@ namespace Autonomia
                     Text(At(area,172,104,286,24),"North is up",13,Muted,-1);
                     break;
                 }
-                case BlockType.Refinery:
-                    Storage(area,BlockType.Oil,m.FluidAmount,Tier2Settings.RefineryLitres,"Oil storage");
-                    Text(At(area,10,118,448,24),"Storage only   /   Oil enters through waterproof pipes",14,Muted,-1);
-                    break;
             }
         }
     }

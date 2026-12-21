@@ -89,6 +89,11 @@ namespace Autonomia
         BauxitePlate,      // a bauxite ingot on the anvil or in the ingot smasher
         BauxiteCasing,     // "Bauxite plate casing": 8 bauxite plates around a stick, like the bronze casing
         GoldCoil,          // 4 gold plates around a copper coil
+        // Industrial tier 2 (Oliver, 21 Dec 2026).
+        AdvancedIndustrialCircuit, // the industrial electronic circuit with a gold coil: for the advanced industrial machines
+        DenseGoldCable,    // golden power cable wound around a gold coil
+        CarbonSupportCasing, // "Carbon machine support casing": thin carbon plating around a machine casing
+        Gasoline,          // made from oil in the refinery; the gasoline generator burns it
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -171,6 +176,10 @@ namespace Autonomia
                 case ItemId.BauxitePlate: return "Bauxite plate";
                 case ItemId.BauxiteCasing: return "Bauxite plate casing";
                 case ItemId.GoldCoil: return "Gold coil";
+                case ItemId.AdvancedIndustrialCircuit: return "Advanced industrial electronic circuit";
+                case ItemId.DenseGoldCable: return "Dense gold cable";
+                case ItemId.CarbonSupportCasing: return "Carbon machine support casing";
+                case ItemId.Gasoline: return "Gasoline";
                 default: return ((ItemId)id).ToString();
             }
         }
@@ -224,6 +233,9 @@ namespace Autonomia
                 case BlockType.RubyOreT2: return "Ruby ore (tier 2)";
                 case BlockType.BeaconLit: return "Beacon (line on)";
                 case BlockType.GroundPump: return "Pump";
+                case BlockType.GoldCable: return "Golden power cable";
+                case BlockType.LargeCraftingTable: return "4x4 crafting table";
+                case BlockType.AutoCraftingTable: return "Automatic crafting table (3x3)";
                 default:
                 {
                     // CoalOre -> "Coal ore", PineNeedles -> "Pine needles"
@@ -318,6 +330,10 @@ namespace Autonomia
                 case ItemId.BauxitePlate: return new Color(0.72f, 0.42f, 0.26f);
                 case ItemId.BauxiteCasing: return new Color(0.56f, 0.32f, 0.20f);
                 case ItemId.GoldCoil: return new Color(0.86f, 0.62f, 0.20f);
+                case ItemId.AdvancedIndustrialCircuit: return new Color(0.80f, 0.60f, 0.16f);
+                case ItemId.DenseGoldCable: return new Color(0.92f, 0.70f, 0.18f);
+                case ItemId.CarbonSupportCasing: return new Color(0.16f, 0.17f, 0.20f);
+                case ItemId.Gasoline: return new Color(0.92f, 0.78f, 0.22f);
                 default: return Color.magenta;
             }
         }
@@ -393,6 +409,14 @@ namespace Autonomia
                 case BlockType.Refinery: return new Color(0.46f, 0.40f, 0.30f);
                 case BlockType.ChunkTotem: return new Color(0.55f, 0.20f, 0.22f);
                 case BlockType.GridMonitor: return new Color(0.30f, 0.42f, 0.40f);
+                case BlockType.GoldCable: return new Color(0.90f, 0.68f, 0.20f);
+                case BlockType.AdvancedIndustrialBatteryBox: return new Color(0.85f, 0.66f, 0.26f);
+                case BlockType.IndustrialElectricFurnace: return new Color(0.66f, 0.44f, 0.20f);
+                case BlockType.AdvancedIndustrialSolarPanel: return new Color(0.80f, 0.66f, 0.28f);
+                case BlockType.GasolineGenerator: return new Color(0.60f, 0.40f, 0.20f);
+                case BlockType.IndustrialMacerator: return new Color(0.82f, 0.64f, 0.26f);
+                case BlockType.LargeCraftingTable: return new Color(0.48f, 0.36f, 0.23f);
+                case BlockType.AutoCraftingTable: return new Color(0.43f, 0.52f, 0.53f);
                 default: return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }
         }
@@ -459,6 +483,10 @@ namespace Autonomia
                 case ItemId.BauxitePlate: return "AlP";
                 case ItemId.BauxiteCasing: return "AC";
                 case ItemId.GoldCoil: return "GC";
+                case ItemId.AdvancedIndustrialCircuit: return "AI";
+                case ItemId.DenseGoldCable: return "DG";
+                case ItemId.CarbonSupportCasing: return "CS";
+                case ItemId.Gasoline: return "Gs";
             }
             if (IsBlock(id))
             {
@@ -477,6 +505,14 @@ namespace Autonomia
                     case BlockType.IndustrialSolarPanel: return "IS";
                     case BlockType.Macerator: return "Ma";
                     case BlockType.IngotSmasher: return "Sm";
+                    case BlockType.AdvancedIndustrialBatteryBox: return "AB";
+                    case BlockType.IndustrialElectricFurnace: return "IF";
+                    case BlockType.AdvancedIndustrialSolarPanel: return "AS";
+                    case BlockType.GasolineGenerator: return "GG";
+                    case BlockType.IndustrialMacerator: return "IM";
+                    case BlockType.GoldCable: return "GW";
+                    case BlockType.LargeCraftingTable: return "4T";
+                    case BlockType.AutoCraftingTable: return "AT";
                     case BlockType.Crank: return "Ck";
                     case BlockType.CopperWire: return "Wi";
                     case BlockType.InsulatedCopperWire: return "IW";

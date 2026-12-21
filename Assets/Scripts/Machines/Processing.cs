@@ -7,7 +7,7 @@ namespace Autonomia
     /// <list type="bullet">
     /// <item>Grinder: no power. The crank on top of it turns it: CrankClicksPerTurn right clicks are one full turn, and
     /// one full turn with an ingot (or a coal) inside grinds it into dust. Before that the ingot just sits there.</item>
-    /// <item>Macerator: powered, slow. 1 ore into 2 dust.</item>
+    /// <item>Macerator: powered, slow. 1 ore into 2 dust. The industrial macerator does the same at twice the power and twice the speed.</item>
     /// <item>Ingot smasher: powered. 1 ingot into 1 plate (the same plates the anvil makes).</item>
     /// </list>
     /// </summary>
@@ -27,6 +27,10 @@ namespace Autonomia
                 case BlockType.Macerator:
                     made = MacerateResult(input);
                     count = PowerSettings.MaceratorDust;
+                    break;
+                case BlockType.IndustrialMacerator:
+                    made = MacerateResult(input);
+                    count = IndustrialSettings.IndustrialMaceratorDust;
                     break;
                 case BlockType.IngotSmasher:
                     made = Anvil.Plate(input);
@@ -61,14 +65,17 @@ namespace Autonomia
             _ => ItemId.None
         };
 
-        public static bool IsProcessor(BlockType t) => t == BlockType.Grinder || t == BlockType.Macerator || t == BlockType.IngotSmasher;
+        public static bool IsProcessor(BlockType t) => t == BlockType.Grinder || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
+                                                       t == BlockType.IndustrialMacerator;
 
         /// <summary>Watts a powered processing machine draws at full speed (0 for the grinder).</summary>
         public static float ProcessW(BlockType t) =>
+            t == BlockType.IndustrialMacerator ? IndustrialSettings.IndustrialMaceratorW :
             t == BlockType.Macerator ? PowerSettings.MaceratorW : t == BlockType.IngotSmasher ? PowerSettings.SmasherW : 0f;
 
         /// <summary>Seconds of full power for one item.</summary>
         public static float ProcessSeconds(BlockType t) =>
+            t == BlockType.IndustrialMacerator ? IndustrialSettings.IndustrialMaceratorSeconds :
             t == BlockType.Macerator ? PowerSettings.MaceratorSeconds : t == BlockType.IngotSmasher ? PowerSettings.SmasherSeconds : 1f;
 
         /// <summary>Crank clicks the grinder needs for one item.</summary>

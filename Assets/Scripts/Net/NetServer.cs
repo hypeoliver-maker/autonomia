@@ -273,6 +273,7 @@ namespace Autonomia
                 w.Write(p.Held);
                 w.WriteStacks(p.Grid2);
                 w.WriteStacks(p.Grid3);
+                w.WriteStacks(p.Grid4);
             });
         }
 

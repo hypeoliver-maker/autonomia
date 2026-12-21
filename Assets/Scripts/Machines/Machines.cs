@@ -81,16 +81,40 @@ namespace Autonomia
         public static float WireW => PowerSettings.WireW;
         public static float InsulatedWireW => PowerSettings.InsulatedWireW;
 
-        /// <summary>Battery boxes, both kinds.</summary>
-        public static bool IsBattery(BlockType t) => t == BlockType.BatteryBox || t == BlockType.IndustrialBatteryBox;
+        /// <summary>Battery boxes, all three kinds.</summary>
+        public static bool IsBattery(BlockType t) => t == BlockType.BatteryBox || t == BlockType.IndustrialBatteryBox || t == BlockType.AdvancedIndustrialBatteryBox;
         /// <summary>Watt-hours a battery box holds (0 for anything else).</summary>
-        public static float CapacityWh(BlockType t) => t == BlockType.IndustrialBatteryBox ? PowerSettings.IndustrialBatteryWh : t == BlockType.BatteryBox ? PowerSettings.BatteryWh : 0f;
+        public static float CapacityWh(BlockType t) =>
+            t == BlockType.AdvancedIndustrialBatteryBox ? PowerSettings.AdvancedIndustrialBatteryWh :
+            t == BlockType.IndustrialBatteryBox ? PowerSettings.IndustrialBatteryWh : t == BlockType.BatteryBox ? PowerSettings.BatteryWh : 0f;
         /// <summary>The most a battery box takes in or gives out.</summary>
-        public static float RateW(BlockType t) => t == BlockType.IndustrialBatteryBox ? PowerSettings.IndustrialBatteryRateW : PowerSettings.BatteryRateW;
-        /// <summary>Solar panels, both kinds.</summary>
-        public static bool IsSolar(BlockType t) => t == BlockType.SolarPanel || t == BlockType.IndustrialSolarPanel;
+        public static float RateW(BlockType t) =>
+            t == BlockType.AdvancedIndustrialBatteryBox ? PowerSettings.AdvancedIndustrialBatteryRateW :
+            t == BlockType.IndustrialBatteryBox ? PowerSettings.IndustrialBatteryRateW : PowerSettings.BatteryRateW;
+        /// <summary>Solar panels, all three kinds.</summary>
+        public static bool IsSolar(BlockType t) => t == BlockType.SolarPanel || t == BlockType.IndustrialSolarPanel || t == BlockType.AdvancedIndustrialSolarPanel;
         /// <summary>Output in full sun.</summary>
-        public static float PeakSolarW(BlockType t) => t == BlockType.IndustrialSolarPanel ? PowerSettings.IndustrialSolarW : t == BlockType.SolarPanel ? PowerSettings.SolarW : 0f;
+        public static float PeakSolarW(BlockType t) =>
+            t == BlockType.AdvancedIndustrialSolarPanel ? IndustrialSettings.AdvancedIndustrialSolarW :
+            t == BlockType.IndustrialSolarPanel ? PowerSettings.IndustrialSolarW : t == BlockType.SolarPanel ? PowerSettings.SolarW : 0f;
+
+        // ---- industrial tier 2 (Oliver, 21 Dec 2026; numbers in Machines/IndustrialSettings.cs) --------
+        /// <summary>The coal generator and the gasoline generator.</summary>
+        public static bool IsGenerator(BlockType t) => t == BlockType.Generator || t == BlockType.GasolineGenerator;
+        /// <summary>Watts a generator makes while it burns.</summary>
+        public static float GeneratorOutputW(BlockType t) => t == BlockType.GasolineGenerator ? IndustrialSettings.GasolineGeneratorW : GeneratorW;
+        /// <summary>Seconds one item burns in this generator (0 = it is not fuel here): the gasoline generator burns gasoline only, the coal generator everything else.</summary>
+        public static float GeneratorFuelSeconds(BlockType generator, ushort id)
+        {
+            if (generator == BlockType.GasolineGenerator) return id == (ushort)ItemId.Gasoline ? IndustrialSettings.GasolineSeconds : 0f;
+            return id == (ushort)ItemId.Gasoline ? 0f : ItemInfo.FuelSeconds(id);
+        }
+        /// <summary>The electric furnace and the industrial one.</summary>
+        public static bool IsElectricFurnace(BlockType t) => t == BlockType.ElectricFurnace || t == BlockType.IndustrialElectricFurnace;
+        /// <summary>Watts a furnace asks for while it smelts.</summary>
+        public static float FurnaceDrawW(BlockType t) => t == BlockType.IndustrialElectricFurnace ? IndustrialSettings.IndustrialFurnaceW : FurnaceW;
+        /// <summary>How much faster than the electric furnace it smelts.</summary>
+        public static float FurnaceSpeedOf(BlockType t) => t == BlockType.IndustrialElectricFurnace ? IndustrialSettings.SpeedFactor : 1f;
 
         readonly Dictionary<Vector3Int, BlockEntity> entities = new Dictionary<Vector3Int, BlockEntity>();
         readonly List<Network> networks = new List<Network>();
@@ -107,6 +131,8 @@ namespace Autonomia
             t == BlockType.BerryBushPicked ||   // so is a picked berry bush, growing its berries back
             t == BlockType.FluidTank || t == BlockType.FluidPump ||
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel ||
+            t == BlockType.AdvancedIndustrialBatteryBox || t == BlockType.IndustrialElectricFurnace || t == BlockType.AdvancedIndustrialSolarPanel ||
+            t == BlockType.GasolineGenerator || t == BlockType.IndustrialMacerator ||   // industrial tier 2 (Machines/Industrial.cs)
             t == BlockType.Grinder || t == BlockType.Crank || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
             t == BlockType.GroundPump || t == BlockType.Refinery || BlockInfo.IsBeacon(t) ||   // tier 2 oil (Machines/GroundPump.cs)
             t == BlockType.ChunkTotem ||   // keeps chunks loaded (Machines/ChunkTotem.cs)
@@ -119,7 +145,10 @@ namespace Autonomia
             t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
             t == BlockType.ElectricFurnace || t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.FluidPump ||
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
-            t == BlockType.GroundPump || t == BlockType.GridMonitor;
+            t == BlockType.GroundPump || t == BlockType.GridMonitor ||
+            t == BlockType.GoldCable || t == BlockType.AdvancedIndustrialBatteryBox || t == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
+            t == BlockType.AdvancedIndustrialSolarPanel || t == BlockType.GasolineGenerator || t == BlockType.IndustrialMacerator ||
+            t == BlockType.Refinery;   // the refinery now needs power to turn oil into gasoline
 
         static int SlotCount(BlockType t)
         {
@@ -130,11 +159,16 @@ namespace Autonomia
                 case BlockType.Anvil: return 1;        // one ingot or finished plate, Progress counts blows
                 case BlockType.Quarry: return 27;
                 case BlockType.BatteryBox:
-                case BlockType.IndustrialBatteryBox: return 1;   // rechargeable tool
+                case BlockType.IndustrialBatteryBox:
+                case BlockType.AdvancedIndustrialBatteryBox: return 1;   // rechargeable tool
                 case BlockType.Grinder:
                 case BlockType.Macerator:
+                case BlockType.IndustrialMacerator:
                 case BlockType.IngotSmasher: return 2;   // input, output
-                case BlockType.Generator: return 1;       // fuel
+                case BlockType.Generator:
+                case BlockType.GasolineGenerator: return 1;       // fuel
+                case BlockType.Refinery: return 1;        // the gasoline it made
+                case BlockType.IndustrialElectricFurnace:
                 case BlockType.ElectricFurnace: return 2; // input, output
                 case BlockType.TreeTapBlock: return 1;    // raw rubber collected so far
                 default: return 0;
@@ -495,7 +529,7 @@ namespace Autonomia
             var generators = new List<BlockEntity>();
             var furnaces = new List<BlockEntity>();
             var batteries = new List<BlockEntity>();
-            List<BlockEntity> pumps = null, processors = null;
+            List<BlockEntity> pumps = null, processors = null, refineries = null;
             foreach (var e in n.Members)
             {
                 e.PowerW = e.PowerWantW = 0f;   // the grid monitor's numbers (written below, never read by the grid)
@@ -503,16 +537,25 @@ namespace Autonomia
                 {
                     case BlockType.SolarPanel:
                     case BlockType.IndustrialSolarPanel:
+                    case BlockType.AdvancedIndustrialSolarPanel:
                         if (daylight < 0f) daylight = Daylight();
                         e.PowerWantW = PeakSolarW(e.Type); e.PowerW = PeakSolarW(e.Type) * daylight;
                         solar += PeakSolarW(e.Type) * daylight;
                         break;
-                    case BlockType.Generator: generators.Add(e); break;
+                    case BlockType.Generator:
+                    case BlockType.GasolineGenerator: generators.Add(e); break;
                     case BlockType.ElectricFurnace:
-                        if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += FurnaceW; furnaces.Add(e); e.PowerWantW = FurnaceW; }
+                    case BlockType.IndustrialElectricFurnace:
+                        if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += FurnaceDrawW(e.Type); furnaces.Add(e); e.PowerWantW = FurnaceDrawW(e.Type); }
+                        else e.Progress = 0f;
+                        break;
+                    case BlockType.Refinery:
+                        // Like the furnace: asks for power only while it has oil to refine and room for the gasoline (Machines/Industrial.cs).
+                        if (CanRefine(e)) { demand += IndustrialSettings.RefineryW; (refineries ??= new List<BlockEntity>()).Add(e); e.PowerWantW = IndustrialSettings.RefineryW; }
                         else e.Progress = 0f;
                         break;
                     case BlockType.Macerator:
+                    case BlockType.IndustrialMacerator:
                     case BlockType.IngotSmasher:
                         // Like the furnace: asks for power only while it has work it can finish (Machines/Processing.cs).
                         if (CanProcess(e)) { demand += ProcessW(e.Type); (processors ??= new List<BlockEntity>()).Add(e); e.PowerWantW = ProcessW(e.Type); }
@@ -528,6 +571,7 @@ namespace Autonomia
                         break;
                     case BlockType.BatteryBox:
                     case BlockType.IndustrialBatteryBox:
+                    case BlockType.AdvancedIndustrialBatteryBox:
                         e.Energy = Mathf.Clamp(e.Energy, 0f, CapacityWh(e.Type));   // never more than the box holds
                         batteries.Add(e); storage += CapacityWh(e.Type); stored += e.Energy;
                         break;
@@ -540,14 +584,15 @@ namespace Autonomia
             float gen = 0f;
             foreach (var g in generators)
             {
-                if (g.Fuel <= 0f && wanted && !g.Slots[0].IsEmpty && ItemInfo.FuelSeconds(g.Slots[0].id) > 0f)
+                float outW = GeneratorOutputW(g.Type);
+                if (g.Fuel <= 0f && wanted && !g.Slots[0].IsEmpty && GeneratorFuelSeconds(g.Type, g.Slots[0].id) > 0f)
                 {
-                    g.FuelMax = g.Fuel = ItemInfo.FuelSeconds(g.Slots[0].id);
+                    g.FuelMax = g.Fuel = GeneratorFuelSeconds(g.Type, g.Slots[0].id);
                     g.Slots[0].count--;
                     if (g.Slots[0].count <= 0) g.Slots[0] = default;
                 }
-                g.PowerWantW = GeneratorW;
-                if (g.Fuel > 0f) { g.Fuel -= dt; gen += GeneratorW; g.PowerW = GeneratorW; }
+                g.PowerWantW = outW;
+                if (g.Fuel > 0f) { g.Fuel -= dt; gen += outW; g.PowerW = outW; }
             }
 
             float supply = gen + solar;
@@ -585,16 +630,18 @@ namespace Autonomia
             float share = demand > 0f ? delivered / demand : 0f;
             foreach (var f in furnaces)
             {
-                f.Progress += dt * share;
+                f.Progress += dt * share * FurnaceSpeedOf(f.Type);
                 if (f.Progress >= ElectricSmeltTime(f.Slots[0])) { f.Progress = 0f; FinishSmelt(ref f.Slots[0], ref f.Slots[1]); }
             }
             // Short of power, macerators, ingot smashers and pumps (like furnaces) run slower instead of stopping.
             if (processors != null) foreach (var p in processors) RunProcessor(p, dt * share);
             if (pumps != null) foreach (var p in pumps) RunPump(p, dt * share);
+            if (refineries != null) foreach (var r in refineries) RunRefinery(r, dt * share);
             // What each machine got, for the grid monitor: its share of what it asked for (these add up to the delivered power).
             foreach (var f in furnaces) f.PowerW = f.PowerWantW * share;
             if (processors != null) foreach (var p in processors) p.PowerW = p.PowerWantW * share;
             if (pumps != null) foreach (var p in pumps) p.PowerW = p.PowerWantW * share;
+            if (refineries != null) foreach (var r in refineries) r.PowerW = r.PowerWantW * share;
             foreach (var q in readyQuarries) q.PowerW *= share;
             n.SupplyW = supply; n.DemandW = requested; n.DeliveredW = delivered;
             n.StorageWh = storage;
@@ -634,6 +681,7 @@ namespace Autonomia
             {
                 if (!IsPowerBlock(start.Type) || seen.Contains(start.Pos)) continue;
                 var net = new Network { CapacityW = InsulatedWireW };
+                float weakest = float.MaxValue;   // the weakest cable in the net (a net with no cable at all keeps InsulatedWireW)
                 queue.Clear();
                 queue.Enqueue(start.Pos);
                 seen.Add(start.Pos);
@@ -641,7 +689,9 @@ namespace Autonomia
                 {
                     var p = queue.Dequeue();
                     var t = world.GetBlock(p.x, p.y, p.z);
-                    if (t == BlockType.CopperWire) net.CapacityW = Mathf.Min(net.CapacityW, WireW);
+                    if (t == BlockType.CopperWire) weakest = Mathf.Min(weakest, WireW);
+                    else if (t == BlockType.InsulatedCopperWire) weakest = Mathf.Min(weakest, InsulatedWireW);
+                    else if (t == BlockType.GoldCable) weakest = Mathf.Min(weakest, PowerSettings.GoldWireW);
                     if (IsEntityBlock(t))
                     {
                         var e = Get(p);
@@ -655,6 +705,7 @@ namespace Autonomia
                         queue.Enqueue(q);
                     }
                 }
+                if (weakest < float.MaxValue) net.CapacityW = weakest;
                 networks.Add(net);
             }
         }

@@ -32,7 +32,8 @@ namespace Autonomia
 
         /// <summary>Blocks an item pipe connects to (besides pipes and the item pump).</summary>
         public static bool Compatible(BlockType type) => type == BlockType.Quarry || Crates.IsCrate(type) || type == BlockType.ClayKiln ||
-            type == BlockType.ElectricFurnace || type == BlockType.Generator || Machines.IsProcessor(type);
+            type == BlockType.ElectricFurnace || type == BlockType.Generator || Machines.IsProcessor(type) ||
+            type == BlockType.IndustrialElectricFurnace || type == BlockType.GasolineGenerator || type == BlockType.Refinery;
 
         /// <summary>First slot a pump may take items from (finished output only), or -1 if it gives nothing.</summary>
         public static int OutputStart(BlockType type)
@@ -42,7 +43,9 @@ namespace Autonomia
                 case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: return 0;
                 case BlockType.Quarry: return 0;
                 case BlockType.ClayKiln: return 2;
-                case BlockType.ElectricFurnace: return 1;
+                case BlockType.ElectricFurnace:
+                case BlockType.IndustrialElectricFurnace: return 1;
+                case BlockType.Refinery: return 0;   // the gasoline it made
                 case BlockType.Grinder:
                 case BlockType.Macerator:
                 case BlockType.IngotSmasher: return 1;
@@ -81,13 +84,16 @@ namespace Autonomia
                     }
                     return empty;
                 case BlockType.Generator:
-                    return ItemInfo.FuelSeconds(item.id) > 0 && SlotRoom(e.Slots[0], item) > 0 ? 0 : -1;
+                case BlockType.GasolineGenerator:
+                    return Machines.GeneratorFuelSeconds(e.Type, item.id) > 0 && SlotRoom(e.Slots[0], item) > 0 ? 0 : -1;
                 case BlockType.Grinder:
                 case BlockType.Macerator:
+                case BlockType.IndustrialMacerator:
                 case BlockType.IngotSmasher:
                     return Machines.ProcessResult(e.Type, item.id, out _, out _) && SlotRoom(e.Slots[0], item) > 0 ? 0 : -1;
                 case BlockType.ClayKiln:
                 case BlockType.ElectricFurnace:
+                case BlockType.IndustrialElectricFurnace:
                     if (Smeltable(e.Type, item.id) && SlotRoom(e.Slots[0], item) > 0) return 0;
                     return e.Type == BlockType.ClayKiln && ItemInfo.HeatUnits(item.id) > 0 && SlotRoom(e.Slots[1], item) > 0 ? 1 : -1;
                 default: return -1;
@@ -105,13 +111,16 @@ namespace Autonomia
                     foreach (var s in e.Slots) room += SlotRoom(s, item);
                     return room;
                 case BlockType.Generator:
-                    return ItemInfo.FuelSeconds(item.id) > 0 ? SlotRoom(e.Slots[0], item) : 0;
+                case BlockType.GasolineGenerator:
+                    return Machines.GeneratorFuelSeconds(e.Type, item.id) > 0 ? SlotRoom(e.Slots[0], item) : 0;
                 case BlockType.Grinder:
                 case BlockType.Macerator:
+                case BlockType.IndustrialMacerator:
                 case BlockType.IngotSmasher:
                     return Machines.ProcessResult(e.Type, item.id, out _, out _) ? SlotRoom(e.Slots[0], item) : 0;
                 case BlockType.ClayKiln:
                 case BlockType.ElectricFurnace:
+                case BlockType.IndustrialElectricFurnace:
                     int n = Smeltable(e.Type, item.id) ? SlotRoom(e.Slots[0], item) : 0;
                     if (e.Type == BlockType.ClayKiln && ItemInfo.HeatUnits(item.id) > 0) n += SlotRoom(e.Slots[1], item);
                     return n;

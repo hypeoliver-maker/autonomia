@@ -16,9 +16,10 @@ namespace Autonomia
         // so in multiplayer the host does it too, for the real inventory.
         static ItemStack[] grid2 => GameManager.Instance?.Local?.Grid2;   // null with no game (the batch checks)
         static ItemStack[] grid3 => GameManager.Instance?.Local?.Grid3;
+        static ItemStack[] grid4 => GameManager.Instance?.Local?.Grid4;
 
         static SlotArea AreaOf(ItemStack[] arr) =>
-            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : machine != null && arr == machine.Slots ? SlotArea.Machine : SlotArea.Bag;
+            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : machine != null && arr == machine.Slots ? SlotArea.Machine : SlotArea.Bag;
         static int bookTab, bookPage;
         static string tooltip;
         public static void Hint(string message) => tooltip=message;
@@ -51,6 +52,7 @@ namespace Autonomia
             // The recipe window stays as it was (no auto-close on closing the inventory or on an autosave).
             Collect(grid2);
             Collect(grid3);
+            Collect(grid4);
 
             void Collect(ItemStack[] grid)
             {
@@ -195,7 +197,7 @@ namespace Autonomia
             var type = gm.Screen == UiScreen.Machine ? gm.ScreenEntity?.Type : null;
             bool wide = type == BlockType.GoldCrate;
             float width = wide ? GoldColumns * GoldPitch + 40 : 508;
-            float h = wide ? 378 + 9 * GoldPitch : type == BlockType.BronzeCrate ? 846 :
+            float h = wide ? 378 + 9 * GoldPitch : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.CraftingTable4 ? 582 :
                 type == BlockType.Quarry ? 666 : type == BlockType.GridMonitor ? 846 : 542;
             float sideSpace = wide && !ItemBook.Open ? 32 : 748;
             s = Mathf.Min(Screen.width / (width + sideSpace), Screen.height / Mathf.Max(766,h+32), 2.6f);
@@ -205,7 +207,7 @@ namespace Autonomia
             var input = Event.current;
             var entity = gm.ScreenEntity;
             machine = gm.Screen == UiScreen.Machine && entity != null && Machines.Instance?.Get(entity.Pos) == entity ? entity : null;
-            activeGrid = gm.Screen == UiScreen.CraftingTable ? grid3 : gm.Screen == UiScreen.Inventory ? grid2 : null;
+            activeGrid = gm.Screen == UiScreen.CraftingTable ? grid3 : gm.Screen == UiScreen.CraftingTable4 ? grid4 : gm.Screen == UiScreen.Inventory ? grid2 : null;
             if (input.type == EventType.MouseDown) drag.Clear();
             if (gm.Screen == UiScreen.Machine && machine == null) { gm.SetInventoryOpen(false); return; }
             if (gm.Screen == UiScreen.RecipeBook) { text.normal.textColor=Color.white; DrawBook(gm, s); DrawTooltip(s); return; }
@@ -214,7 +216,10 @@ namespace Autonomia
             bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
                 machine?.Type == BlockType.IndustrialSolarPanel || machine?.Type == BlockType.Macerator ||
                 machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery ||
-                machine?.Type == BlockType.FluidPump || machine?.Type == BlockType.GridMonitor;
+                machine?.Type == BlockType.FluidPump || machine?.Type == BlockType.GridMonitor ||
+                machine?.Type == BlockType.AdvancedIndustrialBatteryBox || machine?.Type == BlockType.AdvancedIndustrialSolarPanel ||
+                machine?.Type == BlockType.IndustrialElectricFurnace || machine?.Type == BlockType.IndustrialMacerator ||
+                machine?.Type == BlockType.GasolineGenerator;   // industrial tier 2
             bool powered = machine != null && Machines.IsPowerBlock(machine.Type);
             var accent = advanced ? Hex(0x865131) : powered ? Moss : Copper;
             if (machine?.Type==BlockType.IronCrate) accent=Hex(0x6985a2);
@@ -236,9 +241,9 @@ namespace Autonomia
             var header = At(r,8,10,width-16,48);
             Fill(header,advanced ? Hex(0x28383f) : powered ? Hex(0x32484e) : Hex(0x4a4640));
             string name = machine!=null ? ItemInfo.Name((ushort)machine.Type) :
-                gm.Screen==UiScreen.CraftingTable ? "Crafting table" : "Inventory";
-            if (machine!=null || gm.Screen==UiScreen.CraftingTable)
-                Icon(At(r,19,17,34,34),(ushort)(machine?.Type ?? BlockType.CraftingTable));
+                gm.Screen==UiScreen.CraftingTable4 ? "4x4 crafting table" : gm.Screen==UiScreen.CraftingTable ? "Crafting table" : "Inventory";
+            if (machine!=null || gm.Screen==UiScreen.CraftingTable || gm.Screen==UiScreen.CraftingTable4)
+                Icon(At(r,19,17,34,34),(ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
             else
                 Icon(At(r,19,17,34,34),(ushort)BlockType.Crate);
             Text(At(r,64,10,286,48),name,21,Ivory,-1,true);
@@ -249,7 +254,7 @@ namespace Autonomia
 
             var top=At(r,20,69,width-40,invY-80);
             if (machine!=null) DrawMachine(gm,top,ref held,s);
-            else DrawCrafting(gm,top,activeGrid,activeGrid==grid3?3:2,ref held,s);
+            else DrawCrafting(gm,top,activeGrid,activeGrid==grid4?4:activeGrid==grid3?3:2,ref held,s);
 
             var inv=gm.Inventory;
             Fill(At(backpack,20,-2,468,1),Shadow);
@@ -289,18 +294,20 @@ namespace Autonomia
 
         static void DrawCrafting(GameManager gm, Rect top, ItemStack[] grid, int size, ref ItemStack held, float s)
         {
-            Text(At(top,0,0,220,23),size==2?"Hand crafting":"Workbench",16,Ink,-1,true);
-            Text(At(top,248,0,218,23),size==2?"2 × 2":"3 × 3",14,Muted,1,true);
-            float gx=234-size*26-67, gy=109-size*26;
+            Text(At(top,0,0,220,23),size==2?"Hand crafting":size==4?"Large workbench":"Workbench",16,Ink,-1,true);
+            Text(At(top,248,0,218,23),size==2?"2 × 2":size==4?"4 × 4":"3 × 3",14,Muted,1,true);
+            // The 4 x 4 panel is 40 taller (Draw), so its grid and result sit 8 lower than the others'.
+            float dy=size==4?8:0;
+            float gx=234-size*26-67, gy=109+dy-size*26;
             for (int i=0; i<size*size; i++)
                 Slot(At(top,gx+i%size*52,gy+i/size*52,50,50),grid,i,ref held,s);
             float end=gx+size*52;
-            Arrow(At(top,end+18,90,42,36));
+            Arrow(At(top,end+18,90+dy,42,36));
             var recipe=Recipes.Match(grid,size);
             var output=recipe==null ? default : ItemStack.Of(recipe.Output,recipe.Count);
-            var orect=At(top,end+80,76,64,64);
+            var orect=At(top,end+80,76+dy,64,64);
             DrawSlot(orect,output,false,s);
-            Text(At(top,end+62,141,100,23),"Result",14,Muted);
+            Text(At(top,end+62,141+dy,100,23),"Result",14,Muted);
             var e=Event.current;
             if (recipe != null && e.type == EventType.MouseDown && e.button <= 1 && orect.Contains(e.mousePosition))
             {
@@ -342,7 +349,7 @@ namespace Autonomia
 
         static void OwnPower(BlockEntity m,Rect r)
         {
-            float want=m.PowerWantW>0?m.PowerWantW:Machines.IsProcessor(m.Type)?Machines.ProcessW(m.Type):Machines.FurnaceW;
+            float want=m.PowerWantW>0?m.PowerWantW:Machines.IsProcessor(m.Type)?Machines.ProcessW(m.Type):m.Type==BlockType.Refinery?IndustrialSettings.RefineryW:Machines.FurnaceDrawW(m.Type);
             Text(At(r,0,0,160,24),m.PowerWantW>0?$"Power in   {m.PowerW:0} W":"Power in   idle",14,Muted,-1);
             Meter(At(r,160,5,r.width/Workshop.Scale-160,14),m.PowerW/want);
         }
@@ -423,8 +430,10 @@ namespace Autonomia
                     break;
                 case BlockType.ClayKiln:
                 case BlockType.ElectricFurnace:
-                    bool electric=m.Type==BlockType.ElectricFurnace;
-                    float time=electric?Machines.ElectricSmeltTime(m.Slots[0]):Machines.SmeltTime(m.Slots[0]);
+                case BlockType.IndustrialElectricFurnace:
+                    bool electric=Machines.IsElectricFurnace(m.Type);
+                    float speed=Machines.FurnaceSpeedOf(m.Type);
+                    float time=electric?Machines.ElectricSmeltTime(m.Slots[0])/speed:Machines.SmeltTime(m.Slots[0]);
                     Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
                     Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
                     Slot(At(top,21,32,50,50),m.Slots,0,ref held,s);
@@ -434,7 +443,7 @@ namespace Autonomia
                     Arrow(At(top,330,38,38,36));
                     if (electric)
                     {
-                        Text(At(top,4,94,460,24),$"Rated draw   {Machines.FurnaceW:0} W   /   smelts {(PowerSettings.FurnaceSpeed-1)*100:0}% faster",16,Moss,0,true);
+                        Text(At(top,4,94,460,24),$"Rated draw   {Machines.FurnaceDrawW(m.Type):0} W   /   smelts {(PowerSettings.FurnaceSpeed*speed-1)*100:0}% faster",16,Moss,0,true);
                         OwnPower(m,At(top,21,118,426,24));
                     }
                     else
@@ -445,16 +454,20 @@ namespace Autonomia
                     }
                     break;
                 case BlockType.Generator:
+                case BlockType.GasolineGenerator:
+                    float genW=Machines.GeneratorOutputW(m.Type);
                     Text(At(top,9,13,80,24),"Fuel",14,Ink,0,true);
                     Slot(At(top,24,44,50,50),m.Slots,0,ref held,s);
-                    Text(At(top,110,15,338,28),$"Output   {(m.Fuel>0?Machines.GeneratorW:0):0} / {Machines.GeneratorW:0} W",17,Ink,-1,true);
+                    Text(At(top,110,15,338,28),$"Output   {(m.Fuel>0?genW:0):0} / {genW:0} W",17,Ink,-1,true);
                     Meter(At(top,110,51,329,20),m.Fuel>0?1:0);
                     Text(At(top,110,80,329,22),$"Fuel remaining   {Mathf.Max(0,m.Fuel):0.0} s",14,Muted,-1);
                     Meter(At(top,110,109,329,10),m.FuelMax>0?m.Fuel/m.FuelMax:0,false);
-                    Text(At(top,110,124,338,22),$"Electric furnace speed   +{(PowerSettings.FurnaceSpeed-1)*100:0}%",14,Moss,-1);
+                    Text(At(top,110,124,338,22),m.Type==BlockType.GasolineGenerator ? $"Burns gasoline only   /   1 gasoline = {IndustrialSettings.GasolineSeconds:0} s" :
+                        $"Electric furnace speed   +{(PowerSettings.FurnaceSpeed-1)*100:0}%",14,Moss,-1);
                     break;
                 case BlockType.Grinder:
                 case BlockType.Macerator:
+                case BlockType.IndustrialMacerator:
                 case BlockType.IngotSmasher:
                 {
                     // Machines/Processing.cs. The grinder is turned by its crank; the other two run on power.
@@ -475,7 +488,8 @@ namespace Autonomia
                     }
                     else
                     {
-                        string yieldText=m.Type==BlockType.Macerator ? $"1 ore to {PowerSettings.MaceratorDust} dust" :
+                        string yieldText=m.Type==BlockType.IndustrialMacerator ? $"1 ore to {IndustrialSettings.IndustrialMaceratorDust} dust" :
+                            m.Type==BlockType.Macerator ? $"1 ore to {PowerSettings.MaceratorDust} dust" :
                             $"1 ingot to {PowerSettings.SmasherPlates} plate";
                         Text(At(top,4,94,460,24),$"{yieldText}   /   {Machines.ProcessSeconds(m.Type):0.#} s at {Machines.ProcessW(m.Type):0} W",14,Moss,0,true);
                         OwnPower(m,At(top,21,118,426,24));
@@ -484,6 +498,7 @@ namespace Autonomia
                 }
                 case BlockType.BatteryBox:
                 case BlockType.IndustrialBatteryBox:
+                case BlockType.AdvancedIndustrialBatteryBox:
                     float boxWh=Machines.CapacityWh(m.Type);
                     Text(At(top,0,8,106,23),"Charge tool",14,Ink,0,true);
                     Slot(At(top,26,38,54,54),m.Slots,0,ref held,s);
@@ -501,6 +516,7 @@ namespace Autonomia
                     break;
                 case BlockType.SolarPanel:
                 case BlockType.IndustrialSolarPanel:
+                case BlockType.AdvancedIndustrialSolarPanel:
                     Icon(At(top,23,26,80,80),(ushort)m.Type);
                     Text(At(top,122,22,330,30),$"Peak generation   {Machines.PeakSolarW(m.Type):0} W",18,Ink,-1,true);
                     Text(At(top,122,60,330,30),"Output varies with daylight and cloud cover.",14,Muted,-1);
@@ -510,11 +526,25 @@ namespace Autonomia
                 case BlockType.ItemPump:
                 case BlockType.FluidPump:
                 case BlockType.FluidTank:
-                case BlockType.GroundPump:   // tier 2 pump and refinery (Machines/GroundPump.cs)
-                case BlockType.Refinery:
+                case BlockType.GroundPump:   // tier 2 pump (Machines/GroundPump.cs)
                 case BlockType.ChunkTotem:   // chunk totem screen (Machines/ChunkTotem.cs)
                     TransportUI.Draw(m,At(top,0,5,468,144),s,text);
                     break;
+                case BlockType.Refinery:
+                {
+                    // Oil in from the waterproof pipes, gasoline out (Machines/Industrial.cs).
+                    Text(At(top,6,4,300,22),$"Oil   {Mathf.RoundToInt(m.FluidAmount):N0} / {Tier2Settings.RefineryLitres:N0} L",14,Ink,-1,true);
+                    Text(At(top,382,6,80,22),"Gasoline",14,Ink,0,true);
+                    Meter(At(top,21,34,280,18),Mathf.Clamp01(m.FluidAmount/Tier2Settings.RefineryLitres),false);
+                    Arrow(At(top,315,34,38,36));
+                    Slot(At(top,397,32,50,50),m.Slots,0,ref held,s);
+                    Meter(At(top,21,62,280,12),Mathf.Clamp01(m.Progress/IndustrialSettings.RefinerySeconds),false);
+                    Text(At(top,4,90,460,24),$"{IndustrialSettings.RefineryOilPerBatch:0} L oil to {IndustrialSettings.RefineryGasolinePerBatch} gasoline   /   {IndustrialSettings.RefinerySeconds:0.#} s at {IndustrialSettings.RefineryW:0} W",14,Moss,0,true);
+                    OwnPower(m,At(top,21,118,426,24));
+                    string state=Machines.CanRefine(m)?"Refining":m.Fluid!=BlockType.Oil||m.FluidAmount<IndustrialSettings.RefineryOilPerBatch?"Needs oil from waterproof pipes":"Take the gasoline out: the output is full";
+                    Text(At(top,4,146,460,22),state,14,Muted,0);
+                    break;
+                }
                 case BlockType.GridMonitor:
                     DrawGridMonitor(m,top);
                     break;
@@ -605,12 +635,15 @@ namespace Autonomia
             float gx = cell.x + 8f * s, gy = cell.y + 8f * s;
             if (rec.Pattern != null)
             {
-                for (int y = 0; y < 3; y++)
-                    for (int x = 0; x < 3; x++)
+                // A recipe for the 4x4 table is drawn 4 x 4 in the same space (smaller slots).
+                int n = rec.Width > 3 || rec.Height > 3 ? 4 : 3;
+                float cellSize = slot * 3f / n;
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
                     {
                         var st = default(ItemStack);
                         if (y < rec.Height && x < rec.Width && rec.Pattern[y][x] != '.') st = ItemStack.Of(rec.Key[rec.Pattern[y][x]]);
-                        DrawSlot(new Rect(gx + x * slot, gy + y * slot, slot - 2f * s, slot - 2f * s), st, false, s);
+                        DrawSlot(new Rect(gx + x * cellSize, gy + y * cellSize, cellSize - 2f * s, cellSize - 2f * s), st, false, s);
                     }
             }
             else
@@ -626,7 +659,7 @@ namespace Autonomia
             var outRect = new Rect(ox, gy + slot, slot + 6f * s, slot + 6f * s);
             DrawSlot(outRect, ItemStack.Of(rec.Output, rec.Count), false, s);
             DevTake(rec.Output, outRect);
-            string where = rec.FitsInInventory ? "inventory or crafting table" : "crafting table";
+            string where = rec.FitsInInventory ? "inventory or crafting table" : rec.Width > 3 || rec.Height > 3 ? "4x4 crafting table" : "crafting table";
             string how = rec.Pattern == null ? "any order" : "this shape";
             GUI.Label(new Rect(ox + slot + 14f * s, gy, cell.xMax - ox - slot - 18f * s, cell.height - 12f * s),
                 $"<b>{ItemInfo.Name(rec.Output)}</b>{(rec.Count > 1 ? " x" + rec.Count : "")}\n{where}, {how}", text);

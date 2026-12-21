@@ -357,9 +357,9 @@ namespace Autonomia.EditorTools
         {
             report.Append("Power pass:\n");
             // ---- part 2: batteries ---------------------------------------------------------------
-            Check(Near(PowerSettings.BatteryWh, 670f, 0.001f) && Near(PowerSettings.IndustrialBatteryWh, 1330f, 0.001f) &&
+            Check(Near(PowerSettings.BatteryWh, 670f, 0.001f) && Near(PowerSettings.IndustrialBatteryWh, 2.5f * 670f, 0.001f) &&
                   Machines.CapacityWh(BlockType.BatteryBox) == PowerSettings.BatteryWh && Machines.CapacityWh(BlockType.IndustrialBatteryBox) == PowerSettings.IndustrialBatteryWh,
-                  "battery box 33% smaller, industrial battery box 33% bigger than the original 1000 Wh",
+                  "battery box 33% smaller than the original 1000 Wh, industrial battery box 2.5 x the battery box (Oliver, 21 Dec 2026)",
                   $"{Machines.CapacityWh(BlockType.BatteryBox):0} Wh and {Machines.CapacityWh(BlockType.IndustrialBatteryBox):0} Wh");
             {
                 var p = NextSite();

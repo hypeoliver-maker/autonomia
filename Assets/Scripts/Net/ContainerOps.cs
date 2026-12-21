@@ -11,7 +11,7 @@ namespace Autonomia
     }
 
     /// <summary>Which slot array an operation touches, for the player doing it.</summary>
-    public enum SlotArea : byte { Bag, Grid2, Grid3, Machine }
+    public enum SlotArea : byte { Bag, Grid2, Grid3, Machine, Grid4 }   // Grid4 last: the byte goes over the network
 
     /// <summary>One thing done in a panel: click a slot, craft, sort, quick stack, change a pump's speed...</summary>
     public struct UiOp
@@ -87,7 +87,7 @@ namespace Autonomia
         static ItemStack[] ActiveGrid(PlayerState p)
         {
             var s = ScreenOf(p);
-            return s == UiScreen.CraftingTable ? p.Grid3 : s == UiScreen.Inventory ? p.Grid2 : null;
+            return s == UiScreen.CraftingTable ? p.Grid3 : s == UiScreen.CraftingTable4 ? p.Grid4 : s == UiScreen.Inventory ? p.Grid2 : null;
         }
 
         static ItemStack[] Slots(PlayerState p, SlotArea a, BlockEntity machine)
@@ -97,6 +97,7 @@ namespace Autonomia
                 case SlotArea.Bag: return p.Inventory.Slots;
                 case SlotArea.Grid2: return p.Grid2;
                 case SlotArea.Grid3: return p.Grid3;
+                case SlotArea.Grid4: return p.Grid4;
                 default: return machine?.Slots;
             }
         }
@@ -157,8 +158,8 @@ namespace Autonomia
                 }
                 case UiOpKind.Craft:
                 {
-                    int size = op.Extra == 3 ? 3 : 2;
-                    var grid = size == 3 ? p.Grid3 : p.Grid2;
+                    int size = op.Extra == 4 ? 4 : op.Extra == 3 ? 3 : 2;
+                    var grid = size == 4 ? p.Grid4 : size == 3 ? p.Grid3 : p.Grid2;
                     if (ActiveGrid(p) != grid || Recipes.Match(grid, size) == null) return;
                     int crafts = op.Shift ? Recipes.CraftAll(grid, size, bag) : Recipes.TryCraft(grid, size, ref p.Held) ? 1 : 0;
                     if (crafts == 0) return;
@@ -207,7 +208,7 @@ namespace Autonomia
                 case UiOpKind.FillRecipe:
                 {
                     var grid = ActiveGrid(p);
-                    if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || (op.Index == 3) != (grid.Length == 9)) return;
+                    if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || op.Index * op.Index != grid.Length) return;
                     bool ok = Recipes.Fill(Recipes.All[op.Extra], grid, op.Index, bag);
                     if (!predict) Tell(p, ok ? "Grid filled" : "Make room for the previous ingredients");
                     break;
@@ -238,6 +239,7 @@ namespace Autonomia
             Back(ref p.Held);
             for (int i = 0; i < p.Grid2.Length; i++) Back(ref p.Grid2[i]);
             for (int i = 0; i < p.Grid3.Length; i++) Back(ref p.Grid3[i]);
+            for (int i = 0; i < p.Grid4.Length; i++) Back(ref p.Grid4[i]);
             if (!p.IsLocal) p.Screen = UiScreen.None;
             // What does not fit lands at the player's feet (host only; the local player keeps the old "pending returns").
             if (left.Count > 0 && !predict && !p.IsLocal) DroppedItems.SpawnAll(left, p.Position + Vector3.up);

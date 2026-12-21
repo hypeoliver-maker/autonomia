@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>Which full-screen panel is open (all of them free the mouse and freeze the player).</summary>
-    public enum UiScreen { None, Inventory, CraftingTable, Machine, RecipeBook, Map }
+    public enum UiScreen { None, Inventory, CraftingTable, Machine, RecipeBook, Map, CraftingTable4 }   // CraftingTable4: the 4x4 table (new values only at the end: the byte goes over the network)
 
     /// <summary>
     /// Sets the whole game up at runtime (world, player, camera, HUD), so an empty scene is enough.
