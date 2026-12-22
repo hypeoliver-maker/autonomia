@@ -11,7 +11,7 @@ namespace Autonomia
     public sealed class CaveFog : MonoBehaviour
     {
         /// <summary>The colour of the thick fog, the same as CAVE_THICK_COLOUR in CaveFog.cginc.</summary>
-        public static readonly Color Thick = new Color(0.030f, 0.039f, 0.053f, 1f);
+        public static readonly Color Thick = new Color(0.262f, 0.332f, 0.388f, 1f);
 
         const float FadeSeconds = 1.5f;
         static readonly int Amount = Shader.PropertyToID("_CaveFog");

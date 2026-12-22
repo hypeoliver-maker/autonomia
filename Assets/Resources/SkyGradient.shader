@@ -27,12 +27,14 @@ Shader "Autonomia/SkyGradient"
             {
                 float4 pos : SV_POSITION;
                 float up : TEXCOORD0;
+                float3 rel : TEXCOORD1;
             };
 
             v2f vert(appdata_base v)
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
+                o.rel = mul(unity_ObjectToWorld, v.vertex).xyz - _WorldSpaceCameraPos;
                 o.up = normalize(v.vertex.xyz).y; // object space of a unit sphere: +y is up
                 return o;
             }
@@ -42,7 +44,7 @@ Shader "Autonomia/SkyGradient"
                 float t = saturate(i.up * 1.6);
                 t = sqrt(t); // reach the zenith colour sooner, so the horizon band is thin
                 fixed4 c = lerp(_Horizon, _Zenith, t);
-                c.rgb = lerp(c.rgb, CAVE_THICK_COLOUR, _CaveFog);
+                c.rgb = CaveFogSky(c.rgb, i.rel, i.pos.xy);
                 c.a = 1;
                 return c;
             }

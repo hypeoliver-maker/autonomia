@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// -fogtest [-fogout folder]: opens a disposable world, stands in tier 2 caves and renders the player's view with and
+    /// -fogtest [-fogout folder] [-fogpart caverns|tunnel|cost]: opens a disposable world, stands in tier 2 caves and renders the player's view with and
     /// without the cave fog. Saves the pictures and checks them: fog only in the regular stone, near blocks unchanged,
     /// the distance closed, spider eyes shining through. Needs graphics (run with -batchmode but not -nographics).
     /// </summary>
@@ -146,13 +146,13 @@ namespace Autonomia
         }
 
         /// <summary>The roomiest natural regular-stone cavern near the spawn: a floor to stand on and a long view.</summary>
-        bool FindCavern(Vector3 near, out Vector3 feet, out Vector3 view)
+        bool FindCavern(Vector3 near, int seed, out Vector3 feet, out Vector3 view)
         {
             var gen = gm.World.Generator;
-            var random = new System.Random(7);
+            var random = new System.Random(seed);
             feet = view = default;
             float best = 0;
-            for (int i = 0; i < 60000 && best < 80; i++)
+            for (int i = 0; i < 30000 && best < 110; i++)
             {
                 int x = (int)near.x + random.Next(-260, 261), z = (int)near.z + random.Next(-260, 261);
                 gen.StoneLayers(x, z, out int hard, out int soft);
@@ -166,7 +166,7 @@ namespace Autonomia
                     var dir = Quaternion.Euler(0, d * 22.5f, 0) * Vector3.forward;
                     var side = Vector3.Cross(Vector3.up, dir);
                     float length = 0, wide = 0;
-                    for (int s = 2; s <= 40; s += 2)
+                    for (int s = 2; s <= 60; s += 2)
                     {
                         var p = new Vector3(x + .5f, y + 2.5f, z + .5f) + dir * s;
                         if (!gen.Caves.RegularCaveExact(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), Mathf.FloorToInt(p.z), hard, soft)) break;
@@ -203,7 +203,10 @@ namespace Autonomia
             while (GameManager.Instance == null) yield return null;
             yield return null;
             gm = GameManager.Instance;
-            var info = SaveSystem.Create("fogtest-temp", 4242);
+            int partAt = System.Array.IndexOf(args, "-fogpart");      // parts can run side by side, each in its own world
+            string part = partAt >= 0 && partAt + 1 < args.Length ? args[partAt + 1] : "";
+            bool caverns = part != "tunnel", tunnel = part == "" || part == "tunnel", cost = part == "" || part == "cost";
+            var info = SaveSystem.Create("fogtest-temp" + part, 4242);
             gm.OpenWorld(info);
             yield return new WaitForSecondsRealtime(3);
             gm.GetComponent<WildlifeSpawner>().enabled = false;
@@ -221,8 +224,9 @@ namespace Autonomia
             Check(CaveFog.Current == 0f, "no fog on the surface");
 
             // A natural cavern of tier 2.
-            bool found = FindCavern(spawn, out var feet, out var dir);
-            Check(found, "found a natural regular-stone cavern");
+            Vector3 feet = default, dir = default;
+            bool found = caverns && FindCavern(spawn, 7, out feet, out dir);
+            Check(found || !caverns, "found a natural regular-stone cavern");
             if (found)
             {
                 yield return Stand(feet);
@@ -241,12 +245,34 @@ namespace Autonomia
                 yield return new WaitForSecondsRealtime(2);
                 Render(ahead, false, "3-cavern-torches-without");
                 Render(ahead, true, "4-cavern-torches-fog");
+                if (cost)
+                {
                 double plain = Cost(ahead, false), misty3 = Cost(ahead, true);
                 Debug.Log($"[Fog] frame time at 1920x1080: {plain:F2} ms without, {misty3:F2} ms with, on {SystemInfo.graphicsDeviceName}");
                 Check(misty3 - plain < 3.0, "the fog costs under 3 ms a frame");
+                }
             }
 
-            // A measured tunnel in the middle of tier 2.
+            foreach (int seed in new[] { 21, 33, 58 })
+            {
+                if (!caverns || part == "cost" || !FindCavern(spawn, seed, out var f2, out var d2)) continue;
+                yield return Stand(f2);
+                Render(cam.transform.position + d2 * 20 - Vector3.up, false, "c" + seed + "-without");
+                Render(cam.transform.position + d2 * 20 - Vector3.up, true, "c" + seed + "-fog");
+            }
+
+            if (tunnel) yield return TunnelChecks(spawn);
+
+            cam.targetTexture = null;
+            gm.ExitToTitle();
+            SaveSystem.Delete(info);
+            Debug.Log("[Fog] FINISHED failures=" + failed);
+            Application.Quit(failed == 0 ? 0 : 1);
+        }
+
+        /// <summary>A measured tunnel in the middle of tier 2, with torches and spiders, and the layers above and below.</summary>
+        IEnumerator TunnelChecks(Vector3 spawn)
+        {
             int tx = (int)spawn.x + 40, tz = (int)spawn.z + 40;
             gm.World.Generator.StoneLayers(tx, tz, out int hardTop, out int softBottom);
             int floor = (hardTop + softBottom) / 2;
@@ -263,7 +289,10 @@ namespace Autonomia
             Check(Mathf.Abs(Brightness(clear, nearFloor, 6) - Brightness(misty, nearFloor, 6)) < .012f, "the floor just ahead looks as before");
             var far = Pixel(down, stand + new Vector3(0, 1.6f, 45f));
             float farFog = Brightness(misty, far, 4), thick = (CaveFog.Thick.r + CaveFog.Thick.g + CaveFog.Thick.b) / 3f;
-            Check(Mathf.Abs(farFog - thick) < .03f, $"the far end is lost in thick fog ({farFog:F3} against {thick:F3})");
+            Check(farFog > Brightness(clear, far, 4) + .08f && farFog < thick + .02f, $"the far end pales in the fog ({farFog:F3}, the fog itself {thick:F3})");
+            var middle = Pixel(down, stand + new Vector3(3.9f, 1.6f, 18f));
+            float midFog = Brightness(misty, middle, 4) - Brightness(clear, middle, 4);
+            Check(midFog > .02f && midFog < farFog, $"a lighter mist hangs in the middle distance (+{midFog:F3})");
 
             foreach (var (dx, dz) in new[] { (-3, 5), (3, 16), (-3, 27) })
                 gm.World.SetBlock(tx + dx, floor, tz + dz, BlockType.Torch);
@@ -284,7 +313,7 @@ namespace Autonomia
                 gm.World.SetBlock(tx + dx, floor, tz + dz, BlockType.Air);
             yield return new WaitForSecondsRealtime(2);
 
-            // Spiders in the fog: eyes shine through, bodies do not.
+            // Spiders in the fog: eyes shine through, bodies are only faint shapes.
             var animals = new List<WildAnimal>();
             foreach (var (kind, x, z) in new[] { (SpiderKind.Hunter, -.9f, 11f), (SpiderKind.Weaver, 1.2f, 19f), (SpiderKind.Hunter, -.4f, 30f) })
             {
@@ -294,7 +323,7 @@ namespace Autonomia
             }
             yield return new WaitForSecondsRealtime(1);
             var eyes = Render(down, true, "9-spiders-fog");
-            Render(down, false, "10-spiders-without");
+            var plainEyes = Render(down, false, "10-spiders-without");
             int number = 0;
             foreach (var a in animals)
             {
@@ -304,7 +333,7 @@ namespace Autonomia
             }
             var farthest = Pixel(down, animals[2].transform.position + new Vector3(0, .47f, -.63f));
             var back = Pixel(down, animals[2].transform.position + new Vector3(.75f, .1f, 0));
-            Check(Mathf.Abs(Brightness(eyes, back, 2) - thick) < .05f, "the far spider's body is hidden by the fog");
+            Check(Brightness(eyes, back, 2) > Brightness(plainEyes, back, 2) + .05f, "the far spider's body fades into the fog");
 
             animals[2].transform.rotation = Quaternion.LookRotation(Vector3.forward);
             var away = Render(down, true, null);
@@ -331,12 +360,6 @@ namespace Autonomia
                 var with = Render(look, true, layer == "tier 1" ? "11-tier1" : "12-tier3");
                 Check(CaveFog.Current == 0f && Difference(without, with) < .004f, "no fog in " + layer);
             }
-
-            cam.targetTexture = null;
-            gm.ExitToTitle();
-            SaveSystem.Delete(info);
-            Debug.Log("[Fog] FINISHED failures=" + failed);
-            Application.Quit(failed == 0 ? 0 : 1);
         }
     }
 }
