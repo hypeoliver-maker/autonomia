@@ -1,5 +1,45 @@
 # Overnight report (22-23 Dec 2026)
 
+## Good morning! Read this first
+
+**Everything, milestones 0 to 5, is live** in `Desktop\AutonomiaGame` (published 22 Dec 16:00, network version mp26). Nothing was pushed to GitHub, and the `main` branch was left alone. The code is on the branch `overnight`.
+Friends need this same version to join you: copy them the new `AutonomiaGame` folder.
+
+### What to try first
+1. **The rocket.** Turn on dev mode and take a Rocket and 9 Rocket platform blocks from the item book. Lay the platform 3 x 3 with open sky above, put the rocket on the middle, right click it, press **Space**. **Left Shift** gets out. You need no space suit or fuel.
+2. **On the moon:** jump, look for the Earth in the sky, dig a little, and wait. Aliens usually turn up after half a minute to a few minutes. Then fly home.
+3. **The look:** walk through grass in sunlight, look at water, watch a sunset. Options > Video > "Fancy graphics" switches it all off if the game runs slowly.
+4. **The chainsaw** on a big tree, and the drill in dirt and sand.
+5. **A long mining trip** in land you have not visited: dungeons turned up on about 1 trip in 3 in my check, and big tier 2 caves have wooden walkways.
+
+### Not finished, or different from what you might expect
+- Nothing from your brief is left out as far as I know. The rocket and platform recipes, the chainsaw numbers and the alien numbers are my guesses, so change what feels wrong.
+- Thin light seams between some cave blocks were in the game before tonight. I left them.
+- The moon is a closed-off corner of the same world map, so you can see a grey patch there on the full map.
+
+### What I could not check
+- **How it sounds.** I only checked that the sounds exist and play. I cannot hear them.
+- **How it feels:** the flight, moon jumps, chainsaw, alien fights. I looked at still pictures, never at it moving.
+- **Two real computers over the internet.** I tested two games on this one PC, also with a simulated slow line (80 ms delay, 2% lost).
+- **Smoothness over a long session,** and how long it takes to earn the rocket in survival.
+
+### How to go back
+1. Close the game. Rename `Desktop\AutonomiaGame` to something else.
+2. Rename the version you want to `AutonomiaGame`:
+
+| Folder on the desktop | What it is |
+|---|---|
+| `AutonomiaGame-previous-2026-12-22_1600` | everything except the rocket, moon and aliens |
+| `AutonomiaGame-previous-2026-12-22_1532` | also without the new names, recipes, chainsaw and dungeons |
+| `AutonomiaGame-previous-2026-12-22_1505` | also without the new look and sounds |
+| `AutonomiaGame-previous-2026-12-22_1450` | the game as it was before tonight |
+
+3. Worlds you have saved in the new version may not open properly in an older one. Your worlds from before are in `%USERPROFILE%\AppData\LocalLow\DefaultCompany\Autonomia\`, in the folders `worlds-backup-2026-12-22_...` with the same times.
+
+### For you to tidy, if you like
+- Your world list shows `fogtest-temp` (2 of them) and `smoketest-temp`. They come from earlier test runs, not from me tonight, so I did not touch them.
+- There are now many `AutonomiaGame-previous...` folders on the desktop, about 110 MB each.
+
 ## For the next run: rules and state
 - Branch `overnight`, worktree `Build/Overnight` (cut from wild-update fb256a0). Work only here. Never switch the shared folder's branch.
 - Oliver is asleep: do not ask, choose sensibly, write the choice below. No subagents. Commit by name. NEVER push.
@@ -27,8 +67,8 @@ Leave the `main` git branch alone.
 - [x] 1 look (live 22 Dec 15:05)
 - [x] 2 sound (live 22 Dec 15:05)
 - [x] 3 tiers, crafting, chainsaw, dungeons (live 22 Dec 15:32)
-- [ ] 4 rocket, moon, aliens
-- [ ] 5 bug hunt
+- [x] 4 rocket, moon, aliens (live 22 Dec 16:00)
+- [x] 5 bug hunt (live 22 Dec 16:00)
 
 ## Choices made for Oliver
 - The grass field was switched off before because it did not look good. It is rebuilt (new tufts) and back on.
@@ -42,7 +82,7 @@ Leave the `main` git branch alone.
 - The rocket is moved to its landing place the moment you take off, so quitting in mid flight never loses it: you wake up beside it.
 - The moon is a far corner of the same world map (from about x 8800, z 8800), closed off for walking and flying. If you built something out there it is still saved, but in moon land.
 - Moon gravity is about a fifth of the normal: jumps of about 7 blocks, and falls up to 14 blocks do not hurt. No weather there. Home teleport does not work between moon and Earth.
-- Aliens come 1 to 3 at a time, at most 5, only on the moon.
+- Aliens come 1 to 3 at a time, no new ones while 5 are about, only on the moon.
 
 ## Old and new names
 | Old name | New name | Tier |
@@ -71,3 +111,5 @@ Everything else already followed the rule, or has no earlier version and keeps i
 - Milestone 4 (rocket, moon, aliens) committed as 2b7ba4a. The bug hunt then found one real bug, now fixed: quitting while sitting in a standing rocket saved you inside it (also for friends).
 - New checks: `-moontest flight|odd|aliens|fuzz` (fuzz = random actions), `-moonshots FOLDER`, `-mptest moonhost|moonclient` (one player on the moon, one on Earth).
 - Three leftover test worlds of mine moved out of the world list to Build/OvernightRun/leftover-test-worlds.
+- 16:00 published milestones 4 and 5 (tag m4-m5). Previous game: AutonomiaGame-previous-2026-12-22_1600. Worlds: worlds-backup-2026-12-22_1600-m4-m5.
+- Before that publish: 24 editor checks, 18 in-game checks, fog, two players on a good and a slow line, one player on the moon and one on Earth on both lines, and 4 random "do weird things" runs. One alien check failed once by chance (all 6 aliens had the same weapon, about 3% likely). The check now sees more aliens and passed 4 of 4.

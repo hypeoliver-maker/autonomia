@@ -331,7 +331,7 @@ namespace Autonomia
             var foot = Rockets.FindLanding(world, true, new System.Random(5)).Value;
             gm.Player.Teleport(Rockets.Beside(world, foot) + Vector3.up * 0.5f);
             yield return new WaitForSeconds(3f);
-            int kinds = 0, wrong = 0, seen = 0; float closest = 999f;
+            int kinds = 0, wrong = 0, seen = 0, most = 0; float closest = 999f;
             var met = new System.Collections.Generic.HashSet<Goblin>();
             for (int round = 0; round < 8; round++)
             {
@@ -342,11 +342,13 @@ namespace Autonomia
                     if (g.SiteGuard || !Moon.Contains(g.transform.position)) { continue; }
                     if (met.Add(g)) { seen++; kinds |= 1 << (int)g.Kind; if (!g.Alien || g.Kind == GoblinKind.Bomber || g.Kind == GoblinKind.Elite) wrong++; }
                 }
+                most = Mathf.Max(most, Goblin.All.Count(g => g.Alien));
+                if (round % 2 == 1) { foreach (var g in Goblin.All.ToArray()) if (g.Alien) Destroy(g.gameObject); }   // make room for others
                 gm.Player.Health.SetCurrent(PlayerHealth.Max);
             }
             Check(seen > 0 && wrong == 0, $"aliens come over the hills ({seen} seen)");
-            Check(kinds == 3, "with energy swords and with lasers");
-            Check(Goblin.All.Count(g => g != null && g.Alien) <= 8, "never too many at once");
+            Check(kinds == 3, $"(kinds {kinds}) with energy swords and with lasers");
+            Check(most <= 8, $"never too many at once ({most})");
             foreach (var g in Goblin.All.ToArray()) Destroy(g.gameObject);
             spawner.enabled = false;
             yield return null;

@@ -200,12 +200,12 @@ namespace Autonomia
             Check(!Moon.Contains(Me) && Vector3.Distance(Me, A) < 7f && !gm.Dead && At(A) == BlockType.Rocket, "comes back beside the rocket on Earth");
             Mark("back");
 
+            int before = gm.Player.Health.Current;
             RocketRide.Instance.Board(World, A);
-            yield return new WaitForSeconds(0.5f);
             Check(RocketRide.Riding, "sits in it again");
             yield return Until(() => !RocketRide.Riding, 12f);
             yield return new WaitForSeconds(0.5f);
-            Check(!RocketRide.Riding && gm.Player.Health.Current == PlayerHealth.Max && Vector3.Distance(Me, A) < 7f, "the host breaks it: out, unhurt");
+            Check(!RocketRide.Riding && gm.Player.Health.Current >= before && Vector3.Distance(Me, A) < 7f, $"the host breaks it: out, unhurt (riding {RocketRide.Riding}, health {before} -> {gm.Player.Health.Current}, {Vector3.Distance(Me, A):0.0} away)");
             Mark("thrown-out");
 
             // The host sits in the other one: it is taken.
