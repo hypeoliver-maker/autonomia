@@ -389,8 +389,12 @@ namespace Autonomia
         {
             var sky = FindAnyObjectByType<DayNightCycle>();
             var p = gm.Player.transform.position;
-            File.WriteAllText(HostFile, string.Join(";", Time.realtimeSinceStartup.ToString("R"), SharedClock.Seconds.ToString("R"),
-                (sky != null ? sky.timeOfDay : -1f).ToString("R"), p.x.ToString("R"), p.y.ToString("R"), p.z.ToString("R")));
+            string text = string.Join(";", Time.realtimeSinceStartup.ToString("R"), SharedClock.Seconds.ToString("R"),
+                (sky != null ? sky.timeOfDay : -1f).ToString("R"), p.x.ToString("R"), p.y.ToString("R"), p.z.ToString("R"));
+            // The other game may just be reading it.
+            for (int i = 0; ; i++)
+                try { File.WriteAllText(HostFile, text); return; }
+                catch (IOException) when (i < 50) { System.Threading.Thread.Sleep(4); }
         }
 
         // ---- client -----------------------------------------------------------------------------------

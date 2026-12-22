@@ -52,6 +52,8 @@ namespace Autonomia
 
         readonly AnimalMind mind = new AnimalMind();
         AnimalModel model;
+        /// <summary>Where a wild one lives: at peace it stays around here.</summary>
+        public Vector3? Home;
         int ground;
         bool wandering;
         float timer, heading, detourTime, detourAngle, nextFloor;
@@ -158,6 +160,8 @@ namespace Autonomia
                     wandering = !wandering;
                     timer = wandering ? Random.Range(1.5f, 4.5f) : Random.Range(2f, 7f);
                     heading = Random.Range(0f, 360f);
+                    if (Home is Vector3 home && !Farm.Kept && new Vector2(home.x - p.x, home.z - p.z).magnitude > WildlifeSettings.Leash)
+                        heading = Mathf.Atan2(home.x - p.x, home.z - p.z) * Mathf.Rad2Deg + Random.Range(-35f, 35f);
                 }
                 move = wandering;
                 if (move) wish = Quaternion.Euler(0f, heading, 0f) * Vector3.forward;

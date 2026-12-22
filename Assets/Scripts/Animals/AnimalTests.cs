@@ -345,12 +345,14 @@ namespace Autonomia
             gm.SetDevMode(true);
             gm.Player.Teleport(new Vector3(fx + .5f, gen.Height(fx, fz) + 1.01f, fz + .5f));
             gm.GetComponent<AnimalSpawner>().enabled = true;
+            // Quicker than in the game (Wildlife/WildlifeSettings.cs), where a herd comes every half minute or so.
+            WildlifeSettings.SpawnEveryMin = 2f; WildlifeSettings.SpawnEveryMax = 4f; WildlifeSettings.RetryAfter = .3f;
             yield return new WaitForSeconds(3f);
             var seen = new HashSet<AnimalKind>();
             int most = 0, buried = 0;
             float start = Time.time, moved = 0f;
             Time.timeScale = 3f;
-            // Walk on every so often, so new herds keep coming.
+            // Walk on every so often: each place only has a few herds.
             while (Time.time - start < 400f && seen.Count < 5)
             {
                 foreach (var a in Animal.All)
@@ -364,14 +366,14 @@ namespace Autonomia
                 if (Time.time - start > (moved + 1f) * 40f)
                 {
                     moved++;
-                    int x = fx + (moved % 2 == 1 ? 120 : 0);
+                    int x = fx + (int)moved * 150;
                     gm.Player.Teleport(new Vector3(x + .5f, gen.Height(x, fz) + 1.01f, fz + .5f));
                 }
                 yield return null;
             }
             Time.timeScale = 1f;
             Check(seen.Count == 5, $"goats, pigs, deer, foxes and rabbits all turn up ({string.Join(", ", seen)} after {Time.time - start:0} s)");
-            Check(most <= 16, $"never too many at once ({most})");
+            Check(most <= 2 * WildlifeSettings.MaxPerPlayer, $"never too many at once ({most})");
             Check(buried == 0, $"none stands inside a block or in water ({buried})");
         }
     }
