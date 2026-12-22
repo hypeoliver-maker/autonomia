@@ -635,7 +635,7 @@ namespace Autonomia
                 if (g == null) continue;
                 Vector3 p = g.transform.position;
                 float t = Combat.RayBox(origin, dir, new Vector3(p.x - Goblin.HalfWidth, p.y, p.z - Goblin.HalfWidth),
-                                                     new Vector3(p.x + Goblin.HalfWidth, p.y + Goblin.Height, p.z + Goblin.HalfWidth));
+                                                     new Vector3(p.x + Goblin.HalfWidth, p.y + g.BodyHeight, p.z + Goblin.HalfWidth));
                 if (t < 0f || t > bestT) continue;
                 best = g; bestT = t;
             }
