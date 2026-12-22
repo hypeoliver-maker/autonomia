@@ -206,6 +206,8 @@ namespace Autonomia
                 case (ushort)ItemId.CookedFish: look = new Look(Fish, C(.72f,.31f,.12f), C(1f,.79f,.42f), C(.97f,.56f,.18f)); return true;
                 case (ushort)ItemId.RawChicken: look = new Look(Meat, C(0.92f, 0.62f, 0.58f), C(0.92f, 0.90f, 0.82f), Color.white); return true;
                 case (ushort)ItemId.CookedChicken: look = new Look(Meat, C(0.68f, 0.38f, 0.16f), C(0.92f, 0.90f, 0.82f), Color.white); return true;
+                case (ushort)ItemId.RawMeat: look = new Look(Meat, C(0.78f, 0.22f, 0.20f), C(0.95f, 0.88f, 0.80f), Color.white); return true;
+                case (ushort)ItemId.CookedMeat: look = new Look(Meat, C(0.42f, 0.22f, 0.11f), C(0.92f, 0.88f, 0.78f), Color.white); return true;
                 case (ushort)ItemId.Cheeseburger: look = new Look(Burger, C(0.82f, 0.55f, 0.24f), Color.white, Color.white); return true;
                 case (ushort)ItemId.QuantumDrill: look = new Look(Drill, C(0.50f, 0.25f, 0.75f), Steel, C(0.30f, 0.95f, 0.95f)); return true;
                 case (ushort)BlockType.CopperWire: look = new Look(CableCoil, CopperC, Steel, Color.white); return true;

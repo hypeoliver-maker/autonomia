@@ -387,7 +387,9 @@ namespace Autonomia
                 mobs.TryGetValue(id, out var m);
                 if (m == null)
                 {
-                    if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos);
+                    if (kind >= NetServer.MobAnimal)
+                        m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
+                    else if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos);
                     else if (kind == NetServer.MobFire) m = Campfire.Create(pos, id);
                     else if (kind == NetServer.MobBear || kind == NetServer.MobWolf || kind == NetServer.MobFish || spider)
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
@@ -400,7 +402,8 @@ namespace Autonomia
                 else if (m is SpiderNestView || m is Campfire) { }
                 else if (m is WildAnimal climber && spider) climber.ApplyRemoteSpider(t, pos, turn, flags, health, fuse);
                 else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, (flags & 1) != 0, health, fuse);
-                else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0);
+                else if (m is Animal beast) beast.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health);
+                else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 4) != 0);
             }
             // Out of range, despawned or killed on the host: gone here too.
             mobsGone.Clear();
@@ -442,10 +445,12 @@ namespace Autonomia
                 case MobEv.Hurt:
                     if (m is Goblin g) g.RemoteHurt();
                     else if (m is Chicken c) c.RemoteHurt();
+                    else if (m is Animal hurt) hurt.HurtSound();
                     break;
                 case MobEv.Died:
                     if (m is Goblin) Sfx.GoblinDie(at + Vector3.up);
                     else if (m is WildAnimal dead && dead.Spider != SpiderKind.None) dead.DropCorpse();
+                    else if (m is Animal beastDead) beastDead.HurtSound();
                     else Sfx.ChickenHurt(at + Vector3.up * 0.3f);
                     if (MultiplayerTest.Mode != null) Debug.Log($"[Net] mob {id} died at {at}"); RemoveMob(id);
                     break;

@@ -42,7 +42,7 @@ namespace Autonomia
             var everyone = WorldPlayers.All();
             for (int i = chickens.Count - 1; i >= 0; i--)
             {
-                if (chickens[i] == null) { chickens.RemoveAt(i); continue; }
+                if (chickens[i] == null || chickens[i].Farm.Kept) { chickens.RemoveAt(i); continue; }   // yours now: AnimalFarm looks after it
                 if (WorldPlayers.NearestFlat(everyone, chickens[i].transform.position) > DespawnDist) { Destroy(chickens[i].gameObject); chickens.RemoveAt(i); }
             }
             cap = MaxChickens * everyone.Count;

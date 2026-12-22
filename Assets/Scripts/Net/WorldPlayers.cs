@@ -11,6 +11,8 @@ namespace Autonomia
         public PlayerState Remote;
         /// <summary>Dev mode or dead: goblins leave them alone and nothing spawns for them.</summary>
         public bool Ignored;
+        /// <summary>The item in their hand (0 = nothing): farm animals follow berries.</summary>
+        public ushort Held;
     }
 
     /// <summary>
@@ -34,10 +36,11 @@ namespace Autonomia
                 Feet = me,
                 Eye = gm.Player.CameraPivot != null ? gm.Player.CameraPivot.position : me + Vector3.up * 1.62f,
                 Ignored = gm.Player.DevMode || gm.Dead,
+                Held = gm.Local.Inventory.SelectedId,
             });
             if (NetServer.Instance != null)
                 foreach (var p in NetServer.Instance.Players)
-                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead });
+                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead, Held = p.Inventory.SelectedId });
             return list;
         }
 

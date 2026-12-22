@@ -213,7 +213,7 @@ namespace Autonomia
             groups.Add(g);
         }
 
-        static bool FindSpot(VoxelWorld world, int x, int z, bool bear, out Vector3 feet)
+        internal static bool FindSpot(VoxelWorld world, int x, int z, bool bear, out Vector3 feet)
         {
             feet = default;
             if (x < 2 || z < 2 || x >= WorldSettings.SizeBlocks-2 || z >= WorldSettings.SizeBlocks-2 ||

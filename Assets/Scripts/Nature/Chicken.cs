@@ -8,10 +8,12 @@ namespace Autonomia
     /// Chicken.Spawn(position). Standalone: it does not depend on the voxel world. It snaps to the
     /// ground if there is a collider below it; otherwise it keeps its starting height.
     /// </summary>
-    public class Chicken : MonoBehaviour
+    public class Chicken : MonoBehaviour, IFarmAnimal
     {
         public float wanderRadius = 6f;
         public float walkSpeed = 1.1f;
+        public float runSpeed = 3.2f;
+        public float scareRange = 2.2f;   // it only runs when you are really close; berries in your hand make it follow you instead
         public float turnSpeed = 240f;
         public Vector2 idleTime = new Vector2(1.5f, 5f);
         public Vector2 walkTime = new Vector2(1.5f, 4f);
@@ -27,10 +29,28 @@ namespace Autonomia
         float peckTimer;
         System.Random rng;
         float groundY;
+        readonly AnimalMind mind = new AnimalMind();   // Assets/Scripts/Animals/
+        public AnimalMood Mood => mind.Mood;
+        AnimalMood lastMood;
+        float detourTime, detourAngle;
 
         /// <summary>Every live chicken (the player's attack checks these).</summary>
         public static readonly System.Collections.Generic.List<Chicken> All = new System.Collections.Generic.List<Chicken>();
         int hits = 2;
+
+        /// <summary>Yours or wild, baby or grown (Assets/Scripts/Animals/AnimalFarm.cs).</summary>
+        public FarmLife Farm { get; } = new FarmLife();
+        public int FarmKind => AnimalFarm.ChickenKind;
+        public int FarmHealth { get => hits; set => hits = Mathf.Min(value, 2); }
+        public Transform Body => transform;
+
+        /// <summary>Distance along the ray to it (a ball around its body), or -1.</summary>
+        public float RayHit(Vector3 origin, Vector3 dir)
+        {
+            Vector3 centre = transform.position + Vector3.up * 0.35f;
+            float t = Vector3.Dot(centre - origin, dir);
+            return t >= 0f && (origin + dir * t - centre).sqrMagnitude <= 0.45f * 0.45f ? t : -1f;
+        }
 
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
@@ -42,7 +62,7 @@ namespace Autonomia
             hits--;
             Sfx.ChickenHurt(transform.position + Vector3.up * 0.3f);
             NetServer.Instance?.MobEvent(hits > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
-            if (hits > 0) { timer = 0f; return false; } // it runs off
+            if (hits > 0) { mind.Panic(); return false; } // it runs off
             Destroy(gameObject);
             return true;
         }
@@ -51,7 +71,7 @@ namespace Autonomia
         // The host runs every chicken; a joined game has mirrors drawn where the host says (Interp), walking when it walks.
 
         /// <summary>The host's number for this chicken (0 until it is first sent to a friend).</summary>
-        public int NetId;
+        public int NetId { get; set; }
         /// <summary>A joined game's copy of a chicken the host runs.</summary>
         public bool Remote { get; private set; }
         public bool Walking => walking;
@@ -67,8 +87,9 @@ namespace Autonomia
         }
 
         /// <summary>A joined game: the host's state of this chicken at host time t.</summary>
-        public void ApplyRemote(double t, Vector3 pos, float yaw, bool isWalking)
+        public void ApplyRemote(double t, Vector3 pos, float yaw, bool isWalking, bool baby)
         {
+            transform.localScale = Vector3.one * (baby ? 0.55f : 1f);
             path.Add(t, pos, yaw);
             if (isWalking != walking) { walking = isWalking; pecking = false; }
         }
@@ -112,12 +133,15 @@ namespace Autonomia
             var yellow = BlockMesh.MakeMaterial(new Color(0.95f, 0.72f, 0.15f));
             var black = BlockMesh.MakeMaterial(Color.black);
 
-            body = Part("Body", transform, new Vector3(0f, 0.38f, 0f), new Vector3(0.34f, 0.30f, 0.46f), white);
+            // Body and head are unscaled pivots with a box inside: parts hung on a scaled box would shrink into it.
+            body = Pivot("Body", transform, new Vector3(0f, 0.38f, 0f));
+            Part("Torso", body, Vector3.zero, new Vector3(0.34f, 0.30f, 0.46f), white);
             Part("Tail", body, new Vector3(0f, 0.12f, -0.30f), new Vector3(0.12f, 0.22f, 0.10f), shade);
             Part("WingL", body, new Vector3(-0.19f, 0f, -0.02f), new Vector3(0.05f, 0.20f, 0.30f), shade);
             Part("WingR", body, new Vector3(0.19f, 0f, -0.02f), new Vector3(0.05f, 0.20f, 0.30f), shade);
 
-            head = Part("Head", body, new Vector3(0f, 0.22f, 0.25f), new Vector3(0.17f, 0.20f, 0.17f), white);
+            head = Pivot("Head", body, new Vector3(0f, 0.22f, 0.25f));
+            Part("Skull", head, Vector3.zero, new Vector3(0.17f, 0.20f, 0.17f), white);
             Part("Beak", head, new Vector3(0f, -0.02f, 0.12f), new Vector3(0.07f, 0.05f, 0.08f), yellow);
             Part("Comb", head, new Vector3(0f, 0.12f, 0.01f), new Vector3(0.04f, 0.07f, 0.11f), red);
             Part("Wattle", head, new Vector3(0f, -0.10f, 0.07f), new Vector3(0.04f, 0.07f, 0.04f), red);
@@ -174,6 +198,11 @@ namespace Autonomia
         {
             if (rng == null) return;
             if (Remote) { UpdateRemote(); return; }
+            mind.Think(transform.position, scareRange, true);
+            if (mind.Mood == AnimalMood.Follow) Farm.Followed(Time.deltaTime);
+            if (transform.localScale.x != Farm.Scale) transform.localScale = Vector3.one * Farm.Scale;
+            if (mind.Mood != AnimalMood.Calm) { React(); Animate(); lastMood = mind.Mood; return; }
+            if (lastMood != AnimalMood.Calm) { home = transform.position; lastMood = AnimalMood.Calm; StartIdle(); }   // it lives here now
             timer -= Time.deltaTime;
 
             if (walking)
@@ -201,6 +230,35 @@ namespace Autonomia
             Animate();
         }
 
+        // Running from a player, or walking to one with berries.
+        void React()
+        {
+            bool flee = mind.Mood == AnimalMood.Flee;
+            Vector3 to = mind.Player - transform.position;
+            to.y = 0f;
+            walking = flee || to.magnitude > AnimalMind.FollowStop;
+            pecking = false;
+            if (flee) to = -to;
+            if (to.sqrMagnitude < 0.0001f) to = transform.forward;
+            detourTime -= Time.deltaTime;
+            if (walking && detourTime > 0f) to = Quaternion.Euler(0f, detourAngle, 0f) * to;
+            var want = Quaternion.LookRotation(to);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, want, turnSpeed * 2f * Time.deltaTime);
+            float speed = flee ? runSpeed : walkSpeed * 1.8f;
+            if (walking && Quaternion.Angle(transform.rotation, want) < 40f)
+            {
+                Vector3 next = transform.position + transform.forward * speed * Time.deltaTime;
+                if (CanStep(next)) transform.position = next;
+                else if (detourTime <= 0f)
+                {
+                    detourTime = 0.4f + (float)rng.NextDouble() * 0.4f;
+                    detourAngle = (rng.Next(2) == 0 ? -1f : 1f) * (60f + (float)rng.NextDouble() * 60f);
+                }
+            }
+            SnapToGround();
+            if (walking) walkPhase += Time.deltaTime * speed * 9f;
+        }
+
         // Can the chicken stand at 'next'? In the voxel world: there must be dry ground that is at most
         // one block up or about one and a half down. Without a world (a preview scene) anything goes.
         bool CanStep(Vector3 next)
@@ -209,6 +267,7 @@ namespace Autonomia
             if (world == null) return true;
             float gy;
             if (!NatureGround.TryGround(world, next.x, next.z, groundY + 2f, 5, out gy)) return false;
+            if (NatureGround.IsFence(world, Mathf.FloorToInt(next.x), Mathf.RoundToInt(gy) - 1, Mathf.FloorToInt(next.z))) return false;
             return gy - groundY <= 1.1f && groundY - gy <= 1.6f;
         }
 

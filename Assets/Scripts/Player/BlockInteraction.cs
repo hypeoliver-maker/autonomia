@@ -116,7 +116,7 @@ namespace Autonomia
         {
             var world = VoxelWorld.Instance;
             if (world == null || p.Dead) return;
-            if (kind != ActKind.UseAir && kind != ActKind.HitMob && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
+            if (kind != ActKind.UseAir && kind != ActKind.HitMob && kind != ActKind.FeedMob && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
             // This component's own state belongs to the host's player: keep it and put it back afterwards.
             bool savedPebble = pebbleClick;
             float savedCooldown = cooldown, savedMessage = messageCooldown, savedSwing = SwingTimer;
@@ -154,6 +154,10 @@ namespace Autonomia
                             break;
                         case ActKind.HitMob:
                             if (cell.x > 0) RemoteHitMob(p, cell.x, cell.y);
+                            break;
+                        case ActKind.FeedMob:
+                            var eater = AnimalFarm.Living().Find(x => x.NetId == cell.x);
+                            if (cell.x > 0 && eater != null && Vector3.Distance(p.Eye, eater.Body.position) <= FeedReach + 2.5f) FeedAnimal(eater);
                             break;
                         case ActKind.UseAir:
                             UseItemInAir();
@@ -217,6 +221,7 @@ namespace Autonomia
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
             if (Input.GetMouseButtonDown(0) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist))) { ResetBreak(); return; }
+            if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
 
             if (!hitBlock)
             {
@@ -591,10 +596,23 @@ namespace Autonomia
                 if (t < 0f || t > bestT || !a.CanSee(gm.World, origin)) continue;
                 animal = a; bestT = t;
             }
-            if (best == null && animal == null) return false;
+            Animal beast = null;   // goats, pigs, deer, foxes
+            foreach (var a in Animal.All)
+            {
+                if (a == null || a.Health <= 0) continue;
+                float t = a.RayHit(origin, dir);
+                if (t < 0f || t > bestT) continue;
+                beast = a; bestT = t;
+            }
+            if (best == null && animal == null && beast == null) return false;
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
-            if (animal != null)
+            if (beast != null)
+            {
+                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(beast.NetId, 3, 0), Vector3Int.zero, false);
+                else StrikeBeast(beast);
+            }
+            else if (animal != null)
             {
                 if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(animal.NetId, 2, 0), Vector3Int.zero, false);
                 else StrikeAnimal(animal);
@@ -616,6 +634,14 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             animal.Hurt(Combat.WeaponDamage(held));
+            WearWeapon(held);
+        }
+
+        void StrikeBeast(Animal a)
+        {
+            ushort held = gm.Inventory.SelectedId;
+            if (a.Hurt(Combat.WeaponDamage(held)) && !Dev)
+                DropAt(new List<ItemStack> { a.Drop() }, a.transform.position + Vector3.up * 0.4f);
             WearWeapon(held);
         }
 
@@ -646,13 +672,45 @@ namespace Autonomia
             return true;
         }
 
+        const float FeedReach = 4.5f;
+
+        /// <summary>Right click on a goat, pig or chicken with berries in hand (Animals/AnimalFarm.cs).</summary>
+        bool TryFeed(Vector3 origin, Vector3 dir, float maxDist)
+        {
+            if (gm.Inventory.SelectedId != (ushort)ItemId.Berries) return false;
+            IFarmAnimal best = null;
+            float bestT = Mathf.Min(maxDist, FeedReach);
+            foreach (var a in AnimalFarm.Living())
+            {
+                float t = a.RayHit(origin, dir);
+                if (t < 0f || t > bestT) continue;
+                best = a; bestT = t;
+            }
+            if (best == null) return false;
+            SwingTimer = 0.25f;
+            if (Net.IsClient) NetClient.SendAct(ActKind.FeedMob, new Vector3Int(best.NetId, 0, 0), Vector3Int.zero, false);
+            else FeedAnimal(best);
+            return true;
+        }
+
+        void FeedAnimal(IFarmAnimal a)
+        {
+            if (gm.Inventory.SelectedId != (ushort)ItemId.Berries) return;
+            if (AnimalFarm.Feed(a, out string message))
+            {
+                Sfx.Eat();
+                if (!Dev) gm.Inventory.TakeSelected();
+            }
+            gm.ShowToast(message);
+        }
+
         void StrikeChicken(Chicken c)
         {
             if (c.Hit() && !Dev)
                 DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, c.transform.position + Vector3.up * 0.3f);
         }
 
-        /// <summary>Host checks reach for goblins (0), chickens (1) and wildlife (2).</summary>
+        /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2) and goats, pigs, deer and foxes (3).</summary>
         void RemoteHitMob(PlayerState p, int id, int kind)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
@@ -667,6 +725,11 @@ namespace Autonomia
                 var a = WildAnimal.All.Find(x => x != null && x.NetId == id && x.Health > 0);
                 if (a != null && Vector3.Distance(p.Eye, a.transform.position + Vector3.up) <= Combat.AttackReach + Slack &&
                     a.CanSee(gm.World, p.Eye)) StrikeAnimal(a);
+            }
+            else if (kind == 3)
+            {
+                var a = Animal.All.Find(x => x != null && x.NetId == id && x.Health > 0);
+                if (a != null && Vector3.Distance(p.Eye, a.transform.position + Vector3.up * 0.6f) <= Combat.AttackReach + Slack) StrikeBeast(a);
             }
             else if (kind == 1)
             {

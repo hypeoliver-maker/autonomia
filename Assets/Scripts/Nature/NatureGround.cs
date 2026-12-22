@@ -28,6 +28,13 @@ namespace Autonomia
             return false;
         }
 
+        /// <summary>A fence, or a closed gate or door: low enough to step on, but animals must not, or no pen would hold them.</summary>
+        public static bool IsFence(VoxelWorld world, int x, int y, int z)
+        {
+            var b = world.GetBlock(x, y, z);
+            return BlockInfo.IsWoodPiece(b) && !BlockInfo.IsOpenWoodPiece(b);
+        }
+
         /// <summary>
         /// The top surface of a column, found from the top of the chunk down, ignoring tree leaves.
         /// Returns false if the column is water, or the ground is covered by a log or other block.

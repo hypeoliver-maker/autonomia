@@ -34,6 +34,7 @@ Rules that follow from this:
 | Minimap, full map (M), waypoints, one home with teleport | the master chat built it | `Assets/Scripts/Map/`, `Assets/Editor/MapTests.cs` (small hooks in `GameManager`, `GameHud`, `SaveSystem`) |
 | Sound effects (footsteps, mining, pickups, machine hum), made in code | the master chat built it | `Assets/Scripts/Audio/`, `Assets/Editor/SoundTests.cs` (one-line `Sfx.` calls in Player, Combat, Drops, Nature) |
 | Item book (dev mode item list next to the inventory) | the master chat built it | `Assets/Scripts/ItemBook/` (hook in `UI/ContainerUI.cs`) |
+| Goats, pigs, deer, foxes and rabbits: simple flee and berry-follow AI (chickens use the same `AnimalMind`), feeding, babies and saving (`AnimalFarm`) | the animals session built it | `Assets/Scripts/Animals/` (small hooks in `Net/`, `Player/BlockInteraction.cs`, `Nature/Chicken.cs`) |
 
 Anything not in the table (player, inventory, saving, ...) belongs to whoever Oliver asked to build it. If the
 owner is unclear, ask Oliver before editing. Update this table when the split changes.

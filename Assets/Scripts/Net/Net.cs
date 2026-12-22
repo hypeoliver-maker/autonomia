@@ -78,7 +78,7 @@ namespace Autonomia
         public const string Levels = "s.levels";   // how high flowing liquid stands, in the chunks near you
     }
 
-    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7 }
+    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7, FeedMob = 8 }
 
     /// <summary>Something that happened to a goblin or chicken (s.mobev): sounds, flashes and effects on joined games.</summary>
     public enum MobEv : byte { Hurt = 1, Died = 2, Blast = 3 }

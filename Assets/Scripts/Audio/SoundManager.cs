@@ -577,5 +577,17 @@ namespace Autonomia
         public static void GoblinMutter(Vector3 pos) => M?.PlayIdAt(Random.value < .5f ? SfxId.CrossbowSnicker : SfxId.WarriorLaugh, pos, .3f);
         public static void ChickenCluck(Vector3 pos) => M?.PlayIdAt(SfxId.ChickenCluck, pos, .38f);
         public static void ChickenHurt(Vector3 pos) => M?.PlayIdAt(SfxId.ChickenHurt, pos, 0.8f);
+        /// <summary>Goats, pigs, deer and foxes borrow the goblin's and chicken's cries at another pitch until they get their own.</summary>
+        public static void AnimalHurt(AnimalKind kind, Vector3 pos)
+        {
+            switch (kind)
+            {
+                case AnimalKind.Goat: M?.PlayIdAt(SfxId.GoblinHurt, pos, .5f, 1.45f); break;
+                case AnimalKind.Pig: M?.PlayIdAt(SfxId.GoblinHurt, pos, .55f, 1.15f); break;
+                case AnimalKind.Deer: M?.PlayIdAt(SfxId.ChickenHurt, pos, .7f, .5f); break;
+                case AnimalKind.Rabbit: M?.PlayIdAt(SfxId.ChickenHurt, pos, .5f, 1.6f); break;
+                default: M?.PlayIdAt(SfxId.ChickenHurt, pos, .7f, .75f); break;
+            }
+        }
     }
 }

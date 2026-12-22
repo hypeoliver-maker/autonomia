@@ -108,6 +108,9 @@ namespace Autonomia
         NickelBatteryCell,
         CopperCasing,
         CarbonFiber,
+        // Animals from here on: goats, pigs, deer, foxes and rabbits (Assets/Scripts/Animals/).
+        RawMeat = 390,             // from goats, pigs, deer and foxes (Assets/Scripts/Animals/)
+        CookedMeat,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -159,6 +162,8 @@ namespace Autonomia
                 case ItemId.CarbonFiber: return "Carbon fiber";
                 case ItemId.RawChicken: return "Raw chicken";
                 case ItemId.CookedChicken: return "Cooked chicken";
+                case ItemId.RawMeat: return "Raw meat";
+                case ItemId.CookedMeat: return "Cooked meat";
                 case ItemId.QuantumDrill: return "Quantum drill";
                 case ItemId.TinWire: return "Tin wire";
                 case ItemId.TinWireCoil: return "Tin wire coil";
@@ -327,6 +332,8 @@ namespace Autonomia
                 case ItemId.CarbonFiber: return new Color(0.20f, 0.23f, 0.26f);
                 case ItemId.RawChicken: return new Color(0.95f, 0.70f, 0.65f);
                 case ItemId.CookedChicken: return new Color(0.70f, 0.42f, 0.18f);
+                case ItemId.RawMeat: return new Color(0.78f, 0.24f, 0.22f);
+                case ItemId.CookedMeat: return new Color(0.45f, 0.24f, 0.12f);
                 case ItemId.Cheeseburger: return new Color(0.95f, 0.75f, 0.20f);
                 case ItemId.QuantumDrill: return new Color(0.70f, 0.30f, 0.95f);
                 case ItemId.TinWire: return new Color(0.70f, 0.72f, 0.76f);
@@ -657,6 +664,8 @@ namespace Autonomia
                 case ItemId.CookedFish: return 6;
                 case ItemId.RawChicken: return 3;
                 case ItemId.CookedChicken: return 8;
+                case ItemId.RawMeat: return 3;
+                case ItemId.CookedMeat: return 9;
                 case ItemId.Cheeseburger: return 20;
                 default: return 0;
             }
