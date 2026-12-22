@@ -48,6 +48,18 @@ namespace Autonomia
         /// <summary>Golden power cable: four times the insulated copper wire.</summary>
         public static float GoldWireW = 64000f;
 
+        // ---- power lost in wires (Oliver, 22 Dec 2026) -------------------------------------------------
+        /// <summary>
+        /// The share of the power each block of wire loses on the way. Copper wastes some, so a long run of it is worth replacing
+        /// with golden cable, which hardly wastes any. A machine's loss is the loss of the wires between it and the nearest
+        /// generator or battery (Machines/WireLoss.cs). 1% a block: 10 blocks of copper wire lose 10%, 10 of gold cable 0.8%.
+        /// </summary>
+        public static float CopperLossPerBlock = 0.010f, InsulatedLossPerBlock = 0.006f, GoldLossPerBlock = 0.0008f;
+        /// <summary>No network loses more than this much of what it makes, however long its wires are.</summary>
+        public static float MaxWireLoss = 0.60f;
+        /// <summary>The teleport power cable: as much as golden cable, and no loss between its two ends.</summary>
+        public static float TeleportCableW = 64000f;
+
         // ---- crank and grinder (no power: turned by hand) ---------------------------------------------
         /// <summary>Right clicks for one full turn (360 degrees) of the crank: each click turns it 360 / this.</summary>
         public static int CrankClicksPerTurn = 5;

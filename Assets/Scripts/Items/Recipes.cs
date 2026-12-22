@@ -143,6 +143,13 @@ namespace Autonomia
             Shaped(1, B(BlockType.TransportPipe), 4, new[] { "IGI" }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass));
             // Waterproof pipe (the block is FluidPipe): an item pipe sealed with cactus substance from the desert. Only these carry liquids.
             Shapeless(1, B(BlockType.FluidPipe), 1, B(BlockType.TransportPipe), I(ItemId.CactusSubstance));
+            // The tier 2 pipes (Pipes update, Machines/PipeKinds.cs), after the pipes of BuildCraft.
+            Shapeless(2, B(BlockType.ValvePipe), 1, B(BlockType.TransportPipe), I(ItemId.IronPlate), I(ItemId.IronGear));   // one way, like the iron pipe
+            Shapeless(2, B(BlockType.SortingPipe), 1, B(BlockType.TransportPipe), I(ItemId.Sapphire), I(ItemId.ElectronicCircuit));   // a filter a side, like the diamond pipe
+            Shapeless(2, B(BlockType.GoldPipe), 1, B(BlockType.TransportPipe), I(ItemId.GoldIngot));   // fast, like the gold pipe
+            // The quantum component (found in crashed ships) and two glass on each side make two teleport pipes: two with the same number are joined.
+            Shaped(2, B(BlockType.TeleportPipe), 2, new[] { "GQG", "GTG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'T', B(BlockType.TransportPipe));
+            Shaped(2, B(BlockType.TeleportCable), 2, new[] { "GQG", "GWG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'W', B(BlockType.GoldCable));
             Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
             Shaped(2, B(BlockType.Quarry), 1, new[] { "PAP", "MDM", "CBC" },
