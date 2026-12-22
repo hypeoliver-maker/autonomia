@@ -15,7 +15,7 @@ namespace Autonomia
             bool loaded = Quarry.Loaded(VoxelWorld.Instance,e.Pos,q.Forward,q.Span);
             q.RefreshRig(loaded);
             if (!loaded || !q.Started || q.Paused || moving.Count >= MaxInFlight || (q.ExportDelay -= dt) > 0) return;
-            q.ExportDelay = .5f;
+            q.ExportDelay = q.Advanced ? .2f : .5f;   // the advanced one digs 2.5 blocks a second: its pipe must keep up
             bool connected = false;
             foreach (var side in Sides)
                 if (pipes.Contains(e.Pos + side)) { connected = true; break; }

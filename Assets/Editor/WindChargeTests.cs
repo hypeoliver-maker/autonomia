@@ -267,6 +267,13 @@ namespace Autonomia.EditorTools
             Check(q.Complete, $"finished after {steps} strokes ({q.Status})");
             Check(q.Mined == expected && items >= q.Mined, $"mined {q.Mined} of {expected}, {items} items");
             Check(q.Skipped == 2, $"left {q.Skipped} columns alone (water, a build)");
+            // Its pipe output keeps up with its digging (2.5 blocks a second).
+            var pipe = origin + Vector3Int.right;   // straight into a pipe: the quarry sends by itself, without a pump
+            world.SetBlock(pipe.x, pipe.y, pipe.z, BlockType.TransportPipe);
+            world.SetBlock(pipe.x + 1, pipe.y, pipe.z, BlockType.GoldCrate);
+            e.Slots[0] = ItemStack.Of(BlockType.Stone, 64);
+            for (int i = 0; i < 100; i++) machines.Step(.1f);
+            Check(64 - e.Slots[0].count >= 30, $"ten seconds send {64 - e.Slots[0].count} items into the pipe");
             Check(world.GetBlock(water.x, Top(water), water.z) == BlockType.Water && world.GetBlock(water.x, Top(water) - 1, water.z) != BlockType.Air, "nothing under the water is taken");
             Check(world.GetBlock(built.x, Top(built), built.z) == BlockType.Planks && world.GetBlock(built.x, Top(built) - 1, built.z) != BlockType.Air, "nothing under a build is taken");
             Check(world.GetBlock(tree.x, Top(tree) - 2, tree.z) == BlockType.Air && world.GetBlock(tree.x, Top(tree), tree.z) == BlockType.Log, "it digs under a tree and leaves the trunk");
