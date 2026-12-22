@@ -67,6 +67,7 @@ namespace Autonomia
         Interp path;
         WildlifeModel model;
         SpiderModel spiderModel;
+        public PondFish Fish { get; private set; }
         public SpiderKind Spider { get; private set; }
         bool Weaver => Spider == SpiderKind.Weaver;
         int MeleeDamage => Bear ? 8 : 4;   // bears and wolves; a spider bites through its Brain
@@ -82,16 +83,17 @@ namespace Autonomia
         float cooldown, detourTime, detourAngle;
         int ground;
 
-        public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet)
+        public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet, bool fish = false)
         {
-            var a = new GameObject(group.Bear ? "Brown bear" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
+            var a = new GameObject(fish ? "Copperfin" : group.Bear ? "Brown bear" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
             a.group = group;
             group.Members.Add(a);
             a.Bear = group.Bear;
             a.Health = a.Bear ? 60 : 16;
             a.ground = Mathf.RoundToInt(feet.y);
             a.transform.SetPositionAndRotation(feet, Quaternion.Euler(0, Random.Range(0f,360f), 0));
-            a.model = new WildlifeModel(a.transform, a.Bear);
+            if (fish) { a.Health = 4; a.Fish = new PondFish(a.transform); }
+            else a.model = new WildlifeModel(a.transform, a.Bear);
             return a;
         }
 
@@ -105,7 +107,7 @@ namespace Autonomia
             return a;
         }
 
-        static WildAnimal NewSpider(SpiderKind kind, Vector3 at, Quaternion turn)
+        internal static WildAnimal NewSpider(SpiderKind kind, Vector3 at, Quaternion turn)
         {
             var a = new GameObject(kind == SpiderKind.Weaver ? "Web spider" : "Hunting spider").AddComponent<WildAnimal>();
             a.transform.SetPositionAndRotation(at, turn);
@@ -123,9 +125,9 @@ namespace Autonomia
             nest?.Remove(this);
         }
 
-        public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None)
+        public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None, bool fish = false)
         {
-            var a = spider != SpiderKind.None ? NewSpider(spider, feet, Quaternion.identity) : Spawn(new WildlifeGroup(bear, false), feet);
+            var a = spider != SpiderKind.None ? NewSpider(spider, feet, Quaternion.identity) : Spawn(new WildlifeGroup(bear, false), feet, fish);
             a.path = new Interp();
             a.NetId = id;
             return a;
@@ -186,7 +188,8 @@ namespace Autonomia
             Vector3 delta = feet - transform.position;
             delta.y = 0;
             transform.SetPositionAndRotation(feet, Quaternion.Euler(0, yaw, 0));
-            model.Pose(delta.magnitude, Running, Attack, Time.deltaTime);
+            if (Fish != null) Fish.Pose(Time.deltaTime);
+            else model.Pose(delta.magnitude, Running, Attack, Time.deltaTime);
         }
 
         public void Hurt(int damage)
@@ -200,7 +203,11 @@ namespace Autonomia
                 if (Health > 0) { Brain.Knock(NearestPlayer()); spiderModel.Flinch(); }
                 else DropCorpse();
             }
-            if (Health == 0) Destroy(gameObject);
+            if (Health == 0)
+            {
+                if (Fish != null) DroppedItems.Spawn(ItemStack.Of(ItemId.RawFish), transform.position);
+                Destroy(gameObject);
+            }
         }
 
         Vector3 NearestPlayer()
@@ -215,12 +222,13 @@ namespace Autonomia
             return at;
         }
 
-        internal void PoseForTest(VoxelWorld world, bool rearing, float attack, float dt) => spiderModel.Pose(world, attack, rearing, Brain.Body.Air, false, dt);
+        internal void PoseForTest(VoxelWorld world, bool rearing, float attack, float dt) => spiderModel.Pose(world, attack, rearing, Brain != null && Brain.Body.Air, false, dt);
 
         // Two local boxes keep shots above a wolf's back and beside the muzzle from counting.
         public float RayHit(Vector3 origin, Vector3 direction)
         {
             Vector3 p = transform.InverseTransformPoint(origin), d = transform.InverseTransformDirection(direction);
+            if (Fish != null) return Combat.RayBox(p,d,new Vector3(-.2f,-.2f,-.46f),new Vector3(.2f,.2f,.46f));
             if (spiderModel != null)
             {
                 float front = Combat.RayBox(p,d,new Vector3(-.3f,.14f,-.2f),new Vector3(.3f,.68f,.69f));
@@ -236,7 +244,7 @@ namespace Autonomia
 
         public bool CanSee(VoxelWorld world, Vector3 eye)
         {
-            var start = spiderModel != null ? transform.position + transform.up * .46f : transform.position + Vector3.up * (Bear ? 1.3f : .96f);
+            var start = spiderModel != null ? transform.position + transform.up * .46f : transform.position + Vector3.up * (Fish != null ? 0f : Bear ? 1.3f : .96f);
             Vector3 delta = eye - start;
             int steps = Mathf.CeilToInt(delta.magnitude / .35f);
             for (int i = 1; i < steps; i++)

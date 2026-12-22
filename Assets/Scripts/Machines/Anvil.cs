@@ -64,6 +64,7 @@ namespace Autonomia
                 bench.Slots[0] = ItemStack.Of(plate);
                 bench.Progress = 0;
                 broke = !dev && bag.WearSelected(1);
+                Sfx.MachineComplete(bench.Pos);
             }
             return true;
         }

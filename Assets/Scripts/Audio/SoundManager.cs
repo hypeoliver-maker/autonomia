@@ -563,6 +563,13 @@ namespace Autonomia
         public static void Death() => M?.PlayId(SfxId.Death, 1f);
         public static void ToolBreak() => M?.PlayId(SfxId.ToolBreak, 0.9f);
         public static void Craft() => M?.PlayId(SfxId.Craft, 0.6f);
+        public static void MachineComplete(Vector3Int pos)
+        {
+            Vector3 at = pos + Vector3.one * 0.5f;
+            MachineCompleteAt(at);
+            NetServer.Instance?.MachineComplete(at);
+        }
+        public static void MachineCompleteAt(Vector3 at) => M?.PlayIdAt(SfxId.MachineComplete, at, 0.65f);
         public static void GoblinHurt(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinHurt, pos, .55f);
         public static void GoblinDie(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinDie, pos, .72f);
         public static void GoblinGrowl(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinGrowl, pos, 0.8f);

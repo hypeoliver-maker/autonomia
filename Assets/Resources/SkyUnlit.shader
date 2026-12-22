@@ -18,6 +18,7 @@ Shader "Autonomia/SkyUnlit"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "CaveFog.cginc"
 
             sampler2D _MainTex;
             fixed4 _Color;
@@ -34,12 +35,14 @@ Shader "Autonomia/SkyUnlit"
                 float4 pos : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 fixed4 color : COLOR;
+                float3 rel : TEXCOORD1;
             };
 
             v2f vert(appdata v)
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
+                o.rel = mul(unity_ObjectToWorld, v.vertex).xyz - _WorldSpaceCameraPos;
                 o.uv = v.uv;
                 o.color = v.color;
                 return o;
@@ -48,6 +51,7 @@ Shader "Autonomia/SkyUnlit"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv) * _Color * i.color;
+                c.rgb = CaveFogSky(c.rgb, i.rel, i.pos.xy); // no sun or sky glimpsed through gaps in a foggy cave
                 c.a = 1;
                 return c;
             }

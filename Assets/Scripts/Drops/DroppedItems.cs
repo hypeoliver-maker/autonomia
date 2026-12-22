@@ -210,7 +210,7 @@ namespace Autonomia
                 stack = st, fromCrate = fromCrate,
                 pos = at, netId = nextNetId++,
                 half = cube ? CubeHalf : SpriteHalf,
-                vel = new Vector3(Random.Range(-1.6f, 1.6f), Random.Range(2.5f, 4f), Random.Range(-1.6f, 1.6f)),
+                vel = st.id == (ushort)ItemId.RawFish ? Vector3.down : new Vector3(Random.Range(-1.6f, 1.6f), Random.Range(2.5f, 4f), Random.Range(-1.6f, 1.6f)),
             };
             d.go = new GameObject("Drop " + ItemInfo.Name(st.id));
             d.go.transform.SetParent(transform, false);

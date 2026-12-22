@@ -70,6 +70,7 @@ namespace Autonomia
         public const string DropMoves = "s.dropmv"; // where the falling ones are now (unreliable, 20 per second)
         public const string Mobs = "s.mobs";       // nearby creatures and their actions (20 per second)
         public const string MobEvent = "s.mobev";  // a goblin or chicken was hurt or died, a bomber blew up, a bolt was fired
+        public const string MachineComplete = "s.machinecomplete";
         public const string Hurt = "s.hurt";       // an enemy hit you (the host decides; shown when your game draws that moment)
         public const string Bolts = "s.bolts";     // crossbow bolts near you: flying, and just ended (unreliable, 20 per second)
         public const string Pipes = "s.pipes";     // items in pipes near you: started on a route, ended
