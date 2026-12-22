@@ -7,7 +7,7 @@ namespace Autonomia
     public static class TransportUI
     {
         public static bool Handles(BlockType t) => t == BlockType.ItemPump || t == BlockType.FluidPump || t == BlockType.FluidTank ||
-                                                   t == BlockType.GroundPump || t == BlockType.ChunkTotem ||
+                                                   t == BlockType.GroundPump || t == BlockType.ChunkTotem || Machines.IsPipeEntity(t) ||   // valve, sorting, teleport pipes (Machines/PipeUI.cs)
                                                    t == BlockType.AutoTreeTap;   // the refinery has its own panel (UI/ContainerUI.cs)
 
         static string Fluid(BlockType f) => f == BlockType.Air ? "Empty" : ItemInfo.Name((ushort)f);
@@ -44,26 +44,15 @@ namespace Autonomia
             Text(At(area,236,107,222,25),$"Rated draw   {watts:0} W",14,Moss,1,true);
         }
 
-        public static void Draw(BlockEntity m, Rect area, float s, GUIStyle text)
+        public static void Draw(BlockEntity m, Rect area, float s, GUIStyle text, ItemStack held = default)
         {
             switch (m.Type)
             {
-                case BlockType.ItemPump:
-                {
-                    var rates = Machines.PumpIntervals;
-                    int i = System.Array.IndexOf(rates,Machines.PumpInterval(m));
-                    if (i < 0) i = System.Array.IndexOf(rates,Machines.DefaultPumpInterval);
-                    Text(At(area,10,4,270,24),"Transfer interval",15,Ink,-1,true);
-                    int was = i;
-                    if (Button(At(area,10,37,42,34),"<",false,i>0)) i--;
-                    if (Button(At(area,248,37,42,34),">",false,i<rates.Length-1)) i++;
-                    if (i != was) ContainerOps.Run(new UiOp { Kind = UiOpKind.PumpInterval, Value = rates[Mathf.Clamp(i,0,rates.Length-1)] });   // through the host in multiplayer
-                    Text(At(area,54,37,192,34),$"1 item / {Machines.PumpInterval(m):0.#} s",16,Ink,0,true);
-                    Text(At(area,296,37,162,34),$"{Machines.ItemPumpW(Machines.PumpInterval(m)):0} W",16,Moss,1,true);
-                    Text(At(area,10,90,116,24),"Transfer",14,Muted,-1);
-                    Meter(At(area,108,95,350,16),m.Progress/Machines.PumpInterval(m),false);
-                    break;
-                }
+                case BlockType.ItemPump: PipeUI.Pump(m,area); break;   // no power: a switch, a speed and a front (Machines/PipeUI.cs)
+                case BlockType.ValvePipe: PipeUI.Valve(m,area); break;
+                case BlockType.SortingPipe: PipeUI.Sorting(m,area,held); break;
+                case BlockType.TeleportPipe:
+                case BlockType.TeleportCable: PipeUI.Teleport(m,area); break;
                 case BlockType.FluidPump:
                     Text(At(area,10,5,230,28),"Fluid buffer",16,Ink,-1,true);
                     Text(At(area,246,5,212,28),m.Running ? "Pumping" : "Idle",15,m.Running?Moss:Muted,1,true);

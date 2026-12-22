@@ -580,6 +580,7 @@ namespace Autonomia
                 case BlockType.CopperWire:
                 case BlockType.InsulatedCopperWire:
                 case BlockType.TransportPipe:
+                case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.GoldPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:
                 case BlockType.FluidPipe:
                 case BlockType.FluidTank:
                 case BlockType.FluidPump:

@@ -177,7 +177,7 @@ namespace Autonomia
                 case ItemId.TinIngot: return "Tin ingot";
                 case ItemId.IronGear: return "Iron gear";
                 case ItemId.AdvancedCircuit: return "Advanced electronic circuit";
-                case ItemId.QuantumCircuit: return "Quantum circuit";
+                case ItemId.QuantumCircuit: return "Quantum component";
                 case ItemId.GoblinRelic: return "Goblin war relic";
                 case ItemId.CactusSubstance: return "Cactus substance";
                 case ItemId.BasicDrill: return "Drill";
@@ -262,6 +262,11 @@ namespace Autonomia
                 case BlockType.Quarry: return "Quarry";
                 case BlockType.ItemPump: return "Item pump";
                 case BlockType.TransportPipe: return "Item pipe";
+                case BlockType.ValvePipe: return "Valve pipe (one way)";
+                case BlockType.SortingPipe: return "Sorting pipe";
+                case BlockType.GoldPipe: return "Gold pipe (fast)";
+                case BlockType.TeleportPipe: return "Teleport pipe";
+                case BlockType.TeleportCable: return "Teleport power cable";
                 case BlockType.FluidPipe: return "Waterproof pipe";
                 case BlockType.FluidTank: return "Tank";
                 case BlockType.FluidPump: return "Fluid pump";
@@ -462,6 +467,11 @@ namespace Autonomia
                 case BlockType.Quarry: return new Color(0.75f, 0.41f, 0.18f);
                 case BlockType.ItemPump: return new Color(0.35f, 0.42f, 0.44f);
                 case BlockType.TransportPipe: return new Color(0.47f, 0.53f, 0.55f);
+                case BlockType.ValvePipe: return new Color(0.40f, 0.55f, 0.70f);
+                case BlockType.SortingPipe: return new Color(0.35f, 0.78f, 0.82f);
+                case BlockType.GoldPipe: return new Color(0.90f, 0.70f, 0.22f);
+                case BlockType.TeleportPipe: return new Color(0.58f, 0.36f, 0.86f);
+                case BlockType.TeleportCable: return new Color(0.78f, 0.45f, 0.95f);
                 case BlockType.FluidPipe: return new Color(0.62f, 0.42f, 0.24f);
                 case BlockType.FluidTank: return new Color(0.55f, 0.70f, 0.72f);
                 case BlockType.FluidPump: return new Color(0.42f, 0.50f, 0.50f);
@@ -626,6 +636,11 @@ namespace Autonomia
                     case BlockType.GasolineGenerator: return "GG";
                     case BlockType.IndustrialMacerator: return "IM";
                     case BlockType.GoldCable: return "GW";
+                    case BlockType.ValvePipe: return "VP";
+                    case BlockType.SortingPipe: return "SP";
+                    case BlockType.GoldPipe: return "GP";
+                    case BlockType.TeleportPipe: return "TP";
+                    case BlockType.TeleportCable: return "TC";
                     case BlockType.LargeCraftingTable: return "4T";
                     case BlockType.AutoCraftingTable: return "AT";
                     case BlockType.Crank: return "Ck";

@@ -565,6 +565,7 @@ namespace Autonomia
             }
             GUI.EndScrollView();
             Text(At(display,12,298,458,23),$"GRID LIMIT {g.capacityW:0} W     DELIVERED {g.deliveredW:0}/{g.demandW:0} W",13,TerminalGreen,-1);
+            Text(At(display,12,313,458,18),$"LOST IN WIRES {g.lossW:0.#} W ({g.lossPercent:0.#}% of what is made)",12,TerminalGreen,-1);   // Machines/WireLoss.cs
         }
 
         static void MonitorMetric(Rect display,int x,string label,string value)
@@ -677,7 +678,8 @@ namespace Autonomia
                 case BlockType.GroundPump:   // tier 2 pump (Machines/GroundPump.cs)
                 case BlockType.AutoTreeTap:  // automatic tree tap (Machines/RubberLine.cs)
                 case BlockType.ChunkTotem:   // chunk totem screen (Machines/ChunkTotem.cs)
-                    TransportUI.Draw(m,At(top,0,5,468,144),s,text);
+                case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:   // the tier 2 pipes (Machines/PipeUI.cs)
+                    TransportUI.Draw(m,At(top,0,5,468,144),s,text,held);
                     break;
                 case BlockType.Refinery:
                 {
