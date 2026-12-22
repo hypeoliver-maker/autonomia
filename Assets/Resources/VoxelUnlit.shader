@@ -3,22 +3,33 @@ Shader "Autonomia/VoxelUnlit"
     Properties
     {
         _MainTex ("Atlas", 2D) = "white" {}
+        _Sway ("Plants and leaves move in the wind (the world only)", Float) = 0
     }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
         Pass
         {
+            Tags { "LightMode"="ForwardBase" }
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
+            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
+            #pragma target 3.5
             #include "UnityCG.cginc"
             #include "VoxelLights.cginc"
             #include "CaveFog.cginc"
+            #include "AutoLight.cginc"
+            #include "Look.cginc"
 
             sampler2D _MainTex;
             float _NightDim; // global, set by DayNightCycle: 0 = day (also the default), 1 = deep night
+            float _Sway;
+            float4 _MainTex_TexelSize;
+            float4 _SwayTiles;   // xyz = leaf tiles, w = the flower head
+
+            #include "LookSway.cginc"
 
             struct appdata
             {
@@ -37,11 +48,13 @@ Shader "Autonomia/VoxelUnlit"
                 float3 wpos : TEXCOORD2;
                 half haze : TEXCOORD3;
                 UNITY_FOG_COORDS(1)
+                SHADOW_COORDS(4)
             };
 
             v2f vert(appdata v)
             {
                 v2f o;
+                v.vertex = Sway(v.vertex, v.uv);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 o.color = v.color;
@@ -49,6 +62,7 @@ Shader "Autonomia/VoxelUnlit"
                 // Compute depth haze once per vertex. Exclude bright emissive faces such as lava.
                 o.haze = saturate((o.pos.w - 8.0) / 42.0) * (1.0 - v.color.a) * saturate(2.0 - 2.0 * v.color.r);
                 UNITY_TRANSFER_FOG(o, o.pos);
+                TRANSFER_SHADOW(o);
                 return o;
             }
 
@@ -63,7 +77,8 @@ Shader "Autonomia/VoxelUnlit"
                 float day = (1.0 - _NightDim) * i.color.a * saturate(_SunDir.y * 3.0 + 0.4);
                 float sunAmt = saturate(dot(n, _SunDir.xyz));
                 float3 sunTint = lerp(float3(0.88, 0.92, 1.0), float3(1.03, 1.0, 0.93), sunAmt);
-                c.rgb *= lerp(float3(1, 1, 1), sunTint, day);
+                if (_Look > 0.5) c.rgb *= LookLight(n, i.color.a * saturate(_SunDir.y * 6.0 + 0.6), SHADOW_ATTENUATION(i), _NightDim);
+                else c.rgb *= lerp(float3(1, 1, 1), sunTint, day);
                 if (_PtCount > 0.5)
                 {
                     // Torch light adds warm colour on top of the dark: strong at night and in caves, faint in daylight.
@@ -71,13 +86,36 @@ Shader "Autonomia/VoxelUnlit"
                     float3 lit = VoxelPointLight(i.wpos, n);
                     c.rgb = VoxelApplyPointLight(c.rgb, tex.rgb, lit, lerp(0.10, 0.9, dark));
                 }
-                UNITY_APPLY_FOG(i.fogCoord, c);
+                UNITY_APPLY_FOG_COLOR(i.fogCoord, c, fixed4(LookFogColour(i.wpos, unity_FogColor.rgb), 1));
                 c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze * (1.0 - _CaveFog)); // the two-layer cave fog takes over from this
                 float glows = (1.0 - i.color.a) * saturate(i.color.r * 4.0 - 3.0); // lava, flames
                 c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, glows);
                 c.a = 1;
                 return c;
             }
+            ENDCG
+        }
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            Cull Off
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+            #pragma multi_compile_shadowcaster
+            #include "UnityCG.cginc"
+            #include "VoxelLights.cginc"
+            #include "Look.cginc"
+            float _Sway;
+            float4 _MainTex_TexelSize;
+            float4 _SwayTiles;
+            sampler2D _MainTex;
+            #include "LookSway.cginc"
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
+            float4 vert(appdata v) : SV_POSITION { return UnityApplyLinearShadowBias(UnityObjectToClipPos(Sway(v.vertex, v.uv))); }
+            fixed4 frag() : SV_Target { return 0; }
             ENDCG
         }
     }

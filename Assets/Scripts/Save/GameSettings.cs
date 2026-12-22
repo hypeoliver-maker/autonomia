@@ -35,6 +35,8 @@ namespace Autonomia
             }
         }
         public static bool VSync { get => B("video.vsync", true); set { SetB("video.vsync", value); QualitySettings.vSyncCount = value ? 1 : 0; } }
+        /// <summary>Sun shadows, clouds, mirroring water, bloom and longer grass (Look/). Off = the light, plain look for slower computers.</summary>
+        public static bool FancyLook { get => B("video.fancy", true); set => SetB("video.fancy", value); }
         public static bool ShowDebug { get => B("video.debug", true); set => SetB("video.debug", value); }
 
         // ---- controls ----
@@ -50,7 +52,7 @@ namespace Autonomia
 
         public static void ResetAll()
         {
-            foreach (var k in new[] { "vol.master", "vol.sfx", "vol.music", "video.fov", "video.fullscreen", "video.vsync", "video.debug", "ctl.sens", "ctl.invertY" })
+            foreach (var k in new[] { "vol.master", "vol.sfx", "vol.music", "video.fov", "video.fullscreen", "video.vsync", "video.debug", "video.fancy", "ctl.sens", "ctl.invertY" })
                 PlayerPrefs.DeleteKey(k);
             Apply();
             Save();

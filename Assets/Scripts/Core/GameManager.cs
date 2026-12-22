@@ -83,6 +83,7 @@ namespace Autonomia
 
             var shader = Resources.Load<Shader>("VoxelUnlit");
             material = new Material(shader) { mainTexture = BlockAtlas.Create(detailed: true) };
+            material.SetFloat("_Sway", 1f);   // plants and leaves move in the wind (Look/Wind.cs)
 
             World = new GameObject("World").AddComponent<VoxelWorld>();
 

@@ -31,6 +31,14 @@ namespace Autonomia
         /// <summary>0 = full day, 1 = deep night. Read by anything that wants to react to the time.</summary>
         public float Night { get; private set; }
 
+        /// <summary>Towards the sun in the world (y < 0 at night). The same maths as the sky pivot.</summary>
+        public Vector3 SunDirection
+        {
+            get { float a = (timeOfDay - 0.25f) * Mathf.PI * 2f; return Quaternion.Euler(0f, pathTilt, 0f) * new Vector3(0f, Mathf.Sin(a), Mathf.Cos(a)); }
+        }
+        /// <summary>World direction to the turning star sky (sun at +z, moon at -z), for the sky shader.</summary>
+        public Matrix4x4 SkySpin => Matrix4x4.Rotate(Quaternion.Inverse(Quaternion.Euler(0f, pathTilt, 0f) * Quaternion.Euler(-(timeOfDay - 0.25f) * 360f, 0f, 0f)));
+
         // The sky is built at this size, then the whole root is scaled to fit inside the camera's far plane.
         const float SkyRadius = 450f;
 
@@ -48,6 +56,8 @@ namespace Autonomia
         static readonly Color NightZenith = new Color(0.01f, 0.015f, 0.05f);
         static readonly Color DuskHorizon = new Color(0.95f, 0.52f, 0.28f);
         static readonly Color DuskZenith = new Color(0.30f, 0.30f, 0.55f);
+        static readonly Color FancyDuskHorizon = new Color(0.86f, 0.50f, 0.36f);   // the sun side gets its gold from the sky shader
+        static readonly Color FancyDuskZenith = new Color(0.27f, 0.25f, 0.50f);
 
         void Start()
         {
@@ -96,6 +106,8 @@ namespace Autonomia
                     }
                     tex.SetPixel(x, y, new Color(v, v, v, 1f));
                 }
+            // Round: the corners take the night sky colour (the sky shader has no see-through).
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) if ((x - 7.5f) * (x - 7.5f) + (y - 7.5f) * (y - 7.5f) > 64f) tex.SetPixel(x, y, new Color(0.012f, 0.017f, 0.055f, 1f));
             tex.Apply();
             return tex;
         }
@@ -179,10 +191,12 @@ namespace Autonomia
             // Dawn/dusk colour: strongest when the sun is close to the horizon.
             float horizon = Mathf.Clamp01(1f - Mathf.Abs(height) * 4f);
 
+            bool fancy = GameSettings.FancyLook, moonWorld = Look.MoonSky;
             Color hor = Color.Lerp(NightHorizon, DayHorizon, day);
             Color zen = Color.Lerp(NightZenith, DayZenith, day);
-            hor = Color.Lerp(hor, DuskHorizon, horizon * 0.75f);
-            zen = Color.Lerp(zen, DuskZenith, horizon * 0.5f);
+            hor = Color.Lerp(hor, fancy ? FancyDuskHorizon : DuskHorizon, horizon * (fancy ? 0.80f : 0.75f));
+            zen = Color.Lerp(zen, fancy ? FancyDuskZenith : DuskZenith, horizon * (fancy ? 0.65f : 0.5f));
+            if (moonWorld) { hor = zen = new Color(0.004f, 0.005f, 0.009f); Night = 0f; }
 
             domeMat.SetColor("_Horizon", hor);
             domeMat.SetColor("_Zenith", zen);
@@ -192,6 +206,10 @@ namespace Autonomia
             RenderSettings.fogColor = hor;
             if (cam != null) { cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = hor; }
 
+            // The fancy sky shader draws its own sun, moon and stars.
+            bool old = !fancy && !moonWorld;
+            if (sunQuad.gameObject.activeSelf != old) { sunQuad.gameObject.SetActive(old); moonQuad.gameObject.SetActive(old); foreach (var st in stars) st.gameObject.SetActive(old); }
+            if (!old) return;
             // Stars fade in by growing; hidden by day.
             float s = Mathf.Clamp01((Night - 0.35f) / 0.65f);
             for (int i = 0; i < stars.Length; i++)

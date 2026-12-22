@@ -82,10 +82,22 @@ namespace Autonomia
             var waterShader = Resources.Load<Shader>("VoxelWater");
             if (waterMaterial == null && waterShader != null) waterMaterial = new Material(waterShader);
             if (waterMaterial != null && mat != null) waterMaterial.mainTexture = mat.mainTexture;
+            ApplyWaterLook(fancyWater);
             materials = waterMaterial != null ? new[] { material, waterMaterial } : new[] { material, material };
         }
 
         public void SetViewer(Transform t) => viewer = t;
+
+        static bool fancyWater;
+        /// <summary>Mirroring water (VoxelWaterFancy) or the plain one, for every world (Look/Look.cs).</summary>
+        public static void ApplyWaterLook(bool fancy)
+        {
+            fancyWater = fancy;
+            var w = Instance;
+            if (w == null || w.waterMaterial == null) return;
+            var s = Resources.Load<Shader>(fancy ? "VoxelWaterFancy" : "VoxelWater");
+            if (s != null && s.isSupported) w.waterMaterial.shader = s;
+        }
 
         public Chunk GetChunk(int cx, int cz)
         {

@@ -21,8 +21,12 @@ namespace Autonomia
 
         /// <summary>0 = open sun, 1 = heavy cloud. Solar panels read it.</summary>
         public static float Overcast { get; private set; }
+        /// <summary>1 outdoors, 0 under a roof or in a cave (smoothed).</summary>
+        public static float Exposure { get; private set; } = 1f;
 
         public Kind Current { get; private set; } = Kind.Clear;
+        /// <summary>Tests and screenshots: set the weather now.</summary>
+        public void Set(Kind k) { Current = k; nextChange = Time.time + 600f; }
 
         GameManager gm;
         DayNightCycle sky;
@@ -75,6 +79,7 @@ namespace Autonomia
             if (exposureTimer <= 0f) { exposureTimer = 0.3f; exposureTarget = SkyOpen() ? 1f : 0f; }
             exposure = Mathf.MoveTowards(exposure, exposureTarget, Time.deltaTime * 1.2f);
 
+            Exposure = exposure;
             float wet = rain;
             Overcast = Mathf.Clamp01(rain * 0.7f + storm * 0.85f + fog * 0.3f);
 
