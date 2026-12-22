@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// Keeps some goats, pigs, deer and foxes on the grass around every player (on the host). Chickens have their own
+    /// Keeps some goats, pigs, deer, foxes and rabbits on the grass around every player (on the host). Chickens have their own
     /// spawner (NatureManager). Far from everyone they are taken away, except the ones that became yours (AnimalFarm).
     /// </summary>
     public sealed class AnimalSpawner : MonoBehaviour
@@ -77,9 +77,10 @@ namespace Autonomia
             }
             else
             {
-                if (!forest && Random.value < 0.6f) return;   // deer and foxes are mostly in the woods
-                kind = Random.value < 0.6f ? AnimalKind.Deer : AnimalKind.Fox;
-                want = kind == AnimalKind.Deer ? Random.Range(2, 4) : 1;
+                float roll = Random.value;
+                kind = roll < 0.4f ? AnimalKind.Rabbit : roll < 0.75f ? AnimalKind.Deer : AnimalKind.Fox;
+                if (kind != AnimalKind.Rabbit && !forest && Random.value < 0.6f) return;   // deer and foxes are mostly in the woods, rabbits anywhere
+                want = kind == AnimalKind.Fox ? 1 : Random.Range(2, 4);
             }
             for (int attempt = 0; attempt < 24 && want > 0; attempt++)
             {

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Autonomia
 {
     // Sent to joined games as a number (NetServer.MobAnimal + kind): only add at the end.
-    public enum AnimalKind { Goat, Pig, Deer, Fox }
+    public enum AnimalKind { Goat, Pig, Deer, Fox, Rabbit }
 
     /// <summary>The numbers of one kind of animal. The player walks 4.5 blocks a second and sprints 6.5.</summary>
     public sealed class AnimalTraits
@@ -23,12 +23,14 @@ namespace Autonomia
             // Faster than a walk, a little slower than a sprint: a hunt is a chase you can win.
             new AnimalTraits { Name = "Deer", Health = 12, Walk = 1.4f, Run = 5.8f, Scare = 12f, HalfWidth = .34f, Height = 1.7f, Back = .65f, Front = .95f, MinMeat = 2, MaxMeat = 3 },
             new AnimalTraits { Name = "Fox",  Health = 6,  Walk = 1.5f, Run = 5.9f, Scare = 10f, HalfWidth = .28f, Height = .8f,  Back = .7f,  Front = .75f, MinMeat = 1, MaxMeat = 1 },
+            // Lets you come closer than a deer does, then darts off. The hit box is a bit generous: it is a small target.
+            new AnimalTraits { Name = "Rabbit", Health = 4, Walk = 1.2f, Run = 5.6f, Scare = 6f, HalfWidth = .24f, Height = .6f, Back = .35f, Front = .45f, MinMeat = 1, MaxMeat = 1 },
         };
         public static AnimalTraits Of(AnimalKind kind) => all[(int)kind];
     }
 
     /// <summary>
-    /// A goat, pig, deer or fox. Deliberately simple: it wanders and grazes, runs away from players (AnimalMind) and,
+    /// A goat, pig, deer, fox or rabbit. Deliberately simple: it wanders and grazes, runs away from players (AnimalMind) and,
     /// if it is a farm animal, follows berries. It steps up and down single blocks, stays out of water and cannot climb
     /// fences. The host runs it; joined games show copies.
     /// </summary>

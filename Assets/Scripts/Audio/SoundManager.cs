@@ -573,6 +573,7 @@ namespace Autonomia
                 case AnimalKind.Goat: M?.PlayIdAt(SfxId.GoblinHurt, pos, .5f, 1.45f); break;
                 case AnimalKind.Pig: M?.PlayIdAt(SfxId.GoblinHurt, pos, .55f, 1.15f); break;
                 case AnimalKind.Deer: M?.PlayIdAt(SfxId.ChickenHurt, pos, .7f, .5f); break;
+                case AnimalKind.Rabbit: M?.PlayIdAt(SfxId.ChickenHurt, pos, .5f, 1.6f); break;
                 default: M?.PlayIdAt(SfxId.ChickenHurt, pos, .7f, .75f); break;
             }
         }

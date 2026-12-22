@@ -3,23 +3,25 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// The looks of the goat, pig, deer and fox: boxes in 1/32 block, facing +z, with the same fur as the bears and
-    /// wolves (WildlifeModel). Each kind has a body, a head and four legs that swing from the hip.
+    /// The looks of the goat, pig, deer, fox and rabbit: boxes in 1/32 block, facing +z, with the same fur as the bears and
+    /// wolves (WildlifeModel). Each kind has a body, a head and four legs that swing from the hip. The rabbit hops.
     /// </summary>
     public sealed class AnimalModel
     {
         const float Unit = 1f / 32f;
         const int Body = 0, Head = 1, Foreleg = 2, Hindleg = 3;
-        static readonly Mesh[,] shapes = new Mesh[4, 4];
+        static readonly Mesh[,] shapes = new Mesh[5, 4];
         static Material fur;
 
         // Where the head joins the body, and the hips: side, height, front, back.
-        static readonly Vector3[] necks = { new Vector3(0, 27, 13), new Vector3(0, 18, 14), new Vector3(0, 32, 13), new Vector3(0, 16, 10) };
-        static readonly Vector4[] hipsOf = { new Vector4(5, 16, 9, -10), new Vector4(6, 9, 9, -10), new Vector4(5, 24, 10, -12), new Vector4(4, 10, 7, -8) };
+        static readonly Vector3[] necks = { new Vector3(0, 27, 13), new Vector3(0, 18, 14), new Vector3(0, 32, 13), new Vector3(0, 16, 10), new Vector3(0, 10, 5) };
+        static readonly Vector4[] hipsOf = { new Vector4(5, 16, 9, -10), new Vector4(6, 9, 9, -10), new Vector4(5, 24, 10, -12), new Vector4(4, 10, 7, -8), new Vector4(3, 5, 4, -4) };
 
         readonly Transform body, head;
         readonly Transform[] legs = new Transform[4];
+        readonly Vector3[] hips = new Vector3[4];
         readonly float legLength;
+        readonly bool hops;
         float phase, weight, graze, grazeTimer;
         bool grazing;
 
@@ -30,9 +32,13 @@ namespace Autonomia
             head = Part(body, kind, "Head", Head, necks[(int)kind]);
             var h = hipsOf[(int)kind];
             legLength = h.y * Unit;
+            hops = kind == AnimalKind.Rabbit;
             for (int i = 0; i < 4; i++)
+            {
                 legs[i] = Part(root, kind, i < 2 ? "Foreleg" : "Hindleg", i < 2 ? Foreleg : Hindleg,
                     new Vector3(i % 2 == 0 ? -h.x : h.x, h.y, i < 2 ? h.z : h.w));
+                hips[i] = legs[i].localPosition;
+            }
             grazeTimer = Random.Range(1f, 6f);
         }
 
@@ -40,18 +46,38 @@ namespace Autonomia
         public void Pose(float distance, bool running, bool alert, float dt)
         {
             weight = Mathf.MoveTowards(weight, distance > 0f ? 1f : 0f, dt * 8f);
-            float stride = legLength * (running ? 4.2f : 2.4f);
+            float stride = hops ? (running ? 1.7f : 0.7f) : legLength * (running ? 4.2f : 2.4f);   // a hop is one stride
             phase = Mathf.Repeat(phase + distance * (2f * Mathf.PI / stride), 2f * Mathf.PI);
-            float swing = (running ? 40f : 24f) * weight;
-            for (int i = 0; i < 4; i++)
-                legs[i].localRotation = Quaternion.Euler(Mathf.Sin(phase + (i == 0 || i == 3 ? 0f : Mathf.PI)) * swing, 0f, 0f);
-            body.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(phase)) * weight * (running ? 0.06f : 0.02f));
+            if (hops) Hop(running);
+            else Walk(running);
 
             grazeTimer -= dt;
             if (grazeTimer <= 0f) { grazing = !grazing; grazeTimer = grazing ? Random.Range(1.5f, 4f) : Random.Range(3f, 9f); }
             graze = Mathf.MoveTowards(graze, grazing && !running && !alert && weight == 0f ? 1f : 0f, dt * 2.5f);
             float nibble = graze > 0.9f ? Mathf.Sin(Time.time * 9f) * 4f : 0f;
             head.localRotation = Quaternion.Euler(graze * 48f + nibble + Mathf.Sin(phase * 2f) * weight * 3f, 0f, 0f);
+        }
+
+        // In the air for the first half of the stride: front legs reach forward, hind legs stretch out behind, then all land.
+        void Hop(bool running)
+        {
+            float air = Mathf.Max(0f, Mathf.Sin(phase)) * weight;
+            float lift = air * (running ? 0.28f : 0.12f);
+            body.localPosition = Vector3.up * lift;
+            body.localRotation = Quaternion.Euler(-Mathf.Cos(phase) * air * 25f, 0f, 0f);
+            for (int i = 0; i < 4; i++)
+            {
+                legs[i].localPosition = hips[i] + Vector3.up * lift;
+                legs[i].localRotation = Quaternion.Euler((i < 2 ? -55f : 60f) * air, 0f, 0f);
+            }
+        }
+
+        void Walk(bool running)
+        {
+            float swing = (running ? 40f : 24f) * weight;
+            for (int i = 0; i < 4; i++)
+                legs[i].localRotation = Quaternion.Euler(Mathf.Sin(phase + (i == 0 || i == 3 ? 0f : Mathf.PI)) * swing, 0f, 0f);
+            body.localPosition = Vector3.up * (Mathf.Abs(Mathf.Sin(phase)) * weight * (running ? 0.06f : 0.02f));
         }
 
         static Transform Part(Transform parent, AnimalKind kind, string name, int part, Vector3 pivot)
@@ -65,6 +91,7 @@ namespace Autonomia
                     case AnimalKind.Goat: Goat(m, part); break;
                     case AnimalKind.Pig: Pig(m, part); break;
                     case AnimalKind.Deer: Deer(m, part); break;
+                    case AnimalKind.Rabbit: Rabbit(m, part); break;
                     default: Fox(m, part); break;
                 }
                 shapes[(int)kind, part] = mesh = WildlifeModel.FurMesh(m, kind + " " + name);
@@ -179,6 +206,41 @@ namespace Autonomia
                 Box(m, tan, 0, -3, 0, 5, 14, part == Foreleg ? 5 : 7);
                 Box(m, dark, 0, -14, 0, 3.4f, 13, 3.4f);
                 Box(m, hoof, 0, -22, 0.4f, 4, 4, 4.6f);
+            }
+        }
+
+        static void Rabbit(BoxMesh m, int part)
+        {
+            const int brown = 0xA58A6A, dark = 0x7F6749, white = 0xF1EADF, pink = 0xD99C95;
+            if (part == Body)
+            {
+                Box(m, brown, 0, 7.5f, 1, 7, 7, 11);
+                Box(m, brown, 0, 8, -4, 9, 9, 8);              // round haunches
+                Box(m, dark, 0, 12.6f, -3, 5, 1, 8);
+                Box(m, white, 0, 3.8f, 2, 5, 1, 8);
+                Box(m, white, 0, 9, -9, 4, 4, 3);              // cotton tail
+            }
+            else if (part == Head)
+            {
+                Box(m, brown, 0, 3, 3, 7, 7, 7);
+                Box(m, white, 0, 1.2f, 7, 4, 3, 1.6f);
+                Box(m, pink, 0, 2.8f, 7.6f, 1.6f, 1.2f, 1);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Box(m, 0x1D1715, 3.5f * s, 4, 4.5f, 0.6f, 2, 2);
+                    Box(m, brown, 2 * s, 10.5f, 1.5f, 2.4f, 9, 1.6f);   // long ears, pink inside
+                    Box(m, pink, 2 * s, 10.5f, 2.4f, 1.2f, 7, 0.4f);
+                }
+            }
+            else if (part == Foreleg)
+            {
+                Box(m, brown, 0, -2, 0, 2.4f, 5, 2.4f);
+                Box(m, white, 0, -4.4f, 0.4f, 2.6f, 1.2f, 3.2f);
+            }
+            else
+            {
+                Box(m, dark, 0, -1, 0, 3, 5, 5);
+                Box(m, white, 0, -4.2f, 1.5f, 2.8f, 1.6f, 7);  // big hind feet
             }
         }
 

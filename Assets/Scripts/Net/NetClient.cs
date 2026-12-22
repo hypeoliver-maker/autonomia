@@ -384,7 +384,7 @@ namespace Autonomia
                 if (m == null)
                 {
                     if (kind >= NetServer.MobAnimal)
-                        m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Fox), pos);
+                        m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
                     else if (kind == NetServer.MobBear || kind == NetServer.MobWolf ||
                         kind == NetServer.MobHunter || kind == NetServer.MobWeaver)
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,

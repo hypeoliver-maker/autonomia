@@ -285,9 +285,9 @@ namespace Autonomia
             Hold(ItemId.None);
             Stand(0, -25);
             var line = new List<Component>();
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 5; i++)
             {
-                var a = Animal.Spawn((AnimalKind)i, At(-3f + i * 2f, 0));
+                var a = Animal.Spawn((AnimalKind)i, i == 4 ? At(3f, -2f) : At(-3f + i * 2f, 0));   // the rabbit in front, it is small
                 a.transform.rotation = Quaternion.Euler(0f, 140f, 0f);
                 line.Add(a);
             }
@@ -332,7 +332,7 @@ namespace Autonomia
             float start = Time.time, moved = 0f;
             Time.timeScale = 3f;
             // Walk on every so often, so new herds keep coming.
-            while (Time.time - start < 400f && seen.Count < 4)
+            while (Time.time - start < 400f && seen.Count < 5)
             {
                 foreach (var a in Animal.All)
                 {
@@ -351,7 +351,7 @@ namespace Autonomia
                 yield return null;
             }
             Time.timeScale = 1f;
-            Check(seen.Count == 4, $"goats, pigs, deer and foxes all turn up ({string.Join(", ", seen)} after {Time.time - start:0} s)");
+            Check(seen.Count == 5, $"goats, pigs, deer, foxes and rabbits all turn up ({string.Join(", ", seen)} after {Time.time - start:0} s)");
             Check(most <= 16, $"never too many at once ({most})");
             Check(buried == 0, $"none stands inside a block or in water ({buried})");
         }
