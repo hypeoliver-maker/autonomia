@@ -54,7 +54,7 @@ namespace Autonomia
         AnimalModel model;
         /// <summary>Where a wild one lives: at peace it stays around here.</summary>
         public Vector3? Home;
-        int ground;
+        float ground;     // the height its feet belong at: whole, or half a block on a half block
         bool wandering;
         float timer, heading, detourTime, detourAngle, nextFloor;
 
@@ -67,7 +67,7 @@ namespace Autonomia
             a.Kind = kind;
             a.Traits = AnimalTraits.Of(kind);
             a.Health = a.Traits.Health;
-            a.ground = Mathf.RoundToInt(feet.y);
+            a.ground = Mathf.Round(feet.y * 2f) / 2f;
             a.timer = Random.Range(0.5f, 4f);
             a.transform.SetPositionAndRotation(feet, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             a.model = new AnimalModel(a.transform, kind);
@@ -210,7 +210,7 @@ namespace Autonomia
             if (Time.time >= nextFloor)
             {
                 nextFloor = Time.time + 0.25f;
-                if (Floor(world, p, 12, out int floor, out _)) ground = floor;
+                if (Floor(world, p, 12, out float floor, out _)) ground = floor;
             }
             p.y = Mathf.MoveTowards(p.y, ground, dt * 8f);
             transform.position = p;
@@ -218,25 +218,28 @@ namespace Autonomia
         }
 
         const float Radius = 0.3f;
+        /// <summary>The highest step up: a block, not the block and a half from a half block onto a whole one.</summary>
+        const float MostRise = 1.05f;
 
         /// <summary>
         /// The highest ground under its feet, looking from one block up to 'depth' blocks down. False if there is none.
         /// 'open' is false if any part of it would stand in water, over a drop or on a fence.
         /// </summary>
-        bool Floor(VoxelWorld world, Vector3 at, int depth, out int floor, out bool open)
+        bool Floor(VoxelWorld world, Vector3 at, int depth, out float floor, out bool open)
         {
-            floor = int.MinValue;
+            floor = float.MinValue;
             open = true;
+            int cell = Mathf.CeilToInt(ground - 0.01f);
             for (int x = Mathf.FloorToInt(at.x - Radius); x <= Mathf.FloorToInt(at.x + Radius); x++)
                 for (int z = Mathf.FloorToInt(at.z - Radius); z <= Mathf.FloorToInt(at.z + Radius); z++)
                 {
                     // TryGetBlock first: never make the world generate a missing chunk just for an animal.
-                    if (!world.TryGetBlock(x, ground, z, out var b) || BlockInfo.IsLiquid(b) || b == BlockType.Fire ||
-                        !NatureGround.TryGround(world, x, z, ground, depth, out float top)) { open = false; continue; }
-                    if (NatureGround.IsFence(world, x, (int)top - 1, z)) open = false;
-                    floor = Mathf.Max(floor, (int)top);
+                    if (!world.TryGetBlock(x, cell, z, out var b) || BlockInfo.IsLiquid(b) || b == BlockType.Fire ||
+                        !NatureGround.TryGround(world, x, z, cell, depth, out float top)) { open = false; continue; }
+                    if (NatureGround.IsFence(world, x, Mathf.CeilToInt(top) - 1, z)) open = false;
+                    floor = Mathf.Max(floor, top);
                 }
-            return floor != int.MinValue;
+            return floor != float.MinValue;
         }
 
         // Only sideways or only forwards, whichever goes most the way it wants.
@@ -257,11 +260,11 @@ namespace Autonomia
 
         bool Step(VoxelWorld world, Vector3 next)
         {
-            if (!Floor(world, next, 2, out int floor, out bool open) || !open) return false;
-            int head = floor + Mathf.CeilToInt(Traits.Height);
+            if (!Floor(world, next, 2, out float floor, out bool open) || !open || floor - ground > MostRise) return false;
+            int low = Mathf.CeilToInt(floor), head = Mathf.CeilToInt(floor + Mathf.CeilToInt(Traits.Height));
             for (int x = Mathf.FloorToInt(next.x - Radius); x <= Mathf.FloorToInt(next.x + Radius); x++)
                 for (int z = Mathf.FloorToInt(next.z - Radius); z <= Mathf.FloorToInt(next.z + Radius); z++)
-                    for (int y = floor; y < head; y++)
+                    for (int y = low; y < head; y++)
                         if (!world.TryGetBlock(x, y, z, out var b) || BlockInfo.IsSolid(b) || BlockInfo.IsLiquid(b) || b == BlockType.Fire) return false;
             ground = floor;
             return true;

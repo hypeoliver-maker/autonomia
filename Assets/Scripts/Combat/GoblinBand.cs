@@ -272,7 +272,7 @@ namespace Autonomia
             for (int y = height + 2; y >= height; y--)
             {
                 cell = new Vector3Int(x, y, z);
-                if (GoblinPath.Stands(world, cell)) return true;
+                if (GoblinPath.Stands(world, cell)) return HalfBlocks.Sink(world, x, y, z) == 0f;   // not over a half block: a camp fire would hang in the air
             }
             return false;
         }

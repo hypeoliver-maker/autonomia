@@ -158,6 +158,13 @@ namespace Autonomia
                 scale = new Vector3(w, ht*1.45f, d);
                 offset = new Vector3(ox, 0, oz);
             }
+            else if (HalfBlocks.IsHalf(type)) scale = new Vector3(1f, HalfBlocks.Height, 1f);
+            else if (type == BlockType.RoofSpike)
+            {
+                float r = RoofSpikes.Reach(VoxelWorld.Instance, cell);
+                scale = new Vector3(2f*r, 1f, 2f*r);
+                offset = new Vector3(.5f-r, 0, .5f-r);
+            }
             else if (type == BlockType.AutoTreeTap)
             {
                 scale = Vector3.one*.52f;   // its canister
@@ -217,7 +224,7 @@ namespace Autonomia
                 c.V.y -= 18f * dt;
                 Vector3 next = c.T.position + c.V * dt;
                 var cell = Vector3Int.FloorToInt(next);
-                if (world != null && BlockInfo.IsSolid(world.GetBlock(cell.x, cell.y, cell.z))) { c.V *= -0.25f; next = c.T.position; }
+                if (world != null && HalfBlocks.Blocks(world.GetBlock(cell.x, cell.y, cell.z), cell.y, next.y)) { c.V *= -0.25f; next = c.T.position; }
                 c.T.position = next;
                 c.T.Rotate(c.V * 40f * dt, Space.World);
                 float k = Mathf.Clamp01(c.Life / (c.Max * 0.4f));

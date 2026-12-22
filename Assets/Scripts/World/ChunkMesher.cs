@@ -596,6 +596,17 @@ namespace Autonomia
                         if (Rockets.IsRocket(type)) continue;   // the model is Rocket/RocketView.cs
                         if (type == BlockType.Anvil) { AddAnvil(x,y,z,tileW,pad); continue; }
                         if (type == BlockType.LooseStick) { AddLooseStick(x, y, z, tileW, pad); continue; }
+                        if (type == BlockType.RoofSpike || BlockInfo.IsStonePebble(type))
+                        {
+                            int under = DepthAt(c, x, y, z);
+                            if (under >= 3 && (y < viewLo || y > viewHi)) continue; // in a cave out of view
+                            if (type == BlockType.RoofSpike) { AddSpike(c, world, x, y, z, under); continue; }   // ChunkMesherCaves.cs
+                            int first = Colors.Count;
+                            // Worn smooth and grey underground: in the pattern of the floor nobody would see them.
+                            AddPebble(under < 1 ? type : BlockType.MoonDust, x, y, z, tileW, pad);
+                            CaveLight(first, c, x, y, z, under);
+                            continue;
+                        }
                         if (BlockInfo.IsPebble(type)) { AddPebble(type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsWoodPiece(type)) { AddWoodPiece(c, world, type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsBerryBush(type)) { AddBerryBush(type, x, y, z, tileW, pad); continue; }
@@ -619,16 +630,20 @@ namespace Autonomia
                         bool glass = type == BlockType.Glass || type == BlockType.FluidTank;   // tanks: glass in a frame, stacked tanks join up
                         // Liquid surfaces: a source sits a little low under open air (water), a flowing block
                         // lower the further it is from its source (Liquids/LiquidSystem.cs), a falling one full.
-                        float topY = 1f;
+                        float topY = 1f, bottomY = 0f;
+                        // A half block looks like the lower half of its whole block (World/HalfBlocks.cs).
+                        bool half = HalfBlocks.IsHalf(type);
+                        if (half) { type = HalfBlocks.FullOf(type); topY = HalfBlocks.Height; }
                         int wx = c.X * S + x, wz = c.Z * S + z;
                         if (BlockInfo.IsLiquid(type))
                         {
                             var above = Neighbour(c, world, x, y + 1, z);
                             if (above != type)
                             {
-                                float full = (water && (above == BlockType.Air || above == BlockType.Reeds)) || LiquidSystem.IsLowered(wx, y, wz) ? WaterSurface : 1f;
+                                float full = (water && (above == BlockType.Air || above == BlockType.Reeds || above == BlockType.RoofSpike)) || LiquidSystem.IsLowered(wx, y, wz) ? WaterSurface : 1f;
                                 topY = LiquidSystem.SurfaceHeight(type, wx, y, wz, full);
                             }
+                            if (HalfBlocks.IsHalf(Neighbour(c, world, x, y - 1, z))) bottomY = HalfBlocks.Height - 1f;   // it lies on the half block
                         }
 
                         int front = -2;   // looked up on the first visible side: placed machines face the player who placed them (Machines/Facing.cs)
@@ -639,12 +654,17 @@ namespace Autonomia
                             // A lowered (flowing) lava or oil block next door does not cover this face all the way up.
                             if (hide && f != 0 && (n == BlockType.Lava || n == BlockType.Oil) && n != type
                                 && LiquidSystem.IsLowered(wx + Dir[f, 0], y + Dir[f, 1], wz + Dir[f, 2])) hide = false;
+                            if (HalfBlocks.IsHalf(n)) hide = f < 2 ? f == 0 && !half || bottomY < 0f : half || (hide && !water);   // it covers what is under it, not all of what is beside it
+                            else if (water && f != 1 && n == BlockType.RoofSpike) hide = false;
+                            if (half && f == 0) hide = false;                 // its top is in the open, half a block down
                             if (hide) continue;
 
                             if (f >= 2 && front == -2) front = Machines.FrontFace(type, wx, y, wz);
                             int tile = BlockInfo.Tile(type, f < 2 ? f : front >= 0 ? (f == front ? 2 : 3) : f < 4 ? 3 : 2);
                             if (type == BlockType.MossyRock && f >= 2 && Neighbour(c, world, x, y+1, z) == type)
                                 tile = BlockInfo.ForestTile + 6; // no moss band between stacked stones
+                            if (type == BlockType.Grass && !half && f >= 2 && HalfBlocks.IsHalf(Neighbour(c, world, x, y + 1, z)))
+                                tile = BlockInfo.Tile(BlockType.Dirt, 2);   // one band of grass for the two of them, on the half block
                             var sheet = BlockAtlas.Terrain[tile];
                             int row = 0;
                             float inset = pad;
@@ -659,12 +679,15 @@ namespace Autonomia
                             }
                             float u0 = (tile + inset) * tileW;
                             float u1 = (tile + 1 - inset) * tileW;
-                            int ny = y + Dir[f, 1];
+                            int ny = half && f == 0 ? y : y + Dir[f, 1];
                             int depth = DepthAt(c, x + Dir[f, 0], ny, z + Dir[f, 2]);
                             if (depth >= 3 && (ny < viewLo || ny > viewHi)) continue; // a cave face out of view
                             var col = FaceColour(c, type, f, x, y, z, ny, depth);
                             int edges = f == 0 && BlockInfo.IsOpaque(type) && !BlockInfo.Glows(type)
                                 ? FloorEdges(c, world, x, ny, z) : 0;
+                            // The sides of a half: the lower half of the stone, which runs on from the block below, but the upper half of the grass picture.
+                            float vLo = half && f >= 2 && type == BlockType.Grass ? 1f - HalfBlocks.Height : 0f, vHi = half && f >= 2 ? vLo + HalfBlocks.Height : 1f;
+
 
                             // Ground the banks and tree bases without touching placed equipment.
                             bool baseShade = f >= 2 && depth < 1 && y > 0 &&
@@ -687,10 +710,10 @@ namespace Autonomia
                             int start = Verts.Count;
                             for (int k = 0; k < 4; k++)
                             {
-                                var point = new Vector3(x + Corners[f, k, 0], y + (Corners[f, k, 1] == 1 ? topY : 0f), z + Corners[f, k, 2]);
+                                var point = new Vector3(x + Corners[f, k, 0], y + (Corners[f, k, 1] == 1 ? topY : bottomY), z + Corners[f, k, 2]);
                                 Verts.Add(type == BlockType.MossyRock ? RockCorner(c, world, point) : point);
                                 var uv = QuadUv[(k + turn) & 3];
-                                Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), row + Mathf.Lerp(inset, 1f - inset, uv.y)));
+                                Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), row + Mathf.Lerp(inset, 1f - inset, Mathf.Lerp(vLo, vHi, uv.y))));
                                 int cx = wx + Corners[f, k, 0], cy = y + Corners[f, k, 1], cz = wz + Corners[f, k, 2];
                                 var colour = col;
                                 if (type == BlockType.Grass && f == 0 && depth < 1)

@@ -267,7 +267,7 @@ namespace Autonomia
             if (world == null) return true;
             float gy;
             if (!NatureGround.TryGround(world, next.x, next.z, groundY + 2f, 5, out gy)) return false;
-            if (NatureGround.IsFence(world, Mathf.FloorToInt(next.x), Mathf.RoundToInt(gy) - 1, Mathf.FloorToInt(next.z))) return false;
+            if (NatureGround.IsFence(world, Mathf.FloorToInt(next.x), Mathf.CeilToInt(gy) - 1, Mathf.FloorToInt(next.z))) return false;
             return gy - groundY <= 1.1f && groundY - gy <= 1.6f;
         }
 

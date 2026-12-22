@@ -54,6 +54,7 @@ namespace Autonomia
             RocketRide.Instance?.Cancel();   // moved away some other way: no longer in the rocket
             transform.position = p;
             velocity = Vector3.zero;
+            stepLag = 0f;
             fallStartY = p.y;
             wasGrounded = true;
         }
@@ -95,7 +96,8 @@ namespace Autonomia
             if (CameraPivot != null)
             {
                 eye = Mathf.MoveTowards(eye, Crouching && !DevMode ? CrouchEyeHeight : EyeHeight, 3f * Time.deltaTime);
-                CameraPivot.localPosition = new Vector3(0f, eye, 0f);
+                stepLag = Mathf.MoveTowards(stepLag, 0f, StepGlide * Time.deltaTime);
+                CameraPivot.localPosition = new Vector3(0f, eye - stepLag, 0f);
                 CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
             }
 
@@ -223,6 +225,7 @@ namespace Autonomia
 
         void Move(VoxelWorld world, Vector3 delta)
         {
+            onFloor = grounded && velocity.y <= 0f;
             grounded = false;
             float biggest = Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y), Mathf.Abs(delta.z));
             int steps = Mathf.Max(1, Mathf.CeilToInt(biggest / 0.4f)); // small steps so fast falls never skip a floor
@@ -233,6 +236,44 @@ namespace Autonomia
                 MoveZ(world, sub.z);
                 MoveY(world, sub.y);
             }
+            StepDown(world);
+        }
+
+        // ---- half blocks: walked up and down without a jump (World/HalfBlocks.cs) ----
+
+        bool onFloor;      // stood on something when this move began
+        float stepLag;     // how much the eyes are still behind the feet after such a step, so the view glides instead of jumping
+        const float StepGlide = 4.5f;   // blocks a second
+
+        bool StepUp(VoxelWorld world, ref Vector3 p)
+        {
+            if (!onFloor) return false;
+            var up = p;
+            up.y = Mathf.Floor((p.y + 2f * Eps) * 2f) / 2f + HalfBlocks.Height + Eps;
+            if (Collides(world, up)) return false;
+            Glide(up.y - p.y);
+            p = up;
+            return true;
+        }
+
+        // Off the edge of a half step: straight down onto the ground below it, not half a second in the air.
+        void StepDown(VoxelWorld world)
+        {
+            if (!onFloor || grounded || velocity.y > 0f || DevMode || Thrusting) return;
+            Vector3 p = transform.position;
+            float y = Mathf.Ceil(p.y * 2f - 4f * Eps) / 2f - HalfBlocks.Height + Eps;   // the next half level below the one it came off
+            var down = new Vector3(p.x, y, p.z);
+            if (p.y - y > HalfBlocks.Height + 2f * Eps || Collides(world, down) || !Collides(world, down + Vector3.down * (3f * Eps))) return;
+            Glide(y - p.y);
+            transform.position = down;
+            velocity.y = 0f;
+            grounded = true;
+        }
+
+        void Glide(float rise)
+        {
+            stepLag = Mathf.Clamp(stepLag + rise, -1f, 1f);
+            if (CameraPivot != null) CameraPivot.localPosition = new Vector3(0f, eye - stepLag, 0f);
         }
 
         bool edgeGuard;
@@ -245,7 +286,7 @@ namespace Autonomia
             int y = Mathf.FloorToInt(p.y - 0.05f);
             for (int z = z0; z <= z1; z++)
                 for (int x = x0; x <= x1; x++)
-                    if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return true;
+                    if (HalfBlocks.Blocks(world.GetBlock(x, y, z), y, p.y - 0.05f)) return true;
             return false;
         }
 
@@ -255,7 +296,7 @@ namespace Autonomia
             Vector3 p = transform.position;
             p.x += dx;
             if (edgeGuard && !Collides(world, p) && !HasFloor(world, p)) { velocity.x = 0f; return; }   // crouched: stay on the edge
-            if (Collides(world, p))
+            if (Collides(world, p) && !StepUp(world, ref p))
             {
                 p.x = dx > 0f ? Mathf.Floor(p.x + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p.x - HalfWidth) + 1f + HalfWidth + Eps;
                 velocity.x = 0f;
@@ -269,7 +310,7 @@ namespace Autonomia
             Vector3 p = transform.position;
             p.z += dz;
             if (edgeGuard && !Collides(world, p) && !HasFloor(world, p)) { velocity.z = 0f; return; }   // crouched: stay on the edge
-            if (Collides(world, p))
+            if (Collides(world, p) && !StepUp(world, ref p))
             {
                 p.z = dz > 0f ? Mathf.Floor(p.z + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p.z - HalfWidth) + 1f + HalfWidth + Eps;
                 velocity.z = 0f;
@@ -290,7 +331,8 @@ namespace Autonomia
                 }
                 else
                 {
-                    p.y = Mathf.Floor(p.y) + 1f + Eps;
+                    p.y = Mathf.Floor(p.y * 2f) / 2f + HalfBlocks.Height + Eps;   // the top of a half block, or of a whole one
+                    if (Collides(world, p)) p.y = Mathf.Floor(p.y) + 1f + Eps;
                     grounded = true;
                 }
                 velocity.y = 0f;
@@ -331,7 +373,7 @@ namespace Autonomia
             for (int y = y0; y <= y1; y++)
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++)
-                        if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return true;
+                        if (HalfBlocks.Blocks(world.GetBlock(x, y, z), y, p.y)) return true;
             return false;
         }
     }

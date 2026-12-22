@@ -102,13 +102,14 @@ namespace Autonomia
             for (int lx = 0; lx < P; lx++)
             {
                 int x = k.x * P + lx, z = k.y * P + lz;
-                if (!NatureGround.TopSurface(world, x, z, out var surface, out int y) || surface != BlockType.Grass) continue;
+                if (!NatureGround.TopSurface(world, x, z, out var surface, out int y) || surface != BlockType.Grass && surface != BlockType.GrassHalf) continue;
                 if (BlockInfo.IsPlant(world.GetBlock(x, y, z))) continue;
                 uint h = Noise.Mix(salt ^ Noise.Mix(unchecked((uint)x * 0x27d4eb2du + 5u)) ^ Noise.Mix(unchecked((uint)z * 0x165667b1u + 9u)));
                 // Meadows and short lawns: slow patches of longer and shorter, thicker and thinner grass.
                 float lush = Mathf.Clamp01(0.52f + 0.75f * Noise.Gradient(x * 0.043f, z * 0.043f, 912u));
                 int count = 1 + (int)(lush * 2.2f + ((h >> 28) & 7) / 7f);
                 float warmth = Noise.Gradient(x * .115f, z * .115f, 179u);      // the same warm and cool patches as the ground (ChunkMesher)
+                float foot = surface == BlockType.GrassHalf ? y - HalfBlocks.Height : y;
                 bool shaded = Covered(x, y, z);
                 for (int i = 0; i < count; i++)
                 {
@@ -118,7 +119,7 @@ namespace Autonomia
                     float light = (0.90f + 0.16f * R(4)) * (shaded ? 0.72f : 1f);
                     var tint = new Color32(Byte((222 + warmth * 64) * light), Byte((245 + warmth * 20) * light), Byte((225 - warmth * 44) * light), 255);
                     int kind = (int)(b % 89u % (uint)(lush > 0.62f ? Kinds : Kinds - 2));
-                    Tuft(new Vector3(lx + R(0), y - 0.02f, lz + R(12)), high, 0.42f + 0.22f * R(20), R(24) * Mathf.PI, kind, tint, R(6));
+                    Tuft(new Vector3(lx + R(0), foot - 0.02f, lz + R(12)), high, 0.42f + 0.22f * R(20), R(24) * Mathf.PI, kind, tint, R(6));
                 }
             }
             if (p.Mesh == null) p.Mesh = new Mesh { name = "Grass" };

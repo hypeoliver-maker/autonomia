@@ -181,6 +181,11 @@ namespace Autonomia
         RocketPad = 159,         // launch platform: 3 x 3 of them under a rocket
         Rocket = 160,            // the foot of a standing rocket, with four RocketHull blocks on it (Rocket/Rockets.cs)
         RocketHull = 161,
+        // Half blocks (Oliver, 22 Dec 2026; World/HalfBlocks.cs): the lower half of a block, so a step in the ground is easier to walk up.
+        GrassHalf = 162, DirtHalf = 163, SoftStoneHalf = 164, StoneHalf = 165, HardStoneHalf = 166,
+        // Cave details (World/CaveDetails.cs, amounts in World/CaveDetailSettings.cs).
+        RoofSpike = 167,         // hangs from the roof of the tier 2 caves: one block of a spike, its shape follows the ones above and below it
+        RegularStonePebble = 168, HardStonePebble = 169,   // like StonePebble, in the caves of the deeper layers
     }
 
     public static class BlockInfo
@@ -246,6 +251,7 @@ namespace Autonomia
         // 0 top, 1 bottom, 2 front/back, 3 left/right (machine service panels).
         public static int Tile(BlockType type, int face)
         {
+            if (HalfBlocks.IsHalf(type)) type = HalfBlocks.FullOf(type);   // the lower half of the same picture
             if (IsRichOre(type)) type = BaseOre(type); // same picture, the mesher tints it
             switch (type)
             {
@@ -300,6 +306,8 @@ namespace Autonomia
                 case BlockType.FlintPebble: return 39;
                 case BlockType.IronPebble: return 40;
                 case BlockType.StonePebble: return 18;      // soft stone
+                case BlockType.RoofSpike: case BlockType.RegularStonePebble: return 3;
+                case BlockType.HardStonePebble: return 19;
                 case BlockType.Glass: return 41;
                 case BlockType.Grinder: return MachinePanels.Face(5, face);
                 case BlockType.IndustrialBatteryBox: return PowerFace(0, face);
@@ -374,7 +382,7 @@ namespace Autonomia
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type);
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type) && type != BlockType.RoofSpike;
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
         public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || IsPipe(type);
@@ -383,10 +391,13 @@ namespace Autonomia
         public static bool IsPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.FluidPipe;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type) && !HalfBlocks.IsHalf(type) && type != BlockType.RoofSpike;
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone (or a stick), walked through, picked up by hand.</summary>
-        public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || type == BlockType.StonePebble;
+        public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || IsStonePebble(type);
+
+        /// <summary>A small stone on the ground, of any of the three stones.</summary>
+        public static bool IsStonePebble(BlockType type) => type == BlockType.StonePebble || type == BlockType.RegularStonePebble || type == BlockType.HardStonePebble;
 
         /// <summary>Small fittings drawn as a little box (a tree tap): not solid, don't hide neighbours.</summary>
         public static bool IsSmallBox(BlockType type) => type == BlockType.TreeTapBlock || type == BlockType.AutoTreeTap || IsLight(type) || IsSapling(type) || IsBerryBush(type) || IsPlant(type) || type == BlockType.Crank || IsBeacon(type);
@@ -464,7 +475,7 @@ namespace Autonomia
         public static bool IsTier2Rock(BlockType type)
         {
             type = BaseOre(type);
-            return type == BlockType.Stone || type == BlockType.OilStone || type == BlockType.ZincOre || type == BlockType.NickelOre ||
+            return type == BlockType.Stone || type == BlockType.StoneHalf || type == BlockType.RoofSpike || type == BlockType.OilStone || type == BlockType.ZincOre || type == BlockType.NickelOre ||
                    type == BlockType.GoldOre || (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) ||
                    type == BlockType.Voltite;   // it lies in regular stone, but no tool digs it (Items/Mining.cs)
         }

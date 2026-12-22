@@ -31,7 +31,7 @@ namespace Autonomia
         float steer, steerLeft, sideLeft;        // the way round something, and how long it keeps to it
         float walked, checkLeft;
         Vector3 checkedAt;
-        int ground;
+        float ground;     // the height its feet belong at: whole, or half a block on a half block
         bool growled, hunted;
         float voiceLeft, shownAttack;
 
@@ -58,7 +58,7 @@ namespace Autonomia
             group.Members.Add(a);
             a.Bear = group.Bear;
             a.Health = a.Bear ? 60 : 16;
-            a.ground = Mathf.RoundToInt(feet.y);
+            a.ground = Mathf.Round(feet.y * 2f) / 2f;
             a.transform.SetPositionAndRotation(feet, Quaternion.Euler(0, Random.Range(0f,360f), 0));
             if (fish) { a.Health = 4; a.Fish = new PondFish(a.transform); }
             else a.model = new WildlifeModel(a.transform, a.Bear);
@@ -347,7 +347,7 @@ namespace Autonomia
             if (pace > .02f)
             {
                 var next = p + transform.forward * Mathf.Min(.3f, pace * dt);
-                if (!Crowded(p, next) && Step(world, next, transform.forward, ground, out int floor))
+                if (!Crowded(p, next) && Step(world, next, transform.forward, ground, out float floor))
                 {
                     travelled = Vector3.Distance(next, p);
                     p = next;
@@ -362,7 +362,7 @@ namespace Autonomia
             if (nextFloor <= 0f)
             {
                 nextFloor = .25f;
-                if (!Footing(world, p, Bear ? .59f : .28f, ground, 12, out int floor, out _)) { }
+                if (!Footing(world, p, Bear ? .59f : .28f, ground, 12, out float floor, out _)) { }
                 else if (floor < ground) ground = floor;
             }
             p.y = Mathf.MoveTowards(p.y, ground, dt * 8f);
@@ -455,7 +455,7 @@ namespace Autonomia
 
         bool Open(VoxelWorld world, Vector3 p, Vector3 way)
         {
-            int level = ground;
+            float level = ground;
             float stride = Bear ? .7f : .5f;
             for (int i = 1; i <= 2; i++)
                 if (!Step(world, p + way * (stride * i), way, level, out level)) return false;
@@ -480,20 +480,21 @@ namespace Autonomia
         }
 
         // The highest ground under it. 'open' is false over water, a drop or a fence.
-        static bool Footing(VoxelWorld world, Vector3 at, float r, int from, int depth, out int floor, out bool open)
+        static bool Footing(VoxelWorld world, Vector3 at, float r, float from, int depth, out float floor, out bool open)
         {
-            floor = int.MinValue;
+            floor = float.MinValue;
             open = true;
+            int cell = Mathf.CeilToInt(from - .01f);
             for (int x = Mathf.FloorToInt(at.x-r); x <= Mathf.FloorToInt(at.x+r); x++)
                 for (int z = Mathf.FloorToInt(at.z-r); z <= Mathf.FloorToInt(at.z+r); z++)
                 {
                     // Never query a missing chunk through a generating accessor.
-                    if (!world.TryGetBlock(x, from, z, out var b) || BlockInfo.IsLiquid(b) ||
-                        !NatureGround.TryGround(world, x, z, from, depth, out float top)) { open = false; continue; }
-                    if (NatureGround.IsFence(world, x, (int)top - 1, z)) open = false;
-                    floor = Mathf.Max(floor, (int)top);
+                    if (!world.TryGetBlock(x, cell, z, out var b) || BlockInfo.IsLiquid(b) ||
+                        !NatureGround.TryGround(world, x, z, cell, depth, out float top)) { open = false; continue; }
+                    if (NatureGround.IsFence(world, x, Mathf.CeilToInt(top) - 1, z)) open = false;
+                    floor = Mathf.Max(floor, top);
                 }
-            return floor != int.MinValue;
+            return floor != float.MinValue;
         }
 
         /// <summary>Dry, open ground there, not much higher or lower than here.</summary>
@@ -502,7 +503,7 @@ namespace Autonomia
             feet = new Vector3(Mathf.Floor(at.x) + .5f, 0f, Mathf.Floor(at.z) + .5f);
             for (int up = 4; up >= -4; up--)
             {
-                if (!Footing(world, feet, Bear ? .59f : .28f, ground + up, 1, out int floor, out bool open) || !open || !Clear(world, feet, floor, Bear ? .59f : .28f)) continue;
+                if (!Footing(world, feet, Bear ? .59f : .28f, Mathf.Ceil(ground) + up, 1, out float floor, out bool open) || !open || !Clear(world, feet, floor, Bear ? .59f : .28f)) continue;
                 feet.y = floor;
                 return true;
             }
@@ -513,10 +514,10 @@ namespace Autonomia
         internal bool Flinching => model != null && model.Flinching;
 
         // Dry, single-block steps. Check the full width before moving.
-        bool Step(VoxelWorld world, Vector3 next, Vector3 way, int from, out int floor)
+        bool Step(VoxelWorld world, Vector3 next, Vector3 way, float from, out float floor)
         {
             float r = Bear ? .59f : .28f;
-            if (!Footing(world, next, r, from, 2, out floor, out bool open) || !open) { floor = from; return false; }
+            if (!Footing(world, next, r, from, 2, out floor, out bool open) || !open || floor - from > 1.05f) { floor = from; return false; }   // a block up at most: not a block and a half, from a half block onto a whole one
             if (!Clear(world, next, floor, r)) return false;
             // The muzzle can pass over a one-block step before the feet reach it.
             return Clear(world, next + way * (Bear ? 1.36f : .86f), floor + 1, Bear ? .21f : .14f, 1);
@@ -544,12 +545,13 @@ namespace Autonomia
             int x = Mathf.FloorToInt(at.x), z = Mathf.FloorToInt(at.z), y = Mathf.FloorToInt(at.y + .02f);
             bool Solid(int h) => world.TryGetBlock(x, h, z, out var b) && BlockInfo.IsSolid(b) && !NatureGround.IsFoliage(b);
             if (Solid(y) && Solid(y + 1)) return at.y;   // a wall or a trunk, not a step
-            for (int i = 0; i >= -3; i--) if (Solid(y + i)) return y + i + 1;
+            for (int i = 0; i >= -3; i--) if (Solid(y + i)) return y + i + (world.TryGetBlock(x, y + i, z, out var top) ? HalfBlocks.Fill(top) : 1f);
             return at.y;
         }
 
-        static bool Clear(VoxelWorld world, Vector3 p, int y, float radius, int height = 2)
+        static bool Clear(VoxelWorld world, Vector3 p, float floor, float radius, int height = 2)
         {
+            int y = Mathf.CeilToInt(floor);
             for (int x = Mathf.FloorToInt(p.x-radius); x <= Mathf.FloorToInt(p.x+radius); x++)
                 for (int z = Mathf.FloorToInt(p.z-radius); z <= Mathf.FloorToInt(p.z+radius); z++)
                     for (int i = y; i < y + height; i++)

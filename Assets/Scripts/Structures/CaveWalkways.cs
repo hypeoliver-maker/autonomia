@@ -140,6 +140,24 @@ namespace Autonomia
             return best;
         }
 
+        /// <summary>Does a walkway, its branch, its stairs or one of its dead ends come within 'r' blocks of here, at any height? (Pillars stay away: World/CaveDetails.cs.)</summary>
+        public bool Reaches(int x, int z, int r)
+        {
+            Gen();
+            int rx = x / (Region * S), rz = z / (Region * S);
+            for (int a = -1; a <= 1; a++)
+                for (int b = -1; b <= 1; b++)
+                {
+                    var p = PlanFor(rx + a, rz + b);
+                    if (p == null) continue;
+                    int dx = x - p.Start.x, dz = z - p.Start.z, along = dx * p.D.x + dz * p.D.z, side = dx * p.R.x + dz * p.R.z;
+                    if (along >= -p.Back - Alcove - r && along <= p.Front + Alcove + r && Mathf.Abs(side) <= 1 + r) return true;
+                    if (p.BranchLength > 0 && Mathf.Abs(along - p.BranchAt) <= 1 + r && side >= -r && side <= p.BranchLength + 1 + r) return true;
+                    if (Mathf.Abs(along - p.StairAt) <= 1 + r && side <= r && side >= -26 - r) return true;
+                }
+            return false;
+        }
+
         /// <summary>Where the walkways of the regions round a block are (tests and the dev mode dungeon finder).</summary>
         public IEnumerable<Vector3Int> Near(int x, int z, int regions)
         {

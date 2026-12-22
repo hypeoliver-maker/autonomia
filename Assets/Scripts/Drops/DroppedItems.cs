@@ -319,7 +319,11 @@ namespace Autonomia
         // ---- falling ----------------------------------------------------------------------------
 
         bool Solid(float x, float y, float z) =>
-            BlockInfo.IsSolid(world.GetBlock(Mathf.FloorToInt(x), Mathf.FloorToInt(y), Mathf.FloorToInt(z)));
+            HalfBlocks.Blocks(world.GetBlock(Mathf.FloorToInt(x), Mathf.FloorToInt(y), Mathf.FloorToInt(z)), Mathf.FloorToInt(y), y);
+
+        /// <summary>The top of the block this point is in.</summary>
+        float TopOf(float x, float y, float z) =>
+            Mathf.Floor(y) + HalfBlocks.Fill(world.GetBlock(Mathf.FloorToInt(x), Mathf.FloorToInt(y), Mathf.FloorToInt(z)));
 
         bool Supported(Drop d) =>
             !Solid(d.pos.x, d.pos.y, d.pos.z) && Solid(d.pos.x, d.pos.y - d.half - 0.05f, d.pos.z);
@@ -328,7 +332,7 @@ namespace Autonomia
         bool Fall(Drop d, float dt)
         {
             // Stuck inside a block (something was placed on it): pop up on top.
-            if (Solid(d.pos.x, d.pos.y, d.pos.z)) d.pos.y = Mathf.Floor(d.pos.y) + 1f + d.half;
+            if (Solid(d.pos.x, d.pos.y, d.pos.z)) d.pos.y = TopOf(d.pos.x, d.pos.y, d.pos.z) + d.half;
 
             d.vel.y = Mathf.Max(d.vel.y - (Moon.Contains(d.pos) ? Moon.Gravity : Gravity) * dt, -18f); // never more than a block per frame, so it cannot fall through
             if (BlockInfo.IsLiquid(world.GetBlock(Mathf.FloorToInt(d.pos.x), Mathf.FloorToInt(d.pos.y), Mathf.FloorToInt(d.pos.z))))
@@ -347,7 +351,7 @@ namespace Autonomia
             bool landed = false;
             if (d.vel.y <= 0f && Solid(next.x, next.y - d.half, next.z))
             {
-                next.y = Mathf.Floor(next.y - d.half) + 1f + d.half;
+                next.y = TopOf(next.x, next.y - d.half, next.z) + d.half;
                 d.vel = Vector3.zero;
                 d.resting = landed = true;
             }
@@ -386,7 +390,7 @@ namespace Autonomia
 
         /// <summary>Blocks drop as little cubes; pebbles, fittings and all other items as flat sprites.</summary>
         static bool IsCube(ushort id) =>
-            ItemInfo.IsBlock(id) && BlockInfo.IsOpaque((BlockType)id) && !BlockInfo.IsLiquid((BlockType)id);
+            ItemInfo.IsBlock(id) && (BlockInfo.IsOpaque((BlockType)id) || HalfBlocks.IsHalf((BlockType)id)) && !BlockInfo.IsLiquid((BlockType)id);
 
         /// <summary>Picks the cave light level for where the drop lies and swaps to that mesh.</summary>
         void Relight(Drop d)
@@ -462,8 +466,9 @@ namespace Autonomia
                 int start = verts.Count;
                 for (int k = 0; k < 4; k++)
                 {
-                    verts.Add(new Vector3((Corners[f, k, 0] * 2 - 1) * CubeHalf, (Corners[f, k, 1] * 2 - 1) * CubeHalf, (Corners[f, k, 2] * 2 - 1) * CubeHalf));
-                    uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(pad, 1f - pad, QuadUv[k].y)));
+                    float high = Corners[f, k, 1] * HalfBlocks.Fill(type);   // a half block is a flat little box on the same floor
+                    verts.Add(new Vector3((Corners[f, k, 0] * 2 - 1) * CubeHalf, (high * 2 - 1) * CubeHalf, (Corners[f, k, 2] * 2 - 1) * CubeHalf));
+                    uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(f >= 2 && HalfBlocks.IsHalf(type) ? HalfBlocks.Height : pad, 1f - pad, QuadUv[k].y)));
                     cols.Add(col);
                 }
                 tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);

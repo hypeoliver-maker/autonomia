@@ -23,7 +23,7 @@ namespace Autonomia
             {
                 var b = world.GetBlock(bx, y, bz);
                 if (b == BlockType.Water) return false;
-                if (BlockInfo.IsSolid(b) && !IsFoliage(b)) { groundY = y + 1; return true; }
+                if (BlockInfo.IsSolid(b) && !IsFoliage(b)) { groundY = y + HalfBlocks.Fill(b); return true; }
             }
             return false;
         }
@@ -60,7 +60,7 @@ namespace Autonomia
                 }
                 if (b == BlockType.Log) return false;
                 surface = b;
-                y = by + 1;
+                y = by + 1;   // of the cell above it: a half block's own top is half a block lower
                 return true;
             }
             return false;

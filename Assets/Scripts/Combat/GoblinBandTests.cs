@@ -86,8 +86,7 @@ namespace Autonomia
         bool Buried(Goblin g)
         {
             var p = g.transform.position;
-            return BlockInfo.IsSolid(world.GetBlock(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y + .1f), Mathf.FloorToInt(p.z))) ||
-                   BlockInfo.IsSolid(world.GetBlock(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y + 1.1f), Mathf.FloorToInt(p.z)));
+            return HalfBlocks.SolidAt(world, p + Vector3.up * .1f) || HalfBlocks.SolidAt(world, p + Vector3.up * 1.1f);   // on a half block is not in it
         }
 
         // ---- on the arena -------------------------------------------------------------------------------------------------------

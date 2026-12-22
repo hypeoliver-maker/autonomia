@@ -28,6 +28,7 @@ namespace Autonomia
         public string mapSeen;             // explored squares of the map, one bit each (see MapSystem.Export)
         public string oreLayout;           // frozen on first load, also included in the multiplayer world snapshot
         public string dungeonLayout;       // where the older, rarer dungeons stay (Structures/DungeonLayout.cs)
+        public string detailLayout;        // where the caves stay without spikes, pillars, half blocks and pebbles (World/DetailLayout.cs)
         public MapWaypoint[] waypoints;
         public bool hasHome;
         public float homeX, homeY, homeZ, homeYaw;
@@ -155,7 +156,7 @@ namespace Autonomia
             for (int i = 2; Directory.Exists(Path.Combine(Root, unique)); i++) unique = folder + " (" + i + ")";
             Directory.CreateDirectory(Path.Combine(Root, unique));
             long now = DateTime.UtcNow.Ticks;
-            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current } };
+            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current, detailLayout = DetailLayout.Current } };
             File.WriteAllText(FileOf(unique), JsonUtility.ToJson(info.Data));
             return info;
         }

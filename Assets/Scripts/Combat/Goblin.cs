@@ -542,10 +542,8 @@ namespace Autonomia
             // Hop up single blocks in the way.
             if (grounded && wish.sqrMagnitude > 0.01f)
             {
-                Vector3 ahead = me + wish.normalized * (HalfWidth + 0.35f);
-                int ax = Mathf.FloorToInt(ahead.x), az = Mathf.FloorToInt(ahead.z), ay = Mathf.FloorToInt(me.y + 0.1f);
-                if (BlockInfo.IsSolid(world.GetBlock(ax, ay, az)) && !BlockInfo.IsSolid(world.GetBlock(ax, ay + 1, az)) &&
-                    !BlockInfo.IsSolid(world.GetBlock(ax, ay + 2, az)))
+                float rise = RiseAhead(world, me, me + wish.normalized * (HalfWidth + 0.35f));
+                if (rise > HalfBlocks.Height + 0.1f && rise < HopHeight)   // half a block it just walks up (MoveAxis)
                     velocity.y = Alien ? 4.2f : 8.6f;
             }
             Move(world, velocity * dt);
@@ -605,10 +603,28 @@ namespace Autonomia
         /// <summary>A block it can't hop just ahead in this direction (head height, or a step with no room above).</summary>
         static bool Walled(VoxelWorld world, Vector3 me, Vector3 wish)
         {
-            Vector3 ahead = me + wish.normalized * (HalfWidth + 0.45f);
-            int ax = Mathf.FloorToInt(ahead.x), az = Mathf.FloorToInt(ahead.z), ay = Mathf.FloorToInt(me.y + 0.1f);
-            return BlockInfo.IsSolid(world.GetBlock(ax, ay + 1, az)) ||
-                   BlockInfo.IsSolid(world.GetBlock(ax, ay, az)) && BlockInfo.IsSolid(world.GetBlock(ax, ay + 2, az));
+            return RiseAhead(world, me, me + wish.normalized * (HalfWidth + 0.45f)) >= HopHeight;
+        }
+
+        const float HopHeight = 1.1f;
+
+        /// <summary>How much higher than its feet the first place is where its body fits over there: 0 on level ground, 0.5 at a half block, 99 behind a wall.</summary>
+        static float RiseAhead(VoxelWorld world, Vector3 me, Vector3 ahead)
+        {
+            int ax = Mathf.FloorToInt(ahead.x), az = Mathf.FloorToInt(ahead.z);
+            float feet = me.y;
+            for (int tries = 0; tries < 4; tries++)
+            {
+                float top = feet;
+                for (int y = Mathf.FloorToInt(feet + 0.05f); y <= Mathf.FloorToInt(feet + Height) && top == feet; y++)
+                {
+                    var b = world.GetBlock(ax, y, az);
+                    if (HalfBlocks.Blocks(b, y, feet + 0.05f)) top = y + HalfBlocks.Fill(b);
+                }
+                if (top == feet) return feet - me.y;
+                feet = top;
+            }
+            return 99f;
         }
 
         static bool Hazard(BlockType b) => b == BlockType.Lava || b == BlockType.Fire;
@@ -816,18 +832,34 @@ namespace Autonomia
             foreach (var r in renderers) r.SetPropertyBlock(mpb);
             if (fuse >= 0f) model.localScale = Vector3.one * (1f + Mathf.Max(0f, 1.5f - fuse) * 0.08f);
             else model.localScale = Vector3.one;
-            model.localPosition = Tell ? new Vector3(Mathf.Sin(clock * 40f) * 0.03f, -0.12f, 0f) : new Vector3(0f, -0.6f * sit, 0f);
+            stepLag = Mathf.MoveTowards(stepLag, 0f, 4.5f * Time.deltaTime);
+            model.localPosition = (Tell ? new Vector3(Mathf.Sin(clock * 40f) * 0.03f, -0.12f, 0f) : new Vector3(0f, -0.6f * sit, 0f)) + Vector3.down * stepLag;
         }
 
         // ---- collision with the block grid (same idea as PlayerController) ----------------------------
 
         void Move(VoxelWorld world, Vector3 delta)
         {
+            onFloor = grounded && velocity.y <= 0f;
             grounded = false;
             float biggest = Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y), Mathf.Abs(delta.z));
             int steps = Mathf.Max(1, Mathf.CeilToInt(biggest / 0.4f));
             Vector3 sub = delta / steps;
             for (int i = 0; i < steps; i++) { MoveAxis(world, 0, sub.x); MoveAxis(world, 2, sub.z); MoveAxis(world, 1, sub.y); }
+        }
+
+        bool onFloor;      // stood on something when this move began
+        float stepLag;     // the body drawn this much lower than it is, fading: walking up half a block looks like a step
+
+        bool StepUp(VoxelWorld world, ref Vector3 p)
+        {
+            if (!onFloor) return false;
+            var up = p;
+            up.y = Mathf.Floor((p.y + 2f * Eps) * 2f) / 2f + HalfBlocks.Height + Eps;
+            if (Collides(world, up)) return false;
+            stepLag = Mathf.Min(1f, stepLag + up.y - p.y);
+            p = up;
+            return true;
         }
 
         void MoveAxis(VoxelWorld world, int axis, float d)
@@ -840,9 +872,15 @@ namespace Autonomia
                 if (axis == 1)
                 {
                     if (d > 0f) p.y = Mathf.Floor(p.y + Height) - Height - Eps;
-                    else { p.y = Mathf.Floor(p.y) + 1f + Eps; grounded = true; }
+                    else
+                    {
+                        p.y = Mathf.Floor(p.y * 2f) / 2f + HalfBlocks.Height + Eps;   // the top of a half block, or of a whole one
+                        if (Collides(world, p)) p.y = Mathf.Floor(p.y) + 1f + Eps;
+                        grounded = true;
+                    }
                     velocity.y = 0f;
                 }
+                else if (StepUp(world, ref p)) { }
                 else
                 {
                     p[axis] = d > 0f ? Mathf.Floor(p[axis] + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p[axis] - HalfWidth) + 1f + HalfWidth + Eps;
@@ -859,7 +897,7 @@ namespace Autonomia
             for (int y = y0; y <= y1; y++)
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++)
-                        if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return true;
+                        if (HalfBlocks.Blocks(world.GetBlock(x, y, z), y, p.y)) return true;
             return false;
         }
 

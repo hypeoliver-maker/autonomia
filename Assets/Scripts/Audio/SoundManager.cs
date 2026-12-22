@@ -354,7 +354,8 @@ namespace Autonomia
             BlockType below = world.GetBlock(bx, underY, bz);
             // MoveY rests the player 0.001 blocks above the surface. The block
             // lookup alone can report ground up to 0.05 blocks before contact.
-            bool onGround = BlockInfo.IsSolid(below) && Mathf.Abs(p.y - (underY + 1)) < .002f;
+            bool onGround = BlockInfo.IsSolid(below) && Mathf.Abs(p.y - (underY + HalfBlocks.Fill(below))) < .002f;
+            bool halfStep = onGround && d.y > 0f && d.y < HalfBlocks.Height + .01f;   // walked up a half block: a stride, not a jump
 
             if (inWater && !wasWater)
             {
@@ -369,7 +370,7 @@ namespace Autonomia
             {
                 airTime = minVy = 0f;
             }
-            else if (!onGround || vy > 2f)
+            else if (!onGround || vy > 2f && !halfStep)
             {
                 airTime += dt;
                 minVy = Mathf.Min(minVy, vy);
@@ -517,6 +518,8 @@ namespace Autonomia
     {
         public static SfxMat MaterialOf(BlockType t)
         {
+            t = HalfBlocks.FullOf(t);
+            if (t == BlockType.StonePebble) return SfxMat.SoftStone;
             if (BlockInfo.IsOre(t)) return SfxMat.Ore;
             if (BlockInfo.IsWoodPiece(t) || t == BlockType.LooseStick) return SfxMat.Wood;
             if (BlockInfo.IsBerryBush(t) || t == BlockType.TallGrass || t == BlockType.Flower || Crops.IsCrop(t)) return SfxMat.Leaves;

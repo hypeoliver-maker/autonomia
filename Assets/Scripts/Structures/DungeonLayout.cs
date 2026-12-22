@@ -37,7 +37,8 @@ namespace Autonomia
             return (visited[i >> 3] & (1 << (i & 7))) != 0;
         }
 
-        static byte[] Visited(SaveData save)
+        /// <summary>One bit for every chunk somebody has seen or changed, from the map, the edits and where the players are.</summary>
+        internal static byte[] Visited(SaveData save)
         {
             var mask = new byte[(Side * Side + 7) / 8];
             void Keep(int cx, int cz)

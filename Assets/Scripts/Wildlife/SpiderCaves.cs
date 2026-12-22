@@ -108,8 +108,8 @@ namespace Autonomia
 
         public static bool ValidFloor(VoxelWorld world, int x, int y, int z)
         {
-            if (!world.TryGetBlock(x,y,z,out var air) || air!=BlockType.Air ||
-                !world.TryGetBlock(x,y-1,z,out var floor) || !BlockInfo.IsSolid(floor)) return false;
+            if (!world.TryGetBlock(x,y,z,out var air) || air!=BlockType.Air && !BlockInfo.IsPebble(air) ||
+                !world.TryGetBlock(x,y-1,z,out var floor) || !BlockInfo.IsSolid(floor) || HalfBlocks.IsHalf(floor)) return false;
             var gen = world.Generator;
             gen.StoneLayers(x,z,out int hard,out int soft);
             if (!gen.Caves.RegularCaveExact(x,y,z,hard,soft)) return false;
@@ -117,7 +117,7 @@ namespace Autonomia
             for (int dx=-1;dx<=1;dx++)
             for (int dz=-1;dz<=1;dz++)
             for (int h=0;h<2;h++)
-                if (!world.TryGetBlock(x+dx,y+h,z+dz,out var b) || b!=BlockType.Air) return false;
+                if (!world.TryGetBlock(x+dx,y+h,z+dz,out var b) || b!=BlockType.Air && !BlockInfo.IsPebble(b)) return false;
             return true;
         }
     }

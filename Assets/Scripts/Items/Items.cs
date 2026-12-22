@@ -284,7 +284,13 @@ namespace Autonomia
                 case BlockType.InsulatedCopperWire: return "Insulated copper wire";
                 case BlockType.FlintPebble: return "Flint";
                 case BlockType.IronPebble: return "Iron pebble";
-                case BlockType.StonePebble: return "Stone pebble";
+                case BlockType.StonePebble: case BlockType.RegularStonePebble: case BlockType.HardStonePebble: return "Stone pebble";
+                case BlockType.GrassHalf: return "Half grass block";
+                case BlockType.DirtHalf: return "Half dirt block";
+                case BlockType.SoftStoneHalf: return "Half soft stone";
+                case BlockType.StoneHalf: return "Half stone";
+                case BlockType.HardStoneHalf: return "Half hard stone";
+                case BlockType.RoofSpike: return "Stone spike";
                 case BlockType.SaplingOak: return "Oak sapling";
                 case BlockType.SaplingPine: return "Pine sapling";
                 case BlockType.SaplingRubber: return "Rubber sapling";
@@ -435,6 +441,9 @@ namespace Autonomia
 
         static Color BlockColour(BlockType b)
         {
+            if (HalfBlocks.IsHalf(b)) b = HalfBlocks.FullOf(b);
+            if (b == BlockType.RoofSpike || b == BlockType.RegularStonePebble) b = BlockType.Stone;
+            if (b == BlockType.HardStonePebble) b = BlockType.HardStone;
             switch (b)
             {
                 case BlockType.Grass: return new Color(0.35f, 0.65f, 0.2f);

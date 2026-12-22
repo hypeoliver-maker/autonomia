@@ -177,7 +177,7 @@ namespace Autonomia
             for (int i = 1; i <= n; i++)
             {
                 Vector3 q = p + step * (i / (float)n);
-                if (BlockInfo.IsSolid(world.GetBlock(Mathf.FloorToInt(q.x), Mathf.FloorToInt(q.y), Mathf.FloorToInt(q.z))))
+                if (HalfBlocks.Blocks(world.GetBlock(Mathf.FloorToInt(q.x), Mathf.FloorToInt(q.y), Mathf.FloorToInt(q.z)), Mathf.FloorToInt(q.y), q.y))
                 {
                     transform.position = q;
                     if (Rock || gravity == 0f) { Destroy(gameObject); return; }   // a rock breaks where it lands
