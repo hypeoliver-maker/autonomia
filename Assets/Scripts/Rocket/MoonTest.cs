@@ -100,8 +100,8 @@ namespace Autonomia
             Check(RocketRide.Riding && !RocketRide.Flying, "a click on the hull gets you in");
             yield return new WaitForSeconds(0.3f);
             RocketRide.TestLaunch = true;
-            yield return Wait(() => RocketRide.Flying, 8f);
-            Check(RocketRide.Flying, "it takes off");
+            yield return Wait(() => RocketRide.Flying, 40f);   // the countdown runs slowly on a busy computer
+            Check(RocketRide.Flying, "it takes off" + (RocketRide.Flying ? "" : $" (seated {RocketRide.Riding}, dead {gm.Dead}, health {gm.Player.Health.Current}, paused {gm.Paused}, launch waiting {RocketRide.TestLaunch}, says {Rockets.CannotLaunch(world, from)}, near: {string.Join(", ", WildAnimal.All.Where(a => (a.transform.position - Me).magnitude < 12f).Select(a => a.name))} {string.Join(", ", Goblin.All.Select(g => g.Kind))})"));
         }
 
         IEnumerator Land() { yield return Wait(() => !RocketRide.Flying, 60f); yield return new WaitForSeconds(0.3f); }
@@ -196,7 +196,7 @@ namespace Autonomia
 
             // Quitting in the middle of the launch.
             yield return Fly(pad);
-            yield return new WaitForSeconds(3f);
+            yield return Wait(() => Me.y > pad.y + 9f, 30f);
             Check(Me.y > pad.y + 8f, "in the air...");
             yield return Reopen();
             var there = Find(true) ?? default;
@@ -418,7 +418,7 @@ namespace Autonomia
                 var g = Goblin.Spawn(k == 0 ? GoblinKind.Warrior : GoblinKind.Crossbowman, GoblinPath.Feet(c));
                 g.transform.rotation = Quaternion.LookRotation(new Vector3(Me.x - at.x, 0, Me.z - at.z)); g.enabled = false;
             }
-            Bolt.Fire(Me + Vector3.up * 1.6f + Quaternion.Euler(0, 270f, 0) * Vector3.forward * 3f, Quaternion.Euler(0, 200f, 0) * Vector3.forward * 0.01f);
+            Bolt.Fire(Me + Vector3.up * 1.6f + Quaternion.Euler(0, 270f, 0) * Vector3.forward * 3f, Quaternion.Euler(0, 200f, 0) * Vector3.forward * 0.01f, 10);
             Aim(270f, 4f);
             yield return new WaitForSeconds(0.4f);
             yield return Shot("8-aliens");

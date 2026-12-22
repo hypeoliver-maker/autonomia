@@ -68,6 +68,13 @@ namespace Autonomia
             // The knife (cuts sticks) and the saw (cuts planks) stay in the grid and wear a little each craft.
             Shaped(0, I(ItemId.FlintAxe), 1, new[] { "FF", "FS" }, 'F', I(ItemId.Flint), 'S', I(ItemId.Stick));
             Shapeless(0, I(ItemId.FlintKnifeHead), 1, I(ItemId.Flint), I(ItemId.Flint));
+            // Cooking (Items/Meals.cs): four things at most, so it all fits in the grid of your own inventory.
+            Shapeless(0, I(ItemId.Dough), 1, I(ItemId.Wheat), I(ItemId.Wheat), I(ItemId.Wheat));
+            Shapeless(0, I(ItemId.GardenSalad), 1, I(ItemId.Kale), I(ItemId.Onion), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.ChickenSoup), 1, I(ItemId.CookedChicken), I(ItemId.Onion), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.FishAndGreens), 1, I(ItemId.CookedFish), I(ItemId.Kale), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.HeartyStew), 1, I(ItemId.CookedMeat), I(ItemId.CookedMeat), I(ItemId.Beans), I(ItemId.Onion));
+            Shapeless(0, I(ItemId.HunterSandwich), 1, I(ItemId.Bread), I(ItemId.CookedMeat), I(ItemId.Kale));
             Shapeless(0, I(ItemId.FlintKnifeHead), 1, I(ItemId.FlintKnife), I(ItemId.Flint));
             Shaped(0, I(ItemId.FlintKnife), 1, new[] { "K", "S" }, 'K', I(ItemId.FlintKnifeHead), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.FlintSaw), 1, new[] { "KK", "S." }, 'K', I(ItemId.FlintKnifeHead), 'S', I(ItemId.Stick));
@@ -136,6 +143,13 @@ namespace Autonomia
             Shaped(1, B(BlockType.TransportPipe), 4, new[] { "IGI" }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass));
             // Waterproof pipe (the block is FluidPipe): an item pipe sealed with cactus substance from the desert. Only these carry liquids.
             Shapeless(1, B(BlockType.FluidPipe), 1, B(BlockType.TransportPipe), I(ItemId.CactusSubstance));
+            // The tier 2 pipes (Pipes update, Machines/PipeKinds.cs), after the pipes of BuildCraft.
+            Shapeless(2, B(BlockType.ValvePipe), 1, B(BlockType.TransportPipe), I(ItemId.IronPlate), I(ItemId.IronGear));   // one way, like the iron pipe
+            Shapeless(2, B(BlockType.SortingPipe), 1, B(BlockType.TransportPipe), I(ItemId.Sapphire), I(ItemId.ElectronicCircuit));   // a filter a side, like the diamond pipe
+            Shapeless(2, B(BlockType.GoldPipe), 1, B(BlockType.TransportPipe), I(ItemId.GoldIngot));   // fast, like the gold pipe
+            // The quantum component (found in crashed ships) and two glass on each side make two teleport pipes: two with the same number are joined.
+            Shaped(2, B(BlockType.TeleportPipe), 2, new[] { "GQG", "GTG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'T', B(BlockType.TransportPipe));
+            Shaped(2, B(BlockType.TeleportCable), 2, new[] { "GQG", "GWG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'W', B(BlockType.GoldCable));
             Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
             Shaped(2, B(BlockType.Quarry), 1, new[] { "PAP", "MDM", "CBC" },
@@ -355,6 +369,7 @@ namespace Autonomia
             Smelt(I(ItemId.RawFish), I(ItemId.CookedFish), heat: 0.3f);
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken), heat: 0.3f);
             Smelt(I(ItemId.RawMeat), I(ItemId.CookedMeat), heat: 0.3f);
+            Smelt(I(ItemId.Dough), I(ItemId.Bread), heat: 0.3f);
             Smelt(B(BlockType.Sand), B(BlockType.Glass), heat: 0.5f);
             Smelt(I(ItemId.RawRubber), I(ItemId.Rubber), heat: 0.3f);
             Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true, heat: 1.5f);

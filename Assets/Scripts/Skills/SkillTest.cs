@@ -156,13 +156,39 @@ namespace Autonomia
                 PlayerController.TestHeld.Clear();
             }
             Heal();
+            Time.captureDeltaTime = 1f / 60f;   // even steps, however busy the computer is
             var slow = new float[1]; var fast = new float[1];
             yield return Run(0, slow);
             yield return new WaitForSeconds(0.6f);
             float ran = skills.Export()[(int)Skill.Running];
             yield return Run(100, fast);
+            Time.captureDeltaTime = 0f;
             Check(Mathf.Abs(fast[0] / slow[0] - 1.25f) < 0.04f, $"sprint {slow[0]:0.0} m/s at 0, {fast[0]:0.0} m/s at 100");
             Check(ran > 0.3f, $"running teaches running ({ran:0.00})");
+
+            // ---- stamina ----
+            float Lasts(int level) { skills.SetLevel(Skill.Stamina, level); gm.Player.Stamina.Refill(); float t = 0f; while (t < 200f && gm.Player.Stamina.Sprint(0.02f)) t += 0.02f; return t; }
+            float tired0 = Lasts(0), tired100 = Lasts(100);
+            Check(Mathf.Abs(tired0 - 16.7f) < 0.5f && Mathf.Abs(tired100 - 27.8f) < 0.7f, $"a full bar is {tired0:0.0} s of sprinting at 0, {tired100:0.0} s at 100");
+            int Hits(int level) { skills.SetLevel(Skill.Stamina, level); gm.Player.Stamina.Refill(); int n = 0; while (gm.Player.Stamina.TrySpend(12f)) n++; return n; }
+            int hits0 = Hits(0), hits100 = Hits(100);
+            Check(hits0 == 4 && hits100 == 6, $"a full bar is {hits0} sword hits at 0, {hits100} at 100");
+            skills.SetLevel(Skill.Stamina, 0);
+            gm.Player.Stamina.Refill(); yield return new WaitForSeconds(0.6f); skills.SetLevel(Skill.Stamina, 0);   // what the loops above used is counted by now
+            gm.Player.Stamina.TrySpend(40f);
+            yield return new WaitForSeconds(0.7f);
+            Check(Mathf.Abs(skills.Export()[(int)Skill.Stamina] - 40f * SkillSettings.PerStamina) < 0.05f, "using stamina teaches stamina");
+            gm.Player.Stamina.Refill(); while (gm.Player.Stamina.Sprint(0.02f)) { }
+            gm.Player.Teleport(o + new Vector3(-1.5f, 0.01f, 0.5f));
+            PlayerController.TestHeld.Add(KeyCode.W); PlayerController.TestHeld.Add(KeyCode.LeftShift);
+            yield return new WaitForSeconds(0.3f);
+            Vector3 w0 = gm.Player.transform.position; float wt = Time.time;
+            yield return new WaitForSeconds(0.6f);
+            float walked = (gm.Player.transform.position - w0).magnitude / (Time.time - wt);
+            Check(walked < 4.8f && walked > 2.5f && !gm.Player.Sprinting, $"out of breath you walk ({walked:0.0} m/s)");
+            yield return new WaitForSeconds(2.2f);
+            Check(gm.Player.Sprinting, "and sprint again after a rest");
+            PlayerController.TestHeld.Clear();
 
             // ---- sneaking ----
             float Noticed(bool crouch, int level)

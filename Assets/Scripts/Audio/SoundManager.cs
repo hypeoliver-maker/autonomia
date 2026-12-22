@@ -600,6 +600,7 @@ namespace Autonomia
                 case BlockType.CopperWire:
                 case BlockType.InsulatedCopperWire:
                 case BlockType.TransportPipe:
+                case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.GoldPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:
                 case BlockType.FluidPipe:
                 case BlockType.FluidTank:
                 case BlockType.FluidPump:
@@ -643,6 +644,9 @@ namespace Autonomia
                 case SfxId.MachineComplete: Lucky(); break;
             }
         }
+        public static void Dash() => M?.PlayId(SfxId.Whoosh, 0.7f);
+        /// <summary>A heavy weapon coming down.</summary>
+        public static void Swish(Vector3 at) => M?.PlayIdAt(SfxId.Whoosh, at, 0.8f);
         public static void Craft() => M?.PlayId(SfxId.Craft, 0.6f);
         /// <summary>A craft came out double (Engineer).</summary>
         public static void Lucky() => M?.PlayId(SfxId.MachineComplete, 0.45f, 1.25f);

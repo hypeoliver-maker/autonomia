@@ -204,9 +204,10 @@ namespace Autonomia
                 Player.Teleport(SafePosition(new Vector3(d.x, d.y, d.z)));
                 Player.Yaw = d.yaw;
                 Player.SetDevMode(d.dev);
+                Player.Food.Load(d.meals);   // first: food decides how many hearts there are
                 Player.Health.Respawn();
                 Player.Health.SetCurrent(d.health);
-                Player.Hunger.Set(d.hunger);
+                Player.Stamina.Refill();
                 d.items.CopyTo(Inventory.Slots, 0);
                 if (d.equip != null && d.equip.Length == Armor.SlotCount) d.equip.CopyTo(Local.Equip, 0);
                 Inventory.Migrate();   // old saves: block-only slots, and the recipe book goes in slot 0
@@ -217,8 +218,9 @@ namespace Autonomia
                 Player.SetDevMode(false);
                 Player.Teleport(World.SpawnPoint());
                 Player.Yaw = 0f;
+                Player.Food.Clear();
                 Player.Health.Respawn();
-                Player.Hunger.Set(PlayerHunger.Max);
+                Player.Stamina.Refill();
                 Inventory.GiveStarterItems();
                 Classes.GiveHeadStart(Local.Class, Local.Skills);
             }
@@ -325,8 +327,9 @@ namespace Autonomia
         public void Respawn()
         {
             Player.Teleport(World.SpawnPoint());
+            Player.Food.Clear();   // dying empties you
             Player.Health.Respawn();
-            Player.Hunger.Set(PlayerHunger.Max);
+            Player.Stamina.Refill();
             SetPaused(false);
         }
 
@@ -480,7 +483,7 @@ namespace Autonomia
             Local.Sprinting = Player.Sprinting;
             Local.Swinging = hands != null && hands.SwingTimer > 0f;
             Local.Health = Player.Health.Current;
-            Local.Hunger = Player.Hunger.Current;
+            System.Array.Copy(Player.Food.Meals, Local.Meals, Meals.Slots);
             Local.Drill = DrillModes.Current;
             Local.Dead = Dead;
             Local.Ride = RocketRide.State;

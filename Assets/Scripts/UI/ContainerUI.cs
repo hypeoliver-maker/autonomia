@@ -227,8 +227,7 @@ namespace Autonomia
 
             bool list = ItemBook.Open || gm.Screen == UiScreen.RecipeBook;
             var others = gm.Screen == UiScreen.Inventory && !ItemBook.Viewing ? OtherPlayers() : null;
-            bool skills = gm.Screen == UiScreen.Inventory && SkillsPanel.Open && !ItemBook.Viewing;
-            float left = skills ? 254 : others != null && others.Count > 0 ? 204 : 0;
+            float left = others != null && others.Count > 0 ? 204 : 0;
             float total = left + width + (list ? 14 + ItemBook.Width : 0);
             s = Mathf.Min(Screen.width / (total + 32), Screen.height / Mathf.Max(680, h + 32), 2.6f);
             Workshop.Begin(s);
@@ -284,10 +283,10 @@ namespace Autonomia
                 Icon(At(r,20,15,34,34),(ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
             else
                 Icon(At(r,20,15,34,34),(ushort)BlockType.Crate);
-            bool backpackOnly = gm.Screen==UiScreen.Inventory && machine==null;
-            TextToFit(At(r,64,12,width-140-(backpackOnly?98:0),40),name,21,Ink,-1,true);
-            if (backpackOnly && Button(At(r,width-156,13,88,38),"Skills",SkillsPanel.Open,true,15)) SkillsPanel.Open=!SkillsPanel.Open;
+            bool hands=activeGrid==grid2 && machine==null;
+            TextToFit(At(r,64,12,width-140-(hands?96:0),40),name,21,Ink,-1,true);
             var toggle=At(r,width-60,13,42,38);
+            if (hands && Button(At(r,width-150,13,82,38),"Skills",SkillsPanel.Open,true,15)) SkillsPanel.Open=!SkillsPanel.Open;
             if (Button(toggle,"",ItemBook.Open)) ItemBook.Toggle();
             Icon(At(toggle,7,5,28,28),(ushort)ItemId.RecipeBook);
             if (toggle.Contains(input.mousePosition)) Hint(ItemBook.Open ? "Hide the recipe book" : "Show the recipe book");
@@ -295,6 +294,7 @@ namespace Autonomia
 
             var top=At(r,20,69,width-40,invY-80);
             if (machine!=null) DrawMachine(gm,top,ref held,s);
+            else if (hands && SkillsPanel.Open) SkillsPanel.Draw(gm,top);   // in place of the character and hand crafting
             else if (activeGrid==grid2) DrawHandAndCharacter(top,ref held,s);
             else DrawCrafting(gm,top,activeGrid,activeGrid==grid4?4:3,ref held,s);
 
@@ -309,8 +309,7 @@ namespace Autonomia
                 var sr=At(backpack,21+i%9*52,31+row*52+(row==3?9:0),50,50);
                 Slot(sr,inv.Slots,i,ref held,s,i==inv.Selected && i<9);
             }
-            if (skills) SkillsPanel.Draw(gm,At(r,-left,0,240,h));   // on the left, in place of the other players
-            else if (left>0) DrawOtherPlayers(At(r,-left,0,190,46+Mathf.Min(others.Count,6)*40),others);
+            if (left>0) DrawOtherPlayers(At(r,-left,0,190,46+Mathf.Min(others.Count,6)*40),others);
             if (input.rawType==EventType.MouseUp && input.button==dragButton && drag.Count>0) ReleaseDrag(ref held);
             if (list) ItemBook.DrawList(listRect,gm,s,activeGrid);
             Cursor(ref held,s);
@@ -598,6 +597,7 @@ namespace Autonomia
             }
             GUI.EndScrollView();
             Text(At(display,12,298,458,23),$"GRID LIMIT {g.capacityW:0} W     DELIVERED {g.deliveredW:0}/{g.demandW:0} W",13,TerminalGreen,-1);
+            Text(At(display,12,313,458,18),$"LOST IN WIRES {g.lossW:0.#} W ({g.lossPercent:0.#}% of what is made)",12,TerminalGreen,-1);   // Machines/WireLoss.cs
         }
 
         static void MonitorMetric(Rect display,int x,string label,string value)
@@ -710,7 +710,8 @@ namespace Autonomia
                 case BlockType.GroundPump:   // tier 2 pump (Machines/GroundPump.cs)
                 case BlockType.AutoTreeTap:  // automatic tree tap (Machines/RubberLine.cs)
                 case BlockType.ChunkTotem:   // chunk totem screen (Machines/ChunkTotem.cs)
-                    TransportUI.Draw(m,At(top,0,5,468,144),s,text);
+                case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:   // the tier 2 pipes (Machines/PipeUI.cs)
+                    TransportUI.Draw(m,At(top,0,5,468,144),s,text,held);
                     break;
                 case BlockType.Refinery:
                 {

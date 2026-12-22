@@ -4,7 +4,7 @@ using static Autonomia.Workshop;
 namespace Autonomia
 {
     /// <summary>
-    /// The Skills button at the top of the inventory opens this, on the left of the window: six names and six
+    /// The Skills button at the top of the inventory opens this, where the character and hand crafting otherwise are: six names and six
     /// levels. On purpose it says nothing about what a skill does or how to raise it (Oliver: the player has to find out).
     /// </summary>
     public static class SkillsPanel
@@ -13,21 +13,20 @@ namespace Autonomia
 
         public static string Name(Skill s) => s.ToString();
 
-        public static void Draw(GameManager gm, Rect at)
+        /// <summary>Two columns of three, in the upper part of the inventory window.</summary>
+        public static void Draw(GameManager gm, Rect top)
         {
-            const float top = 72, row = 52;
-            var r = At(at, 0, 0, 240, top + SkillSet.Count * row + 14);
-            Panel(r, Glass.Cyan);
-            Text(At(r, 18, 10, 204, 48), "Skills", 21, Ivory, -1, true);
+            const float w = 222, row = 58, high = 46;
+            float x0 = (top.width / Scale - 2 * w - 16) / 2, y0 = (top.height / Scale - 3 * row + row - high) / 2;
             for (int i = 0; i < SkillSet.Count; i++)
             {
-                float y = top + i * row;
-                if (i > 0) Fill(At(r, 18, y - 1, 204, 1), Shadow);
-                GUI.color = Ink;
-                GUI.DrawTexture(At(r, 20, y + 13, 24, 24), Glyph((Skill)i));
+                var r = At(top, x0 + i / 3 * (w + 16), y0 + i % 3 * row, w, high);
+                Glass.Box(r, Paper, 6 * Scale);
+                GUI.color = Cyan;
+                GUI.DrawTexture(At(r, 13, 11, 24, 24), Glyph((Skill)i));
                 GUI.color = Color.white;
-                Text(At(r, 56, y, 116, row), Name((Skill)i), 16, Ink, -1, true);
-                Text(At(r, 166, y, 54, row), gm.Local.Skills.Level((Skill)i).ToString(), 22, Ink, 1, true);
+                Text(At(r, 50, 0, 110, high), Name((Skill)i), 16, Ink, -1, true);
+                Text(At(r, 158, 0, 50, high), gm.Local.Skills.Level((Skill)i).ToString(), 22, Ink, 1, true);
             }
         }
 

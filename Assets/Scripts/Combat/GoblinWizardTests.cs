@@ -222,6 +222,7 @@ namespace Autonomia
         {
             var g = Goblin.SpawnRemote(GoblinKind.Wizard, 778, centre + new Vector3(3f, 0f, 0f));
             g.ApplyRemote(0, g.transform.position, 0f, true, true, true, 14, -1f, 128);
+            yield return null; yield return null;   // a joined game shows an attack at the moment the host drew it
             Check(g.Shield && g.Casting > 0f && g.Pose >= 128, "a joined game's copy shows the shield and the lifted staff");
             g.ApplyRemote(0.1, g.transform.position, 0f, true, false, true, 14, -1f, 0);
             Check(!g.Shield, "and the shield breaking");
@@ -360,7 +361,7 @@ namespace Autonomia
             var elite = Goblin.Spawn(GoblinKind.Elite, at + new Vector3(-0.9f, 0f, 1.5f));
             var spear = Goblin.Spawn(GoblinKind.Warrior, at + new Vector3(1.6f, 0f, 1f));
             var wizard = Goblin.Spawn(GoblinKind.Wizard, at + new Vector3(0.5f, 0f, -1.4f));
-            elite.HoldPose(true, true); spear.HoldPose(true, true, 0.15f); wizard.HoldPose(false, true, 0f, 0.3f);
+            elite.HoldPose(true, true); spear.HoldPose(true, true, true); wizard.HoldPose(false, true, false, 0.3f);
             elite.GiveShield(null);
             yield return new WaitForSeconds(0.5f);
             Spark.Stream(wizard.transform.position + Vector3.up * 2.1f, elite.transform.position + Vector3.up);

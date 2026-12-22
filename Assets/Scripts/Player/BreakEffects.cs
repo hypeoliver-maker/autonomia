@@ -120,7 +120,7 @@ namespace Autonomia
             Vector3 scale = Vector3.one, offset = Vector3.zero;
             if (BlockInfo.IsCable(type))
             {
-                scale *= type == BlockType.TransportPipe ? .4f : type == BlockType.CopperWire ? .25f : .375f;
+                scale *= BlockInfo.IsItemPipe(type) ? .44f : type == BlockType.CopperWire ? .25f : .375f;
                 offset = (Vector3.one-scale)*.5f;
             }
             else if (BlockInfo.IsPebble(type))

@@ -413,7 +413,7 @@ namespace Autonomia
                     var near = WildAnimal.All.Where(a => a != null).Select(a => ("beast " + a.name, a.transform.position))
                         .Concat(Goblin.All.Where(g => g != null).Select(g => ("goblin", g.transform.position)))
                         .Where(m => Vector3.Distance(m.Item2, at) < 12f).Select(m => $"{m.Item1} {Vector3.Distance(m.Item2, at):0.0}");
-                    Debug.Log($"[MPTest] health {hp} -> {now} at {at}, hunger {gm.Player.Hunger.Current}, near: {string.Join(", ", near)}");
+                    Debug.Log($"[MPTest] health {hp} -> {now} at {at}, near: {string.Join(", ", near)}");
                     hp = now;
                 }
                 yield return null;
@@ -847,11 +847,11 @@ namespace Autonomia
             Debug.Log($"[MPTest] bolts: friend at {p.Position}, health {p.Health}, dead {p.Dead}, dev {p.DevMode}");
             Vector3 aim = p.Position + Vector3.up * 1.1f - from;
             aim += Vector3.up * aim.magnitude * 0.04f;
-            Bolt.Fire(from, aim.normalized * 24f);
+            Bolt.Fire(from, aim.normalized * 24f, 5);
             yield return new WaitForSeconds(1.5f);
             Vector3 beside = p.Position + new Vector3(0f, 1.1f, 2.5f) - from;
             beside += Vector3.up * beside.magnitude * 0.04f;
-            Bolt.Fire(from, beside.normalized * 24f);
+            Bolt.Fire(from, beside.normalized * 24f, 5);
             Pass("host fired a bolt at the client and one beside it");
         }
 
@@ -888,7 +888,8 @@ namespace Autonomia
             float end = Time.realtimeSinceStartup + 20f;
             while (Time.realtimeSinceStartup < end && !(itemsMove && fluid && crank && anvil && rig && quarryWorks && hum))
             {
-                var burner = m.Get(c + ItemGen);
+                // The item pump needs no power since the pipes update, so its generator idles: the pump itself is what hums.
+                var burner = m.Get(c + ItemPump);
                 if (burner != null && SoundManager.LoopFor(burner) >= 0) hum = true;
                 if (m.FirstPipeItem(out var pos))
                 {
@@ -916,7 +917,7 @@ namespace Autonomia
             }
             Check(itemsMove, "client sees items moving through the host's pipes" + (items ? "" : " (none seen)"));
             Check(fluid, "client sees the fluid pump run and water in its pipes and tank");
-            Check(hum, "client hears the generator hum");
+            Check(hum, "client hears the item pump hum");
             Check(crank, "client sees the crank turning");
             Check(anvil, "client sees the anvil being struck (" + (AnvilView.Shown - strikesBefore) + " strikes)");
             Check(rig, "client sees the quarry rig");

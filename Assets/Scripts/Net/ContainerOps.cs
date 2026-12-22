@@ -8,7 +8,8 @@ namespace Autonomia
     {
         HotbarSwap = 1, QuickMove, Gather, SlotClick, DragRelease, Craft, SortBackpack, QuickStack, SortCrate,
         DevTake, DevKit, ReturnItems, PumpInterval, TotemToggle, QuarryButton, SetScreen, FillRecipe,
-        CraftRecipe,   // new kinds go last: the byte goes over the network
+        CraftRecipe,
+        PipeSetting,   // new kinds go last: the byte goes over the network
     }
 
     /// <summary>Which slot array an operation touches, for the player doing it.</summary>
@@ -190,7 +191,6 @@ namespace Autonomia
                     if (crafts == 0) return;
                     if (!predict) Lucky(p, recipe, crafts, !op.Shift);
                     if (predict || p.IsLocal) Sfx.Craft();
-                    if (!dev) Vitals(p, predict, 0, 0, 0.5f * crafts);
                     break;
                 }
                 case UiOpKind.SortBackpack: bag.SortBackpack(); break;
@@ -220,6 +220,17 @@ namespace Autonomia
                     if (machine != null && machine.Type == BlockType.ItemPump && System.Array.IndexOf(Machines.PumpIntervals, op.Value) >= 0)
                         machine.Interval = op.Value;
                     break;
+                case UiOpKind.PipeSetting:
+                    // Pipes and the item pump (Machines/PipeKinds.cs): index = what, extra = a number or slot, value = an item id.
+                    // A friend's game guesses the simple changes at once; the others (a number, a turn) wait for the host's answer.
+                    if (machine != null && Machines.Instance != null && (Machines.IsPipeEntity(machine.Type) || machine.Type == BlockType.ItemPump))
+                    {
+                        bool simple = op.Index == Machines.PipeFilter || op.Index == Machines.PipeMode;
+                        if (predict && !simple) break;
+                        if (!Machines.Instance.SetPipe(machine, op.Index, op.Extra, op.Value) && !predict && op.Index == Machines.PipeChannel)
+                            Tell(p, "Number " + op.Extra + " already has two teleport pipes");
+                    }
+                    break;
                 case UiOpKind.TotemToggle:
                     if (machine != null && machine.Type == BlockType.ChunkTotem && Mathf.Abs(op.Index) <= 1 && Mathf.Abs(op.Extra) <= 1) Machines.ToggleChunk(machine, op.Index, op.Extra);
                     break;
@@ -247,7 +258,6 @@ namespace Autonomia
                     if (!Recipes.CraftFromInventory(Recipes.All[op.Extra], grid, op.Index, bag)) return;
                     if (!predict) Lucky(p, Recipes.All[op.Extra], 1, false);
                     if (predict || p.IsLocal) Sfx.Craft();
-                    if (!dev) Vitals(p, predict, 0, 0, 0.5f);
                     break;
                 }
                 case UiOpKind.SetScreen:
@@ -338,19 +348,6 @@ namespace Autonomia
                 if (s.count > 0) left.Add(s);
                 s = default;
             }
-        }
-
-        static void Vitals(PlayerState p, bool predict, int food, int heal, float exhaust)
-        {
-            if (predict) return;
-            if (p.IsLocal)
-            {
-                var player = GameManager.Instance.Player;
-                if (food > 0) player.Hunger.Restore(food);
-                if (heal > 0) player.Health.Heal(heal);
-                if (exhaust > 0f) player.Hunger.Exhaust(exhaust);
-            }
-            else NetServer.Instance?.SendVitals(p, food, heal, exhaust);
         }
 
         static void Tell(PlayerState p, string text)
