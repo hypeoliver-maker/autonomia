@@ -425,7 +425,7 @@ namespace Autonomia
         IEnumerator Floors(int count, int low, int high, List<Vector3> into)
         {
             var r = new System.Random(low);
-            for (int tries = 0; tries < 60 && into.Count < count; tries++)
+            for (int tries = 0; tries < count * 5 && into.Count < count; tries++)
             {
                 int x = 1500 + r.Next(7000), z = 1500 + r.Next(7000);
                 gm.Player.Teleport(new Vector3(x, 620, z));
@@ -436,7 +436,7 @@ namespace Autonomia
                     int px = x + r.Next(-18, 19), pz = z + r.Next(-18, 19);
                     world.GetChunk(px / Chunk.S, pz / Chunk.S);
                     for (int y = Mathf.Min(high, world.Generator.Height(px, pz) - 14); y > low; y--)
-                        if (GoblinPath.Stands(world, new Vector3Int(px, y, pz)) && world.GetBlock(px, y + 2, pz) == BlockType.Air) { into.Add(GoblinPath.Feet(new Vector3Int(px, y, pz))); break; }
+                        if (GoblinPath.Stands(world, new Vector3Int(px, y, pz)) && world.GetBlock(px, y - 1, pz) != BlockType.Planks && world.GetBlock(px, y + 2, pz) == BlockType.Air) { into.Add(GoblinPath.Feet(new Vector3Int(px, y, pz))); break; }
                 }
             }
         }
@@ -462,9 +462,10 @@ namespace Autonomia
 
         IEnumerator Caves()
         {
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nowalkways") >= 0) { CaveWalkways.Chance = 0f; }   // to compare (nothing down there is planned yet)
             spawner.enabled = false;
             gm.Player.DevMode = true;
-            foreach (var (label, low, high, count) in new[] { ("tier 1", 345, 520, 12), ("tier 2", 170, 320, 12) })
+            foreach (var (label, low, high, count) in new[] { ("tier 1", 345, 520, 12), ("tier 2", 170, 320, 40) })
             {
                 var floors = new List<Vector3>();
                 yield return Floors(count, low, high, floors);

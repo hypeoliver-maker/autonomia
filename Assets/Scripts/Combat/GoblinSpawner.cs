@@ -295,6 +295,7 @@ namespace Autonomia
                         if (!GoblinPath.Stands(world, c)) continue;
                         var stone = world.Generator.StoneAt(x, y, z);
                         if (stone != BlockType.SoftStone && (stone != BlockType.Stone || roll >= TierTwoChance)) continue;
+                        if (world.TryGetBlock(x, y - 1, z, out var under) && under == BlockType.Planks) continue;   // no camp fire on a wooden walkway
                         if (Roomy(world, c)) floors.Add(c);
                     }
                 }
