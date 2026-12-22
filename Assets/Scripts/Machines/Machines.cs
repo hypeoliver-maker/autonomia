@@ -26,6 +26,7 @@ namespace Autonomia
         public BlockType Fluid;       // tank, fluid pump: the liquid held (Air = empty)
         public float FluidAmount;     // litres of it
         public bool Running;          // pumps: moved something in the last tick (sound and looks)
+        public int Hum = -1;          // a joined friend's game: the hum the host says it makes, -1 for none (SoundManager.LoopFor)
         internal PumpJob Job;         // item pump: the next item it will send (not saved)
         internal Machines.FarmWork Farm;   // automatic farming block: what it found around it (not saved)
         // Power this tick, written by the grid tick only for the grid monitor and the panels to read (not saved).

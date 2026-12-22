@@ -26,7 +26,19 @@ namespace Autonomia
             }
         }
 
-        static string Dir => Path.Combine(Application.persistentDataPath, "mptest");
+        /// <summary>"-mpslot 1": a second pair of games beside the first (its own port, folder and world), 0 without it.</summary>
+        public static int Slot
+        {
+            get
+            {
+                var args = System.Environment.GetCommandLineArgs();
+                for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-mpslot" && int.TryParse(args[i + 1], out int n)) return Mathf.Clamp(n, 0, 9);
+                return 0;
+            }
+        }
+
+        static string WorldName => Slot == 0 ? "mptest-temp" : "mptest-temp" + Slot;
+        static string Dir => Path.Combine(Application.persistentDataPath, Slot == 0 ? "mptest" : "mptest" + Slot);
         static string HostFile => Path.Combine(Dir, "host.txt");
         static string DoneFile => Path.Combine(Dir, "client-done.txt");
 
@@ -174,8 +186,8 @@ namespace Autonomia
             if (File.Exists(LevelsFile)) File.Delete(LevelsFile);
             if (File.Exists(GridFile)) File.Delete(GridFile);
             if (File.Exists(Tier3File)) File.Delete(Tier3File);
-            foreach (var old in SaveSystem.List().Where(w => w.Name == "mptest-temp")) SaveSystem.Delete(old);
-            var info = SaveSystem.Create("mptest-temp", 4242);
+            foreach (var old in SaveSystem.List().Where(w => w.Name == WorldName)) SaveSystem.Delete(old);
+            var info = SaveSystem.Create(WorldName, 4242);
             gm.OpenWorld(info);
             yield return new WaitForSeconds(1f);
             Locate();
@@ -324,8 +336,29 @@ namespace Autonomia
 
         // ---- client -----------------------------------------------------------------------------------
 
+        /// <summary>Logs every change of the client's health with what was around, so a failed check can be traced.</summary>
+        IEnumerator LogHealth()
+        {
+            int hp = -1;
+            while (true)
+            {
+                if (gm.InGame && gm.Player.Health.Current != hp)
+                {
+                    int now = gm.Player.Health.Current;
+                    var at = gm.Player.transform.position;
+                    var near = WildAnimal.All.Where(a => a != null).Select(a => ("beast " + a.name, a.transform.position))
+                        .Concat(Goblin.All.Where(g => g != null).Select(g => ("goblin", g.transform.position)))
+                        .Where(m => Vector3.Distance(m.Item2, at) < 12f).Select(m => $"{m.Item1} {Vector3.Distance(m.Item2, at):0.0}");
+                    Debug.Log($"[MPTest] health {hp} -> {now} at {at}, hunger {gm.Player.Hunger.Current}, near: {string.Join(", ", near)}");
+                    hp = now;
+                }
+                yield return null;
+            }
+        }
+
         IEnumerator RunClient()
         {
+            StartCoroutine(LogHealth());
             yield return null;
             yield return Until(() => File.Exists(HostFile), 90f);   // the host writes it once a client is in
             yield return new WaitForSeconds(1f);
@@ -606,19 +639,25 @@ namespace Autonomia
             Select(inv, (ushort)ItemId.Berries);
             int berries = inv.CountOf((ushort)ItemId.Berries);
             yield return new WaitForSeconds(0.5f);   // the host learns what is in hand
-            for (int i = 0; i < 2; i++)
+            // Only the two the host put in the yard: wild pigs can live near it, too far apart to find each other.
+            bool InYard(Animal x) => x != null && x.Remote && x.Kind == AnimalKind.Pig && Vector3.Distance(x.transform.position, arenaCentre) < 20f;
+            var pigs = Animal.All.Where(InYard).OrderBy(x => Vector3.Distance(x.transform.position, arenaCentre)).Take(2).Select(x => x.NetId).ToArray();
+            Check(pigs.Length == 2, "client sees the two pigs of the yard (" + string.Join(", ", pigs) + ")");
+            int soundsBefore = NetStats.CountOf(Msg.Sound);
+            foreach (int id in pigs)
             {
-                var pig = Animal.All.Where(x => x != null && x.Remote && x.Kind == AnimalKind.Pig).OrderBy(x => x.NetId).Skip(i).FirstOrDefault();
-                if (pig == null) break;
+                var pig = Animal.All.FirstOrDefault(x => x != null && x.NetId == id);
+                if (pig == null) continue;
                 gm.Player.Teleport(pig.transform.position + new Vector3(1.2f, 0.01f, 0f));
                 yield return new WaitForSeconds(0.3f);
                 NetClient.SendAct(ActKind.FeedMob, new Vector3Int(pig.NetId, 0, 0), Vector3Int.zero, false);
                 yield return new WaitForSeconds(0.3f);
             }
-            bool Piglet() => Animal.All.Any(x => x != null && x.Remote && x.Kind == AnimalKind.Pig && x.transform.localScale.x < 0.9f);
+            bool Piglet() => Animal.All.Any(x => InYard(x) && x.transform.localScale.x < 0.9f);
             yield return Until(() => Piglet() && inv.CountOf((ushort)ItemId.Berries) == berries - 2, 10f);   // they may have to walk up to each other
             Check(Piglet(), "client fed two pigs and sees their baby");
             Check(berries >= 2 && inv.CountOf((ushort)ItemId.Berries) == berries - 2, $"feeding took two berries ({berries} -> {inv.CountOf((ushort)ItemId.Berries)})");
+            Check(NetStats.CountOf(Msg.Sound) >= soundsBefore + 2, $"client hears its own feeding ({NetStats.CountOf(Msg.Sound) - soundsBefore} sounds)");
             Select(inv, (ushort)ItemId.IronSword);
         }
 
@@ -682,6 +721,7 @@ namespace Autonomia
             gm.Player.Teleport(arenaCentre + new Vector3(0.5f, 0.01f, 0.5f));
             yield return new WaitForSeconds(1.5f);
             var start = gm.Player.transform.position;
+            Check(!gm.Dead, "client is alive when the bolts fly");   // a dead friend can't be hit or open anything
             File.WriteAllText(BoltsFile, "go");
             var seen = new Dictionary<int, (float closest, Vector3 last, float gone)>();
             var hurt = new List<float>();
@@ -736,6 +776,7 @@ namespace Autonomia
         {
             Vector3 from = c + BoltFrom;
             healthBeforeBolts = p.Health;
+            Debug.Log($"[MPTest] bolts: friend at {p.Position}, health {p.Health}, dead {p.Dead}, dev {p.DevMode}");
             Vector3 aim = p.Position + Vector3.up * 1.1f - from;
             aim += Vector3.up * aim.magnitude * 0.04f;
             Bolt.Fire(from, aim.normalized * 24f);
@@ -772,13 +813,15 @@ namespace Autonomia
             File.WriteAllText(WorkshopFile, "go");
             var m = Machines.Instance;
             int strikesBefore = AnvilView.Shown;
-            bool items = false, itemsMove = false, fluid = false, crank = false, anvil = false, rig = false, quarryWorks = false;
+            bool items = false, itemsMove = false, fluid = false, crank = false, anvil = false, rig = false, quarryWorks = false, hum = false;
             Vector3 firstItem = default;
             float crankStart = -1f;
             int quarryCursor = int.MinValue;
             float end = Time.realtimeSinceStartup + 20f;
-            while (Time.realtimeSinceStartup < end && !(itemsMove && fluid && crank && anvil && rig && quarryWorks))
+            while (Time.realtimeSinceStartup < end && !(itemsMove && fluid && crank && anvil && rig && quarryWorks && hum))
             {
+                var burner = m.Get(c + ItemGen);
+                if (burner != null && SoundManager.LoopFor(burner) >= 0) hum = true;
                 if (m.FirstPipeItem(out var pos))
                 {
                     if (!items) { items = true; firstItem = pos; }
@@ -805,6 +848,7 @@ namespace Autonomia
             }
             Check(itemsMove, "client sees items moving through the host's pipes" + (items ? "" : " (none seen)"));
             Check(fluid, "client sees the fluid pump run and water in its pipes and tank");
+            Check(hum, "client hears the generator hum");
             Check(crank, "client sees the crank turning");
             Check(anvil, "client sees the anvil being struck (" + (AnvilView.Shown - strikesBefore) + " strikes)");
             Check(rig, "client sees the quarry rig");

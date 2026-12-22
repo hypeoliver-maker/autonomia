@@ -49,6 +49,7 @@ namespace Autonomia
                 case BlockType.Refinery: return 0;   // the gasoline it made
                 case BlockType.Grinder:
                 case BlockType.Macerator:
+                case BlockType.IndustrialMacerator:
                 case BlockType.IngotSmasher: return 1;
                 case BlockType.AutoFarm:
                 case BlockType.IndustrialAutoFarm:

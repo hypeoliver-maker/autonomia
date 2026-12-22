@@ -20,7 +20,7 @@ namespace Autonomia
     /// is not set up for the project, hosting falls back to a direct IP address (same network, or a forwarded port 7777).
     ///
     /// The host owns the world (NetServer); a joined game shows it and sends requests (NetClient).
-    /// Testing two games on one computer: -mptest host and -mptest client (Net/MultiplayerTest.cs); -playerid name sets the id.
+    /// Testing two games on one computer: -mptest host and -mptest client (Net/MultiplayerTest.cs, -mpslot 1 for a second pair beside them); -playerid name sets the id.
     /// </summary>
     public sealed class NetSession : MonoBehaviour
     {

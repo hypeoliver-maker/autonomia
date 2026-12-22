@@ -404,6 +404,7 @@ namespace Autonomia.EditorTools
             bag.Add(ItemStack.Of(ItemId.WheatSeeds, 20)); bag.Add(ItemStack.Of(ItemId.BeetrootSeeds, 5));
             for (int i = 0; i < bag.Slots.Length; i++) if (Crops.IsSeed(bag.Slots[i].id)) bag.QuickMove(bag.Slots, i, e);
             Check(e.Slots[(int)CropKind.Wheat].count == 20 && e.Slots[0].count == 15, "shift click puts seeds into the right slots");
+            Check(Route("OutputStart", BlockType.IndustrialMacerator) == 1, "a pump takes the dust out of the industrial macerator too");
             Check(Route("OutputStart", BlockType.AutoFarm) == 5 && Route("OutputStart", BlockType.AdvancedAutoFarm) == 5, "a pump only sees the harvest, never the seeds");
             var seed = ItemStack.Of(ItemId.OnionSeeds);
             Check(Route("Input", e, seed) == (int)CropKind.Onion && Route("Room", e, seed) == FarmSettings.SeedReserve[0] && Route("Input", e, ItemStack.Of(ItemId.Onion)) == -1, "pipes can bring seeds, up to the reserve, and nothing else");

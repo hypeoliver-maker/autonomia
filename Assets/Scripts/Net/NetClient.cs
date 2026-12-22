@@ -60,9 +60,10 @@ namespace Autonomia
             Register(m, Msg.Pipes, r => { double t = r.ReadDouble(); SeeHostTime(t); Machines.Instance?.ApplyPipeChanges(t, r); });
             Register(m, Msg.Looks, r => { int n = r.ReadInt32(); Machines.Instance?.ApplyLooks(r, n); });
             Register(m, Msg.Levels, OnLevels);
+            Register(m, Msg.Sound, r => Sfx.PlayOwn((SfxId)r.ReadByte()));
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels };
+        static readonly string[] Names = { Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.Sound };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
@@ -205,6 +206,7 @@ namespace Autonomia
                     world.SetBlock(x, y, z, t);
                     // The host's game makes these sounds itself; here they follow the blocks (a few per message).
                     if (sounds >= 2) continue;
+                    if (t == BlockType.TilledSoil) { BlockInteraction.TillEffects(new Vector3Int(x, y, z)); sounds++; continue; }
                     var at = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
                     if (t == BlockType.Air && !BlockInfo.IsLiquid(was)) { Sfx.Break(was, at); sounds++; }
                     else if (was == BlockType.Air && !BlockInfo.IsLiquid(t)) { Sfx.Place(t, at); sounds++; }

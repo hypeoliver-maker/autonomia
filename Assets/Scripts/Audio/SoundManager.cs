@@ -411,8 +411,26 @@ namespace Autonomia
 
         // ---------------------------------------------------------------- machines
 
-        static int LoopFor(BlockEntity e)
+        /// <summary>Machines that hum while they work. The quarry and the fluid pump tell friends about it with their looks.</summary>
+        public static bool Hums(BlockType t)
         {
+            switch (t)
+            {
+                case BlockType.ClayKiln:
+                case BlockType.BlastFurnace:
+                case BlockType.Generator:
+                case BlockType.GasolineGenerator:
+                case BlockType.ElectricFurnace:
+                case BlockType.IndustrialElectricFurnace:
+                case BlockType.ItemPump: return true;
+                default: return Machines.IsAutoFarm(t);
+            }
+        }
+
+        /// <summary>The hum a machine makes now (SoundLib.LoopKind), or -1. On a joined friend's game the host says so (MachinesNet).</summary>
+        public static int LoopFor(BlockEntity e)
+        {
+            if (Net.IsClient && Hums(e.Type)) return e.Hum;
             switch (e.Type)
             {
                 case BlockType.ClayKiln:
@@ -557,13 +575,32 @@ namespace Autonomia
         public static void TreeFall(Vector3 pos) => M?.PlayIdAt(SfxId.TreeFall, pos, 1f);
         public static void Forge(Vector3 pos, bool finished) =>
             M?.PlayIdAt(SfxId.Forge,pos,finished ? .86f : .72f,finished ? 1.03f : .95f);
-        public static void Pickup() => M?.PlayId(SfxId.Pickup,.32f,Random.Range(.97f,1.03f));
+        public static void Pickup() => Own(SfxId.Pickup);
         public static void Click() => M?.PlayId(SfxId.Click,.27f);
-        public static void Eat() => M?.Eat();
-        public static void Drink() => M?.PlayId(SfxId.Drink, 0.6f);
+        public static void Eat() => Own(SfxId.Eat);
+        public static void Drink() => Own(SfxId.Drink);
         public static void Hurt() => M?.PlayId(SfxId.Hurt, 0.9f);
         public static void Death() => M?.PlayId(SfxId.Death, 1f);
-        public static void ToolBreak() => M?.PlayId(SfxId.ToolBreak, 0.9f);
+        public static void ToolBreak() => Own(SfxId.ToolBreak);
+
+        /// <summary>A sound only the player who did it hears. While the host acts for a friend, it goes to that friend.</summary>
+        static void Own(SfxId id)
+        {
+            var gm = GameManager.Instance;
+            if (gm != null && gm.ActingRemote) NetServer.Instance?.SendSound(gm.Acting, id);
+            else PlayOwn(id);
+        }
+
+        public static void PlayOwn(SfxId id)
+        {
+            switch (id)
+            {
+                case SfxId.Pickup: M?.PlayId(id, .32f, Random.Range(.97f, 1.03f)); break;
+                case SfxId.Eat: M?.Eat(); break;
+                case SfxId.Drink: M?.PlayId(id, 0.6f); break;
+                case SfxId.ToolBreak: M?.PlayId(id, 0.9f); break;
+            }
+        }
         public static void Craft() => M?.PlayId(SfxId.Craft, 0.6f);
         public static void GoblinHurt(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinHurt, pos, .55f);
         public static void GoblinDie(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinDie, pos, .72f);

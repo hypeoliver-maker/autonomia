@@ -51,12 +51,19 @@ namespace Autonomia
                 if (!world.SetBlock(ground.x, ground.y, ground.z, BlockType.TilledSoil)) return;
             }
             finally { world.EndBatch(); }
-            Vector3 top = ground + new Vector3(0.5f, 1f, 0.5f);
-            var fx = GetComponent<BreakEffects>();
-            if (fx != null) for (int i = 0; i < 6; i++) fx.SpawnChip(top + Random.insideUnitSphere * 0.25f, Random.insideUnitSphere * 1.1f + Vector3.up * 1.6f, BlockType.Dirt);
-            Sfx.Break(BlockType.Dirt, top);
+            TillEffects(ground);
             SwingTimer = 0.25f;
             if (!Dev && gm.Inventory.WearSelected(1)) ToolBroke(held);
+        }
+
+        /// <summary>Flying dirt and the sound of tilling (on a joined friend's game: when the tilled block arrives).</summary>
+        internal static void TillEffects(Vector3Int ground)
+        {
+            Vector3 top = ground + new Vector3(0.5f, 1f, 0.5f);
+            var player = GameManager.Instance?.Player;
+            var fx = player != null ? player.GetComponent<BreakEffects>() : null;
+            if (fx != null) for (int i = 0; i < 6; i++) fx.SpawnChip(top + Random.insideUnitSphere * 0.25f, Random.insideUnitSphere * 1.1f + Vector3.up * 1.6f, BlockType.Dirt);
+            Sfx.Break(BlockType.Dirt, top);
         }
 
         void PickCrop(VoxelWorld world, Vector3Int cell, BlockType crop)
