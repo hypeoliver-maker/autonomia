@@ -678,7 +678,7 @@ namespace Autonomia
         bool InOld(PlayerState p, int x, int z) { int k = LiquidSystem.ChunkKeyOf(x, z); return p.LevelChunks.Contains(k) && !chunksNew.Contains(k); }
         // ---- crossbow bolts -----------------------------------------------------------------------------
 
-        const int BoltsPerMessage = 24;
+        const int BoltsPerMessage = 23;   // 29 bytes each and 24 for an ended one: with both lists full it still fits one packet
 
         /// <summary>
         /// 20 times a second, each friend gets the bolts within 64 blocks of their own player (where, which way) and the ones
@@ -704,7 +704,7 @@ namespace Autonomia
                 {
                     w.Write(now);
                     w.Write((byte)boltLive.Count);
-                    foreach (var b in boltLive) { w.Write(b.NetId); w.Write(b.transform.position); w.Write(b.Velocity); }
+                    foreach (var b in boltLive) { w.Write(b.NetId); w.Write((byte)b.Kind); w.Write(b.transform.position); w.Write(b.Velocity); }
                     w.Write((byte)boltEnded.Count);
                     foreach (var e in boltEnded) { w.Write(e.id); w.Write(e.pos); w.Write(e.t); }
                 }, NetworkDelivery.UnreliableSequenced);
@@ -735,14 +735,14 @@ namespace Autonomia
         /// An enemy hit a friend: the host decides (half a second of safety after a hit, nothing in dev mode or when dead),
         /// takes the health off its own copy and tells their game, which shows the hit and the push back.
         /// </summary>
-        public bool HitPlayer(PlayerState p, int points, Vector3 from, float push)
+        public bool HitPlayer(PlayerState p, int points, Vector3 from, float push, float slow = 0f)
         {
             if (!p.Welcomed || p.Dead || p.DevMode || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
             points = Armor.Reduce(points, p.Equip);   // their worn armor; the friend's game gets the reduced hit
             p.Health = Mathf.Max(0, p.Health - points);
-            Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); });
+            Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); w.Write(slow); });
             return true;
         }
 
