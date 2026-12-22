@@ -19,6 +19,11 @@ namespace Autonomia
         public const KeyCode CrouchKey = KeyCode.LeftControl;
         const float Eps = 0.001f;
 
+        /// <summary>Test hook (FlightTest, MultiplayerTest): keys "pressed" by a script instead of the keyboard. Null in a real game.</summary>
+        public static System.Collections.Generic.HashSet<KeyCode> TestHeld, TestDown;
+        static bool Held(KeyCode k) => TestHeld != null ? TestHeld.Contains(k) : Input.GetKey(k);
+        static bool Down(KeyCode k) => TestDown != null ? TestDown.Contains(k) : Input.GetKeyDown(k);
+
         public Transform CameraPivot;
         public bool DevMode;
         public bool Frozen;
@@ -31,6 +36,10 @@ namespace Autonomia
         public PlayerHunger Hunger { get; private set; }
         public float Yaw { get => yaw; set => yaw = value; }
         public float Pitch => pitch;   // up/down look, for other players to see (Net/)
+
+        /// <summary>The jetpack is thrusting or the hoverpack is hovering this frame (the pack burns fuel or power; sent to the host in the pose).</summary>
+        public bool Thrusting { get; private set; }
+        bool hovering;   // hoverpack engaged: Space again in the air switches it on and off
 
         Vector3 velocity;
         float yaw, pitch;
@@ -64,7 +73,8 @@ namespace Autonomia
         void Update()
         {
             var world = VoxelWorld.Instance;
-            Crouching = !Frozen && world != null && Input.GetKey(CrouchKey);
+            Crouching = !Frozen && world != null && Held(CrouchKey);
+            Thrusting = false;
             if (Frozen || world == null) return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -79,21 +89,22 @@ namespace Autonomia
                 CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
             }
 
-            float fwd = (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f);
-            float right = (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f);
+            float fwd = (Held(KeyCode.W) ? 1f : 0f) - (Held(KeyCode.S) ? 1f : 0f);
+            float right = (Held(KeyCode.D) ? 1f : 0f) - (Held(KeyCode.A) ? 1f : 0f);
             Vector3 wish = transform.forward * fwd + transform.right * right;
             if (wish.sqrMagnitude > 1f) wish.Normalize();
-            bool sprint = Input.GetKey(KeyCode.LeftShift) && !(Crouching && !DevMode);
+            bool sprint = Held(KeyCode.LeftShift) && !(Crouching && !DevMode);
 
             if (DevMode)
             {
                 float speed = sprint ? 40f : 12f;
-                float up = (Input.GetKey(KeyCode.Space) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f);
+                float up = (Held(KeyCode.Space) ? 1f : 0f) - (Held(KeyCode.LeftControl) ? 1f : 0f);
                 velocity = wish * speed + Vector3.up * (up * speed * 0.7f);
             }
             else
             {
                 float speed = Crouching ? CrouchSpeed : sprint ? 6.5f : 4.5f;
+                float keepX = velocity.x, keepZ = velocity.z;   // the jetpack keeps its sideways speed
                 var liquid = LiquidAt(world, transform.position);
                 var kind = LiquidSettings.For(liquid);   // Liquids/LiquidSettings.cs: water, oil, lava
                 if (kind != null) speed *= kind.PlayerSpeed;
@@ -102,22 +113,24 @@ namespace Autonomia
                 push = Vector3.MoveTowards(push, Vector3.zero, 20f * dt);
                 if (liquid != BlockType.Air)
                 {
+                    hovering = false;
                     // Swimming: sink slowly, Space swims up.
                     velocity.y = Mathf.Max(velocity.y - 9f * dt, -2.5f);
-                    if (Input.GetKey(KeyCode.Space)) velocity.y = liquid == BlockType.Water ? 3.2f : 1.5f; // lava and oil are thick
+                    if (Held(KeyCode.Space)) velocity.y = liquid == BlockType.Water ? 3.2f : 1.5f; // lava and oil are thick
                     fallStartY = transform.position.y; // water breaks a fall
                 }
                 else
                 {
                     velocity.y = Mathf.Max(velocity.y - 28f * dt, -60f);
-                    if (grounded && Input.GetKey(KeyCode.Space)) velocity.y = 8.6f;
+                    if (grounded && Held(KeyCode.Space)) velocity.y = 8.6f;
+                    FlyWithPack(dt, wish, speed, keepX, keepZ);
                 }
                 float burn = kind != null ? kind.PlayerDamagePerSecond : 0f;
                 if (InFire(world, transform.position)) burn = Mathf.Max(burn, LiquidSettings.FireDamagePerSecond);
                 if (burn > 0f)
                 {
                     lavaTimer -= dt;
-                    if (lavaTimer <= 0f) { lavaTimer = 1f / burn; Health.Damage(1); } // lava: a heart per second
+                    if (lavaTimer <= 0f) { lavaTimer = 1f / burn; Health.Damage(1, true); } // lava: a heart per second
                 }
             }
 
@@ -127,10 +140,45 @@ namespace Autonomia
             HandleFallDamage();
         }
 
+        /// <summary>
+        /// Back pack flight (Items/Packs.cs, numbers in PackSettings). Jetpack: hold Space in the air to thrust, and the sideways speed carries
+        /// on (momentum), so you have to steer. Hoverpack: press Space again in the air to hang still (it keeps you up), Space climbs, Left Ctrl
+        /// sinks, and the sideways walking is as easy as on the ground; press Space again or land to switch it off.
+        /// </summary>
+        void FlyWithPack(float dt, Vector3 wish, float speed, float keepX, float keepZ)
+        {
+            var local = GameManager.Instance != null ? GameManager.Instance.Local : null;
+            if (local == null) return;
+            var kind = Packs.KindOf(local.Equip[(int)EquipSlot.Pack]);
+            if (kind != PackKind.Hoverpack) hovering = false;
+            if (kind == PackKind.Jetpack && !grounded)
+            {
+                // Momentum: the sideways speed can only change slowly while you are in the air with the jetpack on.
+                float top = speed * PackSettings.JetpackSpeedFactor;
+                velocity.x = Mathf.MoveTowards(keepX, wish.x * top, PackSettings.JetpackAirControl * dt) + push.x;
+                velocity.z = Mathf.MoveTowards(keepZ, wish.z * top, PackSettings.JetpackAirControl * dt) + push.z;
+                if (Held(KeyCode.Space) && Packs.CanFly(local))
+                {
+                    velocity.y = Mathf.Min(velocity.y + PackSettings.JetpackThrust * dt, PackSettings.JetpackMaxClimb);
+                    Thrusting = true;
+                }
+            }
+            else if (kind == PackKind.Hoverpack)
+            {
+                if (grounded || !Packs.CanFly(local)) hovering = false;
+                else if (Down(KeyCode.Space)) hovering = !hovering;
+                if (hovering)
+                {
+                    velocity.y = (Held(KeyCode.Space) ? PackSettings.HoverpackClimb : 0f) - (Held(CrouchKey) ? PackSettings.HoverpackDescend : 0f);
+                    Thrusting = true;
+                }
+            }
+        }
+
         void HandleFallDamage()
         {
             float y = transform.position.y;
-            if (DevMode)
+            if (DevMode || Thrusting)   // creative flight, or the pack is holding you up: the fall starts from here
             {
                 fallStartY = y;
                 wasGrounded = false;
@@ -143,7 +191,7 @@ namespace Autonomia
             else if (!wasGrounded)
             {
                 float dist = fallStartY - y;
-                if (dist > 3f) Health.Damage(Mathf.FloorToInt(dist - 3f));
+                if (dist > 3f) Health.Damage(Mathf.FloorToInt(dist - 3f), true);
             }
             wasGrounded = grounded;
         }

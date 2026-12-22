@@ -124,7 +124,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var me = gm.Local;
             w.Write(me.Position); w.Write(me.Yaw); w.Write(me.Pitch);
-            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0)));
+            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0)));
             w.Write((byte)Mathf.Clamp(me.Health, 0, 255));
             w.Write((byte)Mathf.Clamp(me.Hunger, 0, 255));
             w.Write((byte)gm.Local.Inventory.Selected);
@@ -245,6 +245,7 @@ namespace Autonomia
             r.ReadStacksInto(me.Grid2);
             r.ReadStacksInto(me.Grid3);
             r.ReadStacksInto(me.Grid4);
+            r.ReadStacksInto(me.Equip);
         }
 
         void OnPoses(BinaryReader r)
@@ -259,10 +260,13 @@ namespace Autonomia
                 var pos = r.ReadVector3();
                 float yaw = r.ReadSingle(), pitch = r.ReadSingle();
                 byte flags = r.ReadByte();
+                var worn = new ushort[Armor.SlotCount];
+                for (int e = 0; e < worn.Length; e++) worn[e] = r.ReadUInt16();
                 if (key == nm.LocalClientId) continue;
                 seenThisPose.Add(key);
                 if (!avatars.TryGetValue(key, out var a) || a == null) avatars[key] = a = RemoteAvatar.Create(name, id);
                 a.Set(pos, yaw, pitch, (flags & 1) != 0, (flags & 4) != 0);
+                a.Equip = worn;
             }
             List<ulong> gone = null;
             foreach (var k in avatars.Keys) if (!seenThisPose.Contains(k)) (gone ??= new List<ulong>()).Add(k);

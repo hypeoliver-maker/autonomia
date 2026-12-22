@@ -21,6 +21,8 @@ namespace Autonomia
         public readonly ItemStack[] Grid2 = new ItemStack[4];   // inventory crafting grid
         public readonly ItemStack[] Grid3 = new ItemStack[9];   // crafting table grid
         public readonly ItemStack[] Grid4 = new ItemStack[16];  // 4x4 crafting table grid (industrial tier 2)
+        /// <summary>What is worn, one stack per EquipSlot (head, torso, legs and feet, back pack, wristwatch). See Items/Armor.cs.</summary>
+        public readonly ItemStack[] Equip = new ItemStack[Armor.SlotCount];
 
         public UiScreen Screen;
         public Vector3Int OpenEntity;     // the block entity whose panel is open (Screen == Machine)
@@ -29,6 +31,9 @@ namespace Autonomia
         public Vector3 Position;
         public float Yaw, Pitch;
         public bool Crouching, DevMode;
+        /// <summary>The jetpack or hoverpack is thrusting (the local controller, or a friend's pose). Items/Packs.cs burns fuel and power for it.</summary>
+        public bool Thrusting;
+        public float PackClock, ThrustTime;   // host side: time since the pack was last charged, and thrust time in that window
         public int Health = PlayerHealth.Max, Hunger = PlayerHunger.Max;
         public DrillMode Drill;
         public bool Dead;
@@ -79,6 +84,7 @@ namespace Autonomia
                 foreach (var s in Grid2) h = h * 31 + Hash(s);
                 foreach (var s in Grid3) h = h * 31 + Hash(s);
                 foreach (var s in Grid4) h = h * 31 + Hash(s);
+                foreach (var s in Equip) h = h * 31 + Hash(s);
                 return h;
             }
         }
@@ -98,5 +104,6 @@ namespace Autonomia
         public int health, hunger, selected;
         public bool dev;
         public ItemStack[] items;
+        public ItemStack[] equip;   // worn gear (older saves: null)
     }
 }

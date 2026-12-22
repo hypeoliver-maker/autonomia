@@ -90,6 +90,7 @@ namespace Autonomia
                 p.Hunger = saved.hunger;
                 p.DevMode = saved.dev;
                 saved.items.CopyTo(p.Inventory.Slots, 0);
+                if (saved.equip != null && saved.equip.Length == Armor.SlotCount) saved.equip.CopyTo(p.Equip, 0);
                 p.Inventory.Selected = Mathf.Clamp(saved.selected, 0, Inventory.HotbarSize - 1);
             }
             else
@@ -135,6 +136,7 @@ namespace Autonomia
             s.health = p.Health; s.hunger = p.Hunger; s.dev = p.DevMode;
             s.selected = p.Inventory.Selected;
             s.items = (ItemStack[])p.Inventory.Slots.Clone();
+            s.equip = (ItemStack[])p.Equip.Clone();
         }
 
         /// <summary>Saving while friends are connected: their current state goes into the save too.</summary>
@@ -150,6 +152,7 @@ namespace Autonomia
             d.x = p.Position.x; d.y = p.Position.y; d.z = p.Position.z; d.yaw = p.Yaw;
             d.health = p.Health; d.hunger = p.Hunger; d.dev = p.DevMode; d.selected = p.Inventory.Selected;
             d.items = (ItemStack[])p.Inventory.Slots.Clone();
+            d.equip = (ItemStack[])p.Equip.Clone();
             d.edits = gm.World.ExportEdits();
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
@@ -194,6 +197,7 @@ namespace Autonomia
             p.Pitch = r.ReadSingle();
             byte flags = r.ReadByte();
             p.Crouching = (flags & 1) != 0;
+            p.Thrusting = (flags & 8) != 0;
             p.DevMode = (flags & 2) != 0;
             p.Dead = (flags & 4) != 0;
             p.Health = r.ReadByte();
@@ -275,6 +279,7 @@ namespace Autonomia
                 w.WriteStacks(p.Grid2);
                 w.WriteStacks(p.Grid3);
                 w.WriteStacks(p.Grid4);
+                w.WriteStacks(p.Equip);
             });
         }
 
@@ -349,6 +354,7 @@ namespace Autonomia
             FlushBlocks();
             FlushLevels();   // after the blocks: a friend's game gives the new liquid blocks their levels
 
+            foreach (var p in players.Values) if (p.Welcomed) Packs.Tick(p, dt);   // their jetpack, hoverpack and battery pack
             foreach (var p in players.Values)
                 if (p.Welcomed && p.StateHash() != p.SentHash) SendInv(p);   // picked something up, a crafting result...
 
@@ -730,6 +736,7 @@ namespace Autonomia
             if (!p.Welcomed || p.Dead || p.DevMode || points <= 0 || p.Health <= 0) return false;
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
+            points = Armor.Reduce(points, p.Equip);   // their worn armor; the friend's game gets the reduced hit
             p.Health = Mathf.Max(0, p.Health - points);
             Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); });
             return true;
@@ -796,6 +803,7 @@ namespace Autonomia
             w.Write(key); w.Write(name ?? ""); w.Write(id ?? "");
             w.Write(p.Position); w.Write(p.Yaw); w.Write(p.Pitch);
             w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0)));
+            foreach (var worn in Armor.Ids(p.Equip)) w.Write(worn);   // what they wear: every game shows it on the character screen
         }
 
         void SendClock()

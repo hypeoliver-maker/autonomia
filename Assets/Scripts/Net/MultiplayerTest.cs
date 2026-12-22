@@ -66,6 +66,47 @@ namespace Autonomia
                    beam.GetPosition(0) == foot && beam.GetPosition(1) == foot + Vector3.up * 64;
         }
 
+        /// <summary>Armor over the network: the client wears two items through the host, the host's hit is reduced by them, and each side sees what the other wears.</summary>
+        IEnumerator ClientArmor(Inventory inv)
+        {
+            var me = gm.Local;
+            ushort helmet = (ushort)ItemId.PlatinumHelmet, watch = (ushort)ItemId.Wristwatch, chest = (ushort)ItemId.KelvarChestplate;
+            int Find(ushort id) { for (int i = 0; i < inv.Slots.Length; i++) if (inv.Slots[i].id == id) return i; return -1; }
+            yield return Until(() => Find(helmet) >= 0 && Find(watch) >= 0, 10f);
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Bag, Index = Find(helmet) });
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Bag, Index = Find(watch) });
+            yield return Until(() => me.Equip[(int)EquipSlot.Head].id == helmet && me.Equip[(int)EquipSlot.Watch].id == watch && !NetClient.Instance.Pending, 8f);
+            yield return new WaitForSeconds(0.6f);   // the host's answer must keep it
+            Check(me.Equip[(int)EquipSlot.Head].id == helmet && me.Equip[(int)EquipSlot.Watch].id == watch && inv.CountOf(helmet) == 0 && inv.CountOf(watch) == 0,
+                "client wore a helmet and a wristwatch (shift-click, kept by the host)");
+
+            int expected = PlayerHealth.Max - Armor.Reduce(12, me.Equip);
+            yield return Until(() => gm.Player.Health.Current < PlayerHealth.Max, 8f);
+            Check(gm.Player.Health.Current == expected && expected > PlayerHealth.Max - 12, "the hit of 12 that reached the client was reduced by its armor (health " + gm.Player.Health.Current + ", expected " + expected + ")");
+            gm.Player.Health.Heal(PlayerHealth.Max);
+
+            yield return Until(() => NetClient.Instance.Avatars.Any(a => a != null && a.Equip[(int)EquipSlot.Torso] == chest), 5f);
+            Check(NetClient.Instance.Avatars.Any(a => a != null && a.Equip[(int)EquipSlot.Torso] == chest), "client sees that the host wears a Kelvar chestplate");
+            Check(ContainerUI.OtherPlayers().Any(o => o.ids[(int)EquipSlot.Torso] == chest), "the client's character screen lists the host's chestplate");
+
+            // Jetpack over the network: worn and filled through the host, then the host burns the fuel for the thrust the pose reports.
+            ushort jet = (ushort)ItemId.Jetpack, gasoline = (ushort)ItemId.Gasoline;
+            int back = (int)EquipSlot.Pack;
+            yield return Until(() => Find(jet) >= 0 && Find(gasoline) >= 0, 8f);
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Bag, Index = Find(jet) });
+            yield return Until(() => me.Equip[back].id == jet && !NetClient.Instance.Pending, 8f);
+            ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Bag, Index = Find(gasoline) });
+            yield return Until(() => Packs.FuelSeconds(me.Equip[back]) > 39f && !NetClient.Instance.Pending, 8f);
+            Check(me.Equip[back].id == jet && Packs.FuelSeconds(me.Equip[back]) >= PackSettings.JetpackFuelSeconds - 0.01f, "client wore a jetpack and filled it with gasoline (through the host): " + Packs.FuelSeconds(me.Equip[back]) + " s of fuel");
+            gm.Player.Teleport(gm.Player.transform.position + Vector3.up * 40f);
+            PlayerController.TestHeld = new System.Collections.Generic.HashSet<KeyCode> { KeyCode.Space };
+            yield return new WaitForSeconds(1.5f);
+            PlayerController.TestHeld = null;
+            yield return Until(() => Packs.FuelSeconds(me.Equip[back]) < 39f, 4f);
+            float left = Packs.FuelSeconds(me.Equip[back]);
+            Check(left < 39f && left > 36f, "the host burnt the client's jetpack fuel for its thrust (" + left.ToString("0.0") + " s left of 40)");
+        }
+
         IEnumerator ClientBeacon(Inventory inv)
         {
             Select(inv, (ushort)BlockType.Beacon);
@@ -225,6 +266,12 @@ namespace Autonomia
             friend.Inventory.Add(BlockType.Log, 2);
             friend.Inventory.Add(ItemId.Coal, 2);
             friend.Inventory.Add(BlockType.Beacon, 2);
+            friend.Inventory.Add(ItemId.PlatinumHelmet, 1);   // armor: the client wears these, the host wears a chestplate
+            friend.Inventory.Add(ItemId.Wristwatch, 1);
+            friend.Inventory.Add(ItemId.Jetpack, 1);      // the client fills it with gasoline and flies: the host burns the fuel
+            friend.Inventory.Add(ItemId.Gasoline, 4);
+            gm.Local.Equip[(int)EquipSlot.Torso] = ItemStack.Of((ushort)ItemId.KelvarChestplate, 1);
+            bool armorHit = false;
             int beamStage = 0;
             bool cleared = false;
             friend.Inventory.Add(ItemId.ExplosiveCharge, 2);
@@ -273,6 +320,17 @@ namespace Autonomia
                 var kiln = Machines.Instance.Get(Kiln);
                 if (!sawKilnRun && kiln != null && (kiln.Progress > 0f || !kiln.Slots[2].IsEmpty)) { sawKilnRun = true; Pass("the host's kiln smelts the client's log"); }
                 HostFight(p);
+                if (!armorHit && p != null && p.Equip[(int)EquipSlot.Head].id == (ushort)ItemId.PlatinumHelmet && p.Equip[(int)EquipSlot.Watch].id == (ushort)ItemId.Wristwatch)
+                {
+                    armorHit = true;
+                    Pass("host sees what the client wears (titanium-platinum helmet, wristwatch)");
+                    Check(ContainerUI.OtherPlayers().Any(o => o.ids[(int)EquipSlot.Head] == (ushort)ItemId.PlatinumHelmet), "the host's character screen lists the client's helmet");
+                    int before = p.Health;
+                    p.LastHurt = -10f;
+                    NetServer.Instance.HitPlayer(p, 12, p.Position + Vector3.right, 0f);   // an enemy hit of 12 half-hearts
+                    Check(before - p.Health == Armor.Reduce(12, p.Equip) && Armor.Reduce(12, p.Equip) < 12, "the host took the client's worn armor off a hit of 12 (" + before + " -> " + p.Health + ")");
+                    p.Health = PlayerHealth.Max;   // the goblin fight below does its own measuring
+                }
                 if (beamStage < 3 && Beam(Beacon, beamStage != 1))
                 {
                     Pass("host beacon line on = " + (beamStage != 1) + " at " + Beacon);
@@ -304,6 +362,7 @@ namespace Autonomia
             if (!sawKilnRun) Fail("the host's kiln smelts the client's log");
             if (!sawLeave) Fail("host kept the client's inventory when it left");
             if (!sawRejoin) Fail("client rejoined");
+            if (!armorHit) Fail("host sees what the client wears");
             if (!arena) Fail("host built a yard with a goblin and a chicken next to the far client");
             if (!sawHunt) Fail("the host's goblin goes after the client, the nearest player");
             if (!sawHurt) Fail("the host took health off the client");
@@ -387,6 +446,8 @@ namespace Autonomia
             var inv = gm.Local.Inventory;
             yield return Until(() => inv.CountOf((ushort)BlockType.Planks) == 10, 10f);
             Check(inv.CountOf((ushort)BlockType.Planks) == 10, "client got items from the host");
+
+            yield return ClientArmor(inv);
 
             // Move.
             gm.Player.Teleport(new Vector3(S.x + 0.5f, L + 0.01f, S.z - 1.5f));

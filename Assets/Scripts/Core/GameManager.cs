@@ -126,6 +126,8 @@ namespace Autonomia
             gameObject.AddComponent<AnimalSpawner>();   // goats, pigs, deer and foxes (Assets/Scripts/Animals/)
             gameObject.AddComponent<AnimalFarm>();      // your own goats, pigs and chickens: feeding, babies, saving
             gameObject.AddComponent<CombatHud>();
+            if (ArmorShot.Requested) gameObject.AddComponent<ArmorShot>();   // screenshots of the character screen (-armorshot)
+            if (FlightTest.Requested) gameObject.AddComponent<FlightTest>();   // jetpack and hoverpack check (-flighttest)
             if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();   // automatic check of the built game (-smoketest)
             if (MultiplayerTest.Mode != null) gameObject.AddComponent<MultiplayerTest>();   // two-game multiplayer check (-mptest host / client)
             gameObject.AddComponent<Machines>();   // crates, kilns, generators, furnaces, batteries, solar (Assets/Scripts/Machines/)
@@ -183,6 +185,7 @@ namespace Autonomia
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.Import(d.liquidLevels, d.liquidQueue);
             MapSystem.Instance?.Load(d);
             Inventory.Clear();
+            System.Array.Clear(Local.Equip, 0, Local.Equip.Length);   // what is worn comes from the save below
             if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
             {
                 Player.Teleport(SafePosition(new Vector3(d.x, d.y, d.z)));
@@ -192,6 +195,7 @@ namespace Autonomia
                 Player.Health.SetCurrent(d.health);
                 Player.Hunger.Set(d.hunger);
                 d.items.CopyTo(Inventory.Slots, 0);
+                if (d.equip != null && d.equip.Length == Armor.SlotCount) d.equip.CopyTo(Local.Equip, 0);
                 Inventory.Migrate();   // old saves: block-only slots, and the recipe book goes in slot 0
                 Inventory.Selected = Mathf.Clamp(d.selected, 0, Inventory.HotbarSize - 1);
             }
@@ -432,6 +436,8 @@ namespace Autonomia
             Local.Hunger = Player.Hunger.Current;
             Local.Drill = DrillModes.Current;
             Local.Dead = Dead;
+            Local.Thrusting = Player.Thrusting;
+            if (Net.IsAuthority && InGame) Packs.Tick(Local, Time.deltaTime);   // a joined game's host does this for it
             if (Net.IsAuthority && (!Paused || Net.Online)) SharedClock.Seconds += Time.deltaTime;   // a paused host keeps the world going for friends
         }
 

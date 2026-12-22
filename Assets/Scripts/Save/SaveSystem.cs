@@ -16,6 +16,7 @@ namespace Autonomia
         public int health, hunger, selected;
         public bool dev;
         public ItemStack[] items;
+        public ItemStack[] equip;      // what is worn (head, torso, legs and feet, back pack, wristwatch); null in older saves
         public List<int> sites, defeatedGuards;
         public List<GuardRoster> guardRosters;   // one fixed crew per generated site, including cleared sites
         public List<int> dungeonSites;     // chunks holding a fort, ship crash, mineshaft or hideout (Structures/DungeonSites)
@@ -170,6 +171,7 @@ namespace Autonomia
             d.health = p.Health.Current; d.hunger = p.Hunger.Current;
             d.selected = gm.Inventory.Selected; d.dev = p.DevMode;
             d.items = (ItemStack[])gm.Inventory.Slots.Clone();
+            d.equip = (ItemStack[])gm.Local.Equip.Clone();
             d.edits = gm.World.ExportEdits();
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;

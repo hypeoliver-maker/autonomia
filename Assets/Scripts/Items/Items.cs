@@ -100,6 +100,35 @@ namespace Autonomia
         OilCanister,       // retired: the first version of the charge used it. Kept so saved worlds load; nothing makes or uses it now
         ExplosiveCharge,   // gasoline in a machine casing: right click it against Voltite to blow that block free
         VoltiteDrill,      // tier 3 drill: mines the hard stone layer
+        // Armor (Items/Armor.cs): 7 tiers of helmet, chestplate and greaves in this order. Keep the 21 together and in order.
+        // GoldCoil + 5 .. + 8 are the tier 3 items of the live game (Voltite, OilCanister, ExplosiveCharge, VoltiteDrill): saved worlds already hold them.
+        IronHelmet = GoldCoil + 9,
+        IronChestplate,
+        IronGreaves,
+        RubyHelmet,
+        RubyChestplate,
+        RubyGreaves,
+        RefinedHelmet,
+        RefinedChestplate,
+        RefinedGreaves,
+        SapphireHelmet,
+        SapphireChestplate,
+        SapphireGreaves,
+        KelvarHelmet,
+        KelvarChestplate,
+        KelvarGreaves,
+        AdvancedKelvarHelmet,
+        AdvancedKelvarChestplate,
+        AdvancedKelvarGreaves,
+        PlatinumHelmet,
+        PlatinumChestplate,
+        PlatinumGreaves,
+        HeavyCompressedCarbon, // 4 thin carbon plating pressed together: what Kelvar armor is made of
+        TitaniumPlatinumPlate, // placeholder material for the endgame armor (no platinum or titanium ore yet)
+        Jetpack,           // back slot (Items/Packs.cs)
+        BatteryPack,       // back slot (Items/Packs.cs)
+        Hoverpack,         // back slot (Items/Packs.cs)
+        Wristwatch,        // wrist slot (Items/Packs.cs)
         RawFish = 368,    // 341-367 reserved for armor and equipment
         CookedFish,
         NickelIngot = 370,
@@ -215,7 +244,7 @@ namespace Autonomia
                 case ItemId.OilCanister: return "Oil canister (old)";
                 case ItemId.ExplosiveCharge: return "Explosive charge";
                 case ItemId.VoltiteDrill: return "Voltite drill";
-                default: return Crops.IsSeed(id) ? Crops.SeedName(Crops.KindOf(id)) : ((ItemId)id).ToString();
+                default: return Crops.IsSeed(id) ? Crops.SeedName(Crops.KindOf(id)) : Armor.NameOf(id) ?? ((ItemId)id).ToString();
             }
         }
 
@@ -390,7 +419,7 @@ namespace Autonomia
                 case ItemId.Hoe: return new Color(0.35f, 0.35f, 0.40f);
                 default:
                     if (Crops.IsSeed(id)) return Color.Lerp(Crops.Colour(Crops.KindOf(id)), new Color(0.55f, 0.42f, 0.25f), 0.5f);
-                    return Crops.IsProduce(id) ? Crops.Colour(Crops.KindOf(id)) : Color.magenta;
+                    return Crops.IsProduce(id) ? Crops.Colour(Crops.KindOf(id)) : Armor.ColourOf(id) ?? Color.magenta;
             }
         }
 
@@ -490,6 +519,8 @@ namespace Autonomia
         /// <summary>Two letters drawn on the icon so items with similar colours can be told apart.</summary>
         public static string Code(ushort id)
         {
+            var worn = Armor.CodeOf(id);
+            if (worn != null) return worn;
             switch ((ItemId)id)
             {
                 case ItemId.RecipeBook: return "Bk";
@@ -597,7 +628,7 @@ namespace Autonomia
             return "";
         }
 
-        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.RecipeBook || id == (ushort)ItemId.LanternHelmet ? 1 : MaxStack;
+        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.RecipeBook || id == (ushort)ItemId.LanternHelmet || Armor.IsEquipment(id) ? 1 : MaxStack;
 
         // ---- tools ------------------------------------------------------------------------------
 
@@ -644,7 +675,7 @@ namespace Autonomia
         }
 
         public static int CapacityWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 :
-                                                   id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCapacityWh : 0;
+                                                   id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCapacityWh : Packs.CapacityWh(id);
         public static int MiningCostWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 :
                                                      id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCostWh : 0;
         public static bool IsPoweredTool(ushort id) => CapacityWh(id) > 0;

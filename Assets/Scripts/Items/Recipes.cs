@@ -39,6 +39,14 @@ namespace Autonomia
         static ushort I(ItemId id) => (ushort)id;
         static ushort B(BlockType b) => (ushort)b;
 
+        /// <summary>One tier of armor from one material: helmet (5), chestplate (8) and greaves (7), the usual shapes.</summary>
+        static void ArmorSet(int recipeTier, int armorTier, ushort material)
+        {
+            Shaped(recipeTier, I(Armor.Piece(armorTier, EquipSlot.Head)), 1, new[] { "MMM", "M.M" }, 'M', material);
+            Shaped(recipeTier, I(Armor.Piece(armorTier, EquipSlot.Torso)), 1, new[] { "M.M", "MMM", "MMM" }, 'M', material);
+            Shaped(recipeTier, I(Armor.Piece(armorTier, EquipSlot.Legs)), 1, new[] { "MMM", "M.M", "M.M" }, 'M', material);
+        }
+
         static void Shaped(int tier, ushort output, int count, string[] pattern, params object[] key)
         {
             var k = new Dictionary<char, ushort>();
@@ -281,6 +289,35 @@ namespace Autonomia
             Shaped(3, B(BlockType.AdvancedAutoFarm), 1, new[] { "GAG", "DXD", "VCV" },
                 'G', I(ItemId.GoldPlate), 'A', I(ItemId.AdvancedIndustrialCircuit), 'D', I(ItemId.DenseGoldCable), 'X', B(BlockType.IndustrialAutoFarm),
                 'V', I(ItemId.Voltite), 'C', I(ItemId.CarbonSupportCasing));
+
+            // ---- armor (Items/Armor.cs, defence numbers in ArmorSettings; the recipes are mine and easy to change) ----
+            // Iron, Ruby, Refined, Sapphire and Kelvar: the usual helmet, chestplate and greaves shapes from that tier's material.
+            // Advanced Kelvar and Titanium-platinum are upgrades: the piece of the tier before, with 4 plates of each of two materials.
+            ArmorSet(1, 0, I(ItemId.IronIngot));
+            ArmorSet(1, 1, I(ItemId.Ruby));
+            ArmorSet(1, 2, I(ItemId.RefinedIronPlate));
+            ArmorSet(1, 3, I(ItemId.Sapphire));
+            ArmorSet(2, 4, I(ItemId.HeavyCompressedCarbon));
+            for (int p = 0; p < Armor.PiecesPerTier; p++)
+            {
+                // Advanced Kelvar: the Kelvar piece in the middle, bauxite plates in the corners, gold plates on the edges.
+                Shaped(2, I(Armor.Piece(5, (EquipSlot)p)), 1, new[] { "BGB", "GKG", "BGB" },
+                    'B', I(ItemId.BauxitePlate), 'G', I(ItemId.GoldPlate), 'K', I(Armor.Piece(4, (EquipSlot)p)));
+                // Titanium-platinum: the Advanced Kelvar piece in the middle with 4 plates around it.
+                Shaped(2, I(Armor.Piece(6, (EquipSlot)p)), 1, new[] { ".P.", "PKP", ".P." },
+                    'P', I(ItemId.TitaniumPlatinumPlate), 'K', I(Armor.Piece(5, (EquipSlot)p)));
+            }
+            // Heavy compressed carbon: 4 thin carbon plating pressed together (2 x 2, so it can be made by hand).
+            Shaped(2, I(ItemId.HeavyCompressedCarbon), 1, new[] { "TT", "TT" }, 'T', I(ItemId.ThinCarbonPlating));
+            // Titanium-infused platinum plate: there is no platinum or titanium ore yet, so a placeholder from gold and bauxite plates and a sapphire.
+            Shaped(2, I(ItemId.TitaniumPlatinumPlate), 2, new[] { "GBG", "BSB", "GBG" },
+                'G', I(ItemId.GoldPlate), 'B', I(ItemId.BauxitePlate), 'S', I(ItemId.Sapphire));
+            // Back slot and wrist slot items (placeholders: they can be worn but do nothing yet).
+            Shaped(2, I(ItemId.Jetpack), 1, new[] { "PGP", "PCP", "P.P" }, 'P', I(ItemId.RefinedIronPlate), 'G', B(BlockType.Generator), 'C', I(ItemId.ElectronicCircuit));
+            // Battery pack: a tier 1 battery box in an iron frame (it holds what the box holds and recharges your drill while worn).
+            Shaped(2, I(ItemId.BatteryPack), 1, new[] { "PPP", "PBP", "P.P" }, 'P', I(ItemId.IronPlate), 'B', B(BlockType.BatteryBox));
+            Shaped(2, I(ItemId.Hoverpack), 1, new[] { "GEG", "EJE", "GEG" }, 'G', I(ItemId.GoldPlate), 'E', I(ItemId.IndustrialCircuit), 'J', I(ItemId.Jetpack));
+            Shaped(2, I(ItemId.Wristwatch), 1, new[] { ".R.", "PCP", ".R." }, 'R', I(ItemId.Rubber), 'P', I(ItemId.IronPlate), 'C', I(ItemId.ElectronicCircuit));
 
             // ---- smelting (clay kiln and electric furnace) ----
             // Every dust smelts into its ingot (coal dust has no ingot). Same heat as the ore; refined iron costs more.
