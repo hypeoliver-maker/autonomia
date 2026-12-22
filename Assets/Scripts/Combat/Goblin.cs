@@ -4,23 +4,25 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>Saved in structure blueprints and sent to joined games as a number: only ever add at the end.</summary>
-    public enum GoblinKind { Warrior, Crossbowman, Bomber, Elite }
+    public enum GoblinKind { Warrior, Crossbowman, Bomber, Elite, Wizard }
 
     /// <summary>
-    /// A goblin: green, about the player's size, blocky like everything else. Four kinds; how each one fights is in
-    /// GoblinBrains.cs (its numbers are in the brain's Settings):
+    /// A goblin: green, about the player's size, blocky like everything else. Five kinds; how each one looks is in GoblinLook.cs,
+    /// how it fights in GoblinBrains.cs and GoblinWizard.cs (its numbers are in the brain's Settings).
     /// How hard and how fast each one hits is in CombatSettings.cs. Every blow has a wind-up you can see, and lands only if
     /// you are still in reach when it ends.
-    /// - Warrior (spearman): spear and iron helmet. Chases you and thrusts, quickly. Below a third of
+    /// - Warrior (spearman): a spear and no shirt. Chases you and thrusts, quickly. Below a third of
     ///   its health it backs off to 6-10 blocks and throws rocks after a visible wind-up.
     /// - Crossbowman (bowman): keeps 8-12 blocks away, strafes, backs off when you come close, lifts its bow, aims, and shoots a
     ///   bolt you can see and dodge.
     /// - Bomber (TNT goblin): stops when it sees you, crouches and flashes, then charges; next to you it hisses and
     ///   flashes for 1.5 s and blows itself up: up to 8 hearts right next to it, less further away. Breaks no blocks.
     ///   Get away during the fuse (or hit it) and it calms down, then gets ready and comes again.
-    /// - Elite: dark armour and a red crest. Closes in, circles you, then comes in from a new side, lifts its
+    /// - Elite: chain armour and a scar over one eye. Closes in, circles you, then comes in from a new side, lifts its
     ///   sword over its head and brings it down hard. Your hits hardly push it.
     ///   The rarest kind: about one goblin in twenty (GoblinSpawner.Any). It leads its band.
+    /// - Wizard: keeps away, puts a shield on the goblin nearest to you (it swallows one attack) and casts a slow ball that
+    ///   slows you for a second (1 heart). 7 hearts.
     /// How they live and hunt together is in GoblinBand.cs.
     /// Goblins ignore you in dev mode. Killing one drops a little loot on the ground.
     /// </summary>
@@ -38,7 +40,7 @@ namespace Autonomia
         public float Leash = 2f;
         public System.Action OnDefeat;
         public int MaxHealth { get; private set; }
-        static int HealthOf(GoblinKind k) => k == GoblinKind.Elite ? CombatSettings.EliteHealth : k == GoblinKind.Bomber ? CombatSettings.BomberHealth : k == GoblinKind.Crossbowman ? CombatSettings.BowHealth : CombatSettings.SpearHealth;
+        static int HealthOf(GoblinKind k) => k == GoblinKind.Elite ? CombatSettings.EliteHealth : k == GoblinKind.Bomber ? CombatSettings.BomberHealth : k == GoblinKind.Crossbowman ? CombatSettings.BowHealth : k == GoblinKind.Wizard ? CombatSettings.WizardHealth : CombatSettings.SpearHealth;
 
         public const float HalfWidth = 0.3f, Height = 1.75f;
         const float Eps = 0.001f;
@@ -90,7 +92,7 @@ namespace Autonomia
         public bool Shouting => shout > ShoutTime - 0.55f;
         public bool Gesturing => gesture > 0f;
         public bool Scared => Remote ? remoteScared : Social.Scared;
-        public byte Pose => (byte)((Sitting ? 8 : 0) | (shout > 0f ? 16 : 0) | (gesture > 0f ? 32 : 0) | (Scared ? 64 : 0));
+        public byte Pose => (byte)((Sitting ? 8 : 0) | (shout > 0f ? 16 : 0) | (gesture > 0f ? 32 : 0) | (Scared ? 64 : 0) | (Shield ? 128 : 0));
         const float ShoutTime = 0.9f;
         float shout, gesture, sit, heardAt = -1f, nextWay, nextRoute;
         bool remoteScared;
@@ -110,8 +112,19 @@ namespace Autonomia
         public float Windup { get; set; } = -1f;
         /// <summary>TNT goblin: crouching and flashing before its charge.</summary>
         public bool Tell { get; set; }
-        Transform model, armL, armR, legL, legR, spear;
-        float level;   // the spear: 0 = carried upright, 1 = pointed at you
+        /// <summary>Wizard: seconds until its spell leaves (staff up), below 0 when not casting.</summary>
+        public float Casting { get; set; } = -1f;
+        /// <summary>Counter for tests: balls of magic cast.</summary>
+        public int Balls { get; private set; }
+        /// <summary>A wizard's shield: the next attack does nothing, however hard it is, and breaks it.</summary>
+        public bool Shield { get; private set; }
+        ShieldBubble bubble;
+        Transform model, armL, armR, legL, legR;
+        Transform spear, staff, crystal;   // held in the right hand, but parts of their own: they stay level or upright while the arm moves
+        float level;                       // the spear: 0 = carried upright, 1 = pointed at you
+        float size = 1f;
+        /// <summary>How tall it really is (the TNT goblin is small). It walks and fits like the others (Height).</summary>
+        public float BodyHeight => Height * size;
         readonly List<Renderer> renderers = new List<Renderer>();
         MaterialPropertyBlock mpb;
 
@@ -133,13 +146,7 @@ namespace Autonomia
         static Material glowMaterial;
         static readonly Color Energy = new Color(0.45f, 1f, 0.95f);
 
-        Color GoblinGreen => Alien ? new Color(0.27f, 0.47f, 0.86f) : new Color(0.36f, 0.58f, 0.22f);
-        Color DarkGreen => Alien ? new Color(0.13f, 0.22f, 0.50f) : new Color(0.20f, 0.36f, 0.14f);
-        Color Leather => Alien ? new Color(0.70f, 0.72f, 0.80f) : new Color(0.42f, 0.28f, 0.15f);
-        static readonly Color Iron = new Color(0.62f, 0.63f, 0.66f);
-        static readonly Color Wood = new Color(0.50f, 0.34f, 0.18f);
-        static readonly Color DarkIron = new Color(0.28f, 0.29f, 0.33f);
-        static readonly Color Crest = new Color(0.72f, 0.1f, 0.1f);
+        static readonly Color AlienSkin = new Color(0.27f, 0.47f, 0.86f), AlienDark = new Color(0.13f, 0.22f, 0.50f), AlienSuit = new Color(0.70f, 0.72f, 0.80f);
 
         public static Goblin Spawn(GoblinKind kind, Vector3 feet)
         {
@@ -164,12 +171,14 @@ namespace Autonomia
 
         // ---- looks ------------------------------------------------------------------------------
 
-        Transform Part(string name, Transform parent, Vector3 pos, BoxMesh mesh)
+        Transform Part(string name, Transform parent, Vector3 pos, BoxMesh mesh) => Part(name, parent, pos, mesh.ToMesh(name));
+
+        Transform Part(string name, Transform parent, Vector3 pos, Mesh mesh)
         {
             var t = new GameObject(name).transform;
             t.SetParent(parent, false);
             t.localPosition = pos;
-            t.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh.ToMesh(name);
+            t.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = t.gameObject.AddComponent<MeshRenderer>();
             r.sharedMaterial = SharedMaterial;
             renderers.Add(r);
@@ -181,82 +190,35 @@ namespace Autonomia
             model = new GameObject("Model").transform;
             model.SetParent(transform, false);
 
-            var legs = new BoxMesh();
-            legs.Add(new Vector3(-0.1f, -0.7f, -0.1f), new Vector3(0.1f, 0f, 0.1f), DarkGreen);
-            legL = Part("LegL", model, new Vector3(-0.12f, 0.7f, 0f), legs);
-            legR = Part("LegR", model, new Vector3(0.12f, 0.7f, 0f), legs);
-
             if (Alien) { BuildAlien(); return; }
-            var body = new BoxMesh();
-            body.Add(new Vector3(-0.24f, 0.7f, -0.14f), new Vector3(0.24f, 1.2f, 0.14f), Leather);
-            body.Add(new Vector3(-0.25f, 0.68f, -0.15f), new Vector3(0.25f, 0.74f, 0.15f), DarkGreen);   // belt
-            // head with big ears and a pointy nose
-            body.Add(new Vector3(-0.19f, 1.2f, -0.19f), new Vector3(0.19f, 1.56f, 0.19f), GoblinGreen);
-            body.Add(new Vector3(-0.34f, 1.36f, -0.04f), new Vector3(-0.19f, 1.46f, 0.04f), GoblinGreen);
-            body.Add(new Vector3(0.19f, 1.36f, -0.04f), new Vector3(0.34f, 1.46f, 0.04f), GoblinGreen);
-            body.Add(new Vector3(-0.04f, 1.3f, 0.19f), new Vector3(0.04f, 1.38f, 0.27f), DarkGreen);
-            body.Add(new Vector3(-0.13f, 1.4f, 0.191f), new Vector3(-0.06f, 1.46f, 0.2f), new Color(0.95f, 0.85f, 0.2f)); // yellow eyes
-            body.Add(new Vector3(0.06f, 1.4f, 0.191f), new Vector3(0.13f, 1.46f, 0.2f), new Color(0.95f, 0.85f, 0.2f));
-            switch (Kind)
+            size = GoblinLook.Size(Kind);
+            var look = GoblinLook.Of(Kind);
+            legL = Part("LegL", model, new Vector3(-0.12f, 0.7f, 0f), look.LegL);
+            legR = Part("LegR", model, new Vector3(0.12f, 0.7f, 0f), look.LegR);
+            Part("Body", model, Vector3.zero, look.Body);
+            armL = Part("ArmL", model, new Vector3(-0.31f, 1.18f, 0f), look.ArmL);
+            armR = Part("ArmR", model, new Vector3(0.31f, 1.18f, 0f), look.ArmR);
+            if (Kind == GoblinKind.Warrior) spear = Part("Spear", model, new Vector3(0.31f, 0.68f, 0f), look.Held);
+            if (Kind == GoblinKind.Wizard)
             {
-                case GoblinKind.Warrior: // iron helmet with a nose guard
-                    body.Add(new Vector3(-0.21f, 1.48f, -0.21f), new Vector3(0.21f, 1.62f, 0.21f), Iron);
-                    body.Add(new Vector3(-0.02f, 1.36f, 0.2f), new Vector3(0.02f, 1.5f, 0.23f), Iron);
-                    break;
-                case GoblinKind.Crossbowman: // leather hood and a quiver
-                    body.Add(new Vector3(-0.21f, 1.46f, -0.22f), new Vector3(0.21f, 1.6f, 0.15f), Leather);
-                    body.Add(new Vector3(0.05f, 0.85f, -0.24f), new Vector3(0.17f, 1.35f, -0.14f), Wood);
-                    break;
-                case GoblinKind.Elite: // dark iron helmet with a red crest, a breastplate and shoulder guards
-                    body.Add(new Vector3(-0.22f, 1.47f, -0.22f), new Vector3(0.22f, 1.63f, 0.22f), DarkIron);
-                    body.Add(new Vector3(-0.03f, 1.63f, -0.2f), new Vector3(0.03f, 1.76f, 0.16f), Crest);
-                    body.Add(new Vector3(-0.02f, 1.34f, 0.2f), new Vector3(0.02f, 1.5f, 0.23f), DarkIron);
-                    body.Add(new Vector3(-0.25f, 0.86f, -0.15f), new Vector3(0.25f, 1.18f, 0.16f), DarkIron);
-                    body.Add(new Vector3(-0.36f, 1.1f, -0.1f), new Vector3(-0.22f, 1.22f, 0.1f), DarkIron);
-                    body.Add(new Vector3(0.22f, 1.1f, -0.1f), new Vector3(0.36f, 1.22f, 0.1f), DarkIron);
-                    break;
-                default: // red bandana and a bomb on the back
-                    body.Add(new Vector3(-0.2f, 1.5f, -0.2f), new Vector3(0.2f, 1.58f, 0.2f), new Color(0.75f, 0.12f, 0.1f));
-                    body.Add(new Vector3(-0.16f, 0.8f, -0.36f), new Vector3(0.16f, 1.12f, -0.14f), new Color(0.08f, 0.08f, 0.09f));
-                    body.Add(new Vector3(-0.02f, 1.12f, -0.27f), new Vector3(0.02f, 1.22f, -0.23f), new Color(0.9f, 0.6f, 0.2f));
-                    break;
+                staff = Part("Staff", model, new Vector3(0.31f, 0.83f, 0.35f), look.Held);
+                crystal = new GameObject("Crystal").transform;
+                crystal.SetParent(staff, false);
+                crystal.localPosition = GoblinLook.CrystalAt;
+                crystal.gameObject.AddComponent<MeshFilter>().sharedMesh = look.Glow;
+                crystal.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Spark.Glow(GoblinLook.Magic);
             }
-            Part("Body", model, Vector3.zero, body);
-
-            var arm = new BoxMesh();
-            arm.Add(new Vector3(-0.07f, -0.5f, -0.07f), new Vector3(0.07f, 0f, 0.07f), GoblinGreen);
-            armL = Part("ArmL", model, new Vector3(-0.31f, 1.18f, 0f), arm);
-            var armRight = new BoxMesh();
-            armRight.Add(new Vector3(-0.07f, -0.5f, -0.07f), new Vector3(0.07f, 0f, 0.07f), GoblinGreen);
-            if (Kind == GoblinKind.Elite)
-            {
-                armRight.Add(new Vector3(-0.03f, -0.55f, -0.03f), new Vector3(0.03f, -0.45f, 0.18f), Leather);   // grip
-                armRight.Add(new Vector3(-0.1f, -0.54f, 0.15f), new Vector3(0.1f, -0.46f, 0.19f), Crest);       // guard
-                armRight.Add(new Vector3(-0.03f, -0.54f, 0.19f), new Vector3(0.03f, -0.46f, 0.88f), Iron);      // long blade
-            }
-            else if (Kind == GoblinKind.Warrior)
-            {
-                // The spear is a part of its own, so it can stay level while the arm thrusts it (Animate).
-                var pole = new BoxMesh();
-                pole.Add(new Vector3(-0.025f, -0.025f, -0.75f), new Vector3(0.025f, 0.025f, 1.10f), Wood);
-                pole.Add(new Vector3(-0.04f, -0.04f, 1.02f), new Vector3(0.04f, 0.04f, 1.10f), Leather);          // binding
-                pole.Add(new Vector3(-0.055f, -0.02f, 1.10f), new Vector3(0.055f, 0.02f, 1.28f), Iron);           // head
-                pole.Add(new Vector3(-0.03f, -0.015f, 1.28f), new Vector3(0.03f, 0.015f, 1.42f), Iron);           // point
-                spear = Part("Spear", model, new Vector3(0.31f, 0.68f, 0f), pole);
-            }
-            else if (Kind == GoblinKind.Crossbowman)
-            {
-                armRight.Add(new Vector3(-0.03f, -0.55f, -0.05f), new Vector3(0.03f, -0.47f, 0.45f), Wood);     // stock
-                armRight.Add(new Vector3(-0.28f, -0.52f, 0.38f), new Vector3(0.28f, -0.48f, 0.42f), Iron);      // bow
-            }
-            armR = Part("ArmR", model, new Vector3(0.31f, 1.18f, 0f), armRight);
             Paint();
         }
 
         // Big blue head with black eyes and two feelers, a silver suit, and a weapon that shines in the dark.
         void BuildAlien()
         {
-            Color skin = GoblinGreen, deep = DarkGreen, suit = Leather, black = new Color(0.03f, 0.03f, 0.07f);
+            var legs = new BoxMesh();
+            legs.Add(new Vector3(-0.1f, -0.7f, -0.1f), new Vector3(0.1f, 0f, 0.1f), AlienDark);
+            legL = Part("LegL", model, new Vector3(-0.12f, 0.7f, 0f), legs);
+            legR = Part("LegR", model, new Vector3(0.12f, 0.7f, 0f), legs);
+            Color skin = AlienSkin, deep = AlienDark, suit = AlienSuit, black = new Color(0.03f, 0.03f, 0.07f);
             var body = new BoxMesh();
             body.Add(new Vector3(-0.20f, 0.68f, -0.12f), new Vector3(0.20f, 1.16f, 0.12f), suit);
             body.Add(new Vector3(-0.21f, 0.90f, -0.13f), new Vector3(0.21f, 0.96f, 0.13f), deep);
@@ -315,6 +277,15 @@ namespace Autonomia
             if (texWhite == null) { texWhite = Pixel(Color.white); texHurt = Pixel(new Color(1f, 0.3f, 0.3f)); texFlash = Pixel(new Color(1f, 0.55f, 0.2f)); }
         }
 
+        /// <summary>For pictures: switches its wits off and holds a pose. casting: seconds until its spell leaves, below 0 for none.</summary>
+        internal void HoldPose(bool walking = false, bool hunt = false, bool striking = false, float casting = -1f)
+        {
+            enabled = false;
+            hunting = hunt;
+            if (striking) { blow = CombatSettings.Of(Kind); strikeTime = blow.Windup; }   // the moment the blow lands
+            for (int i = 0; i < 40; i++) { Casting = casting; Animate(1f / 60f, walking); }
+        }
+
         // ---- multiplayer (Assets/Scripts/Net/) ------------------------------------------------------
         // The host runs every goblin. A joined game has mirrors (Remote): they are drawn where the host says, between its
         // updates (Interp), with the host's walk, attacks, fuse and health; hits on them are sent to the host.
@@ -329,7 +300,7 @@ namespace Autonomia
 
         /// <summary>For the host's updates: walking, in the middle of an attack, hunting someone; the fuse (-1 when none).</summary>
         public bool Walking { get; private set; }
-        public bool Swinging => Remote ? remoteSwing : Striking;
+        public bool Swinging => Remote ? remoteSwing : Striking || Casting >= 0f;
         /// <summary>From the start of the wind-up until it has recovered.</summary>
         public bool Striking => strikeTime >= 0f;
         public bool WindingUp => Striking && strikeTime < blow.Windup;
@@ -360,6 +331,7 @@ namespace Autonomia
             if ((pose & 16) != 0 && shout <= 0f) Shout();
             if ((pose & 32) != 0 && gesture <= 0f) Gesture(false);
             remoteScared = (pose & 64) != 0;
+            SetShield((pose & 128) != 0, null);
             remoteWalking = walking;
             if (swinging && !remoteSwing) remoteStrikeAt = t;   // shown when this game gets to that moment, as the hit is
             remoteSwing = swinging;
@@ -378,8 +350,14 @@ namespace Autonomia
             float dt = Time.deltaTime;
             hurtFlash -= dt; shout -= dt; gesture -= dt; clock += dt;
             if (strikeTime >= 0f && (strikeTime += dt) > blow.Windup + RecoverTime) strikeTime = -1f;
-            if (remoteStrikeAt >= 0 && NetClient.RenderTime >= remoteStrikeAt) { remoteStrikeAt = -1; blow = CombatSettings.Of(Kind); strikeTime = 0f; landed = false; }
+            if (remoteStrikeAt >= 0 && NetClient.RenderTime >= remoteStrikeAt)
+            {
+                remoteStrikeAt = -1;
+                if (Kind == GoblinKind.Wizard) { Casting = WizardBrain.Defaults.Windup; MagicSound.Cast(transform.position + Vector3.up * 1.4f); }
+                else { blow = CombatSettings.Of(Kind); strikeTime = 0f; landed = false; }
+            }
             if (Kind == GoblinKind.Elite && strikeTime >= blow?.Windup - 0.1f && !landed) { landed = true; Sfx.Swish(transform.position + Vector3.up); }
+            if (Casting >= 0f) Casting -= dt;
             path.Sample(NetClient.RenderTime, out var p, out float yaw);
             transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
             Animate(dt, remoteWalking);
@@ -391,6 +369,14 @@ namespace Autonomia
         public bool Hurt(int amount, Vector3 knock)
         {
             if (Health <= 0 || Remote) return false;
+            if (Shield && amount > 0)
+            {
+                // The shield takes all of it: no damage, no push, a burning fuse keeps burning.
+                SetShield(false, null);
+                lastSeenHurt = Time.time;
+                NoticeHit();
+                return false;
+            }
             Health -= amount;
             if (Health > 0) Sfx.GoblinHurt(transform.position + Vector3.up); else Sfx.GoblinDie(transform.position + Vector3.up);
             NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
@@ -402,25 +388,45 @@ namespace Autonomia
             velocity.y = Mathf.Max(velocity.y, knock.y * give);
             if (Kind == GoblinKind.Bomber && fuse >= 0f) fuse = -1f;   // knocked out of its fuse
             brain?.OnHurt(this);
-            if (Health > 0)
-            {
-                // Hit by someone it had not noticed: it knows now, and so do its friends.
-                if (!hasQuarry && Band != null)
-                {
-                    WorldPlayer near = default; float best = 30f * 30f; bool any = false;
-                    foreach (var who in WorldPlayers.All())
-                    {
-                        float d = (who.Feet - transform.position).sqrMagnitude;
-                        if (!who.Ignored && d < best) { best = d; near = who; any = true; }
-                    }
-                    if (any) Hear(near, near.Feet, 0f);
-                }
-                return false;
-            }
+            if (Health > 0) { NoticeHit(); return false; }
             OnDefeat?.Invoke();
             DropLoot();
             Destroy(gameObject);
             return true;
+        }
+
+        /// <summary>Hit by someone it had not noticed: it knows now, and so do its friends.</summary>
+        void NoticeHit()
+        {
+            if (hasQuarry || Band == null) return;
+            WorldPlayer near = default; float best = 30f * 30f; bool any = false;
+            foreach (var who in WorldPlayers.All())
+            {
+                float d = (who.Feet - transform.position).sqrMagnitude;
+                if (!who.Ignored && d < best) { best = d; near = who; any = true; }
+            }
+            if (any) Hear(near, near.Feet, 0f);
+        }
+
+        /// <summary>A wizard's shield closes round it. It stays until an attack breaks it.</summary>
+        public void GiveShield(Goblin wizard) { if (!Remote && Health > 0) SetShield(true, wizard); }
+
+        void SetShield(bool on, Goblin wizard)
+        {
+            if (on == Shield) return;
+            Shield = on;
+            if (!on) { if (bubble != null) bubble.Break(); bubble = null; return; }
+            bubble = ShieldBubble.On(this);
+            Vector3 middle = transform.position + Vector3.up * BodyHeight * 0.55f;
+            MagicSound.Shield(middle);
+            if (wizard == null)
+            {
+                // A joined game is not told who cast it: the nearest wizard, if there is one in sight.
+                float best = 20f * 20f;
+                foreach (var g in All)
+                    if (g != this && g.Kind == GoblinKind.Wizard && (g.transform.position - transform.position).sqrMagnitude < best) { best = (g.transform.position - transform.position).sqrMagnitude; wizard = g; }
+            }
+            if (wizard != null && wizard.crystal != null) Spark.Stream(wizard.crystal.position, middle);
         }
 
         void DropLoot()
@@ -440,6 +446,10 @@ namespace Autonomia
                 case GoblinKind.Elite:
                     loot.Add(ItemStack.Of(ItemId.IronIngot, Random.Range(1, 3)));
                     if (r < 0.10f) loot.Add(ItemStack.Of(ItemId.Ruby, 1));
+                    break;
+                case GoblinKind.Wizard:
+                    loot.Add(ItemStack.Of(ItemId.Stick, Random.Range(1, 3)));
+                    if (r < 0.25f) loot.Add(ItemStack.Of(ItemId.CopperIngot, 1));
                     break;
                 default:
                     loot.Add(ItemStack.Of(ItemId.Coal, Random.Range(1, 3)));
@@ -740,6 +750,14 @@ namespace Autonomia
             Rocks++;
         }
 
+        /// <summary>The wizard's ball: slow and straight at where the target is now. It hurts a little and slows for 'slow' seconds.</summary>
+        public void CastBall(in GoblinSense s, float speed, int damage, float slow)
+        {
+            Vector3 from = transform.position + Vector3.up * 1.4f + s.Dir * 0.5f;
+            Bolt.Cast(from, (s.Prey.Feet + Vector3.up * 1.1f - from).normalized * speed, damage, slow);
+            Balls++;
+        }
+
         public void LightFuse(float seconds) => fuse = seconds;
         public void PutOutFuse() => fuse = -1f;
         /// <summary>Burns the fuse down; true when it has run out.</summary>
@@ -849,12 +867,12 @@ namespace Autonomia
         void Animate(float dt, bool walking)
         {
             if (walking) walkPhase += dt * 9f;
-            float stride = walking ? Mathf.Sin(walkPhase) * 35f : 0f;
+            float stride = walking ? Mathf.Sin(walkPhase) * (Kind == GoblinKind.Wizard ? 17f : 35f) : 0f;   // the old one shuffles
             legL.localRotation = Quaternion.Euler(stride, 0f, 0f);
             legR.localRotation = Quaternion.Euler(-stride, 0f, 0f);
             // The wounded spearman's throw: left arm right up and back while it aims (Windup), the rock leaves at 0.
             armL.localRotation = Quaternion.Euler(Windup >= 0f ? -160f : -stride, 0f, 0f);
-            float right = stride, lean = 0f, reach = 0f;
+            float right = stride, lean = 0f, reach = 0f, cast = 0f;
             // The attack: up = how far the weapon is drawn back, out = how far the blow is out.
             float up = 0f, outward = 0f;
             if (Striking)
@@ -887,6 +905,14 @@ namespace Autonomia
                 lean = -13f * up + 20f * outward;
                 reach = -0.08f * up + 0.2f * outward;
             }
+            if (staff != null)
+            {
+                // It leans on its staff as it walks, and lifts it to cast.
+                float whole = WizardBrain.Defaults.Windup;
+                if (Casting >= 0f) cast = Mathf.Clamp01(Mathf.Min(whole - Casting, Casting + 0.1f) * 6f);
+                right = Mathf.Lerp(-45f + stride * 0.7f, -125f, cast);
+                if (cast > 0f) armL.localRotation = Quaternion.Euler(Mathf.Lerp(-stride, -95f, cast), -20f * cast, 0f);
+            }
             armR.localRotation = Quaternion.Euler(right, 0f, 0f);
 
             // Sitting by the fire, talking, shouting, running scared.
@@ -913,6 +939,14 @@ namespace Autonomia
                 spear.localRotation = Quaternion.Euler(Mathf.Lerp(-82f, -4f + 6f * up, Scared || sit > 0f ? 0f : level), Mathf.Lerp(0f, -4f, level), 0f);
             }
             model.localRotation = Quaternion.Euler(lean, 0f, 0f);
+            if (staff != null)
+            {
+                staff.localPosition = armR.localPosition + armR.localRotation * new Vector3(0f, -0.5f, 0f);
+                staff.localRotation = Quaternion.Euler(cast * 14f - stride * 0.5f * (1f - cast), 0f, 0f);
+                crystal.localRotation = Quaternion.Euler(0f, clock * 60f, 0f);
+                crystal.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(clock * 3f) + 0.7f * cast);
+                if (cast > 0.5f && Random.value < dt * 25f) Spark.At(crystal.position + Random.insideUnitSphere * 0.25f, Vector3.up * 0.4f, GoblinLook.Magic, 0.06f, 0.35f);
+            }
 
             // Red when hit; the bomber flashes white faster and faster while its fuse burns, and slowly (crouched,
             // shaking) while it gets ready to charge.
@@ -922,9 +956,8 @@ namespace Autonomia
             else if (Tell && Mathf.Repeat(clock * 3f, 1f) < 0.5f) tint = texFlash;
             mpb.SetTexture("_MainTex", tint);
             foreach (var r in renderers) r.SetPropertyBlock(mpb);
-            if (fuse >= 0f) model.localScale = Vector3.one * (1f + Mathf.Max(0f, 1.5f - fuse) * 0.08f);
-            else model.localScale = Vector3.one;
-            model.localPosition = Tell ? new Vector3(Mathf.Sin(clock * 40f) * 0.03f, -0.12f, 0f) : new Vector3(0f, -0.6f * sit, reach);
+            model.localScale = Vector3.one * size * (fuse >= 0f ? 1f + Mathf.Max(0f, 1.5f - fuse) * 0.08f : 1f);
+            model.localPosition = Tell ? new Vector3(Mathf.Sin(clock * 40f) * 0.03f, -0.12f, 0f) : new Vector3(0f, -0.6f * sit * size, reach);
         }
 
         // ---- collision with the block grid (same idea as PlayerController) ----------------------------
@@ -978,7 +1011,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var cam = Camera.main;
             if (gm == null || cam == null || !gm.InGame || gm.InventoryOpen || Health >= MaxHealth && Time.time - lastSeenHurt > 3f) return;
-            Vector3 sp = cam.WorldToScreenPoint(transform.position + Vector3.up * 2.05f);
+            Vector3 sp = cam.WorldToScreenPoint(transform.position + Vector3.up * (BodyHeight + (Kind == GoblinKind.Wizard ? 0.5f : 0.3f)));
             if (sp.z <= 0f || sp.z > 24f) return;
             float w = 60f, h = 7f;
             var r = new Rect(sp.x - w / 2f, Screen.height - sp.y, w, h);

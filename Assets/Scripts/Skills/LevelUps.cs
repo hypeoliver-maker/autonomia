@@ -70,11 +70,9 @@ namespace Autonomia
             float k = t < SlideIn ? 1f - Mathf.Pow(1f - t / SlideIn, 3f) : t < SlideIn + Stay ? 1f : 1f - Mathf.Pow((t - SlideIn - Stay) / SlideOut, 2f);
             float w = 264f * s, h = 64f * s;
             var r = new Rect(Mathf.Round((Screen.width - w) / 2f), Mathf.Round(Mathf.Lerp(-h - 10f * s, 18f * s, k)), w, h);
-            UiKit.Fill(new Rect(r.x + 3f * s, r.y + 4f * s, w, h), new Color(0f, 0f, 0f, 0.35f));
-            UiKit.Fill(r, Workshop.Gold);
-            UiKit.Fill(new Rect(r.x + 2f * s, r.y + 2f * s, w - 4f * s, h - 4f * s), Workshop.Dark);
+            Glass.Panel(r, Glass.Gold, s);
             var box = new Rect(r.x + 10f * s, r.y + 10f * s, 44f * s, 44f * s);
-            UiKit.Fill(box, Workshop.Edge);
+            Glass.Box(box, Workshop.Paper, 6f * s);
             // The picture lands with a small bounce.
             float pop = 1f + 0.35f * Mathf.Exp(-6f * t) * Mathf.Cos(14f * t), size = 30f * s * pop;
             GUI.color = Workshop.Gold;

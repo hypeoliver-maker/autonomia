@@ -49,11 +49,17 @@ namespace Autonomia
             return list;
         }
 
-        /// <summary>An enemy's hit: damage in half-hearts and a push away from 'from'. False if it didn't land.</summary>
-        public static bool Hit(WorldPlayer who, int points, Vector3 from, float push)
+        /// <summary>An enemy's hit: damage in half-hearts and a push away from 'from'; slow: seconds of slower walking. False if it didn't land.</summary>
+        public static bool Hit(WorldPlayer who, int points, Vector3 from, float push, float slow = 0f)
         {
-            if (who.Remote == null) return GameManager.Instance.Player.Health.Hit(points, from, push);
-            return NetServer.Instance != null && NetServer.Instance.HitPlayer(who.Remote, points, from, push);
+            if (who.Remote == null)
+            {
+                var me = GameManager.Instance.Player;
+                bool landed = me.Health.Hit(points, from, push);
+                if (landed) me.Slow(slow);
+                return landed;
+            }
+            return NetServer.Instance != null && NetServer.Instance.HitPlayer(who.Remote, points, from, push, slow);
         }
 
         /// <summary>How far (flat, ignoring height) the nearest player of the list is from a point.</summary>

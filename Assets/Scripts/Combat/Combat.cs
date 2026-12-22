@@ -82,10 +82,10 @@ namespace Autonomia
             string text = Packs.Describe(gm.Local.Equip[(int)EquipSlot.Pack], out float left);
             if (text == null) return;
             var r = new Rect(Screen.width - 232f, Screen.height - 70f, 216f, 40f);
-            GUI.color = new Color(0f, 0f, 0f, 0.55f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = left > 0.2f ? new Color(1f, 0.75f, 0.25f) : new Color(1f, 0.3f, 0.2f);
-            GUI.DrawTexture(new Rect(r.x + 6f, r.yMax - 12f, (r.width - 12f) * Mathf.Clamp01(left), 6f), Texture2D.whiteTexture);
+            Glass.Box(r, Glass.A(Glass.Fill, 0.6f), 10f);
+            Glass.Ring(r, Glass.A(Glass.Cyan, 0.45f), 1.3f, 10f);
+            Glass.Box(new Rect(r.x + 8f, r.yMax - 12f, r.width - 16f, 6f), new Color(0f, 0.05f, 0.1f, 0.7f), 3f);
+            Glass.Box(new Rect(r.x + 8f, r.yMax - 12f, (r.width - 16f) * Mathf.Clamp01(left), 6f), left > 0.2f ? Glass.Gold : Glass.Red, 3f);
             GUI.color = Color.white;
             var style = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold };
             style.normal.textColor = Color.white;

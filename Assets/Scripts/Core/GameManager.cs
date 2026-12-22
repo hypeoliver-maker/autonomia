@@ -132,6 +132,7 @@ namespace Autonomia
             gameObject.AddComponent<SkillTicker>();     // experience from running, sneaking and stamina (Assets/Scripts/Skills/)
             gameObject.AddComponent<LevelUps>();        // the sound and notification every fifth level
             gameObject.AddComponent<SneakView>();       // the screen while you sneak
+            if (UiShot.Requested) gameObject.AddComponent<UiShot>();   // screenshots of every screen (-uishot)
             if (ArmorShot.Requested) gameObject.AddComponent<ArmorShot>();   // screenshots of the character screen (-armorshot)
             if (FlightTest.Requested) gameObject.AddComponent<FlightTest>();   // jetpack and hoverpack check (-flighttest)
             if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();   // automatic check of the built game (-smoketest)

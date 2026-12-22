@@ -218,8 +218,8 @@ namespace Autonomia.EditorTools
                 if (r.Output == (ushort)ItemId.ExplosiveCharge) charge = r;
             }
             Check(drill != null && drill.Tier == 3 && charge != null && charge.Tier == 3, "the Voltite drill and the explosive charge have (placeholder) tier 3 recipes");
-            var tabs = typeof(ContainerUI).GetField("Tabs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as string[];
-            Check(tabs != null && tabs.Length > 3 && tabs[3] == "Tier 3", "the recipe book has a Tier 3 tab, where both recipes show");
+            var listed = ItemBook.Catalogue();   // the book sorts by kind of item, not by tier (UI rework)
+            Check(listed.Contains((ushort)ItemId.VoltiteDrill) && listed.Contains((ushort)ItemId.ExplosiveCharge), "the recipe book lists the Voltite drill and the explosive charge");
 
             // The drill: 3 Voltite on top, the industrial drill in the middle, an industrial circuit below; it keeps the drill's charge.
             var grid = new ItemStack[9];

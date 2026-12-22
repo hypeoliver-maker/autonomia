@@ -163,6 +163,7 @@ namespace Autonomia
         IEnumerator PackHunt()
         {
             // One pack wolf in reach, facing the player. Tick through contact but not a second bite.
+            yield return new WaitForSeconds(.6f);   // a hit from the part before leaves you safe for half a second
             Stand(0, 0);
             gm.Player.Health.SetCurrent(PlayerHealth.Max);
             var pack = new WildlifeGroup(false, true);
@@ -170,7 +171,7 @@ namespace Autonomia
             attacker.transform.rotation = Quaternion.LookRotation(Vector3.back);
             pack.Think(world, WorldPlayers.All(), Time.time);
             for (int i = 0; i < 24; i++) attacker.Tick(world, 1f / 60f);
-            Check(gm.Player.Health.Current == PlayerHealth.Max - CombatSettings.Wolf.Damage, $"one wolf bite costs {CombatSettings.Wolf.Damage} half-hearts ({gm.Player.Health.Current} left)");
+            Check(gm.Player.Health.Current == PlayerHealth.Max - CombatSettings.Wolf.Damage, $"one wolf bite costs {CombatSettings.Wolf.Damage} half-hearts ({gm.Player.Health.Current} left, last hurt {Time.time - gm.Player.Health.LastHurtTime:0.0} s ago)");
             Remove(pack);
             yield return new WaitForSeconds(1f);
 

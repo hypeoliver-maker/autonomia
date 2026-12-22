@@ -156,11 +156,13 @@ namespace Autonomia
                 PlayerController.TestHeld.Clear();
             }
             Heal();
+            Time.captureDeltaTime = 1f / 60f;   // even steps, however busy the computer is
             var slow = new float[1]; var fast = new float[1];
             yield return Run(0, slow);
             yield return new WaitForSeconds(0.6f);
             float ran = skills.Export()[(int)Skill.Running];
             yield return Run(100, fast);
+            Time.captureDeltaTime = 0f;
             Check(Mathf.Abs(fast[0] / slow[0] - 1.25f) < 0.04f, $"sprint {slow[0]:0.0} m/s at 0, {fast[0]:0.0} m/s at 100");
             Check(ran > 0.3f, $"running teaches running ({ran:0.00})");
 
