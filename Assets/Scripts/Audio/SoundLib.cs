@@ -27,7 +27,7 @@ namespace Autonomia
             return clip;
         }
 
-        public static AudioClip Make(SfxMat mat, SfxKind kind, int variant) => Load($"{mat}/{kind}{variant}");
+        public static AudioClip Make(SfxMat mat, SfxKind kind, int variant) => mat == SfxMat.Grass && kind == SfxKind.Step ? NatureSounds.GrassStep(variant) : Load($"{mat}/{kind}{variant}");
         public static AudioClip Make(SfxId id, int variant) => id == SfxId.MachineComplete ? CompletionChime(variant) : Load($"Events/{id}{variant}");
 
         static AudioClip CompletionChime(int variant)

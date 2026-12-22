@@ -60,6 +60,7 @@ namespace Autonomia
         {
             Instance = this;
             gm = GetComponent<GameManager>();
+            gameObject.AddComponent<Ambience>();   // wind, cave echo, drips
             var voice = new GameObject("Goblin voice");
             voice.transform.SetParent(transform,false);
             taunt = MakeSource(voice,false);
@@ -172,6 +173,9 @@ namespace Autonomia
             s.clip = clip;
             s.Play();
         }
+
+        /// <summary>A one-off clip at a place (Ambience: drips, falling stones).</summary>
+        public void PlayClipAt(AudioClip clip, Vector3 pos, float volume, float pitch) => Play(clip, pos, volume, pitch, true);
 
         Vector3 Ear => Camera.main != null ? Camera.main.transform.position : transform.position;
 
@@ -405,6 +409,8 @@ namespace Autonomia
                     stepDist %= stride;
                     footAlt = !footAlt;
                     PlayMat(Sfx.MaterialOf(below), SfxKind.Step, p, .38f, footAlt ? 1f : .966f);
+                    // Wading through a tuft or a crop: leaves brush past as well.
+                    if (BlockInfo.IsPlant(world.GetBlock(bx, underY + 1, bz))) Play(Pick(SfxMat.Leaves, SfxKind.Step), p, .16f, Random.Range(1.05f, 1.2f), true);
                 }
             }
         }
@@ -515,6 +521,15 @@ namespace Autonomia
             if (BlockInfo.IsWoodPiece(t) || t == BlockType.LooseStick) return SfxMat.Wood;
             if (BlockInfo.IsBerryBush(t) || t == BlockType.TallGrass || t == BlockType.Flower || Crops.IsCrop(t)) return SfxMat.Leaves;
             if (Machines.IsAutoFarm(t)) return SfxMat.Metal;
+            switch (t)   // newer blocks that used to sound like stone
+            {
+                case BlockType.DeadTrunk: case BlockType.FallenLogX: case BlockType.FallenLogZ: return SfxMat.Wood;
+                case BlockType.Reeds: case BlockType.Wildflowers: case BlockType.Cactus: return SfxMat.Leaves;
+                case BlockType.Ice: return SfxMat.Glass;
+                case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: case BlockType.IndustrialBatteryBox: case BlockType.Macerator:
+                case BlockType.IngotSmasher: case BlockType.IndustrialSolarPanel: case BlockType.Beacon: case BlockType.BeaconLit: case BlockType.GroundPump:
+                case BlockType.PumpPipe: case BlockType.ChunkTotem: case BlockType.GridMonitor: case BlockType.Crank: return SfxMat.Metal;
+            }
             switch (t)
             {
                 case BlockType.SoftStone: return SfxMat.SoftStone;

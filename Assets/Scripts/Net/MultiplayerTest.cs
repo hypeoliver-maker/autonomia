@@ -266,6 +266,8 @@ namespace Autonomia
             friend.Inventory.Add(BlockType.Log, 2);
             friend.Inventory.Add(ItemId.Coal, 2);
             friend.Inventory.Add(BlockType.Beacon, 2);
+            friend.Inventory.Add(ItemId.Hoe, 1);   // before the armor: the test picks these two from the hotbar
+            friend.Inventory.Add(ItemId.ExplosiveCharge, 2);
             friend.Inventory.Add(ItemId.PlatinumHelmet, 1);   // armor: the client wears these, the host wears a chestplate
             friend.Inventory.Add(ItemId.Wristwatch, 1);
             friend.Inventory.Add(ItemId.Jetpack, 1);      // the client fills it with gasoline and flies: the host burns the fuel
@@ -274,8 +276,6 @@ namespace Autonomia
             bool armorHit = false;
             int beamStage = 0;
             bool cleared = false;
-            friend.Inventory.Add(ItemId.ExplosiveCharge, 2);
-            friend.Inventory.Add(ItemId.Hoe, 1);
             string friendId = friend.Id;
             var spawn = friend.Position;
 

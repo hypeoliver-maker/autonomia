@@ -37,13 +37,14 @@ namespace Autonomia
                     GameSettings.Fov = UiKit.Slider(Next(ref line, row, gap), "Field of view (POV)", GameSettings.Fov, 50f, 110f, Mathf.RoundToInt(GameSettings.Fov) + "°");
                     { bool v = UiKit.Toggle(Next(ref line, row, gap), "Fullscreen", GameSettings.Fullscreen); if (v != GameSettings.Fullscreen) GameSettings.Fullscreen = v; }
                     { bool v = UiKit.Toggle(Next(ref line, row, gap), "VSync", GameSettings.VSync); if (v != GameSettings.VSync) GameSettings.VSync = v; }
+                    { bool v = UiKit.Toggle(Next(ref line, row, gap), "Fancy graphics (shadows, clouds, water, bloom)", GameSettings.FancyLook); if (v != GameSettings.FancyLook) GameSettings.FancyLook = v; }
                     GameSettings.ShowDebug = UiKit.Toggle(Next(ref line, row, gap), "Show debug info", GameSettings.ShowDebug);
                     GUI.Label(Next(ref line, row, gap), "Fullscreen also on F11. It works in a built game; in the Unity editor use Maximize On Play.", UiKit.Dimmed);
                     break;
                 case 1: // Sound
                     GameSettings.MasterVolume = UiKit.Slider(Next(ref line, row, gap), "Master volume", GameSettings.MasterVolume, 0f, 1f, Pct(GameSettings.MasterVolume));
                     GameSettings.SfxVolume = UiKit.Slider(Next(ref line, row, gap), "Sound effects", GameSettings.SfxVolume, 0f, 1f, Pct(GameSettings.SfxVolume));
-                    GUI.Label(Next(ref line, row, gap), "The game has no sound effects yet. The menu click uses these volumes.", UiKit.Dimmed);
+                    GUI.Label(Next(ref line, row, gap), "Volume of steps, tools, creatures, wind and caves", UiKit.Dimmed);
                     break;
                 case 2: // Music
                     GameSettings.MusicVolume = UiKit.Slider(Next(ref line, row, gap), "Music volume", GameSettings.MusicVolume, 0f, 1f, Pct(GameSettings.MusicVolume));
