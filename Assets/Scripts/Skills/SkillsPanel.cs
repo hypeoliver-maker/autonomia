@@ -4,7 +4,7 @@ using static Autonomia.Workshop;
 namespace Autonomia
 {
     /// <summary>
-    /// The Skills button at the top of the inventory opens this, where the character otherwise is: six names and six
+    /// The Skills button at the top of the inventory opens this, on the left of the window: six names and six
     /// levels. On purpose it says nothing about what a skill does or how to raise it (Oliver: the player has to find out).
     /// </summary>
     public static class SkillsPanel
@@ -17,8 +17,7 @@ namespace Autonomia
         {
             const float top = 72, row = 52;
             var r = At(at, 0, 0, 240, top + SkillSet.Count * row + 14);
-            Panel(r, Hex(0xbcc9ce), Hex(0x6985a2));
-            Fill(At(r, 8, 10, 224, 48), Hex(0x32484e));
+            Panel(r, Glass.Cyan);
             Text(At(r, 18, 10, 204, 48), "Skills", 21, Ivory, -1, true);
             for (int i = 0; i < SkillSet.Count; i++)
             {

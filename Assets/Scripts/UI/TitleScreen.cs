@@ -73,11 +73,11 @@ namespace Autonomia
             y += 62f * s;
             GUI.Label(new Rect(x, y, cw, 26f * s), "Your name", UiKit.Left);
             y += 28f * s;
-            playerName = GUI.TextField(new Rect(x, y, cw, fh), playerName, 20);
+            playerName = UiKit.TextField(new Rect(x, y, cw, fh), playerName, 20);
             y += fh + 14f * s;
             GUI.Label(new Rect(x, y, cw, 26f * s), "Join code from the host (or their IP address)", UiKit.Left);
             y += 28f * s;
-            joinCode = GUI.TextField(new Rect(x, y, cw, fh), joinCode, 40);
+            joinCode = UiKit.TextField(new Rect(x, y, cw, fh), joinCode, 40);
             y += fh + 18f * s;
             float bw = (cw - 10f * s) / 2f, bh = 46f * s;
             bool busy = net != null && net.Busy;
@@ -98,7 +98,12 @@ namespace Autonomia
         void DrawMain(float s)
         {
             float cx = Screen.width / 2f;
+            var shade = GUI.color;
+            GUI.color = new Color(0f, 0.04f, 0.10f, 0.55f);
+            GUI.Label(new Rect(4f * s, Screen.height * 0.16f + 5f * s, Screen.width, 100f * s), "AUTONOMIA", UiKit.Title);
+            GUI.color = shade;
             GUI.Label(new Rect(0, Screen.height * 0.16f, Screen.width, 100f * s), "AUTONOMIA", UiKit.Title);
+            Glass.Box(new Rect(cx - 90f * s, Screen.height * 0.16f + 88f * s, 180f * s, 4f * s), Glass.Cyan, 2f * s);
             GUI.Label(new Rect(0, Screen.height * 0.16f + 92f * s, Screen.width, 30f * s), "a voxel world", UiKit.Center);
 
             float bw = 360f * s, bh = 54f * s, gap = 14f * s;
@@ -132,7 +137,7 @@ namespace Autonomia
             float listTop = r.y + 70f * s, bh = 46f * s;
             float listH = r.yMax - listTop - pad - 2 * bh - 28f * s;
             var view = new Rect(x, listTop, cw, listH);
-            UiKit.Fill(view, new Color(0.04f, 0.05f, 0.07f, 1f));
+            Glass.Box(view, new Color(0f, 0.05f, 0.11f, 0.55f), 12f * s);
 
             float item = 66f * s;
             if (worlds.Count == 0)
@@ -146,7 +151,7 @@ namespace Autonomia
                 {
                     var ir = new Rect(4f * s, i * item + 4f * s, cw - 26f * s, item - 6f * s);
                     bool sel = i == selected;
-                    UiKit.Fill(ir, sel ? new Color(0.24f, 0.46f, 0.30f, 1f) : new Color(0.14f, 0.17f, 0.22f, 1f));
+                    UiKit.Surface(ir, true, sel, ir.Contains(Event.current.mousePosition));
                     GUI.Label(new Rect(ir.x + 12f * s, ir.y + 4f * s, ir.width - 24f * s, 28f * s), "<b>" + Escape(worlds[i].Name) + "</b>", UiKit.Left);
                     string info = worlds[i].Data.hasPlayer ? "Last played " + worlds[i].LastPlayed.ToString("yyyy-MM-dd HH:mm") : "New world, not entered yet";
                     GUI.Label(new Rect(ir.x + 12f * s, ir.y + 30f * s, ir.width - 24f * s, 24f * s), info + "   -   Seed " + worlds[i].Data.seed, UiKit.Dimmed);
@@ -198,11 +203,11 @@ namespace Autonomia
             y += 62f * s;
             GUI.Label(new Rect(x, y, cw, 26f * s), "World name", UiKit.Left);
             y += 28f * s;
-            newName = GUI.TextField(new Rect(x, y, cw, fh), newName, 32);
+            newName = UiKit.TextField(new Rect(x, y, cw, fh), newName, 32);
             y += fh + 14f * s;
             GUI.Label(new Rect(x, y, cw, 26f * s), "Seed (empty = random; a word works too)", UiKit.Left);
             y += 28f * s;
-            newSeed = GUI.TextField(new Rect(x, y, cw, fh), newSeed, 24);
+            newSeed = UiKit.TextField(new Rect(x, y, cw, fh), newSeed, 24);
             y += fh + 18f * s;
             float bw = (cw - 10f * s) / 2f, bh = 46f * s;
             if (UiKit.Button(new Rect(x, y, bw, bh), "Create and play"))
