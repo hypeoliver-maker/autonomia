@@ -277,6 +277,7 @@ namespace Autonomia
 
         void SetHome()
         {
+            if (RocketRide.Riding) { gm.ShowToast("Get out of the rocket first"); return; }
             Vector3 p = gm.Player.transform.position;
             bool moved = hasHome;
             home = p; homeYaw = gm.Player.Yaw; hasHome = true;

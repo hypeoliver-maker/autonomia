@@ -109,6 +109,16 @@ namespace Autonomia
             yield return Until(() => Has("back"), 30f);
             Check(Friend != null && Vector3.Distance(Friend.Position, A) < 7f && !Friend.Dead, "they come back beside the rocket");
 
+            // They sit in it, the world is saved, and then the host breaks it.
+            yield return Until(() => Friend.Ride == 1, 15f);
+            NetServer.Store(gm.CurrentWorld.Data, Friend);
+            kept = gm.CurrentWorld.Data.players.First();
+            Check(Friend.Ride == 1 && !Rockets.IsRocket(At(Vector3Int.FloorToInt(new Vector3(kept.x, kept.y + 0.1f, kept.z)))) && Vector3.Distance(new Vector3(kept.x, kept.y, kept.z), A) < 6f, "a friend who sits in it is saved beside it");
+            World.SetBlock(A.x, A.y + 2, A.z, BlockType.Air);
+            yield return Until(() => Has("thrown-out"), 15f);
+            yield return Until(() => Friend.Ride == 0, 3f);
+            Check(Friend.Ride == 0 && At(A) == BlockType.Air && !Friend.Dead, "breaking it puts them out");
+
             // The host takes the other one.
             RocketRide.Instance.Board(World, B);
             Mark("host-in");
@@ -189,6 +199,14 @@ namespace Autonomia
             yield return new WaitForSeconds(2f);
             Check(!Moon.Contains(Me) && Vector3.Distance(Me, A) < 7f && !gm.Dead && At(A) == BlockType.Rocket, "comes back beside the rocket on Earth");
             Mark("back");
+
+            RocketRide.Instance.Board(World, A);
+            yield return new WaitForSeconds(0.5f);
+            Check(RocketRide.Riding, "sits in it again");
+            yield return Until(() => !RocketRide.Riding, 12f);
+            yield return new WaitForSeconds(0.5f);
+            Check(!RocketRide.Riding && gm.Player.Health.Current == PlayerHealth.Max && Vector3.Distance(Me, A) < 7f, "the host breaks it: out, unhurt");
+            Mark("thrown-out");
 
             // The host sits in the other one: it is taken.
             yield return Until(() => Has("host-in") && RemoteAvatar.All.Any(a => a.Ride == 1), 20f);

@@ -47,6 +47,7 @@ namespace Autonomia
                 if (part == "flight" || part == "") yield return Flight();
                 if (part == "odd" || part == "") yield return Odd();
                 if (part == "aliens" || part == "") yield return Aliens();
+                if (part == "fuzz") yield return Fuzz();
             }
             Time.timeScale = 1f;
             gm.ExitToTitle();
@@ -188,6 +189,11 @@ namespace Autonomia
             Check(Rockets.CannotLaunch(world, pad) != null, "no launch through a roof");
             world.SetBlock(pad.x, pad.y + 20, pad.z, BlockType.Air);
 
+            // Quitting while you sit in it: beside it, not inside it.
+            RocketRide.Instance.Board(world, pad);
+            yield return Reopen();
+            Check(!Rockets.IsRocket(At(Vector3Int.FloorToInt(Me + Vector3.up * 0.1f))) && Vector3.Distance(Me, Mid(pad)) < 7f && Standing(pad), "quit while sitting in it: the world opens beside the rocket");
+
             // Quitting in the middle of the launch.
             yield return Fly(pad);
             yield return new WaitForSeconds(3f);
@@ -252,6 +258,72 @@ namespace Autonomia
         }
 
         int Rocketstacks() { int n = 0; var near = new System.Collections.Generic.List<(int id, ItemStack stack, Vector3 pos)>(); DroppedItems.Near(Mid(pad), 48f, near); foreach (var d in near) if (d.stack.id == (ushort)BlockType.Rocket) n += d.stack.count; return n; }
+
+        /// <summary>Anything in any order (another order every run; -seed N repeats one): there is always exactly one rocket and you are never stuck.</summary>
+        IEnumerator Fuzz()
+        {
+            int seed = int.TryParse(Arg("-seed"), out int given) ? given : System.Environment.TickCount;
+            var rng = new System.Random(seed);
+            Debug.Log("[Moon] seed " + seed);
+            var counts = new int[10]; int trips = 0, lost = 0, stuck = 0, dead = 0;
+            float end = Time.realtimeSinceStartup + 75f;
+            string trail = "";
+            while (Time.realtimeSinceStartup < end)
+            {
+                int what = rng.Next(10); counts[what]++; trail += what;
+                var rocket = Find(true) ?? Find(false);
+                switch (what)
+                {
+                    case 0: case 1:                     // fly, all the way or not
+                        if (rocket == null || RocketRide.Riding) break;
+                        gm.Player.Teleport(Rockets.Beside(world, rocket.Value));
+                        yield return new WaitForSeconds(0.6f);
+                        RocketRide.Instance.Board(world, rocket.Value + Vector3Int.up * rng.Next(5));
+                        RocketRide.TestLaunch = true;
+                        yield return new WaitForSeconds(what == 0 ? 34f : (float)rng.NextDouble() * 24f);
+                        RocketRide.TestLaunch = false;
+                        if (!RocketRide.Flying) trips++;
+                        break;
+                    case 2: if (RocketRide.Riding && !RocketRide.Flying) yield return GetOut(); break;
+                    case 3: yield return Reopen(); break;
+                    case 4:                             // die
+                        gm.Player.Health.Damage(1000);
+                        yield return new WaitForSeconds(0.3f);
+                        if (gm.Dead) { dead++; gm.Respawn(); yield return new WaitForSeconds(0.5f); }
+                        break;
+                    case 5:                             // break any piece of it
+                        if (rocket != null) { var c = rocket.Value + Vector3Int.up * rng.Next(5); world.SetBlock(c.x, c.y, c.z, BlockType.Air); }
+                        break;
+                    case 6:                             // break a platform block, or mend the platform
+                        bool whole = Rockets.OnPlatform(world, pad);
+                        if (whole) world.SetBlock(pad.x + rng.Next(-1, 2), pad.y - 1, pad.z + rng.Next(-1, 2), BlockType.Dirt);
+                        else for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) world.SetBlock(pad.x + x, pad.y - 1, pad.z + z, BlockType.RocketPad);
+                        break;
+                    case 7: gm.Player.Teleport(world.SpawnPoint()); break;
+                    case 8:                             // a roof over it, or away with it
+                        if (rocket == null) break;
+                        var r = rocket.Value + Vector3Int.up * 12;
+                        world.SetBlock(r.x, r.y, r.z, world.GetBlock(r.x, r.y, r.z) == BlockType.Air ? BlockType.Stone : BlockType.Air);
+                        break;
+                    case 9: gm.SetDevMode(rng.Next(2) == 0); break;
+                }
+                yield return new WaitForSeconds(0.4f);
+                int standing = world.EditedCells(BlockType.Rocket).Count, hulls = world.EditedCells(BlockType.RocketHull).Count;
+                if (standing > 1 || hulls != standing * 4) { lost++; Debug.Log($"[Moon] wrong: {standing} rockets with {hulls} hulls after {trail}"); }
+                if (standing == 0)                      // it came down: put it up again somewhere allowed, from nothing (drops may lie in unloaded land)
+                {
+                    if (rng.Next(2) == 0) { var m = Rockets.FindLanding(world, true, rng); if (m != null) Rockets.Put(world, m.Value); }
+                    else { for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) world.SetBlock(pad.x + x, pad.y - 1, pad.z + z, BlockType.RocketPad); if (Rockets.CannotStand(world, pad) == null) Rockets.Put(world, pad); }
+                }
+                if (!RocketRide.Riding && !gm.Dead)
+                {
+                    var f = Vector3Int.FloorToInt(Me + Vector3.up * 0.1f);
+                    if (Rockets.IsRocket(At(f)) || BlockInfo.IsSolid(At(f + Vector3Int.up)) || Me.y < 1f) { stuck++; Debug.Log($"[Moon] stuck in {At(f)} at {Me} after {trail}"); gm.Player.Teleport(world.SpawnPoint()); }
+                }
+            }
+            Check(lost == 0, $"always one whole rocket ({trail.Length} things done, {trips} flights, {dead} deaths, {counts[3]} times closed and opened)");
+            Check(stuck == 0, "never stuck in anything");
+        }
 
         IEnumerator Aliens()
         {
@@ -348,6 +420,9 @@ namespace Autonomia
             Aim(270f, 4f);
             yield return new WaitForSeconds(0.4f);
             yield return Shot("8-aliens");
+            var show = new[] { ItemStack.Of(BlockType.Rocket), ItemStack.Of(BlockType.RocketPad, 9), ItemStack.Of(BlockType.MoonDust, 5), ItemStack.Of(BlockType.MoonRock, 5), ItemStack.Of(ItemId.Chainsaw, 1), ItemStack.Of(ItemId.Motor, 1) };
+            for (int i = 0; i < show.Length; i++) gm.Inventory.Slots[i] = show[i];
+            gm.SetInventoryOpen(true); yield return new WaitForSeconds(1f); yield return Shot("10-icons"); gm.SetInventoryOpen(false);
             GameSettings.FancyLook = false; yield return new WaitForSeconds(1f); yield return Shot("9-plain"); GameSettings.FancyLook = true;
         }
     }

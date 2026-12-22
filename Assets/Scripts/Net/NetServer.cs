@@ -133,6 +133,7 @@ namespace Autonomia
             if (s == null) d.players.Add(s = new PlayerSave { id = p.Id });
             s.name = p.Name;
             var at = p.FlightTo ?? p.Position;
+            if (p.FlightTo == null && p.Ride != 0 && VoxelWorld.Instance != null && Rockets.BaseOf(VoxelWorld.Instance, Vector3Int.FloorToInt(p.Position), out var foot)) at = Rockets.Beside(VoxelWorld.Instance, foot);   // sitting in a rocket
             s.x = at.x; s.y = at.y; s.z = at.z; s.yaw = p.Yaw;
             s.health = p.Health; s.hunger = p.Hunger; s.dev = p.DevMode;
             s.selected = p.Inventory.Selected;

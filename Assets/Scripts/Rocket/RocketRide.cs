@@ -34,8 +34,8 @@ namespace Autonomia
 
         void Awake() { Instance = this; gm = GetComponent<GameManager>(); phase = Phase.None; }
 
-        /// <summary>Where a save puts you: beside the landing place while you fly, else null.</summary>
-        public static Vector3? SavePosition => Flying && VoxelWorld.Instance != null ? Rockets.Beside(VoxelWorld.Instance, Instance.goal) : (Vector3?)null;
+        /// <summary>Where a save puts you: beside the landing place while you fly, beside the rocket while you sit in it, else null.</summary>
+        public static Vector3? SavePosition => Riding && VoxelWorld.Instance != null ? Rockets.Beside(VoxelWorld.Instance, Flying ? Instance.goal : Instance.foot) : (Vector3?)null;
 
         /// <summary>Right click on a rocket.</summary>
         public void Board(VoxelWorld world, Vector3Int cell)
