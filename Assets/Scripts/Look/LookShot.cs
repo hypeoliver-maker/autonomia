@@ -116,6 +116,30 @@ namespace Autonomia
                 yield return Shot("drill", me + Vector3.up * 1.7f, 60, 8, 0.42f, 2f);
                 gm.Inventory.Selected = 8;
             }
+            if (part == "blocks")
+            {
+                // The block pictures (World/BlockSheets.cs): a yard by daylight, then a torchlit room in each layer of rock with its ores.
+                int px = Mathf.FloorToInt(me.x) + 4, pz = Mathf.FloorToInt(me.z) + 4;
+                NatureGround.TopSurface(gm.World, px, pz, out _, out int top);
+                void Put(int x, int y, int z, BlockType b) => gm.World.SetBlock(px + x, y, pz + z, b);
+                for (int x = -1; x < 12; x++) for (int z = -1; z < 12; z++) { for (int y = top; y < top + 9; y++) Put(x, y, z, BlockType.Air); Put(x, top - 1, z, x > 1 && x < 6 && z > 3 && z < 7 ? BlockType.TilledSoil : BlockType.Grass); Put(x, top - 2, z, BlockType.Dirt); }
+                for (int x = 1; x < 9; x++) for (int y = 0; y < 3; y++) Put(x, top + y, 10, x == 1 || x == 8 ? BlockType.Log : BlockType.Planks);
+                Put(10, top, 7, BlockType.Log); Put(8, top, 7, BlockType.BerryBush); Put(7, top, 5, BlockType.CraftingTable); Put(9, top, 4, BlockType.RubberLog); Put(9, top + 1, 4, BlockType.RubberLog); Put(8, top, 3, BlockType.Dirt); Put(10, top, 3, BlockType.Stone);
+                var yard = new Vector3(px + 5.5f, top + 2.4f, pz - .5f);
+                yield return Shot("yard", yard, 0, 16, 0.42f, 3f);
+                yield return Shot("yard-low", yard + new Vector3(1, -1.1f, 2.5f), 20, 14, 0.62f, 1f);
+                GameSettings.FancyLook = false; yield return Shot("yard-plain", yard, 0, 16, 0.42f, 1f); GameSettings.FancyLook = true;
+                BlockType[] rocks = { BlockType.SoftStone, BlockType.Stone, BlockType.Stone };     // no ore lies in hard stone
+                BlockType[][] ores = { new[] { BlockType.CoalOre, BlockType.IronOre, BlockType.CopperOre, BlockType.TinOre, BlockType.RubyOre }, new[] { BlockType.CoalOreT2, BlockType.IronOreT2, BlockType.CopperOreT2, BlockType.TinOreT2, BlockType.BauxiteOre }, new[] { BlockType.GoldOre, BlockType.NickelOre, BlockType.ZincOre, BlockType.UraniumOre, BlockType.SapphireOre } };
+                for (int r = 0; r < 3; r++)
+                {
+                    int floor = r == 0 ? top - 20 : top - 120 - (r - 1) * 180;
+                    for (int x = -2; x < 13; x++) for (int z = -2; z < 12; z++) for (int y = floor - 2; y < floor + 7; y++) Put(x, y, z, x > 0 && x < 10 && z > 0 && z < 9 && y >= floor && y < floor + 4 ? BlockType.Air : rocks[r]);
+                    for (int i = 0; i < 5; i++) { Put(1 + i * 2, floor + 1, 9, ores[r][i]); Put(1 + i * 2, floor + 2 - i % 2 * 2, 9, ores[r][i]); Put(0, floor + 1 + i % 2, 1 + i, ores[r][i]); }
+                    Put(2, floor, 6, BlockType.Torch); Put(8, floor, 5, BlockType.Torch); Put(5, floor, 3, BlockType.Torch);
+                    yield return Shot("room-" + (r + 1), new Vector3(px + 7f, floor + 2.2f, pz + 1.3f), -14, 6, 0.42f, 3f);
+                }
+            }
             if (part == "walkways")
             {
                 int n = 0;

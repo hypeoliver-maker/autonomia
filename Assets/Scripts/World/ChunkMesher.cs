@@ -675,9 +675,9 @@ namespace Autonomia
                                 type == BlockType.Sand || type == BlockType.Snow || type == BlockType.Clay))
                                 cover = LeafCover(c, x, y, z, top);
 
-                            // Keep the original variation on individual ore clusters only.
+                            // Turn single pictures about for variety. An ore on a sheet must not turn: its rock runs on into the next block.
                             int turn = 0;
-                            if (BlockInfo.IsOre(type) || type == BlockType.MossyRock)
+                            if (sheet.Span == 0 && (BlockInfo.IsOre(type) || type == BlockType.MossyRock))
                             {
                                 uint variation = Noise.Mix(unchecked((uint)wx * 73856093u ^ (uint)wz * 19349663u ^ (uint)y * 83492791u));
                                 if ((variation & 4) != 0) (u0, u1) = (u1, u0);

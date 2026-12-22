@@ -59,9 +59,12 @@ namespace Autonomia
             return c;
         }
 
+        /// <summary>How high the plain earth reaches on the side of tilled soil (32 px tile); above it lies the loose soil.</summary>
+        internal static int SoilEdge(int x) => 25 + (int)(H(x / 2, 0, 1304) * 4f);
+
         static Color SoilSide(int x, int y)
         {
-            int edge = 25 + (int)(H(x / 2, 0, 1304) * 4f);
+            int edge = SoilEdge(x);
             if (y > edge) return SoilTop(x, y);
             float clod = H(x / 4, y / 3, 1305), grain = H(x, y, 1306);
             Color c = Color.Lerp(Hex(0x5f412b), Hex(0x8b6442), Mathf.Floor((clod * 0.6f + grain * 0.4f) * 5f) / 4f);

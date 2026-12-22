@@ -171,7 +171,7 @@ namespace Autonomia
         {
             int w = Art * Kinds;
             var px = new Color[w * Art];
-            Color root = new Color32(0x3d, 0x5a, 0x33, 255), leaf = new Color32(0x74, 0x8c, 0x42, 255), sun = new Color32(0xb6, 0xbe, 0x62, 255), seedCol = new Color32(0xcf, 0xb8, 0x74, 255);
+            Color root = new Color32(0x2e, 0x3d, 0x1f, 255), leaf = new Color32(0x5e, 0x74, 0x36, 255), sun = new Color32(0x9a, 0xa6, 0x58, 255), seedCol = new Color32(0xb7, 0xa5, 0x67, 255);
             for (int i = 0; i < px.Length; i++) { px[i] = leaf; px[i].a = 0f; }
             for (int kind = 0; kind < Kinds; kind++)
             {

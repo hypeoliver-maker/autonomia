@@ -1,0 +1,219 @@
+// The realistic block textures (Oliver's choice, 22 Dec 2026: style 4, "Realistic and gritty", 64 x 64 per block).
+// All of it is painted by this script; nothing is copied from another game or texture pack.
+//   node Tools/BlockTextures/paint.js [names,comma,separated]
+// writes PNG pictures (named .bytes, so Unity leaves them alone) into Assets/Resources/Blocks. World/BlockSheets.cs loads them.
+// A sheet holds T x T blocks and repeats without a seam, so a field or a cliff does not show the same block over and over.
+// The noise settings are written for a sheet of 4 blocks; m = T / 4 keeps every detail the same size on larger sheets.
+const { fs, clamp, lerp, smooth, hash, rng, mod, noise, fbm, worley, hex, mix, mul, Sheet, field, lit, png } = require('./lib.js');
+const path = require('path'), out = path.join(__dirname, '../../Assets/Resources/Blocks'), n = 64;
+
+function kit(T) {
+  const m = T / 4, w = n * T, S = f => new Sheet(n, T).fill(f);
+  return {
+    T, m, w, S, N: (u, v, cx, cy, s) => noise(u, v, cx * m, cy * m, s), F: (u, v, cx, cy, s, o, g) => fbm(u, v, cx * m, cy * m, s, o, g),
+    W: (u, v, cx, cy, s, j) => worley(u, v, cx * m, cy * m, s, j), H: f => field(w, f),
+    shade: (g, k, base) => S((u, v, x, y) => { const l = lit(g, x, y, k), c = base(u, v, x, y, g(x, y)); return mul(c, 1 + l * (l > 0 ? 0.55 : 0.6)); }),
+    each: f => { for (let ty = 0; ty < T; ty++) for (let tx = 0; tx < T; tx++) f(tx, ty); },
+  };
+}
+
+// ---- soil and grass: crumbs of three sizes, stones and roots; single blades, dark at the root ----------------------
+function dirt(k) {
+  const { T, w, N, F, W, H, shade } = k;
+  const soil = H((u, v, x, y) => { const a = W(u, v, 26, 26, 500), b = W(u, v, 60, 60, 501); return F(u, v, 12, 12, 502, 5, 0.6) * 1.1 + (1 - a.d1) * 0.34 * (hash(a.id, 0, 503) > 0.35 ? 1 : 0.2) + (1 - b.d1) * 0.16 + hash(x, y, 504) * 0.1; });
+  const s = shade(soil, 4.2, (u, v, x, y, h) => mul(mix(hex(0x49331f), hex(0x82603f), clamp((h - 0.6) * 1.1 + (hash(x, y, 505) - 0.5) * 0.3)), 0.62 + h * 0.42));
+  const r = rng(506);
+  for (let i = 0; i < 9 * T * T; i++) {
+    const x = r() * w, y = r() * w, rx = 1.5 + r() * 3.4, ry = 1.2 + r() * 2.4, c = mix(hex(0x8f8574), hex(0x6d625a), r());
+    for (let j = -ry - 2; j <= ry + 2; j++) for (let q = -rx - 2; q <= rx + 2; q++) {
+      const d = Math.hypot(q / rx, j / ry) + (N(mod(x + q, w) / w, mod(y + j, w) / w, 40, 40, 507) - 0.5) * 0.35, X = Math.round(x + q), Y = Math.round(y + j);
+      if (d < 1) s.set(X, Y, mul(c, clamp(1 - (q / rx * 0.35 + j / ry * 0.5) * d + (hash(X, Y, 507) - 0.5) * 0.22, 0.35, 1.5))); else if (d < 1.45) s.scale(X, Y, j + q > 0 ? 0.55 : 0.8);
+    }
+  }
+  for (let i = 0; i < 3 * T * T; i++) { let x = r() * w, y = r() * w, a = r() * 6.28; const len = 10 + r() * 18; for (let j = 0; j < len; j++) { s.set(Math.round(x), Math.round(y), hex(0xa58a63), 0.8); s.scale(Math.round(x), Math.round(y) + 1, 0.55); x += Math.cos(a); y += Math.sin(a); a += (r() - 0.5) * 0.6; } }
+  return s;
+}
+const hue = (t, dry) => dry ? mix(hex(0x8e8147), hex(0xb7a567), t) : mix(hex(0x3b5b21), hex(0x82a23c), t);
+function grassTop(k) {
+  const { T, w, N, S } = k, s = S((u, v, x, y) => mul(mix(hex(0x1d2912), hex(0x30421b), N(u, v, 20, 20, 510)), 0.7 + hash(x, y, 511) * 0.5)), r = rng(512), count = 300 * T * T;
+  for (let i = 0; i < count; i++) {
+    let x = r() * w, y = r() * w, a = -1.57 + (r() - 0.5) * 2.6; const dry = r() < 0.09, l = N(x / w, y / w, 10, 10, 513), len = 6 + r() * 11, c = mul(hue(clamp(r() * 0.6 + l * 0.5), dry), 0.68 + i / count * 0.5), wide = r() < 0.5, b = (r() - 0.5) * 0.09;
+    for (let j = 0; j < len; j++) { const t = j / len, q = lerp(0.5, 1.3, t); s.set(Math.round(x), Math.round(y), mul(c, q)); if (wide && t < 0.7) s.set(Math.round(x) + 1, Math.round(y), mul(c, q * 0.72)); x += Math.cos(a); y += Math.sin(a); a += b; }
+  }
+  return s;
+}
+function grassSide(k) {
+  const { w, N, each } = k, s = dirt(k), r = rng(515);
+  each((tx, ty) => {
+    const y0 = ty * n;
+    for (let q = 0; q < n; q++) { const x = tx * n + q, d = Math.round(9 + 8 * N((x + 0.5) / w, 0.5, 28, 4, 516 + ty) + hash(x, ty, 517) * 3); for (let y = 0; y < d + 6; y++) if (y < d) s.set(x, y0 + y, mul(mix(hex(0x2f3a1c), hex(0x4c5a2b), hash(x, y0 + y, 518)), lerp(1.05, 0.65, y / d))); else s.scale(x, y0 + y, lerp(0.5, 0.95, (y - d) / 6)); }
+    for (let i = 0; i < 150; i++) {
+      const x = tx * n + r() * n, up = r() < 0.45, dry = r() < 0.12, len = up ? 5 + r() * 6 : 6 + r() * 12, c = mul(hue(r(), dry), 0.7 + r() * 0.35), y = up ? y0 + len + r() * 5 : y0 + r() * 5; let px = x, py = y, a = (up ? -1.57 : 1.57) + (r() - 0.5) * 0.9;
+      for (let j = 0; j < len; j++) { if (py < y0 || py >= y0 + 24) break; s.set(Math.round(px), Math.floor(py), mul(c, up ? lerp(0.65, 1.3, j / len) : lerp(1.15, 0.72, j / len))); px += Math.cos(a) * 0.8; py += Math.sin(a); a += (r() - 0.5) * 0.2; }
+    }
+  });
+  return s;
+}
+
+// ---- rock: broken faces at three sizes, fine grit, open cracks ------------------------------------------------------
+const rock = ({ m, N, F, W, H }, s, cx, cy, tilt, rough, frac) => H((u, v, x, y) => {
+  const a = u + 0.03 / m * (N(u, v, 12, 12, s) - 0.5), b = v + 0.03 / m * (N(u, v, 12, 12, s + 1) - 0.5), c = W(a, b, cx, cy, s + 2), d = W(a, b, cx * 3, cy * 3, s + 3);
+  const plane = (q, k) => (hash(q.id, 1, s) - 0.5) * q.vx * k + (hash(q.id, 2, s) - 0.5) * q.vy * k + hash(q.id, 3, s) * 0.25, gap = smooth(0.5, 0.66, N(u, v, 13, 13, s + 6));
+  return plane(c, tilt * 1.7) + plane(d, tilt * 0.8) + (F(u, v, 18, 18, s + 4, 5, 0.66) - 0.5) * rough * 1.5 + hash(x, y, s + 5) * 0.1 - smooth(0.035, 0, c.edge) * frac * gap - smooth(0.06, 0, d.edge) * 0.12 * (1 - gap);
+});
+function soft(k) {
+  const { m, N, F, W, H, shade } = k;
+  const g = H((u, v, x, y) => { const q = v + 0.02 / m * (N(u, v, 8, 8, 520) - 0.5), bed = N(u, q, 7, 20, 521), pit = W(u, v, 34, 34, 522); return bed * 0.5 + (F(u, v, 16, 16, 523, 5, 0.62) - 0.5) * 0.9 + hash(x, y, 524) * 0.09 - (hash(pit.id, 0, 525) > 0.72 ? smooth(0.42, 0.1, pit.d1) * 0.5 : 0) - smooth(0.5, 0.75, N(u, v, 14, 10, 528)) * smooth(0.16, 0, Math.abs(N(u, q, 3, 44, 526) - 0.5)) * 0.4; });
+  return shade(g, 2.5, (u, v, x, y, h) => mix(mul(mix(hex(0x98876b), hex(0xc9b999), clamp(h * 0.9 + 0.15)), 0.78 + h * 0.24), hex(0xa07446), smooth(0.58, 0.8, N(u, v, 9, 14, 527)) * 0.4));
+}
+const stone = k => k.shade(rock(k, 530, 9, 9, 0.75, 0.75, 0.5), 2.7, (u, v, x, y, h) => {
+  const c = mix(hex(0x5c5c5a), hex(0x918f89), clamp(0.45 + h * 0.6)), f = hash(x, y, 536);
+  return mix(f > 0.955 ? mul(c, 1.35) : f < 0.05 ? mul(c, 0.6) : c, hex(0x5f6e33), smooth(0.56, 0.7, k.F(u, v, 10, 10, 537, 3) + (hash(x, y, 538) - 0.5) * 0.12) * 0.72);
+});
+const hard = k => k.shade(rock(k, 540, 7, 15, 1.15, 0.5, 0.45), 3.0, (u, v, x, y, h) => {
+  const c = mix(hex(0x27292f), hex(0x4b4e57), clamp(0.4 + h * 0.6));
+  return hash(x, y, 546) > 0.996 ? hex(0x8f96a2) : mix(c, hex(0x5a4438), smooth(0.68, 0.85, k.F(u, v, 8, 8, 547, 3)) * 0.5);
+});
+
+// ---- ores: see-through pictures that BlockSheets lays over soft or regular stone ------------------------------------
+class Overlay {
+  constructor(T) { this.w = n * T; this.d = new Float32Array(this.w * this.w * 4); }
+  put(x, y, c) { const i = (mod(y, this.w) * this.w + mod(x, this.w)) * 4; for (let q = 0; q < 3; q++) this.d[i + q] = c[q]; this.d[i + 3] = 255; }
+  dark(x, y, k) { const i = (mod(y, this.w) * this.w + mod(x, this.w)) * 4; if (this.d[i + 3] === 255) return; this.d[i + 3] = Math.max(this.d[i + 3], (1 - k) * 255 * 0.98); }
+}
+// Pocket centres and sizes stay inside the block, so a pocket is never cut at its edge.
+function pockets(tx, ty, seed, count, rmin, rmax, gap) {
+  const r = rng(seed + tx * 71 + ty * 1009), list = [];
+  for (let tries = 0; list.length < count && tries < 900; tries++) {
+    const size = lerp(rmax, rmin, list.length / Math.max(1, count - 1)) * (0.9 + r() * 0.2), e = size + 1.5, p = { x: e + r() * (n - 2 * e), y: e + r() * (n - 2 * e), r: size, a: r() * 6.283, k: r() };
+    if (list.every(o => Math.hypot(o.x - p.x, o.y - p.y) > (o.r + p.r) * gap + n / 24)) list.push(p);
+  }
+  return list.map(p => ({ ...p, x: p.x + tx * n, y: p.y + ty * n }));
+}
+// raw metal in broken pockets with a dark contact edge
+const metal = (seed, dark, light, spark, extra) => k => {
+  const { T, w, N, F, W, H, each } = k, s = new Overlay(T), g = H((u, v, x, y) => F(u, v, 40, 40, seed + 1, 3, 0.6) * 1.2 + W(u, v, 44, 44, seed + 2).d1 * 0.6 + hash(x, y, seed + 9) * 0.06);
+  each((tx, ty) => { for (const p of pockets(tx, ty, seed, 5, 6, 12.5, 0.85)) for (let y = Math.floor(p.y - 17); y <= p.y + 17; y++) for (let x = Math.floor(p.x - 17); x <= p.x + 17; x++) {
+    if (Math.floor(x / n) !== tx || Math.floor(y / n) !== ty) continue;
+    const dx = x - p.x, dy = y - p.y, c = Math.cos(p.a), q = Math.sin(p.a), d = Math.hypot((dx * c + dy * q) * 0.8, (dy * c - dx * q) * 1.15) / p.r + (F((x + 0.5) / w, (y + 0.5) / w, 28, 28, seed + 3, 3, 0.6) - 0.5) * 1.25;
+    if (d < 0.92) {
+      const l = lit(g, x, y, 3.4) - (dx + dy) / p.r * 0.2; let c = mix(hex(dark), hex(light), clamp(0.42 + l * 0.75));
+      if (extra !== undefined && N((x + 0.5) / w, (y + 0.5) / w, 30, 30, seed + 4) > 0.64) c = mix(c, hex(extra), 0.7);
+      if (l > 0.55 && hash(x, y, seed + 5) > 0.35) c = hex(spark); s.put(x, y, d > 0.8 ? mul(c, 0.6) : c);
+    } else if (d < 1.22) s.dark(x, y, dx + dy > 0 ? 0.5 : 0.72);
+  } });
+  return s;
+};
+// gems: rough crystals with flat cut faces, scratched and chipped
+const gem = (seed, dark, light, spark) => k => {
+  const s = new Overlay(k.T);
+  k.each((tx, ty) => pockets(tx, ty, seed, 6, 5, 11, 0.8).forEach((p, at) => {
+    const r = rng(seed + tx * 31 + ty * 977 + at * 7), c = 6, v = [];
+    for (let i = 0; i < c; i++) { const a = (i + (r() - 0.5) * 0.4) / c * 6.2832, long = 1.12 - 0.42 * Math.abs(Math.sin(a)); v.push([Math.cos(a) * p.r * long, Math.sin(a) * p.r * long]); }
+    const ca = Math.cos(p.a), sa = Math.sin(p.a), P = v.map(([a, b]) => [a * ca - b * sa, a * sa + b * ca]);
+    const E = P.map((a, i) => { const b = P[(i + 1) % c], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return [dy / l, -dx / l, (dy * a[0] - dx * a[1]) / l]; });
+    const R = Math.ceil(p.r * 1.5);
+    for (let y = Math.floor(p.y) - R; y <= p.y + R; y++) for (let x = Math.floor(p.x) - R; x <= p.x + R; x++) {
+      if (Math.floor(x / n) !== tx || Math.floor(y / n) !== ty) continue;
+      const X = x + 0.5 - p.x, Y = y + 0.5 - p.y; let far = -1e9, near = -1e9, face = 0;
+      E.forEach((e, i) => { const d = e[0] * X + e[1] * Y - e[2], q = e[0] * (X + p.r * 0.14) + e[1] * (Y + p.r * 0.18) - e[2] * 0.5; if (d > far) far = d; if (q > near) { near = q; face = i; } });
+      if (far > 0) { if (far < 3) s.dark(x, y, X + Y > 0 ? 0.42 : 0.68); continue; }
+      const front = near < 0, l = front ? 0.62 : 0.5 - (E[face][0] * 0.5 + E[face][1] * 0.75) * 0.55, grit = (hash(x, y, seed + 3) - 0.5) * 0.14 + (hash(Math.floor((X * ca + Y * sa) / 1.6), at, seed + 4) - 0.5) * 0.16;
+      let q = mix(hex(dark), hex(light), clamp(l + grit)); if (Math.abs(near) < 0.75 && l > 0.45) q = mix(q, hex(spark), 0.75); if (far > -1.1) q = mul(q, 0.55);
+      if (front && X + Y * 1.6 < -p.r * 0.18 && X + Y * 1.6 > -p.r * 0.42) q = mix(q, hex(spark), 0.5); s.put(x, y, q);
+    }
+  }));
+  return s;
+};
+// oil soaking down through regular stone
+const oil = k => {
+  const { w, N, F } = k, s = new Overlay(k.T);
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const u = (x + 0.5) / w, v = (y + 0.5) / w, f = N(u + 0.03 / k.m * (N(u, v, 10, 10, 744) - 0.5), v, 22, 5, 742) + (F(u, v, 30, 18, 743, 3) - 0.5) * 0.5, a = smooth(0.42, 0.62, f), i = (y * w + x) * 4, sheen = smooth(0.72, 0.8, f) * smooth(0.55, 0.75, N(u, v, 34, 12, 745)); const c = mix(hex(0x101013), hex(0x4a4258), sheen * 0.7); for (let q = 0; q < 3; q++) s.d[i + q] = c[q]; s.d[i + 3] = a * 232; }
+  return s;
+};
+
+// ---- wood: long deep furrows between ridges; growth rings; sawn boards with knots, nails and splits --------------
+function bark(k, deep, ridge, lichen, amber) {
+  const { T, m, w, N, F, W, H, shade } = k;
+  const g = H((u, v, x, y) => { const a = u + 0.044 / m * (F(u, v, 8, 10, 580, 3) - 0.5), c = W(a, v, 26, 7, 581, 0.95); return smooth(0, 0.34, c.edge) + (N(a, v, 110, 18, 582) - 0.5) * 0.5 + (F(u, v, 40, 24, 583, 3, 0.6) - 0.5) * 0.5 + hash(x, y, 584) * 0.08; });
+  const s = shade(g, 2.1, (u, v, x, y, h) => mix(mul(mix(hex(deep), hex(ridge), clamp(h * 0.72)), 0.6 + clamp(h) * 0.5), hex(lichen), smooth(0.62, 0.8, F(u, v, 9, 9, 585, 3)) * 0.45 * clamp(h)));
+  if (amber) { const r = rng(586); for (let i = 0; i < 1.4 * T * T; i++) { const x = r() * w, y = r() * w, q = 2 + r() * 2.2, len = 4 + r() * 9; for (let j = -4; j < len + 4; j++) for (let z = -5; z <= 5; z++) { const d = Math.hypot(z / (q * (j > len * 0.6 ? 1.1 : 0.7)), j < 0 ? j / q : j > len ? (j - len) / q : 0); if (d < 1) s.set(Math.round(x + z), Math.round(y + j), mix(hex(0x9c5516), hex(0xf0a83e), clamp(0.55 - z / q * 0.4 - d * 0.2 + (hash(z, j, 587) - 0.5) * 0.2))); else if (d < 1.4) s.scale(Math.round(x + z), Math.round(y + j), 0.6); } } }
+  return s;
+}
+const log = k => bark(k, 0x3a2d22, 0x86705a, 0x66724a), rubberLog = k => bark(k, 0x5a4937, 0xc2ab84, 0x8b9668, true);
+function logTop(k) {
+  const { N, F, S } = k, edge = log(k), ringAt = (x, y) => { const a = Math.abs((mod(x, n) + 0.5) / n * 2 - 1), b = Math.abs((mod(y, n) + 0.5) / n * 2 - 1); return lerp(Math.hypot(a, b), Math.max(a, b), 0.55); };
+  return S((u, v, x, y) => {
+    const d = ringAt(x, y) + (F(u, v, 12, 12, 590, 4) - 0.5) * 0.16; if (d > 0.88) return mul(edge.get(x, y), 0.9);
+    const s = Math.sin(d * 62 + N(u, v, 20, 20, 591) * 3), at = Math.floor(y / n) * 9 + Math.floor(x / n), ang = Math.atan2(mod(y, n) - 31.5, mod(x, n) - 31.5), ray = noise((ang / 6.2832 + 1) % 1, 0.5, 34, 2, 592 + at);
+    let c = mix(hex(0x8a6a45), hex(0xba9767), clamp(0.55 + s * 0.35 + (hash(x, y, 593) - 0.5) * 0.4)); c = mul(c, 1.04 - d * 0.22); if (ray > 0.7 && d > 0.12 && d < 0.72 + hash(Math.floor(ang * 5), at, 594) * 0.2) c = mul(c, 0.62); return d > 0.82 ? mul(c, 0.55) : c;
+  });
+}
+function planks(k) {
+  const { T, m, w, N, H, shade } = k, board = (x, y) => { const b = Math.floor(y / 16), off = Math.floor(hash(b, 1, 600) * n); return [b, mod(x + off, n), hash(b, Math.floor(mod(x + off, w) / n), 601)]; };
+  const g = H((u, v, x, y) => { const [b, , run] = board(x, y), q = y % 16, along = u + Math.round(run * 9) / (9 * m); return N(along, v + 0.006 / m * Math.sin(u * 25.13 * m + b), 9, 128, 602) * 0.75 + N(along, v, 34, 128, 603) * 0.35 + hash(x, y, 604) * 0.07 - (q > 14 || q < 1 ? 0.8 : 0); });
+  const s = shade(g, 1.7, (u, v, x, y, h) => {
+    const [, j, run] = board(x, y), q = y % 16; let c = mul(mix(hex(0x6a4c30), hex(0xac8559), clamp(h)), 0.8 + run * 0.32); c = mix(c, hex(0x8b8272), run > 0.6 ? 0.28 : 0.08);
+    if (q >= 15) c = mul(c, 0.28); else if (q === 14 || q === 0) c = mul(c, 0.72); if (j < 1) c = mul(c, 0.3); else if (j < 2 || j > n - 2) c = mul(c, 0.75);
+    const nx = Math.min(Math.abs(j - 5), Math.abs(j - n + 5)), ny = Math.abs(q - (4 + Math.floor(run * 7.9))), nd = Math.hypot(nx, ny); if (nd < 1.5) c = nd < 0.8 ? hex(0x8a8580) : hex(0x2c2624); else if (nx < 1.5 && ny < 4) c = mul(c, 0.72);
+    const kd = Math.hypot((j - 14 - run * 34) * 0.7, q - 7.5); if (run > 0.35 && kd < 4.2) c = mul(mix(hex(0x3c2616), c, smooth(1.2, 4.2, kd)), 0.9 + 0.2 * Math.sin(kd * 4)); return c;
+  });
+  const r = rng(606);
+  for (let i = 0; i < 2 * T * T; i++) { let x = r() * w, y = Math.floor(r() * T * 4) * 16 + 3 + r() * 9; const len = 8 + r() * 22; for (let j = 0; j < len; j++) { s.scale(Math.round(x), Math.round(y), 0.4); s.scale(Math.round(x), Math.round(y) + 1, 1.2); x++; y += (r() - 0.5) * 0.35; } }
+  return s;
+}
+
+// ---- water and leaves -----------------------------------------------------------------------------------------------
+function water(k) {
+  const { m, N, F, H, S } = k, g = H((u, v) => { const q = 0.03 / m * (N(u, v, 6, 6, 610) - 0.5); return F(u + q, v + q * 2, 9, 15, 611, 4, 0.5) * 2.2 + (1 - Math.abs(N(u + q, v, 14, 22, 612) * 2 - 1)) * 0.35; });
+  return S((u, v, x, y) => { const l = lit(g, x, y, 3.2), h = g(x, y), c = mix(hex(0x12303a), hex(0x2c5a63), clamp(0.45 + l * 0.7 + (h - 1.3) * 0.25)); return l > 0.42 ? mix(c, hex(0xa9c6cc), smooth(0.42, 0.95, l) * 0.8) : c; });
+}
+const leaves = (seed, deep, mid, light) => k => {
+  const { T, w, S } = k, s = S((u, v, x, y) => mul(hex(deep), 0.7 + hash(x, y, seed) * 0.6)), r = rng(seed + 1), count = 130 * T * T;
+  for (let i = 0; i < count; i++) {
+    const x = r() * w, y = r() * w, a = r() * 6.283, len = 4 + r() * 3.5, wd = len * 0.48, c = mul(mix(hex(mid), hex(light), r()), 0.6 + i / count * 0.55), ca = Math.cos(a), sa = Math.sin(a);
+    for (let j = -9; j <= 9; j++) for (let q = -9; q <= 9; q++) { const p = q * ca + j * sa, z = j * ca - q * sa, e = Math.hypot(p / len, z / wd / (1 + 0.22 * Math.cos(p * 2.2))); if (e < 1) { let f = 1 + (z < 0 ? 0.13 : -0.13) * (sa > 0 ? 1 : -1) - (q + j) * 0.022; if (Math.abs(z) < 0.5) f *= 1.25; if (e > 0.82) f *= 0.75; s.set(Math.round(x + q), Math.round(y + j), mul(c, f)); } else if (e < 1.25 && j + q > 0) s.scale(Math.round(x + q), Math.round(y + j), 0.75); }
+  }
+  return s;
+};
+// sprays of needles hanging from short twigs
+function needles(k) {
+  const { T, w, S } = k, s = S((u, v, x, y) => mul(hex(0x10211c), 0.7 + hash(x, y, 640) * 0.6)), r = rng(641), count = 46 * T * T;
+  for (let i = 0; i < count; i++) {
+    let x = r() * w, y = r() * w; const d = r() < 0.5 ? 1 : -1, z = 0.62 + i / count * 0.5, len = 13 + r() * 12, c = mix(hex(0x2c5142), hex(0x6f9670), r());
+    for (let j = 0; j < len; j++) {
+      s.set(Math.round(x), Math.round(y), mul(hex(0x4d3a28), z)); if (j % 2 === 0) for (const up of [-1, 1]) { const nl = 4 + r() * 4.5, a = up * (0.75 + r() * 0.35) + 0.25; for (let q = 1; q < nl; q++) s.set(Math.round(x + d * Math.cos(a) * q), Math.round(y + Math.sin(a) * q), mul(c, z * lerp(0.75, 1.3, q / nl))); }
+      x += d * 0.95; y += 0.34;
+    }
+  }
+  return s;
+}
+function berryBush(k) {
+  const s = leaves(620, 0x1d2914, 0x3f5825, 0x7e9743)(k), r = rng(651);
+  for (let i = 0; i < 15 * k.T * k.T; i++) { const x = r() * k.w, y = r() * k.w, q = 2.7 + r() * 0.9; for (let j = -5; j <= 5; j++) for (let z = -5; z <= 5; z++) { const d = Math.hypot(z, j) / q; if (d < 1) s.set(Math.round(x + z), Math.round(y + j), Math.hypot(z + 1, j + 1) < 0.9 ? hex(0xf0a0a0) : mul(hex(0xb4202f), clamp(1.1 - (z + j) * 0.09 - d * 0.25, 0.4, 1.3))); else if (d < 1.4) s.scale(Math.round(x + z), Math.round(y + j), 0.6); } }
+  return s;
+}
+
+// The game's own light and contrast darken things, so the dark materials are lifted a little (gamma, 1 = as painted).
+const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, nickel: 0.62, zinc: 0.8, sapphire: 0.85 };
+// Less difference between light and dark pixels, for ground that would look like noise up close (1 = as painted).
+const calm = { grass: 0.8 };
+// Greens a little greyer and warmer: the game makes colours stronger in the sun (1 = as painted, only where a pixel is green).
+const earthy = { grass: 0.72, grassside: 0.72, leaves: 0.85, leaveslight: 0.85 };
+
+const all = {
+  // name: [blocks per side, painter]
+  grass: [16, grassTop], stone: [16, stone], dirt: [8, dirt], grassside: [8, grassSide], softstone: [8, soft], hardstone: [8, hard],
+  water: [8, water], log: [8, log], logtop: [4, logTop], rubberlog: [8, rubberLog], planks: [8, planks],
+  leaves: [8, leaves(620, 0x1d2914, 0x3f5825, 0x7e9743)], leaveslight: [8, leaves(630, 0x2b3616, 0x5e7430, 0xacb956)], needles: [8, needles], berrybush: [1, berryBush],
+  coal: [4, metal(570, 0x0c0c0e, 0x303238, 0x8f97a3)], iron: [4, metal(550, 0x3f1c12, 0xab5630, 0xe9b38c, 0x6b5a56)], copper: [4, metal(560, 0x7a3a12, 0xdf8538, 0xffd9a0, 0x4f9a85)],
+  tin: [4, metal(700, 0x3e464c, 0xdbe3e6, 0xffffff, 0x8f9ba4)], zinc: [4, metal(710, 0x24505c, 0x74b4c0, 0xdff6fa, 0x3f7f8c)], nickel: [4, metal(720, 0x2f4a34, 0xb2d6a0, 0xf4ffe2, 0x6fa07a)],
+  gold: [4, metal(730, 0x7a4c0c, 0xf0b63c, 0xfff2b0)], uranium: [4, metal(740, 0x35501a, 0x9acb4c, 0xe8ffb0, 0x5c7a2a)], bauxite: [4, metal(750, 0x74301a, 0xcf6a40, 0xf6cfae, 0xe2b48e)],
+  cobaltine: [4, gem(760, 0x16305e, 0x5a8ee0, 0xd8e8ff)], ruby: [4, gem(770, 0x5a0c1e, 0xdc2c4c, 0xffc4cc)], sapphire: [4, gem(780, 0x101f66, 0x3a6cf0, 0xcfdcff)],
+  oilstone: [8, oil],
+};
+module.exports = { all, kit };
+if (require.main === module) {
+  fs.mkdirSync(out, { recursive: true });
+  for (const name of process.argv[2] ? process.argv[2].split(',') : Object.keys(all)) { const [T, make] = all[name], s = make(kit(T)), g = lift[name], over = s instanceof Overlay ? 4 : 3; if (g) for (let i = 0; i < s.d.length; i++) if (over === 3 || i % 4 < 3) s.d[i] = 255 * Math.pow(clamp(s.d[i] / 255), g); const e = earthy[name]; if (e) for (let i = 0; i < s.d.length; i += 3) if (s.d[i + 1] > s.d[i]) { const l = s.d[i] * 0.3 + s.d[i + 1] * 0.59 + s.d[i + 2] * 0.11, tint = [1.04, 0.99, 0.94]; for (let k = 0; k < 3; k++) s.d[i + k] = (l + (s.d[i + k] - l) * e) * tint[k]; } const soft = calm[name]; if (soft) for (let k = 0; k < 3; k++) { let m = 0; for (let i = k; i < s.d.length; i += 3) m += s.d[i] * 3 / s.d.length; for (let i = k; i < s.d.length; i += 3) s.d[i] = m + (s.d[i] - m) * soft; } const b = png(s.w, s.w, s.d, over); fs.writeFileSync(path.join(out, name + '.bytes'), b); console.log(name, s.w, Math.round(b.length / 1024) + ' KB'); }
+}

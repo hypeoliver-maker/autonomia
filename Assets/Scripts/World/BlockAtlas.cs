@@ -117,6 +117,8 @@ namespace Autonomia
         // Coordinates start at the lower left, like the chunk UVs. Strokes wrap over
         // all four edges so larger marks can continue across adjacent blocks.
         internal const int Size = 32;
+        /// <summary>The world's atlas holds 64 px per block: the realistic pictures (BlockSheets) at full size, everything painted here doubled.</summary>
+        internal const int Fine = BlockSheets.Px;
         static Color Ink(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         static Color Shade(Color c, float value) => new Color(c.r * value, c.g * value, c.b * value, c.a);
 
@@ -128,15 +130,15 @@ namespace Autonomia
         };
 
         // Row zero stays in the original order for models, liquids and icon generation.
-        // Each entry below spans a periodic square, in units of 32 px blocks.
-        internal readonly struct Sheet
+        // Each entry below spans a periodic square, in blocks.
+        public readonly struct Sheet
         {
             public readonly int X, Y, Span;
             public Sheet(int x, int y, int span) { X = x; Y = y; Span = span; }
         }
 
-        internal const int Rows = 17;
-        internal static readonly Sheet[] Terrain = Layout();
+        public const int Rows = 17;
+        public static readonly Sheet[] Terrain = Layout();
 
         static Sheet[] Layout()
         {
@@ -149,6 +151,12 @@ namespace Autonomia
                 BlockInfo.BiomeTileStart, BlockInfo.BiomeTileStart + 1 };
             for (int i = 0; i < tiles.Length; i++)
                 sheets[tiles[i]] = new Sheet(32 + (i % 8) * 8, 1 + (i / 8) * 8, 8);
+            // Water, wood and the ores (each ore on its own piece of the rock around it), in two rows of eleven.
+            int t2 = BlockInfo.Tier2TileStart;
+            int[] more = { 4, 20, 38, 33, 8, 9, 10, 11, 15, BlockInfo.RubyOreTile, 12,
+                13, 14, 16, t2, t2 + 1, t2 + 2, t2 + 3, t2 + 4, BlockInfo.BauxiteTile, BlockInfo.SapphireTile, 21 };
+            for (int i = 0; i < more.Length; i++)
+                sheets[more[i]] = new Sheet(96 + (i % 11) * 8, 1 + (i / 11) * 8, more[i] == 21 ? 4 : 8);
             return sheets;
         }
 
@@ -1025,13 +1033,13 @@ namespace Autonomia
             return dst;
         }
 
-        public static Texture2D Create(bool detailed = false)
+        public static Texture2D Create(bool detailed = false, bool small = false)
         {
             int rows = detailed ? Rows : 1;
             var pixels = new Color32[Size * Size * BlockInfo.TileCount * rows];
             var painter = new Painter();
             for (int tile = 0; tile < BlockInfo.BaseTileCount; tile++)
-                if (!MachinePanels.IsFront(tile)) painter.Paint(tile, pixels);
+                if (!MachinePanels.IsFront(tile) && !BlockSheets.Has(tile)) painter.Paint(tile, pixels);
             MachinePanels.PaintInto(pixels);
             QuarryRig.PaintController(pixels);
             for (int i = 0; i < BlockInfo.TransportTiles; i++) PaintTransport(BlockInfo.TransportTileStart + i, pixels);
@@ -1056,6 +1064,8 @@ namespace Autonomia
                 pixels[(y*BlockInfo.TileCount+BlockInfo.AnvilTile)*Size+x] = new Color(c.r*light,c.g*light,c.b*light,1);
             }
 
+            BlockSheets.PaintSmall(pixels);   // the realistic ground, stone, ore, wood and leaves (Resources/Blocks)
+
             if (detailed)
             {
                 var large = new Painter(16);
@@ -1063,27 +1073,76 @@ namespace Autonomia
                 for (int tile = 0; tile < Terrain.Length; tile++)
                 {
                     var sheet = Terrain[tile];
-                    if (sheet.Span == 0) continue;
-                    (sheet.Span == 16 ? large : medium).Paint(tile, pixels, sheet.X, sheet.Y);
+                    if (sheet.Span == 0 || BlockSheets.Has(tile)) continue;
+                    if (sheet.X < 96) { (sheet.Span == 16 ? large : medium).Paint(tile, pixels, sheet.X, sheet.Y); continue; }
+                    int stride = BlockInfo.TileCount * Size;    // no picture: the single painted tile, over and over
+                    for (int y = 0; y < sheet.Span * Size; y++)
+                        for (int x = 0; x < sheet.Span; x++)
+                            System.Array.Copy(pixels, (y & (Size - 1)) * stride + tile * Size, pixels, (sheet.Y * Size + y) * stride + (sheet.X + x) * Size, Size);
                 }
             }
 
-            int size = detailed ? Size : Tile;
-            int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(Size, 2)) : 1;
+            // A system that cannot hold the full size (no graphics at all, or a very old card) gets the same art at half of it.
+            int size = !detailed ? Tile : !small && BlockInfo.TileCount * Fine <= SystemInfo.maxTextureSize ? Fine : Size;
+            int levels = detailed ? 1 + Mathf.RoundToInt(Mathf.Log(size, 2)) : 1;
             var tex = new Texture2D(size * BlockInfo.TileCount, size * rows, TextureFormat.RGBA32, levels, false)
             {
                 filterMode = FilterMode.Point,
                 wrapMode = TextureWrapMode.Clamp,
                 name = "BlockAtlas"
             };
-            if (!detailed) pixels = Half(pixels, size);
-            for (int level = 0; level < levels; level++)
+            if (!detailed)
             {
-                if (level > 0) pixels = Half(pixels, size >> level);
-                tex.SetPixels32(pixels, level);
+                tex.SetPixels32(Half(pixels, size));
+                tex.Apply(false, false);
+                BlockSheets.Close();
+                return tex;
             }
-            tex.Apply(false, false);
+
+            // Straight into the texture's own memory, a line at a time: the whole atlas is some 50 MB.
+            int width = tex.width;
+            var data = tex.GetPixelData<Color32>(0);
+            var line = new Color32[width];
+            int times = size / Size;    // the painted tiles are 32 px: twice as large, or as they are
+            for (int y = 0; y < Size * rows; y++)
+            {
+                for (int x = 0; x < width; x++) line[x] = pixels[(y * width + x) / times];
+                for (int i = 0; i < times; i++) Unity.Collections.NativeArray<Color32>.Copy(line, 0, data, (y * times + i) * width, width);
+            }
+            BlockSheets.PaintFull(data, width, size);
+            BlockSheets.Close();
+            for (int level = 1; level < levels; level++) Smaller(tex.GetPixelData<Color32>(level - 1), tex.GetPixelData<Color32>(level), width >> (level - 1));
+            tex.Apply(false, Application.isPlaying);   // the game never reads it back
+
+            // The shaders look up which block a point belongs to (Resources/BlockAtlas.cginc).
+            Shader.SetGlobalVector("_AtlasGrid", new Vector4(BlockInfo.TileCount, Rows));
+            Shader.SetGlobalVector("_WaterSheet", Area(4));
             return tex;
+        }
+
+        // The columns and rows of one tile's sheet.
+        static Vector4 Area(int tile)
+        {
+            var s = Terrain[tile];
+            return s.Span == 0 ? new Vector4(tile, 0, tile + 1, 1) : new Vector4(s.X, s.Y, s.X + s.Span, s.Y + s.Span);
+        }
+
+        // The next mip level. Every level ends on exact tile boundaries, down to one texel per block.
+        static void Smaller(Unity.Collections.NativeArray<Color32> from, Unity.Collections.NativeArray<Color32> to, int width)
+        {
+            Color32[] a = new Color32[width], b = new Color32[width], half = new Color32[width / 2];
+            for (int y = 0, lines = from.Length / width / 2; y < lines; y++)
+            {
+                Unity.Collections.NativeArray<Color32>.Copy(from, 2 * y * width, a, 0, width);
+                Unity.Collections.NativeArray<Color32>.Copy(from, (2 * y + 1) * width, b, 0, width);
+                for (int x = 0, i = 0; x < half.Length; x++, i += 2)
+                {
+                    Color32 p = a[i], q = a[i + 1], r = b[i], s = b[i + 1];
+                    half[x] = new Color32((byte)((p.r + q.r + r.r + s.r + 2) >> 2), (byte)((p.g + q.g + r.g + s.g + 2) >> 2),
+                        (byte)((p.b + q.b + r.b + s.b + 2) >> 2), (byte)((p.a + q.a + r.a + s.a + 2) >> 2));
+                }
+                Unity.Collections.NativeArray<Color32>.Copy(half, 0, to, y * half.Length, half.Length);
+            }
         }
     }
 }

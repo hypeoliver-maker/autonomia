@@ -24,11 +24,12 @@ Shader "Autonomia/VoxelUnlit"
             #include "Look.cginc"
 
             sampler2D _MainTex;
+            float4 _MainTex_TexelSize;
             float _NightDim; // global, set by DayNightCycle: 0 = day (also the default), 1 = deep night
             float _Sway;
-            float4 _MainTex_TexelSize;
             float4 _SwayTiles;   // xyz = leaf tiles, w = the flower head
 
+            #include "BlockAtlas.cginc"
             #include "LookSway.cginc"
 
             struct appdata
@@ -68,7 +69,7 @@ Shader "Autonomia/VoxelUnlit"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                fixed4 tex = tex2D(_MainTex, i.uv);
+                fixed4 tex = AtlasColour(_MainTex, i.uv, _MainTex_TexelSize.zw);
                 fixed4 c = tex * i.color;
                 c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.11, 0.14, 0.27), _NightDim * i.color.a); // deep night: dark blue. Vertex alpha = how much sky reaches the face (0 in deep caves and on glowing blocks)
                 float3 n = VoxelFaceNormal(i.wpos);
@@ -109,9 +110,10 @@ Shader "Autonomia/VoxelUnlit"
             #include "VoxelLights.cginc"
             #include "Look.cginc"
             float _Sway;
-            float4 _MainTex_TexelSize;
             float4 _SwayTiles;
             sampler2D _MainTex;
+            float4 _MainTex_TexelSize;
+            #include "BlockAtlas.cginc"
             #include "LookSway.cginc"
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             float4 vert(appdata v) : SV_POSITION { return UnityApplyLinearShadowBias(UnityObjectToClipPos(Sway(v.vertex, v.uv))); }

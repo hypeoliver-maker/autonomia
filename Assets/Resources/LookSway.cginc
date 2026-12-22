@@ -1,9 +1,12 @@
-// Plants and leaves of the world mesh moving in the wind (VoxelUnlit: needs _Sway, _SwayTiles and _MainTex_TexelSize).
+// Plants and leaves of the world mesh moving in the wind (VoxelUnlit: needs _Sway, _SwayTiles, _MainTex_TexelSize and BlockAtlas.cginc).
 // Tall grass and flower stems use the grass-top tile, but only they have corners between two block rows.
 float4 Sway(float4 v, float2 uv)
 {
-    if (_Sway < 0.5) return v;
-    float tile = floor(uv.x * _MainTex_TexelSize.z / 32.0);
+    if (_Sway < 0.5 || _MainTex_TexelSize.w < 64.0) return v;   // the small atlas of dropped blocks and pipes has a single row of 16 px
+    // Only single tiles, in row zero of the atlas. The rows above hold the sheets of whole blocks: the crown of a tree must
+    // stand still like its branches, or the sky shows through between them.
+    float2 cell = AtlasCell(uv);
+    float tile = cell.y < 0.5 ? cell.x : -1.0;
     float h = frac(v.y);
     float3 w = mul(unity_ObjectToWorld, v).xyz;
     if (h > 0.01 && (tile == 0.0 || tile == _SwayTiles.w)) v.xyz += WindBend(w, h * 0.8, 0.0);
