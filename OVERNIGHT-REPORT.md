@@ -21,13 +21,22 @@
 Leave the `main` git branch alone.
 
 ## Progress
-- [ ] 0 publish what exists
-- [ ] 1 look
-- [ ] 2 sound
+- [x] 0 publish what exists (live 22 Dec 14:50)
+- [x] 1 look (live 22 Dec 15:05)
+- [x] 2 sound (live 22 Dec 15:05)
 - [ ] 3 tiers, crafting, chainsaw, dungeons
 - [ ] 4 rocket, moon, aliens
 - [ ] 5 bug hunt
 
 ## Choices made for Oliver
+- The grass field was switched off before because it did not look good. It is rebuilt (new tufts) and back on.
+- "Fancy graphics" in Options > Video turns the sun shadows, clouds, water and bloom off together.
+- Tier 2 recipes: iron, refined iron and bronze parts became bauxite, nickel and gold parts, also in recipes you had decided (grid monitor, industrial solar panel). Left alone: macerator (3 flint) and Relic of War.
+- Motor = 4 gears, 4 refined iron ingots, 1 dense copper coil. Chainsaw = 5 bauxite plates, motor, industrial battery cell; 120 Wh, 1 Wh per log or hit, 10 hearts damage.
+- More mines and hideouts, plus new wooden walkways in the big tier 2 caves. Old worlds keep the old rules in chunks already seen.
 
 ## Log
+- 14:50 published milestone 0 (tag m0). Previous game: AutonomiaGame-previous-2026-12-22_1450. Worlds: worlds-backup-2026-12-22_1450-m0.
+- 15:05 published look and sound (tag m1-m2). Previous game: AutonomiaGame-previous-2026-12-22_1505. Worlds: worlds-backup-2026-12-22_1505-m1-m2.
+- All 22 editor checks, all in-game checks and two-player checks (also with lag) passed on both.
+- Test tools: Build/OvernightRun (sync.sh, build.sh, checks.sh, games.sh, publish.ps1).
