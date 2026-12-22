@@ -11,7 +11,7 @@ namespace Autonomia
     // - TNT goblin (GoblinKind.Bomber): stops, gets ready, then charges and lights its fuse next to you.
     // - Elite (GoblinKind.Elite): closes in, circles you (clockwise or anticlockwise), then lunges from a new angle.
     //
-    // Group and social behaviour is not part of this phase: each goblin thinks on its own.
+    // How goblins live and hunt together is in GoblinBand.cs; it bends a brain's step a little (Goblin.Step).
 
     /// <summary>What a goblin knows about its target this frame (Goblin.Step fills it in).</summary>
     public struct GoblinSense

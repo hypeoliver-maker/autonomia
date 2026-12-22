@@ -106,6 +106,14 @@ namespace Autonomia
             foreach (var v in VoltiteGlow.Near(gm.World, eye))
                 Add(ref n, v, Tier3Settings.GlowRadius, VoltiteGlow.Colour, (v - eye).sqrMagnitude);
 
+            // Goblins sit round these (Combat/Campfire.cs).
+            foreach (var f in Campfire.All)
+            {
+                var flame = f.transform.position + Vector3.up * 0.5f;
+                float d = (flame - eye).sqrMagnitude;
+                if (d < 50f * 50f) Add(ref n, flame, Campfire.LightRadius, Campfire.LightColour * f.Glow, d);
+            }
+
             if (Machines.Instance != null)
             {
                 foreach (var e in Machines.Instance.AllEntities)

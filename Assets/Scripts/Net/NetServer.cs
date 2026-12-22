@@ -457,6 +457,11 @@ namespace Autonomia
                     float d = (animal.transform.position - p.Position).sqrMagnitude;
                     if (d <= MobRange * MobRange) mobBuffer.Add((d, animal));
                 }
+                foreach (var fire in Campfire.All)
+                {
+                    float d = (fire.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, fire));
+                }
                 foreach (var nest in SpiderNestView.All)
                 {
                     float d = (nest.transform.position - p.Position).sqrMagnitude;
@@ -476,9 +481,17 @@ namespace Autonomia
                             w.Write(g.NetId);
                             w.Write((byte)g.Kind);
                             w.Write(t.position); w.Write(t.eulerAngles.y);
-                            w.Write((byte)((g.Walking ? 1 : 0) | (g.Swinging ? 2 : 0) | (g.Hunting ? 4 : 0)));
+                            w.Write((byte)((g.Walking ? 1 : 0) | (g.Swinging ? 2 : 0) | (g.Hunting ? 4 : 0) | g.Pose));
                             w.Write((byte)Mathf.Clamp(g.Health, 0, 255));
                             w.Write((byte)(g.Fuse < 0f ? 255 : Mathf.Clamp(Mathf.RoundToInt(g.Fuse * 100f), 0, 254)));
+                        }
+                        else if (m is Campfire fire)
+                        {
+                            if (fire.NetId == 0) fire.NetId = nextMobId++;
+                            w.Write(fire.NetId);
+                            w.Write(MobFire);
+                            w.Write(t.position); w.Write(0f);
+                            w.Write((byte)0); w.Write((byte)0); w.Write((byte)0);
                         }
                         else if (m is SpiderNestView nest)
                         {
@@ -524,7 +537,7 @@ namespace Autonomia
         }
 
         public const byte MobChicken = 10;   // lower values reserved for goblins
-        public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14, MobNest = 15;
+        public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14, MobNest = 15, MobFire = 16;
         public const MobEv WebShot = (MobEv)4, SpiderVoice = (MobEv)5;
 
 

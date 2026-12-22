@@ -17,7 +17,8 @@ namespace Autonomia
     ///   flashes for 1.5 s and blows itself up: up to 8 hearts right next to it, less further away. Breaks no blocks.
     ///   Get away during the fuse (or hit it) and it calms down, then gets ready and comes again. 5 hearts.
     /// - Elite: dark armour and a red crest. Closes in, circles you, then lunges from a new side (2.5 hearts). 15 hearts.
-    ///   Nothing spawns elites yet (the spawners and structures choose kinds).
+    ///   The rarest kind: about one goblin in twenty (GoblinSpawner.Any). It leads its band.
+    /// How they live and hunt together is in GoblinBand.cs.
     /// Goblins ignore you in dev mode. Killing one drops a little loot on the ground.
     /// </summary>
     public sealed class Goblin : MonoBehaviour
@@ -27,7 +28,8 @@ namespace Autonomia
         public GoblinKind Kind { get; private set; }
         public int Health { get; private set; }
         public int GuardId = -1;
-        public bool SiteGuard => GuardId >= 0 && GuardId < 0x20000000;   // camp ids start here
+        /// <summary>Belongs to a structure: huts and dungeons below 0x20000000, tier 2 mines from 0x30000000. Camp ids are in between.</summary>
+        public bool SiteGuard => GuardId >= 0 && (GuardId < 0x20000000 || GuardId >= 0x30000000);
         public Vector3 Post;
         /// <summary>A guard wanders this far from its Post while it hasn't seen you (2 = stands guard, 10 = roams).</summary>
         public float Leash = 2f;
@@ -54,6 +56,39 @@ namespace Autonomia
         Vector3 progressFrom, detourDir;
         float progressTime, wantTime, detour, detourMax, detourSide = 1f, lastDetourAt = -10f;
         int detourTries;
+
+        // Living together (GoblinBand.cs).
+        /// <summary>What a goblin remembers about its friends and its own plans.</summary>
+        public struct SocialState
+        {
+            public float Until, ShiftUntil, NextSeek, SeekSince, GiveUpUntil, ScaredUntil, CheckAt;
+            public bool Sits, Waiting, Scared, WasScared;
+            public Vector3 Spot, Look, From;
+            public Goblin Friend;
+        }
+        public GoblinBand Band;
+        public SocialState Social;
+        /// <summary>Doesn't like to be alone: runs when its last friend falls, and looks for others. Never an elite.</summary>
+        public bool Shy { get; set; }
+        public bool HasQuarry => hasQuarry;
+        public WorldPlayer Quarry => quarry;
+        /// <summary>Where it last saw, or was told, you are.</summary>
+        public Vector3 LastKnown => lastSeen;
+        /// <summary>Its own clock, in seconds.</summary>
+        public float Now => clock;
+        /// <summary>Poses, shown in every game: sitting by the fire, shouting, waving a hand while it talks, running scared.</summary>
+        public bool Sitting { get; private set; }
+        public bool Shouting => shout > ShoutTime - 0.55f;
+        public bool Gesturing => gesture > 0f;
+        public bool Scared => Remote ? remoteScared : Social.Scared;
+        public byte Pose => (byte)((Sitting ? 8 : 0) | (shout > 0f ? 16 : 0) | (gesture > 0f ? 32 : 0) | (Scared ? 64 : 0));
+        const float ShoutTime = 0.9f;
+        float shout, gesture, sit, heardAt = -1f, nextWay, nextRoute;
+        bool remoteScared;
+        WorldPlayer heard;
+        Vector3 heardSpot, aim, routeFor;
+        readonly List<Vector3Int> route = new List<Vector3Int>();
+        int routeAt;
 
         public GoblinBrain Brain => brain;
         /// <summary>Counters for tests: swings started, bolts shot, rocks thrown, times it got stuck and sidestepped.</summary>
@@ -102,12 +137,13 @@ namespace Autonomia
             g.reload = Random.Range(0.5f, 2f);
             g.progressFrom = feet;
             g.detourSide = Random.value < 0.5f ? 1f : -1f;
+            g.Shy = kind != GoblinKind.Elite && Random.value < 0.8f;
             g.Build();
             return g;
         }
 
         void OnEnable() => All.Add(this);
-        void OnDisable() => All.Remove(this);
+        void OnDisable() { All.Remove(this); Band?.Remove(this); }
 
         // ---- looks ------------------------------------------------------------------------------
 
@@ -224,9 +260,13 @@ namespace Autonomia
         }
 
         /// <summary>A joined game: the host's state of this goblin at host time t.</summary>
-        public void ApplyRemote(double t, Vector3 feet, float yaw, bool walking, bool swinging, bool hunt, int health, float fuseLeft)
+        public void ApplyRemote(double t, Vector3 feet, float yaw, bool walking, bool swinging, bool hunt, int health, float fuseLeft, byte pose = 0)
         {
             path.Add(t, feet, yaw);
+            Sitting = (pose & 8) != 0;
+            if ((pose & 16) != 0 && shout <= 0f) Shout();
+            if ((pose & 32) != 0 && gesture <= 0f) Gesture(false);
+            remoteScared = (pose & 64) != 0;
             remoteWalking = walking;
             if (swinging && !remoteSwing) swing = SwingTime;   // the swing starts here too
             remoteSwing = swinging;
@@ -243,7 +283,7 @@ namespace Autonomia
         void UpdateRemote()
         {
             float dt = Time.deltaTime;
-            swing -= dt; hurtFlash -= dt;
+            swing -= dt; hurtFlash -= dt; shout -= dt; gesture -= dt; clock += dt;
             path.Sample(NetClient.RenderTime, out var p, out float yaw);
             transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
             Animate(dt, remoteWalking);
@@ -264,7 +304,21 @@ namespace Autonomia
             velocity.y = Mathf.Max(velocity.y, knock.y);
             if (Kind == GoblinKind.Bomber && fuse >= 0f) fuse = -1f;   // knocked out of its fuse
             brain?.OnHurt(this);
-            if (Health > 0) return false;
+            if (Health > 0)
+            {
+                // Hit by someone it had not noticed: it knows now, and so do its friends.
+                if (!hasQuarry && Band != null)
+                {
+                    WorldPlayer near = default; float best = 30f * 30f; bool any = false;
+                    foreach (var who in WorldPlayers.All())
+                    {
+                        float d = (who.Feet - transform.position).sqrMagnitude;
+                        if (!who.Ignored && d < best) { best = d; near = who; any = true; }
+                    }
+                    if (any) Hear(near, near.Feet, 0f);
+                }
+                return false;
+            }
             OnDefeat?.Invoke();
             DropLoot();
             Destroy(gameObject);
@@ -319,7 +373,8 @@ namespace Autonomia
         public void Step(VoxelWorld world, List<WorldPlayer> players, float dt)
         {
             if (exploded) return;
-            attackCooldown -= dt; reload -= dt; hurtFlash -= dt; swing -= dt; clock += dt;
+            attackCooldown -= dt; reload -= dt; hurtFlash -= dt; swing -= dt; clock += dt; shout -= dt; gesture -= dt;
+            Sitting = false;
 
             // The nearest player it can see: the host's own or a joined friend (Net/WorldPlayers.cs).
             Vector3 me = transform.position;
@@ -337,18 +392,32 @@ namespace Autonomia
                 prey = who; best = sq; hunting = true;
             }
             if (hunting) { quarry = prey; lastSeen = prey.Feet; lastSeenAt = clock; hasQuarry = true; }
-            else if (hasQuarry && clock - lastSeenAt > body.Memory) { hasQuarry = false; brain.Reset(this); }
+            else if (hasQuarry && !Social.Scared && clock - lastSeenAt > body.Memory) { hasQuarry = false; brain.Reset(this); route.Clear(); }
+            // A friend's shout has sunk in.
+            if (heardAt >= 0f && clock >= heardAt)
+            {
+                heardAt = -1f;
+                if (!hasQuarry) { quarry = heard; lastSeen = heardSpot; lastSeenAt = clock + Mathf.Min(Vector3.Distance(heardSpot, me) / 2.2f, 14f); hasQuarry = true; }
+            }
             if (spotted && hunting && Time.time >= nextTaunt)
             {
                 nextTaunt = Time.time + 32f;
                 SoundManager.Instance?.Spotted(this);
+                if (Band == null) GoblinBand.Call(world, this, GoblinBand.GuardEarshot, true);   // a structure's guards wake each other
             }
 
             Vector3 wish = Vector3.zero;
             bool careful = true;
             float speed = body.Speed;
+            Vector3 face = default;
 
-            if (!hasQuarry)
+            if (!hasQuarry && Band != null)
+            {
+                wish = Band.Calm(world, this, me, out float pace, out face);
+                if (wish != Vector3.zero) face = default;
+                speed = pace;
+            }
+            else if (!hasQuarry)
             {
                 wanderTimer -= dt;
                 if (wanderTimer <= 0f)
@@ -382,10 +451,17 @@ namespace Autonomia
                 if (exploded) return;
                 wish = intent.Wish;
                 careful = intent.Careful;
+                if (Band != null) wish = Band.Fight(world, this, sense, wish, ref careful);
+                if (Social.Scared && wish.sqrMagnitude > 0.01f) dir = wish.normalized;   // turns its back and runs
                 if (dist > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), 10f * dt);
             }
             wish = Steer(world, me, wish, careful, dt);
             if (!hasQuarry && wish.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(wish), 4f * dt);
+            else if (!hasQuarry && face != default)
+            {
+                face.y = 0f;
+                if (face.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face), 4f * dt);
+            }
 
             // Physics, the same rules as the player: gravity, block collision, swim in water.
             bool inLiquid = BlockInfo.IsLiquid(world.GetBlock(Mathf.FloorToInt(me.x), Mathf.FloorToInt(me.y + 0.3f), Mathf.FloorToInt(me.z)));
@@ -489,6 +565,7 @@ namespace Autonomia
         public bool Melee(in GoblinSense s, int damage, float reach, float cooldown)
         {
             if (!s.Sees || s.Dist >= reach || Mathf.Abs(s.Rise) >= 1.6f || attackCooldown > 0f) return false;
+            if (Band != null && !Band.MayStrike()) return false;
             attackCooldown = cooldown;
             swing = SwingTime;
             Swings++;
@@ -528,6 +605,75 @@ namespace Autonomia
         public bool BurnFuse(float dt) { if (fuse < 0f) return false; fuse -= dt; return fuse <= 0f; }
 
         int GetInstanceHash() => GetHashCode() & 7;
+
+        // ---- what a band can do (GoblinBand.cs) ----------------------------------------------------
+
+        /// <summary>A friend saw someone there. Known at once if it is already hunting, otherwise after a moment.</summary>
+        public void Hear(WorldPlayer who, Vector3 spot, float after)
+        {
+            if (Remote || hunting) return;
+            // Long enough to walk there before it forgets.
+            float walk = Mathf.Min(Vector3.Distance(spot, transform.position) / 2.2f, 14f);
+            if (hasQuarry) { quarry = who; lastSeen = spot; lastSeenAt = clock + walk; return; }
+            heard = who; heardSpot = spot;
+            if (heardAt < 0f) heardAt = clock + after;
+        }
+
+        /// <summary>Arms up, calling the others.</summary>
+        public void Shout() { shout = ShoutTime; Sfx.GoblinGrowl(transform.position + Vector3.up); }
+        /// <summary>A yelp as it turns to run.</summary>
+        public void Yelp() => Sfx.GoblinHurt(transform.position + Vector3.up);
+        /// <summary>Waves a hand while it talks by the fire.</summary>
+        public void Gesture(bool aloud) { gesture = 1.3f; if (aloud) Sfx.GoblinMutter(transform.position + Vector3.up); }
+        public void Sit() => Sitting = true;
+
+        /// <summary>
+        /// The way to walk to get there: straight if nothing is in between, otherwise along a route round it (GoblinPath).
+        /// Zero once it is within 'within' blocks, or as near as it can get.
+        /// </summary>
+        public Vector3 Go(VoxelWorld world, Vector3 to, float within)
+        {
+            Vector3 me = transform.position;
+            Vector3 flat = to - me; flat.y = 0f;
+            if (flat.magnitude < within && Mathf.Abs(to.y - me.y) < 2f) return Vector3.zero;
+            if (clock >= nextWay)
+            {
+                nextWay = clock + 0.15f;
+                if (flat.magnitude < 20f && GoblinPath.Straight(world, me, to)) { route.Clear(); aim = to; }
+                else
+                {
+                    if ((route.Count == 0 || (routeFor - to).sqrMagnitude > 4f || clock > nextRoute + 4f) && clock >= nextRoute && GoblinPath.MaySearch())
+                    {
+                        nextRoute = clock + Random.Range(0.8f, 1.2f);
+                        routeFor = to;
+                        routeAt = 0;
+                        GoblinPath.Find(world, me, to, 1800, route);
+                    }
+                    if (route.Count == 0) aim = to;
+                    else
+                    {
+                        for (int k = Mathf.Min(routeAt + 7, route.Count - 1); k > routeAt; k--)
+                            if (GoblinPath.Straight(world, me, GoblinPath.Feet(route[k]))) { routeAt = k; break; }
+                        aim = GoblinPath.Feet(route[routeAt]);
+                    }
+                }
+            }
+            if (route.Count > 0)
+            {
+                aim = GoblinPath.Feet(route[routeAt]);
+                Vector3 step = aim - me; step.y = 0f;
+                if (step.magnitude < 0.3f)
+                {
+                    if (routeAt < route.Count - 1) aim = GoblinPath.Feet(route[++routeAt]);
+                    else return Vector3.zero;             // the end of the route is as near as it gets
+                }
+            }
+            Vector3 way = aim - me; way.y = 0f;
+            return way.sqrMagnitude > 0.0025f ? way.normalized : Vector3.zero;
+        }
+
+        /// <summary>A clear line between two points.</summary>
+        public static bool Sees(VoxelWorld world, Vector3 a, Vector3 b) => CanSee(world, a, b);
 
         static bool CanSee(VoxelWorld world, Vector3 a, Vector3 b)
         {
@@ -572,6 +718,25 @@ namespace Autonomia
             if (Kind == GoblinKind.Crossbowman) right = -80f;                          // crossbow held up
             armR.localRotation = Quaternion.Euler(right, 0f, 0f);
 
+            // Sitting by the fire, talking, shouting, running scared.
+            sit = Mathf.MoveTowards(sit, Sitting ? 1f : 0f, dt * 3.5f);
+            if (sit > 0f)
+            {
+                float leg = -82f * sit;
+                legL.localRotation = Quaternion.Euler(leg, -9f * sit, 0f) * Quaternion.Slerp(legL.localRotation, Quaternion.identity, sit);
+                legR.localRotation = Quaternion.Euler(leg, 9f * sit, 0f) * Quaternion.Slerp(legR.localRotation, Quaternion.identity, sit);
+                armL.localRotation = Quaternion.Slerp(armL.localRotation, Quaternion.Euler(-38f, 12f, 0f), sit);
+                armR.localRotation = Quaternion.Slerp(armR.localRotation, Quaternion.Euler(Kind == GoblinKind.Warrior || Kind == GoblinKind.Elite ? 20f : -38f, Kind == GoblinKind.Crossbowman ? -40f : 0f, 0f), sit);
+            }
+            if (gesture > 0f) armL.localRotation = Quaternion.Euler(-105f + Mathf.Sin(clock * 11f) * 22f, 15f, 0f);
+            if (Scared) { armL.localRotation = Quaternion.Euler(-165f + Mathf.Sin(clock * 21f) * 25f, 0f, -12f); armR.localRotation = Quaternion.Euler(-165f - Mathf.Sin(clock * 21f) * 25f, 0f, 12f); }
+            else if (shout > 0f)
+            {
+                float up = Mathf.Clamp01(Mathf.Min(shout, ShoutTime - shout) * 7f);
+                armL.localRotation = Quaternion.Slerp(armL.localRotation, Quaternion.Euler(-160f, 0f, -20f), up);
+                armR.localRotation = Quaternion.Slerp(armR.localRotation, Quaternion.Euler(-160f, 0f, 20f), up);
+            }
+
             // Red when hit; the bomber flashes white faster and faster while its fuse burns, and slowly (crouched,
             // shaking) while it gets ready to charge.
             Texture2D tint = texWhite;
@@ -582,7 +747,7 @@ namespace Autonomia
             foreach (var r in renderers) r.SetPropertyBlock(mpb);
             if (fuse >= 0f) model.localScale = Vector3.one * (1f + Mathf.Max(0f, 1.5f - fuse) * 0.08f);
             else model.localScale = Vector3.one;
-            model.localPosition = Tell ? new Vector3(Mathf.Sin(clock * 40f) * 0.03f, -0.12f, 0f) : Vector3.zero;
+            model.localPosition = Tell ? new Vector3(Mathf.Sin(clock * 40f) * 0.03f, -0.12f, 0f) : new Vector3(0f, -0.6f * sit, 0f);
         }
 
         // ---- collision with the block grid (same idea as PlayerController) ----------------------------

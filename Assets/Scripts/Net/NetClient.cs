@@ -387,6 +387,7 @@ namespace Autonomia
                 if (m == null)
                 {
                     if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos);
+                    else if (kind == NetServer.MobFire) m = Campfire.Create(pos, id);
                     else if (kind == NetServer.MobBear || kind == NetServer.MobWolf || spider)
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
@@ -394,8 +395,8 @@ namespace Autonomia
                     else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Elite), id, pos);
                     mobs[id] = m;
                 }
-                if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f);
-                else if (m is SpiderNestView) { }
+                if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f, flags);
+                else if (m is SpiderNestView || m is Campfire) { }
                 else if (m is WildAnimal climber && spider) climber.ApplyRemoteSpider(t, pos, turn, flags, health, fuse);
                 else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, (flags & 1) != 0, health, fuse);
                 else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0);

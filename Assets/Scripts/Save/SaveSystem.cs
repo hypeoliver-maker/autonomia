@@ -29,7 +29,7 @@ namespace Autonomia
         public MapWaypoint[] waypoints;
         public bool hasHome;
         public float homeX, homeY, homeZ, homeYaw;
-        public List<int> goblinCamps;      // underground goblin camps you have thinned out: key, goblins dead, play second of the last kill (Combat/GoblinSpawner)
+        public List<int> goblinCamps;      // underground goblin camps you have thinned out: key, which goblins are dead (bits), play second of the last kill (Combat/GoblinSpawner)
         public float goblinClock;          // seconds of play, for refilling those camps slowly
         public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)

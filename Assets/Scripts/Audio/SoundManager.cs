@@ -566,6 +566,8 @@ namespace Autonomia
         public static void GoblinHurt(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinHurt, pos, .55f);
         public static void GoblinDie(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinDie, pos, .72f);
         public static void GoblinGrowl(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinGrowl, pos, 0.8f);
+        /// <summary>Goblins talking by the fire: quiet, so you hear a camp before you see it.</summary>
+        public static void GoblinMutter(Vector3 pos) => M?.PlayIdAt(Random.value < .5f ? SfxId.CrossbowSnicker : SfxId.WarriorLaugh, pos, .3f);
         public static void ChickenCluck(Vector3 pos) => M?.PlayIdAt(SfxId.ChickenCluck, pos, .38f);
         public static void ChickenHurt(Vector3 pos) => M?.PlayIdAt(SfxId.ChickenHurt, pos, 0.8f);
     }
