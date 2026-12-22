@@ -472,6 +472,57 @@ namespace Autonomia
             }
         }
 
+        /// <summary>
+        /// Ctrl+click in the recipe book (Oliver, 22 Dec 2026): puts as much of this recipe's material into the grid as
+        /// there is, the same number in every slot, to mass produce. Returns the number of sets (0: nothing was changed).
+        /// </summary>
+        public static int FillMax(Recipe recipe, ItemStack[] grid, int size, Inventory inventory)
+        {
+            if (!Fill(recipe, grid, size, inventory)) return 0;
+            int sets = 1;
+            while (true)
+            {
+                var bag = new Inventory();
+                inventory.Slots.CopyTo(bag.Slots, 0);
+                var next = (ItemStack[])grid.Clone();
+                bool more = false;
+                for (int i = 0; i < next.Length; i++)
+                {
+                    ushort id = Ingredient(recipe, i, size);
+                    if (id == 0 || ItemInfo.IsCraftingTool(id)) continue;   // a knife or saw stays one: it wears, it is not used up
+                    bool took = false;
+                    for (int k = 0; k < Inventory.Size && !took && next[i].count < ItemInfo.MaxStackOf(id); k++)
+                        if (bag.Slots[k].id == id) took = Inventory.Move(ref bag.Slots[k], ref next[i], 1) == 1;
+                    if (!took) return sets;
+                    more = true;
+                }
+                if (!more) return sets;
+                next.CopyTo(grid, 0);
+                bag.Slots.CopyTo(inventory.Slots, 0);
+                sets++;
+            }
+        }
+
+        /// <summary>
+        /// Shift+click in the recipe book: one craft straight from the backpack (and the open grid) into the backpack.
+        /// All or nothing: false leaves grid and backpack as they were.
+        /// </summary>
+        public static bool CraftFromInventory(Recipe recipe, ItemStack[] grid, int size, Inventory inventory)
+        {
+            if (grid == null) return false;
+            var bag = new Inventory();
+            inventory.Slots.CopyTo(bag.Slots, 0);
+            var work = (ItemStack[])grid.Clone();
+            if (!Fill(recipe, work, size, bag)) return false;
+            ItemStack result = default;
+            if (!TryCraft(work, size, ref result)) return false;
+            foreach (var st in work) if (!st.IsEmpty && bag.Add(st) != 0) return false;   // the worn tools come back
+            if (bag.Add(result) != 0) return false;
+            System.Array.Clear(grid, 0, grid.Length);
+            bag.Slots.CopyTo(inventory.Slots, 0);
+            return true;
+        }
+
         static bool MatchShaped(Recipe r, ItemStack[] grid, int size)
         {
             for (int oy = 0; oy + r.Height <= size; oy++)

@@ -35,8 +35,8 @@ namespace Autonomia
         void Awake()
         {
             gm = GetComponent<GameManager>();
-            var red = new Color(0.85f, 0.1f, 0.12f);
-            var dark = new Color(0.2f, 0.2f, 0.22f);
+            var red = Glass.Pink;
+            var dark = new Color(0.03f, 0.12f, 0.20f, 0.72f);
             heartFull = MakeIcon(HeartRows, 9, red, red);
             heartHalf = MakeIcon(HeartRows, 4, red, dark);
             heartEmpty = MakeIcon(HeartRows, 0, red, dark);
@@ -142,10 +142,11 @@ namespace Autonomia
             if (!gm.Paused && !gm.Dead && !gm.InventoryOpen)
             {
                 float cx = Screen.width / 2f, cy = Screen.height / 2f, len = 8f * s, th = 2f * s;
-                GUI.color = new Color(1, 1, 1, 0.8f);
-                GUI.DrawTexture(new Rect(cx - len, cy - th / 2f, len * 2f, th), Texture2D.whiteTexture);
-                GUI.DrawTexture(new Rect(cx - th / 2f, cy - len, th, len * 2f), Texture2D.whiteTexture);
-                GUI.color = Color.white;
+                var soft = new Color(0f, 0.05f, 0.1f, 0.45f);
+                Glass.Box(new Rect(cx - len - 1f, cy - th / 2f - 1f, len * 2f + 2f, th + 2f), soft, th);
+                Glass.Box(new Rect(cx - th / 2f - 1f, cy - len - 1f, th + 2f, len * 2f + 2f), soft, th);
+                Glass.Box(new Rect(cx - len, cy - th / 2f, len * 2f, th), Color.white, th / 2f);
+                Glass.Box(new Rect(cx - th / 2f, cy - len, th, len * 2f), Color.white, th / 2f);
                 // No mining progress bar under the crosshair (Oliver, 20 Dec 2026): the cracks on the block show it.
             }
 
@@ -188,14 +189,11 @@ namespace Autonomia
         {
             var st = gm.Player.Stamina;
             bool tired = Time.time - st.TiredAt < 0.6f && Mathf.Repeat(Time.time - st.TiredAt, 0.2f) < 0.1f;
-            GUI.color = tired ? new Color(0.75f, 0.1f, 0.08f, 0.9f) : new Color(0.08f, 0.08f, 0.09f, 0.75f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            float round = r.height * 0.5f;
+            Glass.Box(r, tired ? Glass.A(Glass.Red, 0.9f) : Glass.A(Glass.Fill, 0.8f), round);
             float b = 2f * s, w = (r.width - 2f * b) * Mathf.Clamp01(st.Current / Mathf.Max(1f, st.Cap));
-            GUI.color = new Color(0.93f, 0.74f, 0.16f);
-            GUI.DrawTexture(new Rect(r.x + b, r.y + b, w, r.height - 2f * b), Texture2D.whiteTexture);
-            GUI.color = new Color(1f, 0.90f, 0.45f);
-            GUI.DrawTexture(new Rect(r.x + b, r.y + b, w, 2f * s), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            Glass.Box(new Rect(r.x + b, r.y + b, w, r.height - 2f * b), Glass.Gold, round - b);
+            Glass.Ring(r, Glass.A(Glass.Gold, 0.5f), Mathf.Max(1f, 1.2f * s), round);
             Shadowed(new Rect(r.x, r.y - 4f * s, r.width, r.height + 8f * s), Mathf.FloorToInt(st.Current) + " / " + Mathf.RoundToInt(st.Cap), centred);
         }
 
@@ -207,16 +205,14 @@ namespace Autonomia
             for (int i = 0; i < meals.Length; i++)
             {
                 var r = new Rect(right - (meals.Length - i) * (size + gap) + gap, bottom - size, size, size);
-                GUI.color = new Color(0.08f, 0.08f, 0.09f, 0.55f);
-                GUI.DrawTexture(r, Texture2D.whiteTexture);
-                GUI.color = Color.white;
+                Glass.Box(r, Glass.A(Glass.Fill, 0.55f), 7f * s);
+                Glass.Ring(r, Glass.A(Glass.Cyan, meals[i].left > 0f ? 0.45f : 0.2f), Mathf.Max(1f, 1.1f * s), 7f * s);
                 if (meals[i].left <= 0f) continue;
                 float share = Meals.Share(meals[i]);
                 GUI.color = new Color(1f, 1f, 1f, share < Meals.EatAgain && Mathf.Repeat(Time.time, 1.2f) < 0.6f ? 0.35f : 1f);
                 if (ItemIcons.TryGet(meals[i].id, out var uv)) GUI.DrawTextureWithTexCoords(new Rect(r.x + 2f * s, r.y + 1f * s, size - 4f * s, size - 4f * s), ItemIcons.Atlas, uv);
-                GUI.color = new Color(0.93f, 0.74f, 0.16f);
-                GUI.DrawTexture(new Rect(r.x, r.yMax - 2f * s, size * share, 2f * s), Texture2D.whiteTexture);
                 GUI.color = Color.white;
+                Glass.Box(new Rect(r.x + 3f * s, r.yMax - 4f * s, (size - 6f * s) * share, 2.5f * s), Glass.Gold, 1.2f * s);
                 Shadowed(new Rect(r.x - 10f * s, r.y, size + 9f * s, size), meals[i].left >= 60f ? Mathf.CeilToInt(meals[i].left / 60f) + "m" : Mathf.CeilToInt(meals[i].left) + "s", small);
             }
         }
@@ -236,6 +232,9 @@ namespace Autonomia
         {
             float slot = 50f * s, w = Inventory.HotbarSize * slot;
             float x0 = (Screen.width - w) / 2f, y = Screen.height - slot - 14f * s;
+            var strip = new Rect(x0 - 7f * s, y - 7f * s, w + 12f * s, slot + 12f * s);
+            Glass.Box(strip, Glass.A(Glass.Fill, 0.46f), 14f * s);
+            Glass.Ring(strip, Glass.A(Glass.Cyan, 0.38f), Mathf.Max(1f, 1.3f * s), 14f * s);
             for (int i = 0; i < Inventory.HotbarSize; i++)
                 DrawSlot(new Rect(x0 + i * slot, y, slot - 2f * s, slot - 2f * s), gm.Inventory.Slots[i], i == gm.Inventory.Selected, s);
             var sel = gm.Inventory.Slots[gm.Inventory.Selected];
@@ -303,7 +302,7 @@ namespace Autonomia
 
         void DrawDeath(float s)
         {
-            GUI.color = new Color(0.4f, 0f, 0f, 0.55f);
+            GUI.color = new Color(0.32f, 0.01f, 0.08f, 0.52f);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(0, Screen.height * 0.3f, Screen.width, 70f * s), "You died", big);
