@@ -36,7 +36,8 @@ namespace Autonomia
         AudioClip motorClip;
 
         static readonly Vector3 BasePos = new Vector3(0.15f, -0.27f, 0.50f);
-        static readonly Color Skin = new Color(0.86f, 0.66f, 0.50f), Sleeve = new Color(0.25f, 0.42f, 0.62f);
+        static Color Skin => HandColours.Hand;
+        static Color Sleeve => HandColours.Sleeve;
 
         void Start()
         {

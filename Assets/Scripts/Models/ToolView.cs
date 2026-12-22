@@ -26,7 +26,10 @@ namespace Autonomia
         // Camera space, below and just behind the eyes: where the arms come from.
         public static readonly Vector3 ShoulderRight = new Vector3(0.40f, -0.55f, -0.05f), ShoulderLeft = new Vector3(-0.10f, -0.50f, 0.00f);   // the body turns into the swing
 
-        static readonly Color Skin = new Color(0.86f, 0.66f, 0.50f), SkinDark = new Color(0.74f, 0.54f, 0.40f), Sleeve = new Color(0.25f, 0.42f, 0.62f);
+        // Your own hands: the skin, or the gloves, and the sleeve of the character you play (Character/HandColours.cs).
+        static Color Skin => HandColours.Hand;
+        static Color SkinDark => HandColours.Knuckles;
+        static Color Sleeve => HandColours.Sleeve;
 
         GameManager gm;
         BlockInteraction blocks;
@@ -119,8 +122,8 @@ namespace Autonomia
             m.Box(new Vector3(0f, 0.075f, 0f), new Vector3(0.044f, 0.014f, 0.044f), Leather);
         }
 
-        /// <summary>The held model of a swing tool, hands included (tool space, see GripRight).</summary>
-        public static Mesh BuildTool(ushort id)
+        /// <summary>The held model of a swing tool (tool space, see GripRight). hands: with both fists on the haft, as you see your own.</summary>
+        public static Mesh BuildTool(ushort id, bool hands = true)
         {
             var m = new ModelBuilder();
             bool ruby = id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe;
@@ -212,8 +215,7 @@ namespace Autonomia
                 m.Box(new Vector3(-0.033f, y, 0f), new Vector3(0.008f, 0.15f, 0.016f), Quaternion.Euler(30f, 0f, 0f), Cord);
                 m.Box(new Vector3(-0.033f, y, 0f), new Vector3(0.008f, 0.15f, 0.016f), Quaternion.Euler(-30f, 0f, 0f), Cord * 0.9f);
             }
-            Fist(m, GripRight, false);
-            Fist(m, GripLeft, true);
+            if (hands) { Fist(m, GripRight, false); Fist(m, GripLeft, true); }
             return m.ToMesh("HeldTool");
         }
 
