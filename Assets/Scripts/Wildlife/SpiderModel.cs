@@ -75,9 +75,9 @@ namespace Autonomia
             if (dead && halo.activeSelf) halo.SetActive(false);   // a dead spider no longer glows through the fog
             flinch = Mathf.MoveTowards(flinch, 0f, dt * 5f);
             float pace = speed.magnitude;
-            float windup = attack <= 0f ? 0f : Mathf.Sin(Mathf.PI * Mathf.Clamp01(attack / .6f));
-            float strike = attack <= 0f ? 0f : Mathf.Sin(Mathf.PI * Mathf.Clamp01((attack - .32f) / .68f));
-            float raised = Mathf.Max(rear, web ? 0f : windup * .75f) * (1f - curl);
+            float windup = attack <= 0f ? 0f : web ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(attack / .6f)) : CombatSettings.Raised(attack);
+            float strike = attack <= 0f ? 0f : web ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((attack - .32f) / .68f)) : CombatSettings.Blow(attack);
+            float raised = Mathf.Max(rear, web ? 0f : windup) * (1f - curl);
 
             Walk(world, flying, pace, dt);
 
@@ -100,8 +100,8 @@ namespace Autonomia
             float bob = Mathf.Sin(idle * 21f) * .018f * Mathf.Clamp01(pace / 4f);
             torso.localPosition = new Vector3(0,
                 breath + bob + mid.y * .45f * solid + .07f * raised - .13f * flinch - .05f * Mathf.Clamp01(pace / 6f),
-                (web ? -.08f * strike : .26f * strike - .1f * windup) - .08f * rear);
-            torso.localRotation = Quaternion.Euler(pitch - 27f * raised + (web ? 0f : 12f * strike) + 10f * flinch,
+                (web ? -.08f * strike : .36f * strike - .16f * windup) - .08f * rear);
+            torso.localRotation = Quaternion.Euler(pitch - 27f * raised + (web ? 0f : 16f * strike) + 10f * flinch,
                 0f, roll - sway * 1.6f);
             float pulse = rear * Mathf.Sin(idle * 30f) * 3f;
             abdomen.localRotation = Quaternion.Euler((web ? 38f + 19f * Mathf.Sin(Mathf.PI * attack) : 8f - 9f * strike) + 14f * rear + pulse
@@ -113,12 +113,17 @@ namespace Autonomia
                 var foot = legs[i].Foot;
                 if (raised > 0f && i < 4)
                 {
-                    // Forelegs up and waving in a threat, down hard in a bite.
+                    // Forelegs up and waving in a threat; before a bite the front two are drawn up and back beside the head.
                     var rest = legs[i].Rest;
                     float wave = Mathf.Sin(idle * 17f + i * 1.7f) * .1f * rear;
                     float high = i < 2 ? 1.05f : .62f;
                     var threat = new Vector3(rest.x * (i < 2 ? .72f : .95f), high * size + wave, rest.z * .55f + .55f * size + strike * .3f);
-                    foot = Vector3.Lerp(foot, root.TransformPoint(threat), raised * (i < 2 ? 1f : .75f));
+                    if (windup > 0f && i < 2)
+                    {
+                        var drawn = new Vector3(rest.x * .95f, 1.18f * size + Mathf.Sin(idle * 34f + i) * .025f, rest.z * .15f);
+                        threat = Vector3.Lerp(threat, drawn, windup);
+                    }
+                    foot = Vector3.Lerp(foot, root.TransformPoint(threat), raised * (i < 2 ? 1f : windup > rear ? .15f : .75f));
                 }
                 Solve(ref legs[i], foot, up);
             }

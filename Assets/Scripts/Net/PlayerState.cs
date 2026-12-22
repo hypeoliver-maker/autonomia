@@ -38,7 +38,13 @@ namespace Autonomia
         /// <summary>Host: this friend is on the way in a rocket. They are saved here, beside where it lands.</summary>
         public Vector3? FlightTo;
         public float PackClock, ThrustTime;   // host side: time since the pack was last charged, and thrust time in that window
-        public int Health = PlayerHealth.Max, Hunger = PlayerHunger.Max;
+        public int Health = PlayerHealth.Max;
+        /// <summary>What they have eaten (Items/Meals.cs).</summary>
+        public readonly Meal[] Meals = new Meal[Autonomia.Meals.Slots];
+        /// <summary>Host: ignore what this friend's pose says about food until then (the message that they ate is still on its way).</summary>
+        public float MealsUntil;
+        /// <summary>Host: the fraction of a half-heart their armor left over (Armor.Reduce).</summary>
+        public float ArmorCarry = 0.5f;
         public DrillMode Drill;
         public bool Dead;
 
@@ -109,5 +115,6 @@ namespace Autonomia
         public bool dev;
         public ItemStack[] items;
         public ItemStack[] equip;   // worn gear (older saves: null)
+        public Meal[] meals;        // eaten food and seconds left (older saves: null)
     }
 }

@@ -412,7 +412,7 @@ namespace Autonomia
                     var near = WildAnimal.All.Where(a => a != null).Select(a => ("beast " + a.name, a.transform.position))
                         .Concat(Goblin.All.Where(g => g != null).Select(g => ("goblin", g.transform.position)))
                         .Where(m => Vector3.Distance(m.Item2, at) < 12f).Select(m => $"{m.Item1} {Vector3.Distance(m.Item2, at):0.0}");
-                    Debug.Log($"[MPTest] health {hp} -> {now} at {at}, hunger {gm.Player.Hunger.Current}, near: {string.Join(", ", near)}");
+                    Debug.Log($"[MPTest] health {hp} -> {now} at {at}, near: {string.Join(", ", near)}");
                     hp = now;
                 }
                 yield return null;
@@ -844,11 +844,11 @@ namespace Autonomia
             Debug.Log($"[MPTest] bolts: friend at {p.Position}, health {p.Health}, dead {p.Dead}, dev {p.DevMode}");
             Vector3 aim = p.Position + Vector3.up * 1.1f - from;
             aim += Vector3.up * aim.magnitude * 0.04f;
-            Bolt.Fire(from, aim.normalized * 24f);
+            Bolt.Fire(from, aim.normalized * 24f, 5);
             yield return new WaitForSeconds(1.5f);
             Vector3 beside = p.Position + new Vector3(0f, 1.1f, 2.5f) - from;
             beside += Vector3.up * beside.magnitude * 0.04f;
-            Bolt.Fire(from, beside.normalized * 24f);
+            Bolt.Fire(from, beside.normalized * 24f, 5);
             Pass("host fired a bolt at the client and one beside it");
         }
 

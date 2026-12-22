@@ -3,14 +3,14 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// In-game HUD (hearts, hunger, hotbar, inventory, crosshair, debug text), pause menu with options, death screen,
+    /// In-game HUD (hearts, stamina, what you ate, hotbar, inventory, crosshair, debug text), pause menu with options, death screen,
     /// and the title screen while no world is open. Uses IMGUI so no UI assets are needed.
     /// </summary>
     public sealed class GameHud : MonoBehaviour
     {
         GameManager gm;
-        Texture2D heartFull, heartHalf, heartEmpty, foodFull, foodHalf, foodEmpty;
-        GUIStyle label, big, small;
+        Texture2D heartFull, heartHalf, heartEmpty;
+        GUIStyle label, big, small, centred;
         float fps;
 
         // pause menu
@@ -32,31 +32,14 @@ namespace Autonomia
             "....#....",
         };
 
-        // 9 x 8 drumstick shape.
-        static readonly string[] FoodRows =
-        {
-            "...####..",
-            "..######.",
-            "..######.",
-            "..######.",
-            "...####..",
-            "..##.....",
-            ".##......",
-            "##.......",
-        };
-
         void Awake()
         {
             gm = GetComponent<GameManager>();
             var red = new Color(0.85f, 0.1f, 0.12f);
-            var brown = new Color(0.78f, 0.5f, 0.2f);
             var dark = new Color(0.2f, 0.2f, 0.22f);
             heartFull = MakeIcon(HeartRows, 9, red, red);
             heartHalf = MakeIcon(HeartRows, 4, red, dark);
             heartEmpty = MakeIcon(HeartRows, 0, red, dark);
-            foodFull = MakeIcon(FoodRows, 9, brown, brown);
-            foodHalf = MakeIcon(FoodRows, 4, brown, dark);
-            foodEmpty = MakeIcon(FoodRows, 0, brown, dark);
         }
 
         static Texture2D MakeIcon(string[] rows, int filledColumns, Color fill, Color empty)
@@ -132,10 +115,12 @@ namespace Autonomia
                 big.normal.textColor = Color.white;
                 small = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerRight, fontStyle = FontStyle.Bold };
                 small.normal.textColor = Color.white;
+                centred = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter };
             }
             label.fontSize = Mathf.RoundToInt(14 * s);
             big.fontSize = Mathf.RoundToInt(36 * s);
             small.fontSize = Mathf.RoundToInt(13 * s);
+            centred.fontSize = Mathf.RoundToInt(12 * s);
         }
 
         void OnGUI()
@@ -182,21 +167,67 @@ namespace Autonomia
             float x0 = (Screen.width - hotW) / 2f;
             float y = Screen.height - slot - 14f * s - size - 6f * s;
 
-            int hp = gm.Player.Health.Current;
-            for (int i = 0; i < 10; i++)
+            // Ten hearts to a row; food adds more, stacked upwards.
+            int hp = gm.Player.Health.Current, hearts = (gm.Player.Health.Cap + 1) / 2;
+            for (int i = 0; i < hearts; i++)
             {
                 int left = hp - i * 2;
                 Texture2D tex = left >= 2 ? heartFull : left == 1 ? heartHalf : heartEmpty;
-                GUI.DrawTexture(new Rect(x0 + i * (size + gap), y, size, size * 8f / 9f), tex);
+                GUI.DrawTexture(new Rect(x0 + i % 10 * (size + gap), y - i / 10 * 20f * s, size, size * 8f / 9f), tex);
             }
-            int food = gm.Player.Hunger.Current;
-            float xr = x0 + hotW - (10 * size + 9 * gap);
-            for (int i = 0; i < 10; i++)
+
+            float wide = 10 * size + 9 * gap, xr = x0 + hotW - wide - 2f * s;
+            DrawStamina(new Rect(xr, y + 1f * s, wide, size * 8f / 9f - 2f * s), s);
+            DrawMeals(xr + wide, y - 5f * s, s);
+        }
+
+        int HeartRowCount => ((gm.Player.Health.Cap + 1) / 2 + 9) / 10;
+
+        /// <summary>A yellow bar with the number in it. It blinks red when you were too tired for a blow or a dash.</summary>
+        void DrawStamina(Rect r, float s)
+        {
+            var st = gm.Player.Stamina;
+            bool tired = Time.time - st.TiredAt < 0.6f && Mathf.Repeat(Time.time - st.TiredAt, 0.2f) < 0.1f;
+            GUI.color = tired ? new Color(0.75f, 0.1f, 0.08f, 0.9f) : new Color(0.08f, 0.08f, 0.09f, 0.75f);
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            float b = 2f * s, w = (r.width - 2f * b) * Mathf.Clamp01(st.Current / Mathf.Max(1f, st.Cap));
+            GUI.color = new Color(0.93f, 0.74f, 0.16f);
+            GUI.DrawTexture(new Rect(r.x + b, r.y + b, w, r.height - 2f * b), Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 0.90f, 0.45f);
+            GUI.DrawTexture(new Rect(r.x + b, r.y + b, w, 2f * s), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            Shadowed(new Rect(r.x, r.y - 4f * s, r.width, r.height + 8f * s), Mathf.FloorToInt(st.Current) + " / " + Mathf.RoundToInt(st.Cap), centred);
+        }
+
+        /// <summary>The three foods in you with the minutes they last. One you can eat again blinks slowly.</summary>
+        void DrawMeals(float right, float bottom, float s)
+        {
+            float size = 30f * s, gap = 4f * s;
+            var meals = gm.Player.Food.Meals;
+            for (int i = 0; i < meals.Length; i++)
             {
-                int left = food - (9 - i) * 2; // fills from the right, like Minecraft
-                Texture2D tex = left >= 2 ? foodFull : left == 1 ? foodHalf : foodEmpty;
-                GUI.DrawTexture(new Rect(xr + i * (size + gap), y, size, size * 8f / 9f), tex);
+                var r = new Rect(right - (meals.Length - i) * (size + gap) + gap, bottom - size, size, size);
+                GUI.color = new Color(0.08f, 0.08f, 0.09f, 0.55f);
+                GUI.DrawTexture(r, Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                if (meals[i].left <= 0f) continue;
+                float share = Meals.Share(meals[i]);
+                GUI.color = new Color(1f, 1f, 1f, share < Meals.EatAgain && Mathf.Repeat(Time.time, 1.2f) < 0.6f ? 0.35f : 1f);
+                if (ItemIcons.TryGet(meals[i].id, out var uv)) GUI.DrawTextureWithTexCoords(new Rect(r.x + 2f * s, r.y + 1f * s, size - 4f * s, size - 4f * s), ItemIcons.Atlas, uv);
+                GUI.color = new Color(0.93f, 0.74f, 0.16f);
+                GUI.DrawTexture(new Rect(r.x, r.yMax - 2f * s, size * share, 2f * s), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                Shadowed(new Rect(r.x - 10f * s, r.y, size + 9f * s, size), meals[i].left >= 60f ? Mathf.CeilToInt(meals[i].left / 60f) + "m" : Mathf.CeilToInt(meals[i].left) + "s", small);
             }
+        }
+
+        static void Shadowed(Rect r, string text, GUIStyle style)
+        {
+            var c = style.normal.textColor;
+            style.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
+            GUI.Label(new Rect(r.x + 1f, r.y + 1f, r.width, r.height), text, style);
+            style.normal.textColor = c;
+            GUI.Label(r, text, style);
         }
 
         void DrawSlot(Rect r, ItemStack st, bool selected, float s) => ContainerUI.DrawSlot(r, st, selected, s);
@@ -209,7 +240,7 @@ namespace Autonomia
                 DrawSlot(new Rect(x0 + i * slot, y, slot - 2f * s, slot - 2f * s), gm.Inventory.Slots[i], i == gm.Inventory.Selected, s);
             var sel = gm.Inventory.Slots[gm.Inventory.Selected];
             if (!sel.IsEmpty)
-                GUI.Label(new Rect(0, y - 70f * s, Screen.width, 20f * s), ItemInfo.Name(sel.id), new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
+                GUI.Label(new Rect(0, y - (30f + 20f * Mathf.Max(2, HeartRowCount)) * s, Screen.width, 20f * s), ItemInfo.Name(sel.id), new GUIStyle(label) { alignment = TextAnchor.MiddleCenter });
         }
 
         // ---------- inventory ----------

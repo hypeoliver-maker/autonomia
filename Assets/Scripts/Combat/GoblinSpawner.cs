@@ -11,7 +11,7 @@ namespace Autonomia
     /// A camp's goblins turn up together when you are CampMin..CampMax blocks away. Goblins you kill stay dead: a cleared
     /// camp stays quiet and only gets one goblin back every RefillSeconds of play. That is saved with the world.
     ///
-    /// Above ground: now and then a search party of 2 to 5, always with a swordsman and a bowman, walks in from far off
+    /// Above ground: now and then a search party of 2 to 5, always with a spearman and a bowman, walks in from far off
     /// (GoblinBand). One at a time near a player, minutes apart, a bit more often at night.
     ///
     /// The kinds are picked by Any(): the elite is the rarest, and a band has one at most.
@@ -148,7 +148,7 @@ namespace Autonomia
             return x < 0.47 ? GoblinKind.Warrior : x < 0.77 ? GoblinKind.Crossbowman : x < 0.95 ? GoblinKind.Bomber : GoblinKind.Elite;
         }
 
-        /// <summary>A band: always a swordsman, a party also a bowman, the rest random, but never two elites or three TNT goblins.</summary>
+        /// <summary>A band: always a spearman, a party also a bowman, the rest random, but never two elites or three TNT goblins.</summary>
         public static List<GoblinKind> Compose(System.Random r, int size, bool party)
         {
             var list = new List<GoblinKind> { GoblinKind.Warrior };
