@@ -80,6 +80,17 @@ namespace Autonomia
         /// <summary>A push (from a hit or a blast). Fades out with friction over a moment.</summary>
         public void Knockback(Vector3 v) { push = new Vector3(v.x, 0f, v.z); if (v.y > velocity.y) velocity.y = v.y; }
 
+        /// <summary>A goblin wizard's magic: you walk slower for this long. Another one starts the time again, it never adds up.</summary>
+        public void Slow(float seconds)
+        {
+            if (seconds <= 0f || DevMode) return;
+            slowUntil = Time.time + seconds;
+            SlowView.On(this);
+        }
+        float slowUntil = -10f;
+        public bool Slowed => Time.time < slowUntil;
+        public float SlowLeft => Mathf.Max(0f, slowUntil - Time.time);
+
         Vector3 push;
 
         public void SetDevMode(bool on)
@@ -126,6 +137,7 @@ namespace Autonomia
             else
             {
                 float speed = Crouching ? CrouchSpeed : sprint ? 6.5f : 4.5f;
+                if (Slowed) speed *= WizardBrain.SlowPace;
                 float keepX = velocity.x, keepZ = velocity.z;   // the jetpack keeps its sideways speed
                 var liquid = LiquidAt(world, transform.position);
                 var kind = LiquidSettings.For(liquid);   // Liquids/LiquidSettings.cs: water, oil, lava

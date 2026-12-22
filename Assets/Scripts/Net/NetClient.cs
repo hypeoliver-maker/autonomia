@@ -403,7 +403,7 @@ namespace Autonomia
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
                             kind == NetServer.MobWeaver ? SpiderKind.Weaver : SpiderKind.None, kind == NetServer.MobFish);
-                    else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Elite), id, pos);
+                    else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Wizard), id, pos);
                     mobs[id] = m;
                 }
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f, flags);
@@ -484,7 +484,7 @@ namespace Autonomia
             }
         }
 
-        readonly List<(double t, float wait, int points, Vector3 from, float push)> hurts = new List<(double, float, int, Vector3, float)>();
+        readonly List<(double t, float wait, int points, Vector3 from, float push, float slow)> hurts = new List<(double, float, int, Vector3, float, float)>();
 
         /// <summary>
         /// An enemy hit us (the host decided). It is shown when this game draws that moment (enemies and bolts are drawn a
@@ -495,8 +495,8 @@ namespace Autonomia
             double t = r.ReadDouble();
             int points = r.ReadInt32();
             var from = r.ReadVector3();
-            float push = r.ReadSingle();
-            hurts.Add((t, Time.realtimeSinceStartup + 0.5f, points, from, push));
+            float push = r.ReadSingle(), slow = r.ReadSingle();
+            hurts.Add((t, Time.realtimeSinceStartup + 0.5f, points, from, push, slow));
         }
 
         void ApplyHurts()
@@ -505,7 +505,8 @@ namespace Autonomia
             {
                 var h = hurts[i];
                 if (RenderTime < h.t && Time.realtimeSinceStartup < h.wait) continue;   // never later than half a second
-                GameManager.Instance.Player?.Health.Hit(h.points, h.from, h.push, true);
+                var me = GameManager.Instance.Player;
+                if (me != null && me.Health.Hit(h.points, h.from, h.push, true)) me.Slow(h.slow);
                 hurts.RemoveAt(i--);
             }
         }
@@ -546,11 +547,12 @@ namespace Autonomia
             for (int i = 0; i < live; i++)
             {
                 int id = r.ReadInt32();
+                var kind = (BoltKind)r.ReadByte();
                 var pos = r.ReadVector3();
                 var vel = r.ReadVector3();
                 boltsSeen.Add(id);
                 if (boltsEnded.Contains(id)) continue;
-                if (!bolts.TryGetValue(id, out var b) || b == null) bolts[id] = b = Bolt.SpawnRemote(id, pos, vel);
+                if (!bolts.TryGetValue(id, out var b) || b == null) bolts[id] = b = Bolt.SpawnRemote(id, pos, vel, kind);
                 b.ApplyRemote(t, pos, vel);
             }
             int ended = r.ReadByte();

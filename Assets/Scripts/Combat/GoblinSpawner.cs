@@ -141,14 +141,14 @@ namespace Autonomia
 
         // ---- who ----------------------------------------------------------------------------------------------
 
-        /// <summary>A random goblin: 47% swordsmen, 30% bowmen, 18% TNT goblins and, rarest, 5% elites.</summary>
+        /// <summary>A random goblin: 44% spearmen, 28% bowmen, 16% TNT goblins, 7% wizards and, rarest, 5% elites.</summary>
         public static GoblinKind Any(System.Random r)
         {
             double x = r.NextDouble();
-            return x < 0.47 ? GoblinKind.Warrior : x < 0.77 ? GoblinKind.Crossbowman : x < 0.95 ? GoblinKind.Bomber : GoblinKind.Elite;
+            return x < 0.44 ? GoblinKind.Warrior : x < 0.72 ? GoblinKind.Crossbowman : x < 0.88 ? GoblinKind.Bomber : x < 0.95 ? GoblinKind.Wizard : GoblinKind.Elite;
         }
 
-        /// <summary>A band: always a spearman, a party also a bowman, the rest random, but never two elites or three TNT goblins.</summary>
+        /// <summary>A band: always a spearman, a party also a bowman, the rest random, but never two elites, two wizards or three TNT goblins.</summary>
         public static List<GoblinKind> Compose(System.Random r, int size, bool party)
         {
             var list = new List<GoblinKind> { GoblinKind.Warrior };
@@ -156,7 +156,7 @@ namespace Autonomia
             while (list.Count < size)
             {
                 var k = Any(r);
-                if (k == GoblinKind.Elite && list.Contains(k)) continue;
+                if ((k == GoblinKind.Elite || k == GoblinKind.Wizard) && list.Contains(k)) continue;
                 if (k == GoblinKind.Bomber && list.FindAll(o => o == k).Count >= 2) continue;
                 list.Add(k);
             }

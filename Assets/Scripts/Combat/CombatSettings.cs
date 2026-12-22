@@ -84,7 +84,7 @@ namespace Autonomia
         public static EnemyStrike Of(GoblinKind kind) => kind == GoblinKind.Elite ? Elite : kind == GoblinKind.Crossbowman ? Crossbow : Spear;
 
         // ---- how much they take (half-hearts; your weapons: Combat.WeaponDamage) -------------------------------------
-        public static int SpearHealth = 42, BowHealth = 18, BomberHealth = 14, EliteHealth = 90;
+        public static int SpearHealth = 42, BowHealth = 18, BomberHealth = 14, WizardHealth = 14, EliteHealth = 90;
         public static int BearHealth = 110, WolfHealth = 26, SpiderHealth = 42;
         /// <summary>How far your hits throw them back: 1 = as before this update.</summary>
         public static float GoblinFooting = 0.55f, EliteFooting = 0.25f;

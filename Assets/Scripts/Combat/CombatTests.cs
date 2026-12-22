@@ -281,13 +281,15 @@ namespace Autonomia
                         }
                         int before = Life.Current;
                         yield return null;
+                        // A spider's leap is an attack of its own (you see it fly): wait for the bite.
+                        if (!dash && kind == "spider" && Life.Current < before && before - Life.Current == CombatSettings.SpiderLeapDamage) { Life.SetCurrent(20); began = -1f; continue; }
                         if (Life.Current < before && (!dash || dodged)) { hurt = Time.time; lost = before - Life.Current; }
                         if (dodged && began >= 0f && Time.time - began > planned + .15f) break;
                     }
                     if (!dash)
                     {
                         var s = Rule(kind);
-                        Check(began >= 0f && hurt > 0f && hurt - began >= s.Windup - .06f && (lost == s.Damage || kind == "spider" && lost == CombatSettings.SpiderLeapDamage), $"{kind}: you see it coming for {hurt - began:0.00} s, then lose {lost} half-hearts");
+                        Check(began >= 0f && hurt > 0f && hurt - began >= s.Windup - .06f && lost == s.Damage, $"{kind}: you see it coming for {hurt - began:0.00} s, then lose {lost} half-hearts");
                     }
                     else if (kind != "bowman") Check(dodged && hurt < 0f, $"{kind}: a dash at the right moment and it misses");
                 }
