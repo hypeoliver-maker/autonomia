@@ -165,7 +165,7 @@ namespace Autonomia
                 if (path.Length < 2) continue;
                 // Where it is at the moment this game draws (a little behind the host, like everything it moves).
                 along += (float)(NetClient.RenderTime - t) * PipeSpeed;
-                while (along >= 1f && seg < path.Length - 2) { along -= 1f; seg++; }
+                while (along >= 1f && seg < path.Length - 2) { along -= 1f; seg = Mathf.Min(SkipLinks(path, seg + 1), path.Length - 2); }
                 moving.Add(new PipeItem { Stack = new ItemStack { id = item, count = 1 }, Path = path, Seg = seg, T = along, NetId = id });
             }
             int ends = r.ReadUInt16();
@@ -262,12 +262,12 @@ namespace Autonomia
         /// </summary>
         void UpdateFriendView(float dt)
         {
-            float step = PipeSpeed * dt;
+            var itemWorld = VoxelWorld.Instance;
             for (int i = moving.Count - 1; i >= 0; i--)
             {
                 var it = moving[i];
-                it.T += step;
-                while (it.T >= 1f && it.Seg < it.Path.Length - 1) { it.T -= 1f; it.Seg++; }
+                it.T += PipeSpeed * dt * SpeedAt(itemWorld, it.Path[Mathf.Min(it.Seg, it.Path.Length - 1)]);   // gold pipes are faster
+                while (it.T >= 1f && it.Seg < it.Path.Length - 1) { it.T -= 1f; it.Seg = SkipLinks(it.Path, it.Seg + 1); }
                 if (it.Seg >= it.Path.Length - 1) { moving[i] = moving[moving.Count - 1]; moving.RemoveAt(moving.Count - 1); }   // arrived
             }
             if ((lookTimer -= dt) > 0f) return;

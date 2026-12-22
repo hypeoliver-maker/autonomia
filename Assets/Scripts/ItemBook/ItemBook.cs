@@ -95,6 +95,7 @@ namespace Autonomia
                 case BlockType.RocketPad: case BlockType.Rocket:
                 case BlockType.Refinery: case BlockType.Crank: case BlockType.Beacon: case BlockType.BeaconLit:
                 case BlockType.CopperWire: case BlockType.InsulatedCopperWire: case BlockType.TransportPipe:
+                case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.GoldPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:
                 case BlockType.CraftingTable: case BlockType.Torch: case BlockType.Lantern:
                 case BlockType.LargeCraftingTable: case BlockType.AutoCraftingTable:   // industrial tier 2 (the power blocks are covered above)
                     return true;

@@ -13,9 +13,11 @@ namespace Autonomia
     }
 
     /// <summary>
-    /// Item pipes (tier 1). An item pump sits next to a crate or machine and, with power, sends one item
-    /// out of it every Interval seconds (the player picks 0.5 to 60 s) into the iron pipes it touches.
+    /// Item pipes (tier 1). An item pump sits next to a crate or machine and sends one item out of it every Interval
+    /// seconds (the player picks 0.1 to 60 s) into the pipe at its front. It needs no power (Pipes update, 22 Dec 2026):
+    /// it has an on/off switch in its panel, and it waits by itself while nothing can take what it holds.
     /// The item then travels on its own at PipeSpeed blocks a second to the nearest block with room.
+    /// The other pipes (valve, sorting, gold, teleport) are in Machines/PipeKinds.cs.
     ///
     /// Cheap by design: an item in a pipe is one small object in a list, moved 10 times a second by
     /// adding to a number; the route is searched once when it leaves the pump (and again only if its
@@ -36,13 +38,10 @@ namespace Autonomia
         }
 
         /// <summary>The rates the pump panel offers: seconds between two items.</summary>
-        public static readonly float[] PumpIntervals = { 0.5f, 1f, 2f, 5f, 10f, 20f, 30f, 60f };
+        public static readonly float[] PumpIntervals = { 0.1f, 0.25f, 0.5f, 1f, 2f, 5f, 10f, 20f, 30f, 60f };
         public const float DefaultPumpInterval = 2f;
         public const float PipeSpeed = 3f;      // blocks per second
         public const int MaxInFlight = 4096;    // pumps wait while this many items are in pipes
-
-        /// <summary>Watts an item pump uses at a rate: a little to idle the motor, the rest per item a second.</summary>
-        public static float ItemPumpW(float interval) => 5f + 60f / Mathf.Max(0.1f, interval);
 
         public static float PumpInterval(BlockEntity e) => e.Interval > 0f ? e.Interval : DefaultPumpInterval;
 
@@ -54,7 +53,7 @@ namespace Autonomia
         PipeRouting routing;
         int transportVersion;   // goes up whenever a pipe, pump, tank or pipe-joined block is placed or removed
 
-        PipeRouting Routing => routing ??= new PipeRouting(Sides, entities, pipes, incoming);
+        PipeRouting Routing => routing ??= new PipeRouting(Sides, entities, pipes, incoming, PartnerOf);
 
         /// <summary>Items in item pipes right now.</summary>
         public int ItemsInPipes => moving.Count;
@@ -66,6 +65,7 @@ namespace Autonomia
             stranded.Clear();
             incoming.Clear();
             ClearFluids();
+            linksDirty = true;
             ClearBeacons();   // the beacons' red lines (Machines/GroundPump.cs)
             ClearTotems();    // kept chunks and their outline (Machines/ChunkTotem.cs)
             transportVersion++;
@@ -80,8 +80,9 @@ namespace Autonomia
 
         void TransportBlockChanged(Vector3Int p, BlockType before, BlockType after)
         {
-            if (before == BlockType.TransportPipe) pipes.Remove(p);
-            if (after == BlockType.TransportPipe) pipes.Add(p);
+            if (BlockInfo.IsItemPipe(before)) pipes.Remove(p);
+            if (BlockInfo.IsItemPipe(after)) pipes.Add(p);
+            if (IsTeleport(before) || IsTeleport(after)) linksDirty = true;
             if (before == BlockType.FluidPipe) fluidPipes.Remove(p);
             if (after == BlockType.FluidPipe) fluidPipes.Add(p);
             if (Joins(before) || Joins(after)) { transportVersion++; fluidViewDirty = true; }
@@ -101,34 +102,51 @@ namespace Autonomia
 
         // ---- the pump ------------------------------------------------------------------------------
 
-        /// <summary>Watts a pump asks for this tick: 0 while it has nothing to move (or nowhere to put it).</summary>
+        /// <summary>Watts a (power) pump asks for this tick: 0 while it has nothing to move (or nowhere to put it). The item pump needs no power.</summary>
         float PumpDemand(BlockEntity e, float dt)
         {
             if (e.Type == BlockType.FluidPump) return FluidPumpDemand(e, dt);
             if (e.Type == BlockType.GroundPump) return GroundPumpDemand(e);
-            float interval = PumpInterval(e);
-            var job = e.Job;
-            if (job != null && (job.Source.Slots == null || job.Source.Slots[job.Slot].id != job.Item.id ||
-                                !entities.TryGetValue(job.Source.Pos, out var still) || still != job.Source))
-                e.Job = job = null;
-            if (job == null)
-            {
-                if ((e.Retry -= dt) > 0f) return 0f;
-                e.Job = job = FindJob(e);
-                if (job == null) { e.Retry = 1f; return 0f; }
-            }
-            return ItemPumpW(interval);
+            return 0f;
         }
 
         void RunPump(BlockEntity e, float work)
         {
             if (e.Type == BlockType.FluidPump) { RunFluidPump(e, work); return; }
-            if (e.Type == BlockType.GroundPump) { RunGroundPump(e, work); return; }
-            e.Running = work > 0f;
-            if (work <= 0f) return;   // no power, no pumping
-            float interval = PumpInterval(e);
-            e.Progress = Mathf.Min(e.Progress + work, interval);
-            if (e.Progress < interval || moving.Count >= MaxInFlight) return;
+            if (e.Type == BlockType.GroundPump) RunGroundPump(e, work);
+        }
+
+        /// <summary>
+        /// Item pumps (no power): switched on, a pump takes one item out of the blocks around it (not out of its front) every
+        /// interval and sends it down the pipe at its front. A pump from an older save has no front: it uses every side as before.
+        /// </summary>
+        void TickItemPumps(float dt)
+        {
+            foreach (var e in entities.Values)
+            {
+                if (e.Type != BlockType.ItemPump) continue;
+                e.Running = false;
+                if (e.Mode != 0) { e.Progress = 0f; e.Job = null; continue; }   // switched off
+                float interval = PumpInterval(e);
+                var job = e.Job;
+                if (job != null && (job.Source.Slots == null || job.Source.Slots[job.Slot].id != job.Item.id ||
+                                    !entities.TryGetValue(job.Source.Pos, out var still) || still != job.Source))
+                    e.Job = job = null;
+                if (job == null)
+                {
+                    if ((e.Retry -= dt) > 0f) continue;
+                    e.Job = job = FindJob(e);
+                    if (job == null) { e.Retry = 1f; continue; }
+                }
+                e.Running = true;
+                e.Progress = Mathf.Min(e.Progress + dt, interval);
+                if (e.Progress < interval || moving.Count >= MaxInFlight) continue;
+                RunPumpJob(e);
+            }
+        }
+
+        void RunPumpJob(BlockEntity e)
+        {
             // The source or the way may have changed since the job was picked: check, else look again now.
             if (e.Job == null || !Routing.StillGood(e.Job.Route, e.Job.Item)) e.Job = FindJob(e);
             if (e.Job == null) { e.Retry = 1f; return; }
@@ -144,6 +162,7 @@ namespace Autonomia
             triedIds.Clear();
             foreach (var side in Sides)
             {
+                if (side == pump.Facing) continue;   // the front is where it sends things, never where it takes them from
                 if (!entities.TryGetValue(pump.Pos + side, out var src) || src.Slots == null) continue;
                 int first = PipeRouting.OutputStart(src.Type);
                 if (first < 0) continue;
@@ -154,7 +173,7 @@ namespace Autonomia
                     triedIds.Add(st.id);
                     var one = st;
                     one.count = 1;
-                    var route = Routing.Find(pump.Pos, one, true);
+                    var route = Routing.Find(pump.Pos, one, true, pump.Facing);
                     if (route != null) return new PumpJob { Source = src, Slot = i, Item = one, Route = route };
                     if (triedIds.Count >= 6) return null;   // bound the work of one look
                 }
@@ -178,16 +197,17 @@ namespace Autonomia
         void TickTransport(float dt)
         {
             if (stranded.Count > 0) RouteStranded();
-            float step = PipeSpeed * dt;
+            var world = VoxelWorld.Instance;
+            TickItemPumps(dt);
             for (int i = moving.Count - 1; i >= 0; i--)
             {
                 var it = moving[i];
-                it.T += step;
+                it.T += PipeSpeed * dt * SpeedAt(world, it.Path[Mathf.Min(it.Seg, it.Path.Length - 1)]);
                 bool gone = false;
                 while (it.T >= 1f && !gone)
                 {
                     it.T -= 1f;
-                    it.Seg++;
+                    it.Seg = SkipLinks(it.Path, it.Seg + 1);
                     int last = it.Path.Length - 1;
                     if (it.Seg >= last) gone = Arrive(it);
                     else if (!pipes.Contains(it.Path[it.Seg]))
@@ -218,7 +238,7 @@ namespace Autonomia
             Reserve(route[route.Length - 1]);
             it.Path = route;
             it.Version++;
-            it.Seg = 0;
+            it.Seg = SkipLinks(route, 0);   // it may start in a teleport pipe: then it is at the other one at once
             it.T = 0f;
             return false;
         }
@@ -231,7 +251,7 @@ namespace Autonomia
                 var route = Routing.Find(at, stack, !pipes.Contains(at));
                 if (route == null) { Drop(stack, at); continue; }
                 Reserve(route[route.Length - 1]);
-                moving.Add(new PipeItem { Stack = stack, Path = route });
+                moving.Add(new PipeItem { Stack = stack, Path = route, Seg = SkipLinks(route, 0) });
             }
             stranded.Clear();
         }

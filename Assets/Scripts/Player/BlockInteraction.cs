@@ -74,7 +74,7 @@ namespace Autonomia
         {
             cell = Vector3Int.FloorToInt(origin);
             before = cell;
-            if (BlockInfo.IsTargetable(world.GetBlock(cell.x, cell.y, cell.z))) return true;
+            if (Aimable(world, cell, origin, dir, maxDist)) return true;
 
             var step = new Vector3Int(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1, dir.z > 0 ? 1 : -1);
             var delta = new Vector3(
@@ -93,9 +93,20 @@ namespace Autonomia
                 before = cell;
                 cell[axis] += step[axis];
                 max[axis] += delta[axis];
-                if (BlockInfo.IsTargetable(world.GetBlock(cell.x, cell.y, cell.z))) return true;
+                if (Aimable(world, cell, origin, dir, maxDist)) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Can the ray aim at the block in this cell? A thin block (wire, pipe, cable) is only aimed at where it really is
+        /// (its core and arms, Machines/ThinShape.cs), so the ray goes on past it to the block behind.
+        /// </summary>
+        static bool Aimable(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float maxDist)
+        {
+            var type = world.GetBlock(cell.x, cell.y, cell.z);
+            if (!BlockInfo.IsTargetable(type)) return false;
+            return !ThinShape.IsThin(type) || ThinShape.Hit(world, cell, type, origin, dir.normalized, maxDist, out _);
         }
 
         void ToolBroke(ushort held)
@@ -243,7 +254,19 @@ namespace Autonomia
                 return;
             }
             highlight.SetActive(true);
-            highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
+            var aimed = world.GetBlock(cell.x, cell.y, cell.z);
+            if (ThinShape.IsThin(aimed))
+            {
+                // The outline hugs the pipe or wire (its core and arms), not the whole block.
+                var box = ThinShape.BoundsOf(world, cell, aimed);
+                highlight.transform.position = box.min - Vector3.one * 0.004f;
+                highlight.transform.localScale = box.size + Vector3.one * 0.008f;
+            }
+            else
+            {
+                highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
+                highlight.transform.localScale = Vector3.one;
+            }
             breakNormal = before - cell;
             UpdateModeHighlights(world, cell);
             if (gm.Inventory.SelectedBlock == BlockType.Quarry)
@@ -945,7 +968,7 @@ namespace Autonomia
             {
                 var n = Machines.Instance.NetworkAt(cell);
                 Message(n == null ? "Wire: not connected to any machine"
-                    : $"Wire: connected, carries up to {n.CapacityW:0} W. A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
+                    : $"Wire: carries up to {n.CapacityW:0} W, loses {Machines.WireLossPerBlock(type) * 100f:0.##}% per block ({(1f - n.Transmittance) * 100f:0.#}% on this grid). A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
                 return true;
             }
             bool autoTap = held == (ushort)BlockType.AutoTreeTap;   // Machines/RubberLine.cs
@@ -1140,7 +1163,9 @@ namespace Autonomia
             try
             {
                 if (!world.SetBlock(at.x, at.y, at.z, type)) return;
-                if (turned) Machines.Instance.SetFacing(at, Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
+                if (turned) Machines.Instance.SetFacing(at, type == BlockType.ValvePipe || type == BlockType.ItemPump ?
+                    Machines.PlaceFacing(type, at, hit, LookDir) :   // the way items flow (Machines/PipeKinds.cs)
+                    Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
             }
             finally { if (turned) world.EndBatch(); }
             if (survey != null) Machines.Instance.Get(at).Quarry = survey;

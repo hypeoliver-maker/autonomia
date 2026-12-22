@@ -23,6 +23,9 @@ namespace Autonomia
         public float Retry;
         public Network Net;           // power network it belongs to (power blocks only)
         public float Interval;        // item pump: seconds between two items (0 = the default)
+        public int Channel;           // teleport pipe or cable: its number, 0 = none yet (Machines/PipeKinds.cs)
+        public int Mode;              // item pump: 0 on, 1 off. Teleport pipes: 1 = joined to another (set by the host, for a friend's panel)
+        public int[] Filter;          // sorting pipe: the item ids let out of each side, FilterSlots a side, 0 = empty
         public BlockType Fluid;       // tank, fluid pump: the liquid held (Air = empty)
         public float FluidAmount;     // litres of it
         public bool Running;          // pumps: moved something in the last tick (sound and looks)
@@ -42,6 +45,8 @@ namespace Autonomia
         internal int FirstQuarry;
         internal float QuarryTime;
         public float CapacityW;       // the weakest wire limits how much power the network can move
+        public float Transmittance = 1f;   // the share of the power that gets through the wires (1 = none lost; Machines/WireLoss.cs)
+        public float LossW;           // watts lost in the wires this tick (what the generators made minus what the network has)
         public float SupplyW, DemandW, DeliveredW, StoredWh, StorageWh;
     }
 
@@ -57,6 +62,8 @@ namespace Autonomia
         public Vector3Int facing;   // the side a machine's front faces, zero in older saves
         public int chunkMask;       // chunk totem: which of the 3 x 3 chunks around it it keeps loaded
         public float interval, fluidAmount;
+        public int channel, mode;
+        public int[] filter;
         public byte fluid;
         public string quarryJson; // only the controller carries a survey
     }
@@ -141,13 +148,14 @@ namespace Autonomia
             JoinsTanksDirectly(t) ||   // automatic tree tap, rubber extractor (Machines/RubberLine.cs)
             t == BlockType.ChunkTotem ||   // keeps chunks loaded (Machines/ChunkTotem.cs)
             t == BlockType.GridMonitor ||  // shows its power network (Machines/GridMonitor.cs)
+            IsPipeEntity(t) ||  // valve, sorting and teleport pipes keep their settings (Machines/PipeKinds.cs)
             Crops.IsGrowing(t) || IsAutoFarm(t);   // growing crops count their time, and the farming blocks (Farming/)
 
         /// <summary>Every placed block entity (read-only use: the light system looks for torches and lanterns here).</summary>
         public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
 
         public static bool IsPowerBlock(BlockType t) =>
-            t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
+            t == BlockType.Quarry || t == BlockType.TeleportCable || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
             t == BlockType.ElectricFurnace || t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.FluidPump ||
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
             t == BlockType.GroundPump || t == BlockType.GridMonitor ||
@@ -281,7 +289,7 @@ namespace Autonomia
                 {
                     x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport, facing = e.Facing, chunkMask = e.ChunkMask,
                     slots = (ItemStack[])e.Slots.Clone(), route = e.Route, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
-                    interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount,
+                    interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount, channel = e.Channel, mode = e.Mode, filter = e.Filter,
                     quarryJson = e.Quarry == null ? null : JsonUtility.ToJson(e.Quarry),
                 });
             ExportTransport(list);
@@ -307,6 +315,7 @@ namespace Autonomia
                     Slots = s.slots != null && s.slots.Length == SlotCount(t) ? (ItemStack[])s.slots.Clone() : new ItemStack[SlotCount(t)],
                     Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                     Interval = s.interval, Fluid = (BlockType)s.fluid, FluidAmount = s.fluidAmount,
+                    Channel = s.channel, Mode = s.mode, Filter = s.filter != null && s.filter.Length == 6 * FilterSlots ? s.filter : null,
                 };
                 if (t == BlockType.Quarry)
                 {
@@ -326,7 +335,8 @@ namespace Autonomia
         {
             x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport, facing = e.Facing, chunkMask = e.ChunkMask,
             slots = (ItemStack[])e.Slots.Clone(), fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
-            interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount,
+            interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount, channel = e.Channel, filter = e.Filter,
+            mode = IsTeleport(e.Type) ? (PartnerOf(e) != null ? 1 : 0) : e.Mode,   // a teleport pipe tells the friend whether it is joined
             quarryJson = e.Quarry == null ? null : JsonUtility.ToJson(e.Quarry),
         };
 
@@ -341,6 +351,8 @@ namespace Autonomia
             e.Fuel = s.fuel; e.FuelMax = s.fuelMax; e.Progress = s.progress; e.Energy = s.energy;
             e.Facing = s.facing; e.TapSupport = s.tapSupport; e.ChunkMask = s.chunkMask;
             e.Interval = s.interval; e.Fluid = (BlockType)s.fluid; e.FluidAmount = s.fluidAmount;
+            e.Channel = s.channel; e.Mode = s.mode; e.Filter = s.filter != null && s.filter.Length == 6 * FilterSlots ? s.filter : null;
+            linksDirty = true;
             if (!string.IsNullOrEmpty(s.quarryJson))
             {
                 // The host checked the site; Restore would refuse it here (this quarry's own block already stands on it).
@@ -592,7 +604,6 @@ namespace Autonomia
                         if (CanProcess(e)) { demand += ProcessW(e.Type); (processors ??= new List<BlockEntity>()).Add(e); e.PowerWantW = ProcessW(e.Type); }
                         else e.Progress = 0f;
                         break;
-                    case BlockType.ItemPump:
                     case BlockType.FluidPump:
                     case BlockType.GroundPump:
                         // A pump only asks for power while it has something to move (see ItemTransport, FluidTransport).
@@ -626,7 +637,8 @@ namespace Autonomia
                 if (g.Fuel > 0f) { g.Fuel -= dt; gen += outW; g.PowerW = outW; }
             }
 
-            float supply = gen + solar;
+            float made = gen + solar;
+            float supply = made * n.Transmittance;   // what is left of it after the wires (Machines/WireLoss.cs)
             float cap = n.CapacityW;
             demand += AllocateQuarries(n, batteries, supply, demand, dt);
             float delivered;
@@ -683,7 +695,7 @@ namespace Autonomia
             if (extractors != null) foreach (var x in extractors) x.PowerW = x.PowerWantW * share;
             if (farms != null) foreach (var f in farms) f.PowerW = f.PowerWantW * share;
             foreach (var q in readyQuarries) q.PowerW *= share;
-            n.SupplyW = supply; n.DemandW = requested; n.DeliveredW = delivered;
+            n.SupplyW = made; n.LossW = made - supply; n.DemandW = requested; n.DeliveredW = delivered;
             n.StorageWh = storage;
             n.StoredWh = 0f;
             foreach (var b in batteries)
@@ -722,6 +734,7 @@ namespace Autonomia
                 if (!IsPowerBlock(start.Type) || seen.Contains(start.Pos)) continue;
                 var net = new Network { CapacityW = InsulatedWireW };
                 float weakest = float.MaxValue;   // the weakest cable in the net (a net with no cable at all keeps InsulatedWireW)
+                var cells = new List<Vector3Int>();
                 queue.Clear();
                 queue.Enqueue(start.Pos);
                 seen.Add(start.Pos);
@@ -732,6 +745,14 @@ namespace Autonomia
                     if (t == BlockType.CopperWire) weakest = Mathf.Min(weakest, WireW);
                     else if (t == BlockType.InsulatedCopperWire) weakest = Mathf.Min(weakest, InsulatedWireW);
                     else if (t == BlockType.GoldCable) weakest = Mathf.Min(weakest, PowerSettings.GoldWireW);
+                    else if (t == BlockType.TeleportCable) weakest = Mathf.Min(weakest, PowerSettings.TeleportCableW);
+                    cells.Add(p);
+                    if (t == BlockType.TeleportCable && entities.TryGetValue(p, out var tc))
+                    {
+                        // Two teleport cables on the same number are one cable, however far apart (Machines/PipeKinds.cs).
+                        var other = PartnerOf(tc);
+                        if (other != null && seen.Add(other.Pos)) queue.Enqueue(other.Pos);
+                    }
                     if (IsEntityBlock(t))
                     {
                         var e = Get(p);
@@ -746,6 +767,7 @@ namespace Autonomia
                     }
                 }
                 if (weakest < float.MaxValue) net.CapacityW = weakest;
+                net.Transmittance = WireTransmittance(world, net, cells);
                 networks.Add(net);
             }
         }

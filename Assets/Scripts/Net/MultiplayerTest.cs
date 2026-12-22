@@ -885,7 +885,8 @@ namespace Autonomia
             float end = Time.realtimeSinceStartup + 20f;
             while (Time.realtimeSinceStartup < end && !(itemsMove && fluid && crank && anvil && rig && quarryWorks && hum))
             {
-                var burner = m.Get(c + ItemGen);
+                // The item pump needs no power since the pipes update, so its generator idles: the pump itself is what hums.
+                var burner = m.Get(c + ItemPump);
                 if (burner != null && SoundManager.LoopFor(burner) >= 0) hum = true;
                 if (m.FirstPipeItem(out var pos))
                 {
@@ -913,7 +914,7 @@ namespace Autonomia
             }
             Check(itemsMove, "client sees items moving through the host's pipes" + (items ? "" : " (none seen)"));
             Check(fluid, "client sees the fluid pump run and water in its pipes and tank");
-            Check(hum, "client hears the generator hum");
+            Check(hum, "client hears the item pump hum");
             Check(crank, "client sees the crank turning");
             Check(anvil, "client sees the anvil being struck (" + (AnvilView.Shown - strikesBefore) + " strikes)");
             Check(rig, "client sees the quarry rig");
