@@ -10,6 +10,7 @@ namespace Autonomia
     // - Bowman (GoblinKind.Crossbowman): keeps 8-12 blocks away, strafes, backs off when you come close, shoots bolts.
     // - TNT goblin (GoblinKind.Bomber): stops, gets ready, then charges and lights its fuse next to you.
     // - Elite (GoblinKind.Elite): closes in, circles you (clockwise or anticlockwise), then lunges from a new angle.
+    // - Wizard (GoblinKind.Wizard): keeps its distance, shields the others, slows you. In GoblinWizard.cs.
     //
     // How goblins live and hunt together is in GoblinBand.cs; it bends a brain's step a little (Goblin.Step).
 
@@ -64,6 +65,7 @@ namespace Autonomia
                 case GoblinKind.Warrior: return new SwordsmanBrain(SwordsmanBrain.Defaults);
                 case GoblinKind.Crossbowman: return new BowmanBrain(BowmanBrain.Defaults);
                 case GoblinKind.Bomber: return new TntBrain(TntBrain.Defaults);
+                case GoblinKind.Wizard: return new WizardBrain(WizardBrain.Defaults);
                 default: return new EliteBrain(EliteBrain.Defaults);
             }
         }
@@ -76,6 +78,7 @@ namespace Autonomia
                 case GoblinKind.Warrior: return SwordsmanBrain.Defaults.Body;
                 case GoblinKind.Crossbowman: return BowmanBrain.Defaults.Body;
                 case GoblinKind.Bomber: return TntBrain.Defaults.Body;
+                case GoblinKind.Wizard: return WizardBrain.Defaults.Body;
                 default: return EliteBrain.Defaults.Body;
             }
         }

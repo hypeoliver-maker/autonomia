@@ -274,17 +274,17 @@ namespace Autonomia
             var gen = world.Generator;
             // Who is in a party.
             var r = new System.Random(3);
-            int elites = 0, all = 0, bad = 0; var sizes = new int[6]; var kinds = new int[4];
+            int elites = 0, all = 0, bad = 0; var sizes = new int[6]; var kinds = new int[5];
             for (int i = 0; i < 4000; i++)
             {
                 var k = GoblinSpawner.Compose(r, r.Next(2, 6), true);
                 sizes[k.Count]++; all += k.Count;
                 foreach (var x in k) kinds[(int)x]++;
-                if (!k.Contains(GoblinKind.Warrior) || !k.Contains(GoblinKind.Crossbowman) || k.Count < 2 || k.Count > 5 || k.Count(x => x == GoblinKind.Elite) > 1 || k.Count(x => x == GoblinKind.Bomber) > 2) bad++;
+                if (!k.Contains(GoblinKind.Warrior) || !k.Contains(GoblinKind.Crossbowman) || k.Count < 2 || k.Count > 5 || k.Count(x => x == GoblinKind.Elite) > 1 || k.Count(x => x == GoblinKind.Wizard) > 1 || k.Count(x => x == GoblinKind.Bomber) > 2) bad++;
             }
             elites = kinds[3];
             Check(bad == 0 && sizes.Skip(2).All(n => n > 700), $"parties of 2-5, always a swordsman and a bowman ({string.Join("/", sizes.Skip(2))} of size 2/3/4/5)");
-            Check(elites > 0 && elites < kinds[2] && kinds[2] < kinds[1] && elites < all * .05f, $"the elite is the rarest ({kinds[0]} swordsmen, {kinds[1]} bowmen, {kinds[2]} TNT, {elites} elites)");
+            Check(elites > 0 && elites < kinds[4] && kinds[4] < kinds[2] && kinds[2] < kinds[1] && elites < all * .05f, $"the elite is the rarest ({kinds[0]} swordsmen, {kinds[1]} bowmen, {kinds[2]} TNT, {kinds[4]} wizards, {elites} elites)");
 
             foreach (var want in new[] { Biome.OakForest, Biome.Plains })
             {
