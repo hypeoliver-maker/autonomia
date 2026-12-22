@@ -38,6 +38,7 @@ namespace Autonomia
         MeshFilter toolFilter;
         Material mat;
         ushort builtFor;
+        int handsVersion = -1;
 
         // swing: s is the pose, -1 wound up, 0 at rest, 1 at impact
         enum Stage { Idle, Raise, Hang, Strike, Hit }
@@ -378,8 +379,15 @@ namespace Autonomia
             if (!show || held != (ushort)ItemId.Hammer) queued = striking = null;
             if (!show) { equip = 0f; s = 0f; stage = Stage.Idle; haveLast = false; return; }
             if (dt <= 0f) return;
-            if (held != builtFor || toolFilter.sharedMesh == null)
+            if (held != builtFor || toolFilter.sharedMesh == null || handsVersion != HandColours.Version)
             {
+                if (handsVersion != HandColours.Version)
+                {
+                    handsVersion = HandColours.Version;
+                    var sleeve = armR.GetComponent<MeshFilter>();
+                    if (sleeve.sharedMesh != null) Destroy(sleeve.sharedMesh);
+                    sleeve.sharedMesh = armL.GetComponent<MeshFilter>().sharedMesh = ArmMesh();
+                }
                 builtFor = held;
                 var old = toolFilter.sharedMesh;
                 toolFilter.sharedMesh = BuildTool(held);
@@ -405,7 +413,7 @@ namespace Autonomia
             equip = Mathf.MoveTowards(equip, 1f, dt / 0.55f);
             float lift = 1f - Mathf.Pow(1f - equip, 3f);
 
-            float mx = Input.GetAxisRaw("Mouse X"), my = Input.GetAxisRaw("Mouse Y");
+            float mx = Input.GetAxisRaw("Mouse X") * GameSettings.HandSway, my = Input.GetAxisRaw("Mouse Y") * GameSettings.HandSway;
             swayVel.x -= mx * 30f; swayVel.y -= my * 30f;
             swayVel += (-32f * sway - 6.5f * swayVel) * dt;
             sway = Vector2.ClampMagnitude(sway + swayVel * dt, 12f);
@@ -432,7 +440,7 @@ namespace Autonomia
             StepSwing(dt);
 
             // walking: a slow, heavy roll; less of it mid-swing
-            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * (stage == Stage.Idle ? 1f : 0.4f);
+            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * (stage == Stage.Idle ? 1f : 0.4f) * GameSettings.HandSway;
             bobPhase += speed * 1.45f * dt;
             Vector3 bob = new Vector3(Mathf.Sin(bobPhase * 0.5f) * 0.016f * walk, -Mathf.Abs(Mathf.Sin(bobPhase)) * 0.022f * walk, 0f);
             float breath = Mathf.Sin(Time.time * 1.2f) * 0.003f;

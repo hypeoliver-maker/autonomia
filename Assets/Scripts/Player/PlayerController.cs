@@ -21,8 +21,8 @@ namespace Autonomia
 
         /// <summary>Test hook (FlightTest, MultiplayerTest): keys "pressed" by a script instead of the keyboard. Null in a real game.</summary>
         public static System.Collections.Generic.HashSet<KeyCode> TestHeld, TestDown;
-        static bool Held(KeyCode k) => TestHeld != null ? TestHeld.Contains(k) : Input.GetKey(k);
-        static bool Down(KeyCode k) => TestDown != null ? TestDown.Contains(k) : Input.GetKeyDown(k);
+        static bool Held(KeyCode k) => TestHeld != null ? TestHeld.Contains(k) : Input.GetKey(Keys.Of(k));
+        static bool Down(KeyCode k) => TestDown != null ? TestDown.Contains(k) : Input.GetKeyDown(Keys.Of(k));
 
         public Transform CameraPivot;
         public bool DevMode;
@@ -129,7 +129,7 @@ namespace Autonomia
             }
             else
             {
-                float speed = Crouching ? CrouchSpeed : sprint ? 6.5f * Skills.RunSpeed : 4.5f;
+                float speed = Crouching ? CrouchSpeed : sprint ? 6.5f * Skills.RunSpeed * Classes.RunSpeed : 4.5f;
                 if (Slowed) speed *= WizardBrain.SlowPace;
                 float keepX = velocity.x, keepZ = velocity.z;   // the jetpack keeps its sideways speed
                 var liquid = LiquidAt(world, transform.position);

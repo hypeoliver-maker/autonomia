@@ -184,9 +184,11 @@ namespace Autonomia
                 {
                     int size = op.Extra == 4 ? 4 : op.Extra == 3 ? 3 : 2;
                     var grid = size == 4 ? p.Grid4 : size == 3 ? p.Grid3 : p.Grid2;
-                    if (ActiveGrid(p) != grid || Recipes.Match(grid, size) == null) return;
+                    var recipe = Recipes.Match(grid, size);
+                    if (ActiveGrid(p) != grid || recipe == null) return;
                     int crafts = op.Shift ? Recipes.CraftAll(grid, size, bag) : Recipes.TryCraft(grid, size, ref p.Held) ? 1 : 0;
                     if (crafts == 0) return;
+                    if (!predict) Lucky(p, recipe, crafts, !op.Shift);
                     if (predict || p.IsLocal) Sfx.Craft();
                     if (!dev) Vitals(p, predict, 0, 0, 0.5f * crafts);
                     break;
@@ -243,6 +245,7 @@ namespace Autonomia
                     var grid = ActiveGrid(p);
                     if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || op.Index * op.Index != grid.Length) return;
                     if (!Recipes.CraftFromInventory(Recipes.All[op.Extra], grid, op.Index, bag)) return;
+                    if (!predict) Lucky(p, Recipes.All[op.Extra], 1, false);
                     if (predict || p.IsLocal) Sfx.Craft();
                     if (!dev) Vitals(p, predict, 0, 0, 0.5f);
                     break;
@@ -257,6 +260,31 @@ namespace Autonomia
                     }
                     break;
             }
+        }
+
+        /// <summary>
+        /// The Engineer's own trait: now and then a craft comes out double (Classes/PlayerClass.cs). The host rolls for everyone.
+        /// The extra piece goes to the hand if the craft did and there is room, else to the bag, else to the ground.
+        /// </summary>
+        static void Lucky(PlayerState p, Recipe recipe, int crafts, bool toHand)
+        {
+            int extra = Classes.LuckyCrafts(p.Class, recipe, crafts) * recipe.Count;
+            if (extra <= 0) return;
+            string what = ItemInfo.Name(recipe.Output);
+            Tell(p, "Spare parts: " + extra + " extra " + what);
+            int left = extra;
+            if (toHand && p.Held.id == recipe.Output && !p.Held.IsEmpty)
+            {
+                int fits = Mathf.Clamp(ItemInfo.MaxStackOf(recipe.Output) - p.Held.count, 0, left);
+                p.Held.count += fits; left -= fits;
+            }
+            for (int most = ItemInfo.MaxStackOf(recipe.Output); left > 0; left -= most)
+            {
+                var st = ItemStack.Of(recipe.Output, Mathf.Min(left, most));
+                st.count = p.Inventory.Add(st);
+                if (st.count > 0) DroppedItems.Spawn(st, p.IsLocal ? GameManager.Instance.Player.transform.position + Vector3.up : p.Position + Vector3.up);
+            }
+            if (p.IsLocal) Sfx.Lucky(); else NetServer.Instance?.SendSound(p, SfxId.MachineComplete);
         }
 
         /// <summary>A locked slot (the seeds of an automatic farming block) only ever gains items: no picking up, no swapping.</summary>

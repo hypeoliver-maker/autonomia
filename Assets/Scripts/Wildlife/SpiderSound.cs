@@ -13,7 +13,7 @@ namespace Autonomia
 
         public static void Play(SpiderCry cry, Vector3 at)
         {
-            if (GameSettings.SfxVolume <= 0f) return;
+            if (GameSettings.Volume(SoundGroup.Creatures) <= 0f) return;
             // A whole swarm hissing at once is only noise.
             if (cry == SpiderCry.Hiss) { if (Time.time < quietUntil && quietUntil - Time.time < 1f) return; quietUntil = Time.time + .18f; }
             int i = (int)cry;
@@ -22,7 +22,7 @@ namespace Autonomia
             go.transform.position = at;
             var s = go.AddComponent<AudioSource>();
             s.clip = clips[i];
-            s.volume = GameSettings.SfxVolume * (cry == SpiderCry.Screech ? .75f : .5f);
+            s.volume = GameSettings.Volume(SoundGroup.Creatures) * (cry == SpiderCry.Screech ? .75f : .5f);
             s.pitch = Random.Range(.88f, 1.14f);
             s.spatialBlend = 1f;
             s.rolloffMode = AudioRolloffMode.Linear;

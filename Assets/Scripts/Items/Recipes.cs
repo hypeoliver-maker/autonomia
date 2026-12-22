@@ -393,7 +393,7 @@ namespace Autonomia
                 if (grid[i].IsEmpty) continue;
                 if (ItemInfo.IsCraftingTool(grid[i].id))   // flint knife and saw: wear instead of being used up
                 {
-                    if (++grid[i].wear >= ItemInfo.Durability(grid[i].id)) grid[i] = default;
+                    if (!Classes.SparesTool() && ++grid[i].wear >= ItemInfo.Durability(grid[i].id)) grid[i] = default;
                 }
                 else if (--grid[i].count == 0) grid[i] = default;
             }

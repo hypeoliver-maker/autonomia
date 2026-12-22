@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)(7787 + MultiplayerTest.Slot) : (ushort)7777;
-        public const string Version = "mp31";  // host and client must match (change when the protocol changes). mp31: the goblin wizard, its ball and shields. mp28: skills; shift and ctrl crafting from the recipe book. mp27: bears and wolves warn, rest, flinch and fall. mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
+        public const string Version = "mp32";  // host and client must match (change when the protocol changes). mp31: the goblin wizard, its ball and shields. mp28: skills; shift and ctrl crafting from the recipe book. mp27: bears and wolves warn, rest, flinch and fall. mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -58,6 +58,7 @@ namespace Autonomia
         public const string Pose = "a.pose";       // where I am and how I look (20 per second)
         public const string Act = "a.act";         // break, use, place, eat, anvil
         public const string Ui = "a.ui";           // one inventory / crafting / machine panel operation
+        public const string Who = "a.who";         // how I look and what my class is (once, on the first visit; the look again when it changes)
         public const string World = "s.world";     // the world on joining, in pieces
         public const string Guards = "s.guards";   // site key and surviving guard slots
         public const string Blocks = "s.blocks";   // blocks that changed

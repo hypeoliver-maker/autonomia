@@ -90,12 +90,13 @@ Shader "Autonomia/SkyGradient"
                 return c;
             }
 
+            float _MoonGrow;   // bigger for a scene behind the title menu, 0 in the game
             // A round moon with seas and craters, always full. cover: 1 on the disc.
             float3 Moon(float3 d, out float cover)
             {
                 cover = 0.0;
                 if (d.z > -0.9) return float3(0, 0, 0);
-                float2 p = d.xy / -d.z / 0.070;
+                float2 p = d.xy / -d.z / (0.070 * (1.0 + _MoonGrow));
                 float r = length(p);
                 cover = saturate((1.0 - r) * 22.0);
                 float glow = exp(-max(r - 1.0, 0.0) * 1.5) * 0.16 + exp(-max(r - 1.0, 0.0) * 0.35) * 0.05;
@@ -175,7 +176,7 @@ Shader "Autonomia/SkyGradient"
                         c.rgb += (exp(-r * 0.55) * 0.45 + exp(-r * 0.14) * 0.10) * lerp(float3(1.0, 0.93, 0.78), _SkyGlow.rgb, _SkyGlow.a) * up;
                         if (m < 1.0) c.rgb = lerp(c.rgb, float3(2.6, 2.35, 1.75), up);
                     }
-                    float4 cl = SkyClouds(d, 14, CaveHash(float3(i.pos.xy, 3.0)));
+                    float4 cl = SkyClouds(d, _CloudsOff > 0.2 ? 5 : 14, CaveHash(float3(i.pos.xy, 3.0)));
                     c.rgb = c.rgb * (1.0 - cl.a) + cl.rgb;
                     c.rgb += (CaveHash(float3(i.pos.xy, 7.0)) - 0.5) / 255.0;
                 }

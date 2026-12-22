@@ -24,7 +24,7 @@ namespace Autonomia
         WeatherSystem weather;
         Renderer dome;
         float find;
-        bool applied, wasFancy;
+        int applied = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install() => new GameObject("Look").AddComponent<Look>();
@@ -81,11 +81,11 @@ namespace Autonomia
             }
             if (cam == null || day == null) return;
             var gm = GameManager.Instance;
-            bool fancy = GameSettings.FancyLook, inGame = gm != null && gm.InGame;
-            if (!applied || fancy != wasFancy) Switch(fancy);
+            bool fancy = GameSettings.FancyLook, inGame = gm != null && (gm.InGame || MenuScenes.Running);
+            if (applied != GameSettings.VideoVersion) Switch(fancy);
             MoonSky = TestMoon || inGame && Moon.Contains(cam.transform.position);
 
-            double now = inGame ? SharedClock.Seconds : Time.timeAsDouble;
+            double now = MenuScenes.Running ? MenuScenes.Clock : inGame ? SharedClock.Seconds : Time.timeAsDouble;
             Wind.Tick(now, weather != null ? weather.Current : WeatherSystem.Kind.Clear, Time.deltaTime);
 
             float open = inGame && !MoonSky ? Open(gm.World, cam.transform.position) : 1f;
@@ -117,26 +117,28 @@ namespace Autonomia
             float cover = 0.30f + 0.28f * (float)System.Math.Sin(now / 530.0) + 0.14f * (float)System.Math.Sin(now / 171.0 + 2.0);
             Shader.SetGlobalVector("_CloudMove", new Vector4(Wrap(now * 0.00110), Wrap(now * 0.00055), Mathf.Clamp01(Mathf.Max(cover, grey * 1.1f)), grey));
 
-            sun.enabled = fancy && strength > 0.02f && Outdoors > 0.01f;
+            sun.enabled = fancy && GameSettings.Shadows != ShadowLevel.Off && strength > 0.02f && Outdoors > 0.01f;
             if (sun.enabled) sun.transform.rotation = Quaternion.LookRotation(-(MoonSky ? new Vector3(0.45f, 0.5f, -0.35f) : to), Vector3.up);
-            if (effects != null) effects.enabled = fancy;
+            if (effects != null) effects.enabled = fancy || LookEffects.OwnColours;
         }
 
         static float Wrap(double v) => (float)(v - System.Math.Floor(v));
 
         void Switch(bool fancy)
         {
-            applied = true; wasFancy = fancy;
+            applied = GameSettings.VideoVersion;
             Shader.SetGlobalFloat("_Look", fancy ? 1f : 0f);
-            QualitySettings.shadows = fancy ? ShadowQuality.All : ShadowQuality.Disable;
-            QualitySettings.shadowDistance = 110f;
-            QualitySettings.shadowCascades = 4;
-            QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+            var shade = GameSettings.Shadows;
+            QualitySettings.shadows = !fancy || shade == ShadowLevel.Off ? ShadowQuality.Disable : GameSettings.SoftShadows ? ShadowQuality.All : ShadowQuality.HardOnly;
+            sun.shadows = GameSettings.SoftShadows ? LightShadows.Soft : LightShadows.Hard;
+            QualitySettings.shadowDistance = GameSettings.ShadowDistance;
+            QualitySettings.shadowCascades = shade == ShadowLevel.Low ? 2 : 4;
+            QualitySettings.shadowResolution = shade == ShadowLevel.Low ? ShadowResolution.Medium : shade == ShadowLevel.Medium ? ShadowResolution.High : ShadowResolution.VeryHigh;
             QualitySettings.shadowProjection = ShadowProjection.StableFit;
             cam.allowHDR = fancy;
             cam.depthTextureMode = fancy ? cam.depthTextureMode | DepthTextureMode.Depth : DepthTextureMode.None;
-            if (fancy && effects == null) effects = cam.gameObject.AddComponent<LookEffects>();
-            VoxelWorld.ApplyWaterLook(fancy);
+            if (effects == null) effects = cam.gameObject.AddComponent<LookEffects>();
+            VoxelWorld.ApplyWaterLook(fancy && GameSettings.WaterMirror);
         }
 
         /// <summary>A picture of soft noise that repeats without a seam. Red: big cloud shapes, green: fine wisps, blue: ripples.</summary>

@@ -354,30 +354,18 @@ namespace Autonomia
             return list;
         }
 
-        static void FigurePart(Rect pr, float x, float y, float w, float h, Color c)
-        {
-            var part=At(pr,x,y,w,h);
-            Glass.Box(part,c,4*Workshop.Scale);
-            Glass.Ring(part,new Color(0f,.04f,.08f,.55f),Mathf.Max(1,Workshop.Scale),4*Workshop.Scale);
-        }
 
         static void DrawHandAndCharacter(Rect top, ref ItemStack held, float s)
         {
             var eq = worn;
             if (eq != null)
             {
-                // A simple player: the worn pieces colour it (this preview is the only place the armor shows; the 3D player is unchanged).
+                // You, as the others see you: your look, your class's clothes, the armor and what you hold. Drag to turn.
                 var box = At(top,58,2,118,154);
                 Glass.Box(box,Dark,10*s);
                 Glass.Ring(box,Glass.A(Glass.Cyan,.3f),Mathf.Max(1,s),10*s);
-                Color Tint(int slot, Color plain) => eq[slot].IsEmpty ? plain : ItemInfo.Colour(eq[slot].id);
-                FigurePart(box,42,10,34,34,Tint((int)EquipSlot.Head,Hex(0xd9a77c)));
-                FigurePart(box,40,46,38,52,Tint((int)EquipSlot.Torso,Hex(0x2fb6c9)));
-                FigurePart(box,26,46,12,48,Tint((int)EquipSlot.Torso,Hex(0x2fb6c9)));
-                FigurePart(box,80,46,12,48,Tint((int)EquipSlot.Torso,Hex(0x2fb6c9)));
-                FigurePart(box,41,100,17,46,Tint((int)EquipSlot.Legs,Hex(0x6254d6)));
-                FigurePart(box,60,100,17,46,Tint((int)EquipSlot.Legs,Hex(0x6254d6)));
-                if (eq[(int)EquipSlot.Head].IsEmpty) { Fill(At(box,49,23,5,5),Hex(0x202c30)); Fill(At(box,65,23,5,5),Hex(0x202c30)); }
+                var me = GameManager.Instance.Local;
+                FigureStage.Draw(Inset(box,2),me.Appearance,me.Class,Armor.Ids(eq),me.Inventory.SelectedId);
 
                 for (int i=0; i<Armor.SlotCount; i++)
                 {

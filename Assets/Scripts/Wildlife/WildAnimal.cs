@@ -104,6 +104,9 @@ namespace Autonomia
             return a;
         }
 
+        /// <summary>An actor behind the title menu takes its pose at once.</summary>
+        internal void Settle(float dt) => model?.Pose(0f, false, 0f, Warning, Resting, false, dt);
+
         public void ApplyRemote(double time, Vector3 feet, float yaw, byte flags, byte health, byte attack)
         {
             path.Add(time, feet, yaw);

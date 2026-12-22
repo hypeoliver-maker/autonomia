@@ -24,6 +24,7 @@ namespace Autonomia
         Material mat;
 
         ushort builtFor;
+        int builtHands;
         DrillMode builtMode = (DrillMode)(-1);
 
         float spin, angle, equip, bobPhase, press, speed, lastVy, lastProgress;
@@ -237,7 +238,7 @@ namespace Autonomia
                 return;
             }
             if (dt <= 0f) return;
-            if (held != builtFor || DrillModes.Current != builtMode) Rebuild(held, DrillModes.Current);
+            if (held != builtFor || DrillModes.Current != builtMode || builtHands != HandColours.Version) { builtHands = HandColours.Version; Rebuild(held, DrillModes.Current); }
 
             // how fast we are moving and how the vertical speed changes (steps, jumps, landings)
             Vector3 p = player.transform.position;
@@ -260,7 +261,7 @@ namespace Autonomia
             float lift = 1f - Mathf.Pow(1f - equip, 3f);
 
             // the heavy head lags behind when you turn
-            float mx = Input.GetAxisRaw("Mouse X"), my = Input.GetAxisRaw("Mouse Y");
+            float mx = Input.GetAxisRaw("Mouse X") * GameSettings.HandSway, my = Input.GetAxisRaw("Mouse Y") * GameSettings.HandSway;
             swayVel.x -= mx * 34f;
             swayVel.y -= my * 34f;
             swayVel += (-34f * sway - 6.5f * swayVel) * dt;
@@ -294,7 +295,7 @@ namespace Autonomia
             lastProgress = blocks.BreakProgress;
 
             // walking: a slow, heavy roll, in step with the footsteps
-            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f);
+            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * GameSettings.HandSway;
             bobPhase += speed * 1.45f * dt;
             Vector3 bob = new Vector3(Mathf.Sin(bobPhase * 0.5f) * 0.016f * walk, -Mathf.Abs(Mathf.Sin(bobPhase)) * 0.022f * walk, 0f);
             float breath = Mathf.Sin(Time.time * 1.2f) * 0.003f;
@@ -318,7 +319,7 @@ namespace Autonomia
                     if (motor.clip != motorClip) motor.clip = motorClip;
                     if (!motor.isPlaying) motor.Play();
                     motor.pitch = saw ? 0.42f + 0.75f * k : 0.55f + 0.85f * k;
-                    motor.volume = Mathf.Clamp01(k * 0.55f * GameSettings.SfxVolume);
+                    motor.volume = Mathf.Clamp01(k * 0.55f * GameSettings.Volume(SoundGroup.Player));
                 }
                 else if (motor.isPlaying) motor.Stop();
             }

@@ -216,7 +216,7 @@ namespace Autonomia
             var world = VoxelWorld.Instance;
             if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); HideModeHighlights(); ResetBreak(); return; }
 
-            if (Input.GetKeyDown(KeyCode.R) && DrillModes.IsDrill(gm.Inventory.SelectedId))
+            if (Input.GetKeyDown(Keys.Of(KeyCode.R)) && DrillModes.IsDrill(gm.Inventory.SelectedId))
             {
                 DrillModes.Cycle();
                 Sfx.Click();
@@ -345,6 +345,7 @@ namespace Autonomia
                 }
                 // The wide modes take longer: there is more rock to chew through.
                 if (drill && fellLogs == null && !Dev) breakNeeded *= DrillModes.TimeFactor(DrillModes.Current);
+                if (!Dev) breakNeeded /= Classes.DigSpeed(type);
             }
             if (float.IsInfinity(breakNeeded)) { BreakProgress = 0f; return; }
 

@@ -32,8 +32,8 @@ namespace Autonomia
             if (controller == null) controller = GetComponent<PlayerController>();
             if (controller == null || controller.Health == null) return;
             if (controller.Frozen || controller.DevMode || controller.Health.IsDead) return;
-            bool sprinting = Input.GetKey(KeyCode.LeftShift);
-            drain += Time.deltaTime * (sprinting ? 2.5f : 1f);
+            bool sprinting = Input.GetKey(Keys.Of(KeyCode.LeftShift));
+            drain += Time.deltaTime * (sprinting ? 2.5f : 1f) * Classes.Hunger;
             if (drain >= 25f) { drain = 0f; if (Current > 0) Current--; }
 
             tick += Time.deltaTime;

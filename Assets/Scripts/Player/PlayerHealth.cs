@@ -6,6 +6,8 @@ namespace Autonomia
     public sealed class PlayerHealth : MonoBehaviour
     {
         public const int Max = 20;
+        /// <summary>With what your class adds or takes away.</summary>
+        public int Cap => Max + Classes.MyHealth;
 
         public int Current { get; private set; } = Max;
         public bool IsDead => Current <= 0;
@@ -25,7 +27,7 @@ namespace Autonomia
         public void Damage(int points, bool armored = false)
         {
             if (IsDead || points <= 0 || RocketRide.Flying && Controller != null) return;   // nothing gets at you in the air
-            if (Controller != null && Controller.DevMode) return;
+            if (Controller != null && Controller.DevMode || GameManager.Instance != null && GameManager.Instance.Choosing) return;
             if (armored) points = Armor.Reduce(points, Worn);
             Current = Mathf.Max(0, Current - points);
             if (Current <= 0) Sfx.Death(); else Sfx.Hurt();
@@ -35,6 +37,15 @@ namespace Autonomia
 
         /// <summary>When the player was last hurt by an enemy (the HUD flashes red).</summary>
         public float LastHurtTime { get; private set; } = -10f;
+        /// <summary>When a Brawler last blocked a hit completely (Combat HUD).</summary>
+        public float LastBlock { get; private set; } = -10f;
+
+        /// <summary>A hit bounced off: the class's own trait. On a joined game the host decides it.</summary>
+        public void Blocked()
+        {
+            LastHurtTime = LastBlock = Time.time;   // the same half second of rest as after a hit
+            Sfx.Blocked();
+        }
 
         /// <summary>
         /// A hit from an enemy: damage plus a push away from 'from'. After a hit there is half a second
@@ -45,6 +56,7 @@ namespace Autonomia
             if (IsDead || points <= 0 || RocketRide.Flying) return false;
             if (Controller != null && Controller.DevMode) return false;
             if (!force && Time.time - LastHurtTime < 0.5f) return false;   // force: a joined game applying the host's hit (the host kept the half second)
+            if (!force && Classes.Blocks(GameManager.Instance?.Local?.Class ?? PlayerClass.Survivor, Current, Cap)) { Blocked(); return false; }
             LastHurtTime = Time.time;
             // A joined game applies the host's hit as it is (force): the host already took the armor off.
             Damage(force ? points : Armor.Reduce(points, Worn));
@@ -53,20 +65,20 @@ namespace Autonomia
             return true;
         }
 
-        public void Heal(int points) { if (!IsDead) Current = Mathf.Min(Max, Current + points); }
+        public void Heal(int points) { if (!IsDead) Current = Mathf.Min(Cap, Current + points); }
 
-        public void SetCurrent(int v) => Current = Mathf.Clamp(v, 1, Max);
+        public void SetCurrent(int v) => Current = Mathf.Clamp(v, 1, Cap);
 
         public void Respawn()
         {
-            Current = Max;
+            Current = Cap;
             sinceDamage = 0f;
             regenTimer = 0f;
         }
 
         void Update()
         {
-            if (IsDead || Current >= Max) return;
+            if (IsDead || Current >= Cap) return;
             sinceDamage += Time.deltaTime;
             if (sinceDamage < 8f) return;          // slow natural regeneration after a calm moment
             regenTimer += Time.deltaTime;
