@@ -43,6 +43,20 @@ namespace Autonomia
             GUI.Label(r,value,style);
         }
 
+        /// <summary>One line of text, made smaller if it would run out of its box (long machine names in a panel's title).</summary>
+        public static void TextToFit(Rect r,string value,int size,Color color,int align=0,bool bold=false)
+        {
+            var style=align>0?right:align<0?left:centre;
+            style.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;
+            var content=new GUIContent(value);
+            for(;size>11;size--)
+            {
+                style.fontSize=Mathf.Max(9,Mathf.RoundToInt(size*Scale));
+                if(style.CalcSize(content).x<=r.width) break;
+            }
+            Text(r,value,size,color,align,bold);
+        }
+
         public static void Bevel(Rect r,Color fill,bool inset=false)
         {
             float d=Mathf.Max(1,Mathf.Round(2*Scale));

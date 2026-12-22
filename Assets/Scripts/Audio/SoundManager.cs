@@ -424,6 +424,9 @@ namespace Autonomia
                 case BlockType.Quarry: return e.Quarry != null && e.Quarry.Moving ? (int)SoundLib.LoopKind.Drill : -1;
                 case BlockType.ItemPump:
                 case BlockType.FluidPump: return e.Running ? (int)SoundLib.LoopKind.Pump : -1;
+                case BlockType.AutoFarm:
+                case BlockType.IndustrialAutoFarm:
+                case BlockType.AdvancedAutoFarm: return e.Running ? (int)SoundLib.LoopKind.Pump : -1;
                 default: return -1;
             }
         }
@@ -491,11 +494,13 @@ namespace Autonomia
         {
             if (BlockInfo.IsOre(t)) return SfxMat.Ore;
             if (BlockInfo.IsWoodPiece(t) || t == BlockType.LooseStick) return SfxMat.Wood;
-            if (BlockInfo.IsBerryBush(t) || t == BlockType.TallGrass || t == BlockType.Flower) return SfxMat.Leaves;
+            if (BlockInfo.IsBerryBush(t) || t == BlockType.TallGrass || t == BlockType.Flower || Crops.IsCrop(t)) return SfxMat.Leaves;
+            if (Machines.IsAutoFarm(t)) return SfxMat.Metal;
             switch (t)
             {
                 case BlockType.SoftStone: return SfxMat.SoftStone;
                 case BlockType.Grass: return SfxMat.Grass;
+                case BlockType.TilledSoil:
                 case BlockType.Dirt: return SfxMat.Dirt;
                 case BlockType.Clay: return SfxMat.Clay;
                 case BlockType.Sand: return SfxMat.Sand;

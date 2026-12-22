@@ -14,7 +14,7 @@ namespace Autonomia
     /// takes the charcoal out, compares the clock and the host's position with the host's own numbers, leaves and
     /// rejoins (inventory restored). Both log "[MPTest] PASS ..." / "FAIL ..." and a RESULT line, then quit.
     /// </summary>
-    public sealed class MultiplayerTest : MonoBehaviour
+    public sealed partial class MultiplayerTest : MonoBehaviour   // the farming part is in Farming/FarmNetTest.cs
     {
         public static string Mode
         {
@@ -195,6 +195,7 @@ namespace Autonomia
                 for (int dz = -3; dz <= 3; dz++)
                     for (int dy = 2; dy <= 4; dy++) world.SetBlock(Vein.x + dx, L - dy, Vein.z + dz, BlockType.Stone);
             for (int dx = -1; dx <= 2; dx++) world.SetBlock(Vein.x + dx, Vein.y, Vein.z, BlockType.Voltite);
+            HostFarm(world);
             world.EndBatch();
             gm.Player.Teleport(S + new Vector3(0.5f, 0.01f, 0.5f));
 
@@ -215,6 +216,7 @@ namespace Autonomia
             int beamStage = 0;
             bool cleared = false;
             friend.Inventory.Add(ItemId.ExplosiveCharge, 2);
+            friend.Inventory.Add(ItemId.Hoe, 1);
             string friendId = friend.Id;
             var spawn = friend.Position;
 
@@ -409,6 +411,7 @@ namespace Autonomia
             yield return new WaitForSeconds(0.5f);
 
             yield return ChargeTest(world, inv);
+            yield return ClientFarm(world, inv);
 
             // One clock: the host's world seconds and time of day.
             yield return new WaitForSeconds(1.2f);

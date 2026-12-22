@@ -120,6 +120,7 @@ namespace Autonomia
                 {
                     int hot = op.Extra;
                     if (!Valid(arr, op.Index) || hot < 0 || hot >= Inventory.HotbarSize || hot == Inventory.BookSlot) return;
+                    if (Inventory.Locked(owner, op.Index)) { PutInLocked(owner, op.Index, ref bag.Slots[hot], int.MaxValue); break; }
                     if (bag.Slots[hot].IsEmpty || Inventory.Accepts(owner, op.Index, bag.Slots[hot].id))
                         (arr[op.Index], bag.Slots[hot]) = (bag.Slots[hot], arr[op.Index]);
                     break;
@@ -130,10 +131,11 @@ namespace Autonomia
                 case UiOpKind.Gather:
                     Gather(bag.Slots, 1, ref p.Held);
                     Gather(ActiveGrid(p), 0, ref p.Held);
-                    Gather(machine?.Slots, 0, ref p.Held);
+                    Gather(machine?.Slots, machine != null && Machines.IsAutoFarm(machine.Type) ? Machines.SeedSlots : 0, ref p.Held);
                     break;
                 case UiOpKind.SlotClick:
                     if (!Valid(arr, op.Index) || (arr == bag.Slots && op.Index == Inventory.BookSlot)) return;
+                    if (Inventory.Locked(owner, op.Index)) { PutInLocked(owner, op.Index, ref p.Held, op.Button == 1 ? 1 : int.MaxValue); break; }
                     if (p.Held.IsEmpty || Inventory.Accepts(owner, op.Index, p.Held.id)) Inventory.SlotClick(arr, op.Index, ref p.Held, op.Button);
                     break;
                 case UiOpKind.DragRelease:
@@ -143,6 +145,7 @@ namespace Autonomia
                     {
                         var t = op.Targets[0];
                         var a = Slots(p, t.area, machine);
+                        if (t.area == SlotArea.Machine && Inventory.Locked(machine, t.index)) { PutInLocked(machine, t.index, ref p.Held, op.Button == 1 ? 1 : int.MaxValue); break; }
                         if (Valid(a, t.index) && Inventory.Accepts(t.area == SlotArea.Machine ? machine : null, t.index, p.Held.id))
                             Inventory.SlotClick(a, t.index, ref p.Held, op.Button);
                         break;
@@ -223,6 +226,12 @@ namespace Autonomia
                     }
                     break;
             }
+        }
+
+        /// <summary>A locked slot (the seeds of an automatic farming block) only ever gains items: no picking up, no swapping.</summary>
+        static void PutInLocked(BlockEntity machine, int index, ref ItemStack from, int limit)
+        {
+            if (!from.IsEmpty && Inventory.Accepts(machine, index, from.id)) Inventory.Move(ref from, ref machine.Slots[index], limit);
         }
 
         static void Gather(ItemStack[] slots, int start, ref ItemStack held)

@@ -17,7 +17,7 @@ namespace Autonomia
 
         public static bool IsSwingTool(ushort id) =>
             id == (ushort)ItemId.Hammer || id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.IronAxe || id == (ushort)ItemId.FlintAxe ||
-            id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe;
+            id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe || id == (ushort)ItemId.Hoe;
 
         // Tool space: the haft runs up +y from the right hand (at the origin), the head's working side faces +z.
         public static readonly Vector3 GripRight = Vector3.zero, GripLeft = new Vector3(0f, 0.20f, 0f);
@@ -176,6 +176,22 @@ namespace Autonomia
                 m.Box(new Vector3(0f, y + 0.058f, 0.11f), new Vector3(0.030f, 0.008f, 0.15f), edge * 0.9f);         // top bevel
                 m.Box(new Vector3(0f, top + 0.003f, 0f), new Vector3(0.022f, 0.012f, 0.034f), edge);               // wedge
             }
+            else if (id == (ushort)ItemId.Hoe) // a long rough haft with a wide flint blade lashed across it, its edge toward the ground
+            {
+                const float top = 0.66f, y = 0.61f;
+                Haft(m, top, new Color(0.56f, 0.42f, 0.26f), new Color(0.43f, 0.31f, 0.18f));
+                m.Box(new Vector3(0f, y, 0.036f), new Vector3(0.062f, 0.060f, 0.080f), Flint);                                              // the neck
+                m.Box(new Vector3(0f, y - 0.006f, 0.100f), new Vector3(0.118f, 0.040f, 0.060f), Quaternion.Euler(16f, 0f, 0f), FlintLight);  // shoulders
+                m.Box(new Vector3(0f, y - 0.036f, 0.148f), new Vector3(0.150f, 0.032f, 0.070f), Quaternion.Euler(38f, 0f, 0f), Flint);       // the blade
+                m.Box(new Vector3(0.034f, y - 0.030f, 0.146f), new Vector3(0.060f, 0.030f, 0.062f), Quaternion.Euler(38f, 6f, 0f), FlintLight);
+                m.Box(new Vector3(0f, y - 0.066f, 0.180f), new Vector3(0.156f, 0.016f, 0.026f), Quaternion.Euler(46f, 0f, 0f), new Color(0.62f, 0.63f, 0.67f));   // the edge
+                m.Box(new Vector3(0f, y, -0.030f), new Vector3(0.050f, 0.050f, 0.026f), Flint);
+                m.Box(new Vector3(0f, y - 0.044f, 0f), new Vector3(0.050f, 0.016f, 0.050f), Cord);
+                m.Box(new Vector3(0f, y - 0.064f, 0f), new Vector3(0.048f, 0.014f, 0.048f), Cord * 0.85f);
+                m.Box(new Vector3(0f, y + 0.040f, 0f), new Vector3(0.050f, 0.014f, 0.050f), Cord);
+                m.Box(new Vector3(0.034f, y, 0.004f), new Vector3(0.008f, 0.11f, 0.016f), Quaternion.Euler(32f, 0f, 0f), Cord);
+                m.Box(new Vector3(-0.034f, y, 0.004f), new Vector3(0.008f, 0.11f, 0.016f), Quaternion.Euler(-32f, 0f, 0f), Cord * 0.9f);
+            }
             else // flint axe: a knapped stone head lashed to a rough haft
             {
                 const float top = 0.56f;
@@ -267,7 +283,7 @@ namespace Autonomia
         /// <summary>Where the tool is for pose s (-1 wound up, 0 at rest, 1 at impact), in camera space.</summary>
         public static void PoseOf(ushort id, float s, out Vector3 pos, out Quaternion rot)
         {
-            var poses = id == (ushort)ItemId.Hammer ? HammerPoses : id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe ? PickPoses : AxePoses;
+            var poses = id == (ushort)ItemId.Hammer ? HammerPoses : id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.Hoe ? PickPoses : AxePoses;
             Pose a, b; float t;
             if (s < 0f) { a = poses[0]; b = poses[1]; t = s + 1f; }
             else { a = poses[1]; b = poses[2]; t = s; }

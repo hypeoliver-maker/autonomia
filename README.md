@@ -57,7 +57,9 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 - Power is generator, solar and battery. No windmills.
 
 ## Survival
-- Food (not 100% decided, for now): kill chickens for meat; find seeds on the ground, plant them near water, grow grain for flour and bread. Simple growing system.
+- Food (not 100% decided, for now): kill chickens for meat; find crops in the wild, plant their seeds, later grow grain for flour and bread. Simple growing system.
+- Farming: five crops grow wild in small, rare patches, each in its own biome: beetroot (hills), kale (spruce forest), onion (mountains), beans (oak forest), wheat (plains). Right click picks one and gives its seeds. Till grass or dirt with a hoe, plant the seeds; every crop has three stages and takes 4 to 6 minutes. No water needed. Wheat cannot be eaten raw and has no use yet (flour and bread come later).
+- Automatic farming block (tier 1), Industrial automatic farming block (tier 2) and Advanced automatic farming block (tier 3): powered; each harvests every ripe crop in a radius (9 x 9, 15 x 15 and 23 x 23 blocks) and plants it again. The harvest leaves by item pump and pipes. The seeds it needs are in a locked store: they can go in, but only come out when the block is broken.
 - Enemies: goblins, mostly in caves.
 - The player spawns with a recipe book in hotbar slot 0 showing all crafting recipes (like NEI/JEI in Minecraft).
 

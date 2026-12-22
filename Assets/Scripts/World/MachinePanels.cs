@@ -18,6 +18,8 @@ namespace Autonomia
         // Industrial tier 2 (21 Dec 2026): 2000 + a design = that design in gold (the advanced industrial machines);
         // 106 and 107 are the two work surfaces, 108 the flat gold of the golden power cable.
         const int Gold = 2000, LargeTable = 106, AutoTable = 107, GoldWire = 108;
+        // The automatic farming blocks (Farming/FarmMachine.cs), after every other tile: the same design in green steel, bronze and gold.
+        const int Farm = 120;
         // Order = BlockInfo.PowerFace designs: 0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
         // 4 advanced battery box, 5 industrial furnace, 6 advanced solar panel, 7 gasoline generator (a red-lit bronze
         // generator), 8 industrial macerator, 9 golden power cable, 10 large crafting table, 11 automatic crafting table.
@@ -70,6 +72,13 @@ namespace Autonomia
             Paint(BlockInfo.MonitorTileStart, Monitor, 0);
             Paint(BlockInfo.MonitorTileStart + 1, Monitor, 3);
             Paint(BlockInfo.MonitorTileStart + 2, Monitor, 2);
+            for (int tier = 0; tier < 3; tier++)
+            {
+                int start = BlockInfo.AutoFarmTileStart + tier * 3, design = Farm + tier * Bronze;
+                Paint(start, design, 0);
+                Paint(start + 1, design, 3);
+                Paint(start + 2, design, 2);
+            }
             void Paint(int tile, int design, int face)
             {
                 panel.Draw(design, face);
@@ -163,8 +172,31 @@ namespace Autonomia
                 Bolt(3,3); Bolt(27,3); Bolt(3,27); Bolt(27,27);
             }
 
+            // A little plant for the farming panels: a stalk with pairs of leaves, h pixels high from the ground row.
+            void Sprout(int x, int ground, int h, Color leaf, Color light)
+            {
+                Rect(x, ground - h, x, ground, leaf);
+                for (int y = ground - 2; y > ground - h; y -= 3)
+                {
+                    art[x-1,y] = leaf; art[x-2,y-1] = light;
+                    art[x+1,y] = leaf; art[x+2,y-1] = light;
+                }
+                art[x,ground-h] = light;
+            }
+
             void Lid(int tile)
             {
+                if (tile == Farm)
+                {
+                    // A round hatch with the harvest arms folded over a planted bed.
+                    Ring(15,15,11,Hex(0x3a2417));
+                    for (int y = 10; y <= 20; y += 5)
+                        for (int x = 9; x <= 21; x += 4) { Rect(x,y,x+1,y+1,Hex(0x5fa83c)); art[x,y] = Hex(0x9fd65f); }
+                    Rect(15,5,16,25,Edge); Rect(15,5,15,25,Steel);
+                    Rect(5,15,25,16,Edge); Rect(5,15,25,15,Steel);
+                    Rect(13,13,18,18,Lip); Rim(13,13,18,18,Light,Ink); Rect(15,15,16,16,Hex(0x7ad05a));
+                    return;
+                }
                 if (tile == LargeTable || tile == AutoTable)
                 {
                     // A work surface: a wooden top with a 4 x 4 (large) or 3 x 3 (automatic) grid cut into it.
@@ -227,7 +259,18 @@ namespace Autonomia
             {
                 Rim(4,6,27,25,Lip,Light);
                 Rim(5,7,26,24,Light,Edge);
-                if (tile == 27 || tile == 42)
+                if (tile == Farm)
+                {
+                    // the seed hopper: five little windows, one for each crop
+                    int[] seed = { 0xae8560, 0x5f9c74, 0x3d424e, 0xc98468, 0xe5bb5e };
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Rect(7+i*4,9,9+i*4,18,Ink);
+                        Rect(7+i*4,12+i*3%5,9+i*4,18,Hex(seed[i]));
+                        art[7+i*4,12+i*3%5] = Color.Lerp(Hex(seed[i]),Light,.5f);
+                    }
+                }
+                else if (tile == 27 || tile == 42)
                 {
                     Rect(10,9,21,19,Lip);
                     for (int x=11; x<=19; x+=3)
@@ -343,6 +386,19 @@ namespace Autonomia
                         Rect(7,9,24,10,Steel); Rect(7,14,24,15,Steel);
                         for (int x=9;x<=22;x+=4) Rect(x,17,x+1,22,Edge);
                         Slots(7,26,12,1); Lamp(22,26,tile == AutoTable ? Teal : Brass);
+                        break;
+                    case Farm: // Automatic farming block: a lit window onto a row of crops, a cutter rail above, the hatch below.
+                        Port(3,4,28,21);
+                        Rect(5,6,26,19,Hex(0x16302b));
+                        Rect(5,6,26,6,Hex(0x2b5a4e));
+                        Rect(5,7,26,8,Lip); Rect(5,7,26,7,Steel);
+                        Rect(13,9,18,10,Brass); for (int x=13;x<=18;x+=2) art[x,11]=Light;
+                        Rect(5,18,26,19,Hex(0x4a2f1c)); for (int x=6;x<=26;x+=3) art[x,18]=Hex(0x7a5233);
+                        Sprout(8,17,4,Hex(0x4f9a35),Hex(0x9fd65f));
+                        Sprout(15,17,5,Hex(0x4f9a35),Hex(0x9fd65f));
+                        Sprout(23,17,8,Hex(0xcf9b33),Hex(0xffe07a));
+                        Port(6,23,18,27); Rect(8,25,16,25,Edge);
+                        Lamp(21,23,Hex(0x7ad05a));
                         break;
                     case Monitor: // Grid monitor: a dark screen with three bar charts (made, stored, used) over a grid trace.
                         Port(3,3,28,24);
@@ -482,7 +538,7 @@ namespace Autonomia
                 else if (tile == GoldWire) GoldWireTile();
                 else
                 {
-                    Shell(face == 1 ? Edge : gold ? Hex(0xd9ad42) : tile == LargeTable ? Hex(0x7a5c3a) : tile == AutoTable ? Hex(0x6d8587) :
+                    Shell(face == 1 ? Edge : gold ? Hex(0xd9ad42) : tile == Farm && !bronze ? Hex(0x7f9a80) : tile == LargeTable ? Hex(0x7a5c3a) : tile == AutoTable ? Hex(0x6d8587) :
                           bronze ? Hex(0xb27a42) : tile == Smasher ? Hex(0x7f8788) : tile == Monitor ? Hex(0x63777c) : tile == 37 ? Hex(0x85969a) :
                           tile == 28 ? Hex(0x666464) : tile == 46 ? Hex(0x77938b) :
                           tile == 26 ? Hex(0x858c87) : tile == 42 ? Hex(0x898680) : Steel);

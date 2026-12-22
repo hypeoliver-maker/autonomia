@@ -254,6 +254,20 @@ namespace Autonomia
             Shaped(2, B(BlockType.AutoCraftingTable), 1, new[] { ".E.", "GTG", ".M." },
                 'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.IronGear), 'T', B(BlockType.CraftingTable), 'M', I(ItemId.MachineCasing));
 
+            // ---- farming (Oliver, 21 Dec 2026; the recipes are mine and easy to change. Numbers in Farming/FarmSettings.cs) ----
+            // Hoe: two flint on a stick, made by hand like the flint axe.
+            Shaped(0, I(ItemId.Hoe), 1, new[] { "FF", ".S" }, 'F', I(ItemId.Flint), 'S', I(ItemId.Stick));
+            // The automatic farming blocks, each from the materials of its own tier. Tier 1: a machine casing with a hoe below.
+            Shaped(1, B(BlockType.AutoFarm), 1, new[] { "PEP", "GMG", "PHP" },
+                'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing), 'H', I(ItemId.Hoe));
+            // Tier 2: the tier 1 block in refined iron and bronze, with an industrial circuit.
+            Shaped(2, B(BlockType.IndustrialAutoFarm), 1, new[] { "PEP", "GXG", "PCP" },
+                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.IronGear), 'X', B(BlockType.AutoFarm), 'C', I(ItemId.BronzeCasing));
+            // Tier 3: the tier 2 block in gold and carbon, with 2 Voltite.
+            Shaped(3, B(BlockType.AdvancedAutoFarm), 1, new[] { "GAG", "DXD", "VCV" },
+                'G', I(ItemId.GoldPlate), 'A', I(ItemId.AdvancedIndustrialCircuit), 'D', I(ItemId.DenseGoldCable), 'X', B(BlockType.IndustrialAutoFarm),
+                'V', I(ItemId.Voltite), 'C', I(ItemId.CarbonSupportCasing));
+
             // ---- smelting (clay kiln and electric furnace) ----
             // Every dust smelts into its ingot (coal dust has no ingot). Same heat as the ore; refined iron costs more.
             Smelt(I(ItemId.IronDust), I(ItemId.IronIngot), heat: 1f);

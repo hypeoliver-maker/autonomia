@@ -45,7 +45,8 @@ namespace Autonomia
         public static bool IsConsumer(BlockType t) =>
             t == BlockType.ElectricFurnace || t == BlockType.Macerator || t == BlockType.IngotSmasher || t == BlockType.ItemPump ||
             t == BlockType.FluidPump || t == BlockType.GroundPump || t == BlockType.Quarry ||
-            t == BlockType.IndustrialElectricFurnace || t == BlockType.IndustrialMacerator || t == BlockType.Refinery;
+            t == BlockType.IndustrialElectricFurnace || t == BlockType.IndustrialMacerator || t == BlockType.Refinery ||
+            IsAutoFarm(t);
 
         /// <summary>
         /// The report for the panel of the power block e, from its network as the last grid tick left it. full: the whole

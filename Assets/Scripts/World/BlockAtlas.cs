@@ -1042,6 +1042,7 @@ namespace Autonomia
             BiomeTiles.PaintInto(pixels, Size);   // ice, basalt, cactus, flower (World/BiomeTiles.cs)
             for (int i = 0; i < BlockInfo.Tier2Tiles; i++) painter.Paint(BlockInfo.Tier2TileStart + i, pixels);   // tier 2 ores, beacon, pump, refinery
             VoltiteArt.PaintInto(pixels, Size);   // tier 3 Voltite crystal (Tier3/VoltiteArt.cs)
+            FarmArt.PaintInto(pixels, Size);      // tilled soil and the crop sheets (Farming/FarmArt.cs)
             // Four horizontal swatches for cast steel, black scale, polished face and copper.
             for (int y=0;y<Size;y++)
             for (int x=0;x<Size;x++)

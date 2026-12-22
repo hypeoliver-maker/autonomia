@@ -225,6 +225,11 @@ namespace Autonomia
                     if (kv.Value != (byte)BlockType.Water && kv.Key + S*S < c.Blocks.Length &&
                         c.Blocks[kv.Key + S*S] == (byte)BlockType.Reeds)
                         c.Blocks[kv.Key + S*S] = (byte)BlockType.Air;
+            // The same for a wild crop (new in the farming update) over ground a player dug away or built on before.
+            if (own != null)
+                foreach (var kv in own)
+                    if (kv.Key + S*S < c.Blocks.Length && Crops.IsCrop((BlockType)c.Blocks[kv.Key + S*S]) && !Crops.Holds((BlockType)kv.Value))
+                        c.Blocks[kv.Key + S*S] = (byte)BlockType.Air;
             // A hole mined at the edge of a neighbouring chunk exposes faces of this chunk: let the mesher see them.
             for (int d = 0; d < 4; d++)
             {

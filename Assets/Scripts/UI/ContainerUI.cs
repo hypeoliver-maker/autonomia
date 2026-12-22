@@ -200,7 +200,8 @@ namespace Autonomia
             bool wide = type == BlockType.GoldCrate;
             float width = wide ? GoldColumns * GoldPitch + 40 : 508;
             float h = wide ? 378 + 9 * GoldPitch : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.CraftingTable4 ? 582 :
-                type == BlockType.Quarry ? 666 : type == BlockType.GridMonitor ? 846 : 542;
+                type == BlockType.Quarry ? 666 : type == BlockType.GridMonitor ? 846 :
+                type != null && Machines.IsAutoFarm(type.Value) ? 482 + FarmSettings.OutputSlots[Machines.FarmTier(type.Value)] / 9 * 52 : 542;
             float sideSpace = wide && !ItemBook.Open ? 32 : 748;
             s = Mathf.Min(Screen.width / (width + sideSpace), Screen.height / Mathf.Max(766,h+32), 2.6f);
             Workshop.Begin(s);
@@ -221,6 +222,7 @@ namespace Autonomia
                 machine?.Type == BlockType.FluidPump || machine?.Type == BlockType.GridMonitor ||
                 machine?.Type == BlockType.AdvancedIndustrialBatteryBox || machine?.Type == BlockType.AdvancedIndustrialSolarPanel ||
                 machine?.Type == BlockType.IndustrialElectricFurnace || machine?.Type == BlockType.IndustrialMacerator ||
+                machine?.Type == BlockType.IndustrialAutoFarm || machine?.Type == BlockType.AdvancedAutoFarm ||
                 machine?.Type == BlockType.GasolineGenerator;   // industrial tier 2
             bool powered = machine != null && Machines.IsPowerBlock(machine.Type);
             var accent = advanced ? Hex(0x865131) : powered ? Moss : Copper;
@@ -248,7 +250,7 @@ namespace Autonomia
                 Icon(At(r,19,17,34,34),(ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
             else
                 Icon(At(r,19,17,34,34),(ushort)BlockType.Crate);
-            Text(At(r,64,10,286,48),name,21,Ivory,-1,true);
+            TextToFit(At(r,64,10,width-138-64-8,48),name,21,Ivory,-1,true);
             var toggle=At(r,width-138,15,122,38);
             if (Button(toggle,"",ItemBook.Open)) ItemBook.Toggle();
             Icon(At(toggle,8,4,30,30),(ushort)ItemId.RecipeBook);
@@ -344,6 +346,49 @@ namespace Autonomia
             float y = slots.Length==9 ? 57 : 36;
             for (int i=0;i<slots.Length;i++)
                 Slot(At(area,1+i%columns*pitch,y+i/columns*pitch,pitch-2,pitch-2),slots,i,ref held,s);
+        }
+
+        /// <summary>An automatic farming block (Farming/FarmMachine.cs): the locked seed store, what it does, and the harvest.</summary>
+        static void DrawFarm(BlockEntity m, Rect top, ref ItemStack held, float s)
+        {
+            int tier = Machines.FarmTier(m.Type), field = 2 * FarmSettings.Radius[tier] + 1;
+            Text(At(top,1,0,262,22),"Seed store",15,Ink,-1,true);
+            Text(At(top,92,0,170,22),"locked: seeds stay in",13,Copper,1,true);
+            for (int i=0;i<Machines.SeedSlots;i++)
+            {
+                var r=At(top,1+i*52,25,50,50);
+                Slot(r,m.Slots,i,ref held,s);
+                ushort seed=(ushort)Crops.Seed((CropKind)i);
+                if (m.Slots[i].IsEmpty)
+                {
+                    // a faint picture of the seed that belongs here
+                    GUI.color=new Color(1f,1f,1f,.34f);
+                    Icon(Inset(r,7),seed);
+                    GUI.color=Color.white;
+                }
+                // a little padlock in the corner
+                Fill(At(r,38,8,6,1),Ink); Fill(At(r,38,8,1,4),Ink); Fill(At(r,43,8,1,4),Ink);
+                Fill(At(r,36,11,10,7),Ink); Fill(At(r,37,12,8,5),Gold); Fill(At(r,40,13,2,3),Ink);
+                if (r.Contains(Event.current.mousePosition))
+                    Hint((m.Slots[i].IsEmpty?"":m.Slots[i].count+" x ")+ItemInfo.Name(seed)+"\nIt plants with these. They cannot be taken out again,\nonly by breaking the block.");
+            }
+            var state=Machines.StateOf(m);
+            int crops=Mathf.RoundToInt(m.FuelMax), ripe=Mathf.RoundToInt(m.Fuel);
+            bool noPower=state==Machines.FarmState.Working && m.PowerW<=0.01f;
+            string doing=state==Machines.FarmState.OutputFull?"Output full":noPower?"Needs power":state==Machines.FarmState.Working?"Working":
+                crops>0?"Waiting for the crops":"No crops in reach";
+            Text(At(top,276,0,192,22),doing,15,state==Machines.FarmState.OutputFull||noPower?Red:Moss,-1,true);
+            Text(At(top,276,25,192,20),$"Field   {field} x {field} blocks",13,Muted,-1);
+            Text(At(top,276,45,192,20),$"Crops   {crops}   /   ripe   {ripe}",13,Muted,-1);
+            Meter(At(top,276,66,191,10),m.PowerW/Machines.FarmW(m.Type));
+            if (At(top,276,62,191,18).Contains(Event.current.mousePosition)) Hint($"Uses {Machines.FarmW(m.Type):0} W while it works");
+            Text(At(top,1,84,220,22),"Harvest",15,Ink,-1,true);
+            Text(At(top,200,84,267,22),m.PowerWantW>0?$"Power in   {m.PowerW:0} / {Machines.FarmW(m.Type):0} W":$"Power in   idle   /   {Machines.FarmW(m.Type):0} W",13,Muted,1);
+            for (int i=Machines.SeedSlots;i<m.Slots.Length;i++)
+            {
+                int n=i-Machines.SeedSlots;
+                Slot(At(top,1+n%9*52,109+n/9*52,50,50),m.Slots,i,ref held,s);
+            }
         }
 
         // ---- power: a machine's own power, and the grid monitor (Machines/GridMonitor.cs) -------------------
@@ -549,6 +594,11 @@ namespace Autonomia
                 }
                 case BlockType.GridMonitor:
                     DrawGridMonitor(m,top);
+                    break;
+                case BlockType.AutoFarm:
+                case BlockType.IndustrialAutoFarm:
+                case BlockType.AdvancedAutoFarm:
+                    DrawFarm(m,top,ref held,s);
                     break;
                 case BlockType.Quarry:
                     var q=m.Quarry;

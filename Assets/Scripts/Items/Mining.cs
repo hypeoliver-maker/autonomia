@@ -44,7 +44,8 @@ namespace Autonomia
             b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher ||
             b == BlockType.GroundPump || b == BlockType.Refinery || b == BlockType.ChunkTotem || b == BlockType.GridMonitor ||
             b == BlockType.GoldCable || b == BlockType.AdvancedIndustrialBatteryBox || b == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
-            b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator;
+            b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator ||
+            Machines.IsAutoFarm(b);
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)
@@ -64,6 +65,7 @@ namespace Autonomia
             {
                 case BlockType.Grass:
                 case BlockType.Dirt:
+                case BlockType.TilledSoil:
                 case BlockType.Sand:
                 case BlockType.Clay:
                 case BlockType.Snow: return 0.75f;
@@ -170,6 +172,7 @@ namespace Autonomia
                 case BlockType.Air:
                 case BlockType.Water:
                 case BlockType.Lava: return;
+                case BlockType.TilledSoil:
                 case BlockType.Grass: drops.Add(ItemStack.Of(BlockType.Dirt)); return;
                 case BlockType.FlintPebble: drops.Add(ItemStack.Of(ItemId.Flint)); return;
                 case BlockType.IronPebble: drops.Add(ItemStack.Of(ItemId.IronPebble)); return;
@@ -195,6 +198,7 @@ namespace Autonomia
                 case BlockType.BeaconLit: drops.Add(ItemStack.Of(BlockType.Beacon)); return;
                 case BlockType.PumpPipe: return;   // part of the pump: it lays its own pipe
             }
+            if (Crops.IsCrop(b)) { Crops.Drops(b, drops); return; }   // the crop and its seeds (Farming/Crops.cs)
             if (BlockInfo.IsLeaves(b))
             {
                 // Now and then a stick falls out of the leaves (BalanceSettings.LeafStickChance).
