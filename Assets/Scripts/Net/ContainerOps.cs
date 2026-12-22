@@ -8,6 +8,8 @@ namespace Autonomia
     {
         HotbarSwap = 1, QuickMove, Gather, SlotClick, DragRelease, Craft, SortBackpack, QuickStack, SortCrate,
         DevTake, DevKit, ReturnItems, PumpInterval, TotemToggle, QuarryButton, SetScreen, FillRecipe,
+        CraftRecipe,
+        PipeSetting,   // new kinds go last: the byte goes over the network
     }
 
     /// <summary>Which slot array an operation touches, for the player doing it.</summary>
@@ -217,6 +219,17 @@ namespace Autonomia
                     if (machine != null && machine.Type == BlockType.ItemPump && System.Array.IndexOf(Machines.PumpIntervals, op.Value) >= 0)
                         machine.Interval = op.Value;
                     break;
+                case UiOpKind.PipeSetting:
+                    // Pipes and the item pump (Machines/PipeKinds.cs): index = what, extra = a number or slot, value = an item id.
+                    // A friend's game guesses the simple changes at once; the others (a number, a turn) wait for the host's answer.
+                    if (machine != null && Machines.Instance != null && (Machines.IsPipeEntity(machine.Type) || machine.Type == BlockType.ItemPump))
+                    {
+                        bool simple = op.Index == Machines.PipeFilter || op.Index == Machines.PipeMode;
+                        if (predict && !simple) break;
+                        if (!Machines.Instance.SetPipe(machine, op.Index, op.Extra, op.Value) && !predict && op.Index == Machines.PipeChannel)
+                            Tell(p, "Number " + op.Extra + " already has two teleport pipes");
+                    }
+                    break;
                 case UiOpKind.TotemToggle:
                     if (machine != null && machine.Type == BlockType.ChunkTotem && Mathf.Abs(op.Index) <= 1 && Mathf.Abs(op.Extra) <= 1) Machines.ToggleChunk(machine, op.Index, op.Extra);
                     break;
@@ -232,8 +245,18 @@ namespace Autonomia
                 {
                     var grid = ActiveGrid(p);
                     if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || op.Index * op.Index != grid.Length) return;
-                    bool ok = Recipes.Fill(Recipes.All[op.Extra], grid, op.Index, bag);
+                    // Shift set: as much material as there is (Ctrl+click in the recipe book).
+                    bool ok = op.Shift ? Recipes.FillMax(Recipes.All[op.Extra], grid, op.Index, bag) > 0 : Recipes.Fill(Recipes.All[op.Extra], grid, op.Index, bag);
                     if (!predict) Tell(p, ok ? "Grid filled" : "Make room for the previous ingredients");
+                    break;
+                }
+                case UiOpKind.CraftRecipe:
+                {
+                    var grid = ActiveGrid(p);
+                    if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || op.Index * op.Index != grid.Length) return;
+                    if (!Recipes.CraftFromInventory(Recipes.All[op.Extra], grid, op.Index, bag)) return;
+                    if (predict || p.IsLocal) Sfx.Craft();
+                    if (!dev) Vitals(p, predict, 0, 0, 0.5f);
                     break;
                 }
                 case UiOpKind.SetScreen:

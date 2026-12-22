@@ -186,6 +186,12 @@ namespace Autonomia
         // Cave details (World/CaveDetails.cs, amounts in World/CaveDetailSettings.cs).
         RoofSpike = 167,         // hangs from the roof of the tier 2 caves: one block of a spike, its shape follows the ones above and below it
         RegularStonePebble = 168, HardStonePebble = 169,   // like StonePebble, in the caves of the deeper layers
+        // Pipes update (Oliver, 22 Dec 2026; Machines/PipeKinds.cs, Machines/ThinShape.cs). Ids 180-184 stay free for the windmill branch.
+        ValvePipe = 190,         // "Valve pipe": an item pipe that only lets items through one way, front to back
+        SortingPipe = 191,       // "Sorting pipe": an item pipe with a filter for each of its six sides
+        GoldPipe = 192,          // "Gold pipe": an item pipe that moves items much faster
+        TeleportPipe = 193,      // "Teleport pipe": two with the same number are joined, however far apart
+        TeleportCable = 194,     // "Teleport power cable": the same for power
     }
 
     public static class BlockInfo
@@ -232,7 +238,9 @@ namespace Autonomia
                          AutoFarmTileStart = CropTileStart + Crops.Kinds;
         /// <summary>Moon dust, moon rock, launch platform top and side (Rocket/MoonArt.cs).</summary>
         public const int MoonTileStart = AutoFarmTileStart + 9;
-        public const int TileCount = MoonTileStart + 4;
+        /// <summary>Pipes update (Machines/PipeArt.cs): valve, sorting, gold, teleport pipe, teleport power cable.</summary>
+        public const int PipeTileStart = MoonTileStart + 4, PipeTiles = 5;
+        public const int TileCount = PipeTileStart + PipeTiles;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -371,6 +379,11 @@ namespace Autonomia
                 case BlockType.TilledSoil: return face == 0 ? SoilTile : face == 1 ? 2 : SoilTile + 1;
                 case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm:
                     return face == 1 ? MachinePanels.Face(0, 1) : AutoFarmTileStart + 3 * (type - BlockType.AutoFarm) + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                case BlockType.ValvePipe: return PipeTileStart;
+                case BlockType.SortingPipe: return PipeTileStart + 1;
+                case BlockType.GoldPipe: return PipeTileStart + 2;
+                case BlockType.TeleportPipe: return PipeTileStart + 3;
+                case BlockType.TeleportCable: return PipeTileStart + 4;
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
                 case BlockType.RocketPad: return face < 2 ? MoonTileStart + 2 : MoonTileStart + 3;
@@ -385,10 +398,17 @@ namespace Autonomia
         public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type) && type != BlockType.RoofSpike;
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
-        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || IsPipe(type);
+        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TeleportCable || IsPipe(type);
 
         /// <summary>See-through item and fluid pipes (drawn in the transparent pass).</summary>
-        public static bool IsPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.FluidPipe;
+        public static bool IsPipe(BlockType type) => IsItemPipe(type) || type == BlockType.FluidPipe;
+
+        /// <summary>The item pipes: the plain one and the four new kinds (Machines/PipeKinds.cs). Items travel through all of them.</summary>
+        public static bool IsItemPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.ValvePipe || type == BlockType.SortingPipe ||
+            type == BlockType.GoldPipe || type == BlockType.TeleportPipe;
+
+        /// <summary>Drawn as a see-through frame: every pipe, and the teleport power cable.</summary>
+        public static bool IsFramePipe(BlockType type) => IsPipe(type) || type == BlockType.TeleportCable;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
         public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type) && !HalfBlocks.IsHalf(type) && type != BlockType.RoofSpike;

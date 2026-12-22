@@ -48,7 +48,7 @@ namespace Autonomia
 
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
-            b == BlockType.CopperWire || b == BlockType.InsulatedCopperWire || b == BlockType.BlastFurnace || b == BlockType.TransportPipe ||
+            b == BlockType.CopperWire || b == BlockType.InsulatedCopperWire || b == BlockType.BlastFurnace || BlockInfo.IsItemPipe(b) || b == BlockType.TeleportCable ||
             b == BlockType.Anvil || b == BlockType.Quarry || b == BlockType.Grinder || b == BlockType.ItemPump ||
             b == BlockType.FluidPipe || b == BlockType.FluidTank || b == BlockType.FluidPump ||
             b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher ||

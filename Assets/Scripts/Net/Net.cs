@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)(7787 + MultiplayerTest.Slot) : (ushort)7777;
-        public const string Version = "mp36";  // host and client must match (change when the protocol or the world generation changes). mp36: roof spikes, pillars, half blocks and pebbles in the caves. mp31: the goblin wizard, its ball and shields. mp27: bears and wolves warn, rest, flinch and fall. mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
+        public const string Version = "mp38";  // host and client must match (change when the protocol or the world generation changes). mp38: roof spikes, pillars, half blocks and pebbles in the caves. mp33: pipes update (valve, sorting, gold and teleport pipes, item pump without power, wire loss). mp32: shift and ctrl crafting from the recipe book. mp31: the goblin wizard, its ball and shields. mp27: bears and wolves warn, rest, flinch and fall. mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>

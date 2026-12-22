@@ -191,26 +191,21 @@ namespace Autonomia.EditorTools
         static void ItemChecks(Vector3Int o, System.Action<bool, string> Check)
         {
             const ushort iron = (ushort)ItemId.IronIngot, dirt = (ushort)BlockType.Dirt;
-            // crate A | pump (generator on top) | 6 pipes | crate B; a branch up from the 4th pipe to crate C.
+            // crate A | pump (no power: since the pipes update it has an on/off switch instead) | 6 pipes | crate B; a branch up from the 4th pipe to crate C.
             var aPos = o; var pumpPos = o + Vector3Int.right; var bPos = o + new Vector3Int(8, 0, 0);
             var cPos = o + new Vector3Int(5, 6, 0);
             Put(aPos, BlockType.Crate);
             Put(pumpPos, BlockType.ItemPump);
-            Put(pumpPos + Vector3Int.up, BlockType.Generator);
             for (int x = 2; x <= 7; x++) Put(o + new Vector3Int(x, 0, 0), BlockType.TransportPipe);
             Put(bPos, BlockType.Crate);
             var a = machines.Get(aPos); var pump = machines.Get(pumpPos); var b = machines.Get(bPos);
-            var gen = machines.Get(pumpPos + Vector3Int.up);
-            gen.Slots[0] = ItemStack.Of(ItemId.Coal, 10);
 
             Check(pump != null && pump.Slots.Length == 0 && TransportUI.Handles(BlockType.ItemPump), "the item pump is a slotless machine with a rate panel");
             a.Slots[0] = ItemStack.Of(ItemId.IronIngot, 10);
             pump.Interval = 0.5f;
             Run(1.2f);
-            Check(machines.ItemsInPipes > 0 && Count(a, iron) < 10, "a powered pump sends items into the pipe (" + machines.ItemsInPipes + " in the pipe)");
-            var net = machines.NetworkAt(pumpPos);
-            Check(net != null && Mathf.Abs(net.DemandW - Machines.ItemPumpW(0.5f)) < 0.01f,
-                  "a pump at 2 items a second asks " + Machines.ItemPumpW(0.5f) + " W (" + (net?.DemandW ?? -1) + ")");
+            Check(machines.ItemsInPipes > 0 && Count(a, iron) < 10, "a pump with no power sends items into the pipe (" + machines.ItemsInPipes + " in the pipe)");
+            Check(!Machines.IsPowerBlock(BlockType.ItemPump) && machines.NetworkAt(pumpPos) == null, "the item pump is not on the power grid");
             Run(8f);
             Check(Count(b, iron) == 10 && Count(a, iron) == 0 && machines.ItemsInPipes == 0, "all 10 iron went through 6 pipes into the far crate (" + Count(b, iron) + ")");
 
@@ -221,9 +216,17 @@ namespace Autonomia.EditorTools
             Run(25f);
             int sent = 10 - Count(a, iron);
             Check(sent == 2, "at 1 item / 10 s the pump sends 2 items in 25 s (" + sent + ")");
-            Check(Mathf.Abs(machines.NetworkAt(pumpPos).DemandW - Machines.ItemPumpW(10f)) < 0.01f && Machines.ItemPumpW(10f) < 15f &&
-                  Machines.ItemPumpW(0.5f) > Machines.ItemPumpW(2f) && Machines.ItemPumpW(0.5f) <= 130f,
-                  "pump power rises with its rate but stays low (" + Machines.ItemPumpW(60f).ToString("0") + " to " + Machines.ItemPumpW(0.5f).ToString("0") + " W)");
+            // The switch: off, it sends nothing at all.
+            a.Slots[0] = ItemStack.Of(ItemId.IronIngot, 10);
+            pump.Interval = 0.5f; pump.Mode = 1; pump.Progress = 0f;
+            Run(4f);
+            Check(Count(a, iron) == 10 && machines.ItemsInPipes == 0, "a switched off pump sends nothing (" + Count(a, iron) + " left)");
+            pump.Mode = 0;
+            Run(1.5f);
+            Check(Count(a, iron) < 10, "switched on again it sends again");
+            Run(8f);
+            for (int i = 0; i < b.Slots.Length; i++) if (!b.Slots[i].IsEmpty && b.Slots[i].id == iron) b.Slots[i] = default;   // keep the numbers of the rest as they were
+            a.Slots[0] = default;
 
             // Branching: B has room for 4 more iron only, so the next 6 go on to C; nothing is lost.
             for (int y = 1; y <= 5; y++) Put(o + new Vector3Int(5, y, 0), BlockType.TransportPipe);
@@ -241,7 +244,7 @@ namespace Autonomia.EditorTools
             a.Slots[0] = ItemStack.Of(BlockType.Sand, 5);
             c.Slots[0] = default; for (int i = 0; i < 9; i++) c.Slots[i] = ItemStack.Of(BlockType.Dirt, 64);
             Run(3f);
-            Check(Count(a, (ushort)BlockType.Sand) == 5 && machines.NetworkAt(pumpPos).DemandW == 0f, "with every crate full the pump waits and uses no power");
+            Check(Count(a, (ushort)BlockType.Sand) == 5 && !machines.Get(pumpPos).Running, "with every crate full the pump waits");
 
             // A destination taken away mid-way: the items in the pipe go on to another crate.
             for (int i = 0; i < 9; i++) { b.Slots[i] = default; c.Slots[i] = default; }
@@ -254,13 +257,8 @@ namespace Autonomia.EditorTools
             Put(bPos, BlockType.Crate);
             b = machines.Get(bPos);
 
-            // No power: nothing moves.
-            gen.Slots[0] = default; gen.Fuel = 0f;
             a.Slots[0] = ItemStack.Of(ItemId.IronIngot, 5);
             for (int i = 0; i < 9; i++) c.Slots[i] = default;
-            Run(5f);
-            Check(Count(a, iron) == 5, "without power the pump does not move anything");
-            gen.Slots[0] = ItemStack.Of(ItemId.Coal, 10);
 
             // Saving with items in the pipe: after loading they carry on.
             Run(1.6f);

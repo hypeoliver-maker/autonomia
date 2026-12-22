@@ -99,11 +99,13 @@ namespace Autonomia
             return false;
         }
 
+        // A thin block (wire, pipe, cable) is only aimed at where it really is (its core and arms, Machines/ThinShape.cs), so the ray goes on past it to the block behind.
         // Does the look, which comes into this cell 'enter' blocks from the eye, meet the block in it? You can look over a half block and past a spike.
         static bool Aimed(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float enter, float maxDist, ref Vector3Int before)
         {
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             if (!BlockInfo.IsTargetable(type)) return false;
+            if (ThinShape.IsThin(type)) return ThinShape.Hit(world, cell, type, origin, dir.normalized, maxDist, out _);
             if (type == BlockType.RoofSpike)
             {
                 float r = RoofSpikes.Reach(world, cell);
@@ -123,6 +125,14 @@ namespace Autonomia
         static void Fit(GameObject outline, VoxelWorld world, Vector3Int cell)
         {
             var type = world.GetBlock(cell.x, cell.y, cell.z);
+            if (ThinShape.IsThin(type))
+            {
+                // The outline hugs the pipe or wire (its core and arms), not the whole block.
+                var box = ThinShape.BoundsOf(world, cell, type);
+                outline.transform.position = box.min - Vector3.one * 0.004f;
+                outline.transform.localScale = box.size + Vector3.one * 0.008f;
+                return;
+            }
             Vector3 size = Vector3.one, at = cell;
             if (HalfBlocks.IsHalf(type)) size.y = HalfBlocks.Height;
             else if (type == BlockType.RoofSpike)
@@ -964,7 +974,7 @@ namespace Autonomia
             {
                 var n = Machines.Instance.NetworkAt(cell);
                 Message(n == null ? "Wire: not connected to any machine"
-                    : $"Wire: connected, carries up to {n.CapacityW:0} W. A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
+                    : $"Wire: carries up to {n.CapacityW:0} W, loses {Machines.WireLossPerBlock(type) * 100f:0.##}% per block ({(1f - n.Transmittance) * 100f:0.#}% on this grid). A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
                 return true;
             }
             bool autoTap = held == (ushort)BlockType.AutoTreeTap;   // Machines/RubberLine.cs
@@ -1190,7 +1200,9 @@ namespace Autonomia
             try
             {
                 if (!world.SetBlock(at.x, at.y, at.z, type)) return;
-                if (turned) Machines.Instance.SetFacing(at, Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
+                if (turned) Machines.Instance.SetFacing(at, type == BlockType.ValvePipe || type == BlockType.ItemPump ?
+                    Machines.PlaceFacing(type, at, hit, LookDir) :   // the way items flow (Machines/PipeKinds.cs)
+                    Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
             }
             finally { if (turned) world.EndBatch(); }
             if (survey != null) Machines.Instance.Get(at).Quarry = survey;

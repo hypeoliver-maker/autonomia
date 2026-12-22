@@ -143,6 +143,13 @@ namespace Autonomia
             Shaped(1, B(BlockType.TransportPipe), 4, new[] { "IGI" }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass));
             // Waterproof pipe (the block is FluidPipe): an item pipe sealed with cactus substance from the desert. Only these carry liquids.
             Shapeless(1, B(BlockType.FluidPipe), 1, B(BlockType.TransportPipe), I(ItemId.CactusSubstance));
+            // The tier 2 pipes (Pipes update, Machines/PipeKinds.cs), after the pipes of BuildCraft.
+            Shapeless(2, B(BlockType.ValvePipe), 1, B(BlockType.TransportPipe), I(ItemId.IronPlate), I(ItemId.IronGear));   // one way, like the iron pipe
+            Shapeless(2, B(BlockType.SortingPipe), 1, B(BlockType.TransportPipe), I(ItemId.Sapphire), I(ItemId.ElectronicCircuit));   // a filter a side, like the diamond pipe
+            Shapeless(2, B(BlockType.GoldPipe), 1, B(BlockType.TransportPipe), I(ItemId.GoldIngot));   // fast, like the gold pipe
+            // The quantum component (found in crashed ships) and two glass on each side make two teleport pipes: two with the same number are joined.
+            Shaped(2, B(BlockType.TeleportPipe), 2, new[] { "GQG", "GTG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'T', B(BlockType.TransportPipe));
+            Shaped(2, B(BlockType.TeleportCable), 2, new[] { "GQG", "GWG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'W', B(BlockType.GoldCable));
             Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
             Shaped(2, B(BlockType.Quarry), 1, new[] { "PAP", "MDM", "CBC" },
@@ -469,6 +476,57 @@ namespace Autonomia
                     if (slots[i].id == id && Inventory.Move(ref slots[i], ref destination, 1) == 1) return true;
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Ctrl+click in the recipe book (Oliver, 22 Dec 2026): puts as much of this recipe's material into the grid as
+        /// there is, the same number in every slot, to mass produce. Returns the number of sets (0: nothing was changed).
+        /// </summary>
+        public static int FillMax(Recipe recipe, ItemStack[] grid, int size, Inventory inventory)
+        {
+            if (!Fill(recipe, grid, size, inventory)) return 0;
+            int sets = 1;
+            while (true)
+            {
+                var bag = new Inventory();
+                inventory.Slots.CopyTo(bag.Slots, 0);
+                var next = (ItemStack[])grid.Clone();
+                bool more = false;
+                for (int i = 0; i < next.Length; i++)
+                {
+                    ushort id = Ingredient(recipe, i, size);
+                    if (id == 0 || ItemInfo.IsCraftingTool(id)) continue;   // a knife or saw stays one: it wears, it is not used up
+                    bool took = false;
+                    for (int k = 0; k < Inventory.Size && !took && next[i].count < ItemInfo.MaxStackOf(id); k++)
+                        if (bag.Slots[k].id == id) took = Inventory.Move(ref bag.Slots[k], ref next[i], 1) == 1;
+                    if (!took) return sets;
+                    more = true;
+                }
+                if (!more) return sets;
+                next.CopyTo(grid, 0);
+                bag.Slots.CopyTo(inventory.Slots, 0);
+                sets++;
+            }
+        }
+
+        /// <summary>
+        /// Shift+click in the recipe book: one craft straight from the backpack (and the open grid) into the backpack.
+        /// All or nothing: false leaves grid and backpack as they were.
+        /// </summary>
+        public static bool CraftFromInventory(Recipe recipe, ItemStack[] grid, int size, Inventory inventory)
+        {
+            if (grid == null) return false;
+            var bag = new Inventory();
+            inventory.Slots.CopyTo(bag.Slots, 0);
+            var work = (ItemStack[])grid.Clone();
+            if (!Fill(recipe, work, size, bag)) return false;
+            ItemStack result = default;
+            if (!TryCraft(work, size, ref result)) return false;
+            foreach (var st in work) if (!st.IsEmpty && bag.Add(st) != 0) return false;   // the worn tools come back
+            if (bag.Add(result) != 0) return false;
+            System.Array.Clear(grid, 0, grid.Length);
+            bag.Slots.CopyTo(inventory.Slots, 0);
+            return true;
         }
 
         static bool MatchShaped(Recipe r, ItemStack[] grid, int size)
