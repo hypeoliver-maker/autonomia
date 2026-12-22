@@ -508,6 +508,11 @@ namespace Autonomia
                 Vector3 way = g.Go(world, s.Target, 1f);
                 if (way != Vector3.zero) { wish = way * Mathf.Max(wish.magnitude, .9f); careful = false; }
             }
+            else if (s.Sees && s.Dist > 1.5f && g.Fuse < 0f && Vector3.Dot(wish, s.Dir) > .55f * wish.magnitude && Around(world, g, s, out var round))
+            {
+                // It sees you past a corner it can't walk through: round it, not against it.
+                wish = round * Mathf.Max(wish.magnitude, .6f);
+            }
             else if (s.Sees && s.Dist > 3f && (g.Kind == GoblinKind.Warrior || g.Kind == GoblinKind.Elite) && Vector3.Dot(wish, s.Dir) > .7f)
             {
                 int order = 0;
@@ -520,8 +525,8 @@ namespace Autonomia
                 {
                     float turn = (order % 2 == 1 ? 1f : -1f) * (order < 3 ? 42f : 68f) * Mathf.Clamp01((s.Dist - 3f) / 3f);
                     Vector3 turned = Quaternion.Euler(0f, turn, 0f) * wish;
-                    // Only where it keeps you in sight: not back behind the corner it just came round.
-                    if (Goblin.Sees(world, me + turned.normalized * 1.6f + Vector3.up * 1.45f, s.Prey.Eye)) wish = turned;
+                    // Only where it can walk and keeps you in sight: not back behind the corner it just came round.
+                    if (GoblinPath.Straight(world, me, me + turned.normalized * 1.6f) && Goblin.Sees(world, me + turned.normalized * 1.6f + Vector3.up * 1.45f, s.Prey.Eye)) wish = turned;
                 }
             }
             Vector3 apart = default;
@@ -534,7 +539,21 @@ namespace Autonomia
                 float m = d.magnitude;
                 if (m < 1f) apart += (m > .01f ? d / m : new Vector3(g.NetId % 2 * 2 - 1, 0f, .3f)) * (1f - m);
             }
+            // A friend in the way pushes it aside, never back: one standing in a gap would keep the others out.
+            if (wish.sqrMagnitude > .01f)
+            {
+                var ahead = wish.normalized;
+                float back = Vector3.Dot(apart, ahead);
+                if (back < 0f) apart -= ahead * back;
+            }
             return wish + apart * .9f;
+        }
+
+        /// <summary>The way round whatever stands between a goblin and the player it sees; false if it can walk straight there.</summary>
+        static bool Around(VoxelWorld world, Goblin g, in GoblinSense s, out Vector3 way)
+        {
+            way = g.Go(world, s.Target, 1f);
+            return way != Vector3.zero && Vector3.Dot(way, s.Dir) < .97f;
         }
 
         bool Fear(VoxelWorld world, Goblin g, in GoblinSense s, Vector3 me, out Vector3 run)

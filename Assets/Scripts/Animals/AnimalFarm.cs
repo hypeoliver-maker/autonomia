@@ -53,7 +53,7 @@ namespace Autonomia
     {
         public const int ChickenKind = 100;
         public const double GrowSeconds = 600, RestSeconds = 300, LoveSeconds = 30;
-        const float MateRange = 8f, StowDist = 85f, ReturnDist = 70f;
+        const float MateRange = 8f, SeekRange = 24f, StowDist = 85f, ReturnDist = 70f;
         const float CrowdRange = 24f;
         const int CrowdMax = 20;
 
@@ -81,7 +81,7 @@ namespace Autonomia
             if (current == null || Time.time < next) return;
             next = Time.time + 0.5f;
 
-            // Two that were fed apart and have walked up to each other since.
+            // Two that were fed apart and have walked up to each other since (AnimalMood.Seek).
             foreach (var a in Living())
             {
                 if (a.Remote || !a.Farm.InLove) continue;
@@ -186,10 +186,15 @@ namespace Autonomia
         }
 
         /// <summary>The nearest other fed one of its kind that is close enough, or null.</summary>
-        static IFarmAnimal MateOf(IFarmAnimal a)
+        static IFarmAnimal MateOf(IFarmAnimal a) => Fed(a, MateRange);
+
+        /// <summary>The other fed one it walks to when they are too far apart for a baby, or null.</summary>
+        public static IFarmAnimal Partner(IFarmAnimal a) => Fed(a, SeekRange);
+
+        static IFarmAnimal Fed(IFarmAnimal a, float range)
         {
             IFarmAnimal mate = null;
-            float best = MateRange;
+            float best = range;
             foreach (var other in Living())
             {
                 if (other == a || other.Remote || other.FarmKind != a.FarmKind || !other.Farm.InLove) continue;

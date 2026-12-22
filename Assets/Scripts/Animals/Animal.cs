@@ -141,7 +141,7 @@ namespace Autonomia
         void Tick(VoxelWorld world, float dt)
         {
             Vector3 p = transform.position;
-            mind.Think(p, Traits.Scare, Traits.Farm);
+            mind.Think(p, Traits.Scare, Traits.Farm, Traits.Farm ? this : null);
             Running = mind.Mood == AnimalMood.Flee;
             Following = mind.Mood == AnimalMood.Follow;
             if (Following) Farm.Followed(dt);

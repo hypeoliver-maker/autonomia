@@ -217,6 +217,25 @@ namespace Autonomia
             Remove((Component)p1); Remove((Component)p2);
             if (late.Count > 1) Remove((Component)late[1]);
 
+            // Fed much too far apart and then left alone: they look for each other. Without that both berries were wasted.
+            Hold(ItemId.None);
+            Stand(0, -14);
+            foreach (int kind in new[] { (int)AnimalKind.Pig, AnimalFarm.ChickenKind })
+            {
+                IFarmAnimal New(float x) => kind == AnimalFarm.ChickenKind ? Chicken.Spawn(At(x, 12), 4) : (IFarmAnimal)Animal.Spawn((AnimalKind)kind, At(x, 12));
+                IFarmAnimal far1 = New(-10), far2 = New(10);
+                yield return new WaitForSeconds(0.3f);
+                int babies = AnimalFarm.Living().FindAll(x => x.FarmKind == kind && x.Farm.Baby).Count;
+                bool both = AnimalFarm.Feed(far1, out _) && AnimalFarm.Feed(far2, out _);
+                float since = Time.time;
+                List<IFarmAnimal> young;
+                do { yield return new WaitForSeconds(0.25f); young = AnimalFarm.Living().FindAll(x => x.FarmKind == kind && x.Farm.Baby); }
+                while (young.Count == babies && Time.time - since < 20f);
+                Check(both && young.Count == babies + 1, $"two fed 20 blocks apart find each other and have a baby (kind {kind}, {Time.time - since:0.0} s)");
+                if (young.Count > babies) Remove((Component)young[young.Count - 1]);
+                Remove((Component)far1); Remove((Component)far2);
+            }
+
             // Far away and back.
             Hold(ItemId.None);
             gm.SetDevMode(true);

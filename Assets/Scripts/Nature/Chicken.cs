@@ -198,7 +198,7 @@ namespace Autonomia
         {
             if (rng == null) return;
             if (Remote) { UpdateRemote(); return; }
-            mind.Think(transform.position, scareRange, true);
+            mind.Think(transform.position, scareRange, true, this);
             if (mind.Mood == AnimalMood.Follow) Farm.Followed(Time.deltaTime);
             if (transform.localScale.x != Farm.Scale) transform.localScale = Vector3.one * Farm.Scale;
             if (mind.Mood != AnimalMood.Calm) { React(); Animate(); lastMood = mind.Mood; return; }
@@ -230,7 +230,7 @@ namespace Autonomia
             Animate();
         }
 
-        // Running from a player, or walking to one with berries.
+        // Running from a player, or walking to one with berries or to the other fed chicken.
         void React()
         {
             bool flee = mind.Mood == AnimalMood.Flee;

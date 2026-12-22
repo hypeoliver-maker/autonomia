@@ -428,7 +428,7 @@ namespace Autonomia
         // ---- creatures -----------------------------------------------------------------------
 
         public const float MobRange = 64f;
-        const int MobsPerMessage = 32;   // about 800 bytes: one unreliable packet
+        const int MobsPerMessage = 48;   // 24 bytes each, about 1170: one unreliable packet holds just under 1300. The nearest ones go first
         int nextMobId = 1;
         readonly List<(float d, Component m)> mobBuffer = new List<(float, Component)>();
 

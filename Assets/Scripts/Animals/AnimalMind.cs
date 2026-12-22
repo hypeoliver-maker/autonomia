@@ -2,11 +2,11 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    public enum AnimalMood { Calm, Flee, Follow }
+    public enum AnimalMood { Calm, Flee, Follow, Seek }
 
     /// <summary>
     /// All the thinking an animal does (goats, pigs, chickens, deer, foxes): run from a player who comes too close, or
-    /// walk to one who holds berries. A few times a second it looks for the nearest player; the animal does the walking.
+    /// walk to one who holds berries. A fed farm animal looks for the other fed one (AnimalFarm). A few times a second it looks for the nearest player; the animal does the walking.
     /// </summary>
     public sealed class AnimalMind
     {
@@ -15,13 +15,13 @@ namespace Autonomia
         const float PanicSeconds = 3f;          // after a hit: runs, berries or not
 
         public AnimalMood Mood { get; private set; }
-        /// <summary>Where the player it runs from or walks to stands.</summary>
+        /// <summary>Where the player it runs from or walks to stands (Seek: the other fed animal).</summary>
         public Vector3 Player { get; private set; }
         float next, panicUntil = -1f;
 
         public void Panic() { panicUntil = Time.time + PanicSeconds; next = 0f; }
 
-        public void Think(Vector3 at, float scareRange, bool likesBerries)
+        public void Think(Vector3 at, float scareRange, bool likesBerries, IFarmAnimal self = null)
         {
             if (Time.time < next) return;
             next = Time.time + Random.Range(0.15f, 0.25f);
@@ -41,6 +41,11 @@ namespace Autonomia
             float range = Mood == AnimalMood.Flee ? scareRange * 1.6f : scareRange;
             Mood = panic || near <= range ? AnimalMood.Flee : AnimalMood.Calm;
             Player = nearest;
+            if (Mood == AnimalMood.Calm && self != null && self.Farm.InLove && AnimalFarm.Partner(self) is IFarmAnimal other)
+            {
+                Mood = AnimalMood.Seek;
+                Player = other.Body.position;
+            }
         }
     }
 }

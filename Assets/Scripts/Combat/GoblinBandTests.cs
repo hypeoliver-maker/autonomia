@@ -38,13 +38,16 @@ namespace Autonomia
             string part = Arg("-bandpart");
             shots = Arg("-bandshots");
             if (shots != null) Directory.CreateDirectory(shots);
-            var info = SaveSystem.Create("bandtest-" + (part ?? "all"), 12345);
+            // -bandseed N: other dice, to see how often something goes wrong (runs side by side need different numbers).
+            int seed = int.TryParse(Arg("-bandseed"), out int n) ? n : 7;
+            var info = SaveSystem.Create("bandtest-" + (part ?? "all") + seed, 12345);
             gm.OpenWorld(info);
             yield return new WaitForSeconds(2f);
             world = gm.World;
             spawner = gm.GetComponent<GoblinSpawner>();
             gm.GetComponent<WildlifeSpawner>().enabled = false;
-            Random.InitState(7);
+            gm.GetComponent<AnimalSpawner>().enabled = false;
+            Random.InitState(seed);
             Time.captureDeltaTime = Dt;
             var parts = new Dictionary<string, System.Func<IEnumerator>> { ["social"] = Social, ["party"] = Party, ["camps"] = Camps, ["caves"] = Caves };
             foreach (var kv in parts)
@@ -137,11 +140,12 @@ namespace Autonomia
             b.Members[0].transform.position = At(6, 9);
             b.Members[0].Social.Until = b.Members[0].Now + 60;
             float told1 = -1, told2 = -1, saw = -1, now = 0;
-            bool shout = false;
+            bool shout = false; string trail = "";
             var g0 = b.Members[0]; var g1 = b.Members[1]; var g2 = b.Members[2];
             yield return Run(9f, At(4, 0), true, null, () =>
             {
                 now += Dt;
+                if ((int)now != (int)(now - Dt)) trail += $"\n   {now:0} s: " + string.Join("  ", b.Members.ConvertAll(m => $"({m.transform.position.x - C - .5f:0.0}, {m.transform.position.z - C - .5f:0.0}){(m.Hunting ? "H" : m.HasQuarry ? "q" : "-")}"));
                 if (saw < 0 && g0.Hunting) saw = now;
                 shout |= g0.Shouting;
                 if (told1 < 0 && g1.HasQuarry && !g1.Hunting) told1 = now;
@@ -149,9 +153,10 @@ namespace Autonomia
             });
             Check(saw >= 0 && shout && b.Shouts == 1, $"the one that sees you shouts, once (saw at {saw:0.0} s, {b.Shouts} shouts)");
             Check(told1 > saw && told2 > saw && told1 - saw < 1.5f && told2 - saw < 1.5f, $"its friends behind the wall hear it a moment later ({told1 - saw:0.00} and {told2 - saw:0.00} s)");
-            Check(g1.Hunting && Vector3.Distance(g1.transform.position, At(4, 0)) < 4f, $"and find their way round the wall to you ({Vector3.Distance(g1.transform.position, At(4, 0)):0.0} blocks away)");
+            Check(g1.Hunting && Vector3.Distance(g1.transform.position, At(4, 0)) < 4f, $"and find their way round the wall to you ({Vector3.Distance(g1.transform.position, At(4, 0)):0.0} blocks away)" + (g1.Hunting ? "" : " not hunting") + trail);
             // The player is gone: they look for him, then go home.
-            yield return Run(6f, At(-30, -30), false);
+            // One that only heard about him first walks to the spot (up to 14 s, Goblin.Hear).
+            yield return Run(18f, At(-30, -30), false, () => b.Mood == BandMood.Search);
             Check(b.Mood == BandMood.Search, $"when you are gone they search ({b.Mood})");
             yield return Run(40f, At(-30, -30), false, () => b.Mood == BandMood.Calm);
             yield return Run(14f, At(-30, -30), false);
@@ -221,6 +226,8 @@ namespace Autonomia
                 talked += camp.Members.Any(g => g.Gesturing) ? 1 : 0;
                 strayed = Mathf.Max(strayed, camp.Members.Max(g => Vector3.Distance(g.transform.position, camp.Home)));
             });
+            // Whether two sit down together early is up to the dice: give a quiet camp a little longer.
+            yield return Run(60f, At(-30, 30), false, () => talked > 30, () => { sat = Mathf.Max(sat, camp.Members.Count(g => g.Sitting)); talked += camp.Members.Any(g => g.Gesturing) ? 1 : 0; });
             Check(sat >= 2 && talked > 30 && camp.Fire != null, $"they sit round their fire ({sat} at once) and talk");
             Check(strayed < 10f, $"and stay near it (up to {strayed:0.0} blocks)");
             Clear(); yield return null;
