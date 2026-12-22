@@ -429,7 +429,7 @@ namespace Autonomia
                 case BlockType.ElectricFurnace:
                 case BlockType.IndustrialElectricFurnace:
                 case BlockType.ItemPump: return true;
-                default: return Machines.IsAutoFarm(t);
+                default: return Machines.IsAutoFarm(t) || Machines.IsChargingTable(t);
             }
         }
 
@@ -445,7 +445,11 @@ namespace Autonomia
                 case BlockType.GasolineGenerator: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
                 case BlockType.ElectricFurnace:
                 case BlockType.IndustrialElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
-                case BlockType.Quarry: return e.Quarry != null && e.Quarry.Moving ? (int)SoundLib.LoopKind.Drill : -1;
+                case BlockType.Quarry:
+                case BlockType.AdvancedQuarry: return e.Quarry != null && e.Quarry.Moving ? (int)SoundLib.LoopKind.Drill : -1;
+                case BlockType.ChargingTable:
+                case BlockType.IndustrialChargingTable:
+                case BlockType.AdvancedChargingTable: return e.Running ? (int)SoundLib.LoopKind.Electric : -1;
                 case BlockType.ItemPump:
                 case BlockType.RubberExtractor:
                 case BlockType.FluidPump: return e.Running ? (int)SoundLib.LoopKind.Pump : -1;
@@ -576,6 +580,11 @@ namespace Autonomia
                 case BlockType.Grinder:
                 case BlockType.Anvil:
                 case BlockType.Quarry:
+                case BlockType.AdvancedQuarry:
+                case BlockType.Windmill:
+                case BlockType.ChargingTable:
+                case BlockType.IndustrialChargingTable:
+                case BlockType.AdvancedChargingTable:
                 case BlockType.ItemPump:
                 case BlockType.CopperWire:
                 case BlockType.InsulatedCopperWire:

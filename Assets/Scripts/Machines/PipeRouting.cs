@@ -31,7 +31,7 @@ namespace Autonomia
         }
 
         /// <summary>Blocks an item pipe connects to (besides pipes and the item pump).</summary>
-        public static bool Compatible(BlockType type) => type == BlockType.Quarry || Crates.IsCrate(type) || type == BlockType.ClayKiln ||
+        public static bool Compatible(BlockType type) => Quarry.IsController(type) || Crates.IsCrate(type) || type == BlockType.ClayKiln ||
             type == BlockType.ElectricFurnace || type == BlockType.Generator || Machines.IsProcessor(type) ||
             type == BlockType.IndustrialElectricFurnace || type == BlockType.GasolineGenerator || type == BlockType.Refinery ||
             type == BlockType.RubberExtractor || Machines.IsAutoFarm(type);
@@ -42,7 +42,8 @@ namespace Autonomia
             switch (type)
             {
                 case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: return 0;
-                case BlockType.Quarry: return 0;
+                case BlockType.Quarry:
+                case BlockType.AdvancedQuarry: return 0;
                 case BlockType.ClayKiln: return 2;
                 case BlockType.ElectricFurnace:
                 case BlockType.IndustrialElectricFurnace: return 1;

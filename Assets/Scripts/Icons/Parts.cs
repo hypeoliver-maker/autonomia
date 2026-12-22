@@ -138,7 +138,8 @@ namespace Autonomia
                 Box(5,8,3,3,lamp); Box(23,17,3,3,lamp); Box(5,8,1,1,Glint);
             }
 
-            void Gear()
+            // Iron by default; the other gears are the same wheel in another material.
+            void Gear(int lit=0xc1cccf, int shade=0x84939d, int rimLit=0xe9f1e9, int rimShade=0x525569, int holeShade=0x434456, int holeLit=0xe9eee5)
             {
                 for (int y=1;y<31;y++)
                 for (int x=1;x<31;x++)
@@ -146,9 +147,9 @@ namespace Autonomia
                     float u=x-15.5f,v=y-15.5f,r=Mathf.Sqrt(u*u+v*v);
                     bool tooth=Mathf.Cos(Mathf.Atan2(v,u)*8)>.22f;
                     if (r<4 || r>(tooth?14:11)) continue;
-                    int c=u+v<0?0xc1cccf:0x84939d;
-                    if (r<6 || r> (tooth?12:9)) c=u+v<0?0xe9f1e9:0x525569;
-                    if (r<5) c=u+v<0?0x434456:0xe9eee5;
+                    int c=u+v<0?lit:shade;
+                    if (r<6 || r> (tooth?12:9)) c=u+v<0?rimLit:rimShade;
+                    if (r<5) c=u+v<0?holeShade:holeLit;
                     Dot(x,y,c);
                 }
             }
@@ -454,6 +455,15 @@ namespace Autonomia
                     case ItemId.CopperOreChunk: Nugget(0xe37535,0x623835,0xffb76b,true); break;
                     case ItemId.TinOreChunk: Nugget(0x9ebacb,0x474b5c,0xdff9ff,true); break;
                     case ItemId.IronGear: Gear(); break;
+                    case ItemId.WoodenGear: Gear(0x8a5a32,0x66401f,0xa8774a,0x3f2712,0x2e1c0d,0xa8774a); break;
+                    case ItemId.BronzeGear: Gear(0xd29a4c,0xa56f2c,0xf7cd80,0x6b441d,0x4f3114,0xf7cd80); break;
+                    case ItemId.GoldGear: Gear(0xffcf4a,0xdc9020,0xfff0a0,0x874719,0x6e3a12,0xfff0a0); break;
+                    case ItemId.SapphireGear: Gear(0x4f8fe0,0x2f5fb4,0xa8d4ff,0x1d3672,0x16285a,0xa8d4ff); break;
+                    case ItemId.WindTurbine:   // three blades round a hub
+                        Face(0x525a66,14,15,13,3,19,2,18,15); Face(0xcfd8dc,14,15,14,3,18,3,17,15); Box(14,2,5,3,0xc0402e);
+                        Face(0x525a66,15,15,28,21,26,27,14,19); Face(0xaab6bd,15,16,27,22,25,26,14,19); Box(25,23,4,4,0xc0402e);
+                        Face(0x525a66,14,15,5,27,2,21,14,14); Face(0xbfcacf,14,16,5,26,3,22,14,15); Box(2,22,4,4,0xc0402e);
+                        Box(12,13,8,8,0x3c434c); Box(13,14,6,6,0x8b97a0); Box(14,15,2,2,Glint); break;
                     case ItemId.TinWireCoil:
                     case ItemId.CopperCoil:
                     case ItemId.DenseCopperCoil: Winding(id==ItemId.TinWireCoil,id==ItemId.DenseCopperCoil); break;

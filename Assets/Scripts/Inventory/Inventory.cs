@@ -197,6 +197,9 @@ namespace Autonomia
                 case BlockType.IngotSmasher: return index == 0 && Machines.ProcessResult(machine.Type, id, out _, out _);
                 case BlockType.AutoFarm:
                 case BlockType.IndustrialAutoFarm:
+                case BlockType.Windmill: return id == (ushort)ItemId.WindTurbine;
+                case BlockType.ChargingTable: case BlockType.IndustrialChargingTable:
+                case BlockType.AdvancedChargingTable: return ItemInfo.IsPoweredTool(id);
                 case BlockType.AdvancedAutoFarm: return index < Machines.SeedSlots && id == (ushort)Crops.Seed((CropKind)index);
                 default: return false;
             }

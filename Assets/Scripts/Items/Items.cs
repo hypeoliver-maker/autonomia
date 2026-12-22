@@ -146,6 +146,9 @@ namespace Autonomia
         BeetrootSeeds = 398, KaleSeeds = 399, OnionSeeds = 400, BeanSeeds = 401, WheatSeeds = 402,
         // The overnight pass (22 Dec 2026)
         Motor = 403, Chainsaw = 404,
+        // Gears beyond iron, and the windmill's part (Oliver, 22 Dec 2026). Ids from 440: 405-439 are left to other branches.
+        WoodenGear = 440, BronzeGear = 441, GoldGear = 442, SapphireGear = 443,
+        WindTurbine = 444,         // goes in a windmill and wears out as it spins (Machines/Windmill.cs)
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -176,6 +179,11 @@ namespace Autonomia
                 case ItemId.CopperIngot: return "Copper ingot";
                 case ItemId.TinIngot: return "Tin ingot";
                 case ItemId.IronGear: return "Iron gear";
+                case ItemId.WoodenGear: return "Wooden gear";
+                case ItemId.BronzeGear: return "Bronze gear";
+                case ItemId.GoldGear: return "Gold gear";
+                case ItemId.SapphireGear: return "Sapphire gear";
+                case ItemId.WindTurbine: return "Wind turbine";
                 case ItemId.AdvancedCircuit: return "Advanced electronic circuit";
                 case ItemId.QuantumCircuit: return "Quantum circuit";
                 case ItemId.GoblinRelic: return "Goblin war relic";
@@ -460,6 +468,11 @@ namespace Autonomia
                 case BlockType.RuinBrick: return new Color(0.4f, 0.42f, 0.43f);
                 case BlockType.Anvil: return new Color(.32f,.34f,.38f);
                 case BlockType.Quarry: return new Color(0.75f, 0.41f, 0.18f);
+                case BlockType.AdvancedQuarry: return new Color(0.86f, 0.56f, 0.13f);
+                case BlockType.Windmill: return new Color(0.41f, 0.49f, 0.63f);
+                case BlockType.ChargingTable: return new Color(0.72f, 0.40f, 0.24f);
+                case BlockType.IndustrialChargingTable: return new Color(0.50f, 0.64f, 0.74f);
+                case BlockType.AdvancedChargingTable: return new Color(0.92f, 0.73f, 0.24f);
                 case BlockType.ItemPump: return new Color(0.35f, 0.42f, 0.44f);
                 case BlockType.TransportPipe: return new Color(0.47f, 0.53f, 0.55f);
                 case BlockType.FluidPipe: return new Color(0.62f, 0.42f, 0.24f);
@@ -642,7 +655,7 @@ namespace Autonomia
             return "";
         }
 
-        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.RecipeBook || id == (ushort)ItemId.LanternHelmet || Armor.IsEquipment(id) ? 1 : MaxStack;
+        public static int MaxStackOf(ushort id) => IsTool(id) || id == (ushort)ItemId.WindTurbine || id == (ushort)ItemId.RecipeBook || id == (ushort)ItemId.LanternHelmet || Armor.IsEquipment(id) ? 1 : MaxStack;
 
         // ---- tools ------------------------------------------------------------------------------
 
@@ -714,6 +727,7 @@ namespace Autonomia
                 case ItemId.FlintKnife: return 60;   // crafts (sticks, knife heads) and hits
                 case ItemId.FlintSaw: return 80;     // crafts (planks and wooden things)
                 case ItemId.Hoe: return FarmSettings.HoeDurability;   // blocks of ground it tills
+                case ItemId.WindTurbine: return WindmillSettings.TurbineSeconds;   // seconds of spinning at full output
                 default: return 0;
             }
         }
@@ -767,6 +781,10 @@ namespace Autonomia
             if (Crops.IsSeed(id)) s = "Right click tilled soil to plant it\nGrows wild in the " + Crops.WildPlace(Crops.KindOf(id));
             int farm = id - (ushort)BlockType.AutoFarm;
             if (farm >= 0 && farm < 3) s = "Harvests and replants crops " + FarmSettings.Radius[farm] + " blocks around it\nUses " + FarmSettings.Watts[farm].ToString("0") + " W";
+            if (id == (ushort)ItemId.WindTurbine) s = "Fit it in a windmill. It wears out as it spins";
+            if (id == (ushort)BlockType.Windmill) s = "Up to " + WindmillSettings.PeakW.ToString("0") + " W, best " + WindmillSettings.FullHeight + " blocks above the ground\nNeeds a wind turbine";
+            if (Machines.IsChargingTable((BlockType)Mathf.Min(id, 255))) s = "Stand on it or put a tool in it to charge fast\nStores " + Machines.CapacityWh((BlockType)id).ToString("0") + " Wh";
+            if (id == (ushort)BlockType.AdvancedQuarry) s = Quarry.AdvancedWidth + " x " + Quarry.AdvancedWidth + ", mines stone and tier 2 ores\nUses " + Quarry.AdvancedWatts.ToString("0") + " W";
             float burn = FuelSeconds(id);
             if (burn > 0f) s = (s == null ? "" : s + "\n") + "Burn time " + burn.ToString("0.#") + "s";
             return s;

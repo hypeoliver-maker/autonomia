@@ -11,6 +11,7 @@ namespace Autonomia
         public Quarry Quarry;
         internal AnvilView Workpiece;
         internal CrankView CrankArm;  // the turning arm of a crank (not saved)
+        internal WindmillView Rotor;  // the turning turbine of a windmill (not saved)
         public Vector3Int TapSupport; // unit offset from the tap to its clicked log, zero for legacy saves
         public Vector3Int Facing;     // the side its front faces (Machines/Facing.cs), zero for older saves
         public int ChunkMask;         // chunk totem: the chunks it keeps loaded, bit (dz + 1) * 3 + (dx + 1) of the 3 x 3 around it
@@ -84,14 +85,16 @@ namespace Autonomia
         public static float WireW => PowerSettings.WireW;
         public static float InsulatedWireW => PowerSettings.InsulatedWireW;
 
-        /// <summary>Battery boxes, all three kinds.</summary>
-        public static bool IsBattery(BlockType t) => t == BlockType.BatteryBox || t == BlockType.IndustrialBatteryBox || t == BlockType.AdvancedIndustrialBatteryBox;
+        /// <summary>Battery boxes, all three kinds, and the charging tables made from them (Machines/ChargingTable.cs).</summary>
+        public static bool IsBattery(BlockType t) => t == BlockType.BatteryBox || t == BlockType.IndustrialBatteryBox || t == BlockType.AdvancedIndustrialBatteryBox || IsChargingTable(t);
         /// <summary>Watt-hours a battery box holds (0 for anything else).</summary>
         public static float CapacityWh(BlockType t) =>
+            IsChargingTable(t) ? CapacityWh(ChargerBattery(t)) :
             t == BlockType.AdvancedIndustrialBatteryBox ? PowerSettings.AdvancedIndustrialBatteryWh :
             t == BlockType.IndustrialBatteryBox ? PowerSettings.IndustrialBatteryWh : t == BlockType.BatteryBox ? PowerSettings.BatteryWh : 0f;
         /// <summary>The most a battery box takes in or gives out.</summary>
         public static float RateW(BlockType t) =>
+            IsChargingTable(t) ? RateW(ChargerBattery(t)) :
             t == BlockType.AdvancedIndustrialBatteryBox ? PowerSettings.AdvancedIndustrialBatteryRateW :
             t == BlockType.IndustrialBatteryBox ? PowerSettings.IndustrialBatteryRateW : PowerSettings.BatteryRateW;
         /// <summary>Solar panels, all three kinds.</summary>
@@ -128,7 +131,7 @@ namespace Autonomia
         void Awake() => Instance = this;
 
         public static bool IsEntityBlock(BlockType t) =>
-            t == BlockType.Anvil || t == BlockType.Quarry || t == BlockType.ItemPump || Crates.IsCrate(t) || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
+            t == BlockType.Anvil || Quarry.IsController(t) || t == BlockType.Windmill || IsChargingTable(t) || t == BlockType.ItemPump || Crates.IsCrate(t) || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
             t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
             BlockInfo.IsSapling(t) ||   // a sapling is an entity so its growth time is counted and saved
             t == BlockType.BerryBushPicked ||   // so is a picked berry bush, growing its berries back
@@ -147,7 +150,7 @@ namespace Autonomia
         public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
 
         public static bool IsPowerBlock(BlockType t) =>
-            t == BlockType.Quarry || t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
+            Quarry.IsController(t) || t == BlockType.Windmill || IsChargingTable(t) || t == BlockType.ItemPump || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
             t == BlockType.ElectricFurnace || t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.FluidPump ||
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
             t == BlockType.GroundPump || t == BlockType.GridMonitor ||
@@ -164,7 +167,12 @@ namespace Autonomia
             {
                 case BlockType.ClayKiln: return 3;        // input, fuel, output
                 case BlockType.Anvil: return 1;        // one ingot or finished plate, Progress counts blows
-                case BlockType.Quarry: return 27;
+                case BlockType.Quarry:
+                case BlockType.AdvancedQuarry: return 27;
+                case BlockType.Windmill:                  // the turbine
+                case BlockType.ChargingTable:             // a tool to charge
+                case BlockType.IndustrialChargingTable:
+                case BlockType.AdvancedChargingTable: return 1;
                 case BlockType.BatteryBox:
                 case BlockType.IndustrialBatteryBox:
                 case BlockType.AdvancedIndustrialBatteryBox: return 1;   // rechargeable tool
@@ -203,6 +211,7 @@ namespace Autonomia
                 e.Quarry?.RemoveRig();
                 AnvilView.Remove(e);
                 CrankView.Remove(e);
+                WindmillView.Remove(e);
             }
             ClearTransport();
             RubberUse.Clear();
@@ -253,6 +262,7 @@ namespace Autonomia
                 removed.Quarry?.RemoveRig();
                 AnvilView.Remove(removed);
                 CrankView.Remove(removed);
+                WindmillView.Remove(removed);
                 RemoveCargoVisual(removed);
             }
             if (IsEntityBlock(after)) Get(p);
@@ -308,9 +318,9 @@ namespace Autonomia
                     Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                     Interval = s.interval, Fluid = (BlockType)s.fluid, FluidAmount = s.fluidAmount,
                 };
-                if (t == BlockType.Quarry)
+                if (Quarry.IsController(t))
                 {
-                    e.Quarry = Quarry.Restore(s.quarryJson,e.Pos);
+                    e.Quarry = Quarry.Restore(s.quarryJson,e.Pos,t);
                     e.Energy = Mathf.Clamp(e.Energy,0,Quarry.BufferWh);
                 }
                 // A saved battery never holds more than its box takes (power audit: older saves held up to 1000 Wh).
@@ -381,7 +391,8 @@ namespace Autonomia
                 if (e.Type == BlockType.Anvil) AnvilView.Refresh(e);
                 else if (e.Type == BlockType.Crank) CrankView.Refresh(e);
                 else if (e.Type == BlockType.Grinder) { if (!CanProcess(e)) e.Progress = 0f; }   // turned by its crank (TurnCrank)
-                else if (e.Type == BlockType.Quarry && e.Quarry != null) TickQuarryOutput(e,dt);
+                else if (Quarry.IsController(e.Type) && e.Quarry != null) TickQuarryOutput(e,dt);
+                else if (e.Type == BlockType.Windmill) RefreshWindmill(e, dt);
                 else if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
                 else if (e.Type == BlockType.TreeTapBlock) taps.Add(e);
                 else if (Crops.IsGrowing(e.Type)) TickCrop(e, dt);
@@ -548,7 +559,7 @@ namespace Autonomia
             var generators = new List<BlockEntity>();
             var furnaces = new List<BlockEntity>();
             var batteries = new List<BlockEntity>();
-            List<BlockEntity> pumps = null, processors = null, refineries = null, extractors = null, farms = null;
+            List<BlockEntity> pumps = null, processors = null, refineries = null, extractors = null, farms = null, mills = null;
             foreach (var e in n.Members)
             {
                 e.PowerW = e.PowerWantW = 0f;   // the grid monitor's numbers (written below, never read by the grid)
@@ -560,6 +571,10 @@ namespace Autonomia
                         if (daylight < 0f) daylight = Daylight();
                         e.PowerWantW = PeakSolarW(e.Type); e.PowerW = PeakSolarW(e.Type) * daylight;
                         solar += PeakSolarW(e.Type) * daylight;
+                        break;
+                    case BlockType.Windmill:
+                        e.PowerWantW = WindmillSettings.PeakW; e.PowerW = WindmillOutputW(e);
+                        solar += e.PowerW; (mills ??= new List<BlockEntity>()).Add(e);
                         break;
                     case BlockType.Generator:
                     case BlockType.GasolineGenerator: generators.Add(e); break;
@@ -603,6 +618,10 @@ namespace Autonomia
                     case BlockType.BatteryBox:
                     case BlockType.IndustrialBatteryBox:
                     case BlockType.AdvancedIndustrialBatteryBox:
+                    case BlockType.ChargingTable:
+                    case BlockType.IndustrialChargingTable:
+                    case BlockType.AdvancedChargingTable:
+                        e.Running = false;
                         e.Energy = Mathf.Clamp(e.Energy, 0f, CapacityWh(e.Type));   // never more than the box holds
                         batteries.Add(e); storage += CapacityWh(e.Type); stored += e.Energy;
                         break;
@@ -612,6 +631,8 @@ namespace Autonomia
             // Generators only burn when something wants the power (a machine, or a battery with room).
             float requested = demand + QuarryDemand(n);
             bool wanted = requested > solar || stored < storage - 0.01f;
+            // A turbine only wears while something can take its power: a machine asking, or room in a battery.
+            if (mills != null && (requested > 0f || stored < storage - 0.01f)) foreach (var w in mills) WearTurbine(w, dt);
             float gen = 0f;
             foreach (var g in generators)
             {
@@ -688,15 +709,7 @@ namespace Autonomia
             n.StoredWh = 0f;
             foreach (var b in batteries)
             {
-                ref var tool = ref b.Slots[0];
-                if (ItemInfo.IsPoweredTool(tool.id))
-                {
-                    float before = tool.ChargeWh;
-                    // Transfer whole milliwatt-hours only, at up to 1.8 kW.
-                    float transfer = Mathf.Floor(Mathf.Min(b.Energy, dt * 0.5f) * 1000f) / 1000f;
-                    tool.ChargeWh = before + transfer;
-                    b.Energy = Mathf.Max(0f, b.Energy - (tool.ChargeWh - before));
-                }
+                ChargeFrom(b, dt);
                 n.StoredWh += b.Energy;
             }
         }

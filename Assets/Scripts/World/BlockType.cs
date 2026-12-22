@@ -181,6 +181,12 @@ namespace Autonomia
         RocketPad = 159,         // launch platform: 3 x 3 of them under a rocket
         Rocket = 160,            // the foot of a standing rocket, with four RocketHull blocks on it (Rocket/Rockets.cs)
         RocketHull = 161,
+        // Wind power, charging and the next quarry (Oliver, 22 Dec 2026). Ids from 180: 162-169 belong to another branch.
+        Windmill = 180,                  // wind power, more than a solar panel, but its turbine wears out (Machines/Windmill.cs)
+        ChargingTable = 181,             // a battery box that charges a tool, or you, very fast (Machines/ChargingTable.cs)
+        IndustrialChargingTable = 182,
+        AdvancedChargingTable = 183,
+        AdvancedQuarry = 184,            // the next quarry: 32 x 32, also mines stone and tier 2 ores (Machines/Quarry.cs)
     }
 
     public static class BlockInfo
@@ -227,7 +233,13 @@ namespace Autonomia
                          AutoFarmTileStart = CropTileStart + Crops.Kinds;
         /// <summary>Moon dust, moon rock, launch platform top and side (Rocket/MoonArt.cs).</summary>
         public const int MoonTileStart = AutoFarmTileStart + 9;
-        public const int TileCount = MoonTileStart + 4;
+        /// <summary>Lid, side and front of the windmill (Machines/WindChargeArt.cs), after the moon tiles.</summary>
+        public const int WindmillTileStart = MoonTileStart + 4;
+        /// <summary>Lid and side of the three charging tables.</summary>
+        public const int ChargerTileStart = WindmillTileStart + 3;
+        /// <summary>Lid, side and controller front of the advanced quarry.</summary>
+        public const int AdvancedQuarryTileStart = ChargerTileStart + 6;
+        public const int TileCount = AdvancedQuarryTileStart + 3;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -363,6 +375,12 @@ namespace Autonomia
                 case BlockType.TilledSoil: return face == 0 ? SoilTile : face == 1 ? 2 : SoilTile + 1;
                 case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm:
                     return face == 1 ? MachinePanels.Face(0, 1) : AutoFarmTileStart + 3 * (type - BlockType.AutoFarm) + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                case BlockType.Windmill:
+                    return face == 1 ? MachinePanels.Face(0, 1) : WindmillTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                case BlockType.ChargingTable: case BlockType.IndustrialChargingTable: case BlockType.AdvancedChargingTable:
+                    return face == 1 ? MachinePanels.Face(0, 1) : ChargerTileStart + 2 * (type - BlockType.ChargingTable) + (face == 0 ? 0 : 1);
+                case BlockType.AdvancedQuarry:
+                    return face == 1 ? MachinePanels.Face(0, 1) : AdvancedQuarryTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
                 case BlockType.RocketPad: return face < 2 ? MoonTileStart + 2 : MoonTileStart + 3;

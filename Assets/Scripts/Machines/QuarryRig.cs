@@ -58,11 +58,11 @@ namespace Autonomia
         public void Build(Quarry q)
         {
             quarry = q;
-            var bounds = Quarry.Bounds(q.Origin,q.Forward);
+            var bounds = Quarry.Bounds(q.Origin,q.Forward,q.Span);
             rail = Mathf.Max(q.Origin.y+6,q.StartY+3);
             transform.position = new Vector3(bounds.xMin,rail,bounds.yMin);
             metal = BoxMesh.WhiteMaterial();
-            const int width = Quarry.Width;
+            int width = q.Span;
             var frame = new BoxMesh();
             for (int i=0;i<4;i++)
             {
@@ -180,7 +180,7 @@ namespace Autonomia
             bool cutting=q.Moving && q.TargetType!=BlockType.Air && !q.Complete;
             if (cutting)
             {
-                Vector3 goal=cell+new Vector3(.5f,1.05f-.08f*q.Stroke/Quarry.Seconds,.5f);
+                Vector3 goal=cell+new Vector3(.5f,1.05f-.08f*q.Stroke/q.StrokeSeconds,.5f);
                 tip=Vector3.MoveTowards(tip,goal,Time.deltaTime*32);
                 head.Rotate(0,Time.deltaTime*350,0);
             }
@@ -190,7 +190,7 @@ namespace Autonomia
             if(contact)
             {
                 damage.position=cell;
-                fracture.SetFloat("_Progress",q.Stroke/Quarry.Seconds);
+                fracture.SetFloat("_Progress",q.Stroke/q.StrokeSeconds);
             }
             bridge.position=new Vector3(transform.position.x,rail,tip.z);
             motor.position=new Vector3(tip.x,rail,tip.z);

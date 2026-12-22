@@ -217,7 +217,7 @@ namespace Autonomia
             bool wide = type == BlockType.GoldCrate;
             float width = wide ? GoldColumns * GoldPitch + 40 : 508;
             float h = wide ? 378 + 9 * GoldPitch : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.CraftingTable4 ? 582 :
-                type == BlockType.Quarry ? 666 : type == BlockType.GridMonitor ? 846 :
+                type != null && Quarry.IsController(type.Value) ? 666 : type == BlockType.GridMonitor ? 846 :
                 type != null && Machines.IsAutoFarm(type.Value) ? 482 + FarmSettings.OutputSlots[Machines.FarmTier(type.Value)] / 9 * 52 : 542;
             float sideSpace = wide && !ItemBook.Open ? 32 : 748;
             s = Mathf.Min(Screen.width / (width + sideSpace), Screen.height / Mathf.Max(766,h+32), 2.6f);
@@ -237,7 +237,7 @@ namespace Autonomia
                 return;
             }
 
-            bool quarry = machine?.Type == BlockType.Quarry;
+            bool quarry = machine != null && Quarry.IsController(machine.Type);
             bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
                 machine?.Type == BlockType.IndustrialSolarPanel || machine?.Type == BlockType.Macerator ||
                 machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery || machine?.Type == BlockType.RubberExtractor ||
@@ -245,7 +245,8 @@ namespace Autonomia
                 machine?.Type == BlockType.AdvancedIndustrialBatteryBox || machine?.Type == BlockType.AdvancedIndustrialSolarPanel ||
                 machine?.Type == BlockType.IndustrialElectricFurnace || machine?.Type == BlockType.IndustrialMacerator ||
                 machine?.Type == BlockType.IndustrialAutoFarm || machine?.Type == BlockType.AdvancedAutoFarm ||
-                machine?.Type == BlockType.GasolineGenerator;   // industrial tier 2
+                machine?.Type == BlockType.GasolineGenerator ||   // industrial tier 2
+                machine?.Type == BlockType.IndustrialChargingTable || machine?.Type == BlockType.AdvancedChargingTable;
             bool powered = machine != null && Machines.IsPowerBlock(machine.Type);
             var accent = advanced ? Hex(0x865131) : powered ? Moss : Copper;
             if (machine?.Type==BlockType.IronCrate) accent=Hex(0x6985a2);
@@ -662,6 +663,16 @@ namespace Autonomia
                         Meter(At(top,251,112,204,14),m.Slots[0].ChargeWh/capacity);
                     }
                     break;
+                case BlockType.Windmill:
+                    Slot(At(top,27,32,54,54),m.Slots,0,ref held,s);
+                    WindmillPanel.Draw(m,top);
+                    break;
+                case BlockType.ChargingTable:
+                case BlockType.IndustrialChargingTable:
+                case BlockType.AdvancedChargingTable:
+                    Slot(At(top,26,38,54,54),m.Slots,0,ref held,s);
+                    ChargingPanel.Draw(m,top);
+                    break;
                 case BlockType.SolarPanel:
                 case BlockType.IndustrialSolarPanel:
                 case BlockType.AdvancedIndustrialSolarPanel:
@@ -715,6 +726,7 @@ namespace Autonomia
                     DrawFarm(m,top,ref held,s);
                     break;
                 case BlockType.Quarry:
+                case BlockType.AdvancedQuarry:
                     var q=m.Quarry;
                     if(q==null) { Text(top,"Missing survey"); break; }
                     if(!q.Complete && Button(At(top,352,0,116,32),!q.Started?"Start":q.Paused?"Resume":"Pause",true))
@@ -722,10 +734,10 @@ namespace Autonomia
                     var target=q.Target;
                     string status=q.Complete?"Complete":q.Paused?"Paused":q.Status;
                     Text(At(top,1,0,340,31),status,17,Ink,-1,true);
-                    Text(At(top,1,34,466,23),$"Tier {Quarry.MiningTier}   /   Depth {Mathf.Max(0,q.StartY-q.Layer)}   /   Mined {q.Mined}   /   Up to {q.RemainingEstimate} left",14,Muted,-1);
+                    Text(At(top,1,34,466,23),$"Tier {(q.Advanced?2:Quarry.MiningTier)}   /   Depth {Mathf.Max(0,q.StartY-q.Layer)}   /   Mined {q.Mined}   /   Up to {q.RemainingEstimate} left"+(q.Skipped>0?$"   /   {q.Skipped} columns skipped":""),14,Muted,-1);
                     Text(At(top,1,57,466,23),$"Target   {target.x}, {target.y}, {target.z}      Survey   {q.Fraction:P1}",14,Ink,-1,true);
                     Meter(At(top,1,83,466,10),q.Fraction,false);
-                    Text(At(top,1,97,466,23),$"Input {q.InputW:0} W     Available {q.AvailableW:0} W     Required {Quarry.Watts:0} W",14,Ink,-1);
+                    Text(At(top,1,97,466,23),$"Input {q.InputW:0} W     Available {q.AvailableW:0} W     Required {q.PowerDraw:0} W",14,Ink,-1);
                     Text(At(top,1,121,286,23),$"Buffer   {m.Energy:0.##} / {Quarry.BufferWh:0} Wh",14,Moss,-1,true);
                     Meter(At(top,260,126,207,14),m.Energy/Quarry.BufferWh);
                     Text(At(top,1,146,466,20),"Output only",13,Muted,-1,true);
