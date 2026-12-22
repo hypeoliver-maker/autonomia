@@ -91,6 +91,7 @@ namespace Autonomia
                 p.DevMode = saved.dev;
                 saved.items.CopyTo(p.Inventory.Slots, 0);
                 if (saved.equip != null && saved.equip.Length == Armor.SlotCount) saved.equip.CopyTo(p.Equip, 0);
+                p.Skills.Import(saved.skills);
                 p.Inventory.Selected = Mathf.Clamp(saved.selected, 0, Inventory.HotbarSize - 1);
             }
             else
@@ -139,6 +140,7 @@ namespace Autonomia
             s.selected = p.Inventory.Selected;
             s.items = (ItemStack[])p.Inventory.Slots.Clone();
             s.equip = (ItemStack[])p.Equip.Clone();
+            s.skills = p.Skills.Export();
         }
 
         /// <summary>Saving while friends are connected: their current state goes into the save too.</summary>
@@ -155,6 +157,8 @@ namespace Autonomia
             d.health = p.Health; d.hunger = p.Hunger; d.dev = p.DevMode; d.selected = p.Inventory.Selected;
             d.items = (ItemStack[])p.Inventory.Slots.Clone();
             d.equip = (ItemStack[])p.Equip.Clone();
+            d.skills = p.Skills.Export();
+            p.SentSkills = p.Skills.Version;
             d.edits = gm.World.ExportEdits();
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
@@ -203,11 +207,13 @@ namespace Autonomia
             p.DevMode = (flags & 2) != 0;
             p.Dead = (flags & 4) != 0;
             p.Ride = (byte)(flags >> 4 & 3);
+            p.Sprinting = (flags & 64) != 0;
             if (p.Dead) p.FlightTo = null;
             p.Health = r.ReadByte();
             p.Hunger = r.ReadByte();
             p.Inventory.Selected = Mathf.Clamp(r.ReadByte(), 0, Inventory.HotbarSize - 1);
             p.Drill = (DrillMode)Mathf.Clamp(r.ReadByte(), 0, 2);
+            p.StaminaUsed = r.ReadSingle();
         }
 
         void OnPose(ulong sender, byte[] data)
@@ -364,6 +370,12 @@ namespace Autonomia
 
             if ((entityTimer -= dt) <= 0f)
             {
+                foreach (var p in players.Values)
+                    if (p.Welcomed && p.Skills.Version != p.SentSkills)
+                    {
+                        p.SentSkills = p.Skills.Version;
+                        Send(p.ClientId, Msg.Skills, w => { foreach (float x in p.Skills.Export()) w.Write(x); });
+                    }
                 entityTimer = 0.2f;   // open machine panels: furnace progress, crate contents changed by pipes
                 var seen = new HashSet<Vector3Int>();
                 foreach (var p in players.Values)

@@ -272,7 +272,9 @@ namespace Autonomia
                 Icon(At(r,19,17,34,34),(ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
             else
                 Icon(At(r,19,17,34,34),(ushort)BlockType.Crate);
-            TextToFit(At(r,64,10,width-138-64-8,48),name,21,Ivory,-1,true);
+            bool backpackOnly = gm.Screen==UiScreen.Inventory && machine==null;
+            TextToFit(At(r,64,10,width-138-64-8-(backpackOnly?98:0),48),name,21,Ivory,-1,true);
+            if (backpackOnly && Button(At(r,width-236,15,90,38),"Skills",SkillsPanel.Open,true,15)) SkillsPanel.Open=!SkillsPanel.Open;
             var toggle=At(r,width-138,15,122,38);
             if (Button(toggle,"",ItemBook.Open)) ItemBook.Toggle();
             Icon(At(toggle,8,4,30,30),(ushort)ItemId.RecipeBook);
@@ -294,7 +296,8 @@ namespace Autonomia
                 var sr=At(backpack,21+i%9*52,31+row*52+(row==3?9:0),50,50);
                 Slot(sr,inv.Slots,i,ref held,s,i==inv.Selected && i<9);
             }
-            if (gm.Screen==UiScreen.Inventory && machine==null) DrawCharacter(gm,r,width,h,ref held,s);
+            if (backpackOnly && SkillsPanel.Open) SkillsPanel.Draw(gm,At(r,width+14,0,240,h));   // in place of the character
+            else if (backpackOnly) DrawCharacter(gm,r,width,h,ref held,s);
             if (input.rawType==EventType.MouseUp && input.button==dragButton && drag.Count>0) ReleaseDrag(ref held);
             if (ItemBook.Open) ItemBook.Draw(r,gm,s,activeGrid);
             if (!held.IsEmpty)

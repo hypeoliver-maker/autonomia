@@ -384,6 +384,7 @@ namespace Autonomia
             // Crates spill from OnBlockChanged only after the world has actually removed them.
             if (controller == null && !Crates.IsCrate(type) && Machines.IsEntityBlock(type) && Machines.Instance != null)
                 drops.AddRange(Machines.Instance.TakeContents(cell));
+            bool natural = !world.HasEdit(cell);   // nobody placed it
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
             // A crank comes off with the grinder it sits on.
             if (type == BlockType.Grinder && world.GetBlock(cell.x, cell.y + 1, cell.z) == BlockType.Crank &&
@@ -401,7 +402,10 @@ namespace Autonomia
                 if (Dev) DroppedItems.SpawnAll(drops,cell + Vector3.one * .5f);
             }
             Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
+            int first = drops.Count;
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
+            Skills.Mined(type, natural, drops, first);
+            Skills.Harvested(type, drops, first);
             if (BlockInfo.IsRichOre(type) && !Dev) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
             if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(type, held);
@@ -434,8 +438,11 @@ namespace Autonomia
                     var t = world.GetBlock(c.x, c.y, c.z);
                     if (!DrillCanTake(t, held)) continue;
                     if (!Dev && perBlock > 0f && gm.Inventory.Slots[sel].ChargeWh < perBlock) break;   // out of power
+                    bool natural = !world.HasEdit(c);
                     if (!world.SetBlock(c.x, c.y, c.z, BlockType.Air)) continue;
+                    int first = drops.Count;
                     Mining.Drops(t, c.x, c.y, c.z, drops);
+                    Skills.Mined(t, natural, drops, first, true);
                     if (!Dev && perBlock > 0f) gm.Inventory.Slots[sel].ChargeWh -= perBlock;
                     if (mined < 2) Sfx.Break(t, c + new Vector3(0.5f, 0.5f, 0.5f));
                     mined++;
@@ -640,21 +647,21 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
-            g.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), knock);
+            g.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), true), knock);
             WearWeapon(held);
         }
 
         void StrikeAnimal(WildAnimal animal)
         {
             ushort held = gm.Inventory.SelectedId;
-            animal.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev));
+            animal.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), animal.Fish == null));
             WearWeapon(held);
         }
 
         void StrikeBeast(Animal a)
         {
             ushort held = gm.Inventory.SelectedId;
-            if (a.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev)) && !Dev)
+            if (a.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), false)) && !Dev)
                 DropAt(new List<ItemStack> { a.Drop() }, a.transform.position + Vector3.up * 0.4f);
             WearWeapon(held);
         }
@@ -912,7 +919,7 @@ namespace Autonomia
                 var tap = Machines.Instance.Get(cell);
                 int n = tap == null || tap.Slots[0].IsEmpty ? 0 : tap.Slots[0].count;
                 if (n == 0) return true;
-                if (!Dev) Give(new List<ItemStack> { tap.Slots[0] });
+                if (!Dev) { var sap = tap.Slots[0]; sap.count = Skills.Tapped(n); Give(new List<ItemStack> { sap }); }
                 tap.Slots[0] = default;
                 Machines.Instance.RegisterCollect(cell);
                 SwingTimer = 0.25f;

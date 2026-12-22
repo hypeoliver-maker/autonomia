@@ -263,6 +263,7 @@ namespace Autonomia
             if (friend == null) { Fail("a client joined"); Finish(); yield break; }
             Pass("a client joined: " + friend.Name);
             friend.Inventory.Add(BlockType.Planks, 10);   // the test kit (sent to the client by the normal inventory sync)
+            friend.Skills.SetLevel(Skill.Running, 40);   // the client must hear of it (Skills/Skills.cs)
             friend.Inventory.Add(BlockType.Log, 2);
             friend.Inventory.Add(ItemId.Coal, 2);
             friend.Inventory.Add(BlockType.Beacon, 2);
@@ -450,6 +451,8 @@ namespace Autonomia
             var inv = gm.Local.Inventory;
             yield return Until(() => inv.CountOf((ushort)BlockType.Planks) == 10, 10f);
             Check(inv.CountOf((ushort)BlockType.Planks) == 10, "client got items from the host");
+            yield return Until(() => gm.Local.Skills.Level(Skill.Running) >= 40, 5f);
+            Check(gm.Local.Skills.Level(Skill.Running) >= 40, "client's skills come from the host (running " + gm.Local.Skills.Level(Skill.Running) + ")");
 
             yield return ClientArmor(inv);
 

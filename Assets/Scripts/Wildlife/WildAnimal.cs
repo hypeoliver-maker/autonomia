@@ -48,6 +48,9 @@ namespace Autonomia
         /// <summary>Pack: which side of the player is its own, in degrees.</summary>
         internal float Side;
         internal WildlifeGroup Group => group;
+        /// <summary>It is busy with somebody. Until then it notices people this far away.</summary>
+        public bool Aware => group != null ? group.Alert : nest != null && nest.Mood != SpiderMood.Calm;
+        public float NoticeRange => group != null ? group.NoticeRange : nest != null ? nest.NoticeRange(this) : 0f;
         internal void SetPlace(Vector3 at) { place = at; Arrived = false; Stuck = 0f; }
         internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, Bear ? 60 : 16);
 

@@ -32,6 +32,13 @@ namespace Autonomia
             b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b) ||
             BlockInfo.IsBuildingStone(b);
 
+        /// <summary>Rock and ore as the world made it: what the mining skill is about (Skills/Skills.cs).</summary>
+        public static bool IsRock(BlockType b)
+        {
+            b = BlockInfo.BaseOre(MaterialOf(b));
+            return b != BlockType.RuinBrick && (NeedsPickaxe(b) || b == BlockType.OilStone || b == BlockType.MoonRock);
+        }
+
         /// <summary>Ground you can dig by hand; a drill does it faster.</summary>
         static bool IsLooseGround(BlockType b) =>
             b == BlockType.Grass || b == BlockType.Dirt || b == BlockType.TilledSoil || b == BlockType.Sand || b == BlockType.Clay || b == BlockType.Snow;

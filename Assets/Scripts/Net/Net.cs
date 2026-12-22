@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)(7787 + MultiplayerTest.Slot) : (ushort)7777;
-        public const string Version = "mp27";  // host and client must match (change when the protocol changes). mp27: bears and wolves warn, rest, flinch and fall. mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
+        public const string Version = "mp28";  // host and client must match (change when the protocol changes). mp28: skills. mp27: bears and wolves warn, rest, flinch and fall. mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -78,6 +78,7 @@ namespace Autonomia
         public const string Pipes = "s.pipes";     // items in pipes near you: started on a route, ended
         public const string Looks = "s.looks";     // machines near you: their visible state and hum when it changes
         public const string Sound = "s.sound";     // a sound of your own (picked something up, fed an animal, your tool broke)
+        public const string Skills = "s.skills";   // your skills' experience, when it changed
         public const string Levels = "s.levels";   // how high flowing liquid stands, in the chunks near you
     }
 

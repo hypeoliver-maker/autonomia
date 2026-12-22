@@ -95,7 +95,7 @@ namespace Autonomia
         static readonly Color RubyMetal = new Color(0.62f, 0.07f, 0.15f), RubyDark = new Color(0.34f, 0.03f, 0.08f), RubyEdge = new Color(0.95f, 0.42f, 0.50f);
 
         /// <summary>A bar from a to b with a w × h cross-section (h measured toward 'up').</summary>
-        static void Seg(ModelBuilder m, Vector3 a, Vector3 b, float w, float h, Color col, float overlap = 0.006f)
+        internal static void Seg(ModelBuilder m, Vector3 a, Vector3 b, float w, float h, Color col, float overlap = 0.006f)
         {
             Vector3 d = b - a;
             float len = d.magnitude;
@@ -103,7 +103,7 @@ namespace Autonomia
             m.Box((a + b) * 0.5f, new Vector3(w, h, len + overlap), Quaternion.LookRotation(d / len, Vector3.up), col);
         }
 
-        static void Fist(ModelBuilder m, Vector3 at, bool left)
+        internal static void Fist(ModelBuilder m, Vector3 at, bool left)
         {
             m.Box(at, new Vector3(0.078f, 0.082f, 0.080f), Skin);
             m.Box(at + new Vector3(0f, 0f, 0.036f), new Vector3(0.082f, 0.070f, 0.022f), SkinDark);           // knuckles over the haft
@@ -247,9 +247,9 @@ namespace Autonomia
 
         // A pose: where the right hand is (camera space), which way the haft points from it and which way the
         // head's working side (pick point, axe edge) faces.
-        struct Pose
+        internal readonly struct Pose
         {
-            public Vector3 Hand; public Quaternion Rot;
+            public readonly Vector3 Hand; public readonly Quaternion Rot;
             public Pose(Vector3 hand, Vector3 haft, Vector3 face)
             {
                 Hand = hand;

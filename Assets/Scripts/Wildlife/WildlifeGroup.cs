@@ -35,6 +35,9 @@ namespace Autonomia
             Pack = pack;
         }
 
+        /// <summary>How far away it minds somebody who is not sneaking.</summary>
+        public float NoticeRange => Bear ? WildlifeSettings.BearNotice : Shy ? WildlifeSettings.LoneNotice : WildlifeSettings.PackNotice;
+
         // The last one of a pack has lost its nerve.
         bool Shy => !Bear && (!Pack || fallen > 0 && Members.Count == 1);
 
@@ -98,6 +101,7 @@ namespace Autonomia
                 foreach (var a in Members)
                 {
                     float d = (a.transform.position - who.Feet).magnitude;
+                    if (!Alert) d /= who.SeenFrom;   // somebody sneaking seems further away until they are noticed
                     if (d >= best || !Alert && d > 30f) continue;
                     bool clear = a.CanSee(world, who.Eye);
                     if (!Alert && !clear) continue;

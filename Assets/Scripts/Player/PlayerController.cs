@@ -30,6 +30,8 @@ namespace Autonomia
 
         /// <summary>Left Ctrl held while playing. While crouched no screen opens and right click places the held block.</summary>
         public bool Crouching { get; private set; }
+        /// <summary>Running this frame (Shift and a direction, not crouched, not in dev mode).</summary>
+        public bool Sprinting { get; private set; }
         float eye = EyeHeight;
 
         public PlayerHealth Health { get; private set; }
@@ -84,7 +86,7 @@ namespace Autonomia
         {
             var world = VoxelWorld.Instance;
             Crouching = !Frozen && world != null && Held(CrouchKey);
-            Thrusting = false;
+            Thrusting = Sprinting = false;
             if (Frozen || world == null) return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -106,6 +108,7 @@ namespace Autonomia
             Vector3 wish = transform.forward * fwd + transform.right * right;
             if (wish.sqrMagnitude > 1f) wish.Normalize();
             bool sprint = Held(KeyCode.LeftShift) && !(Crouching && !DevMode);
+            Sprinting = sprint && !DevMode && wish != Vector3.zero;
 
             if (DevMode)
             {
@@ -115,7 +118,7 @@ namespace Autonomia
             }
             else
             {
-                float speed = Crouching ? CrouchSpeed : sprint ? 6.5f : 4.5f;
+                float speed = Crouching ? CrouchSpeed : sprint ? 6.5f * Skills.RunSpeed : 4.5f;
                 float keepX = velocity.x, keepZ = velocity.z;   // the jetpack keeps its sideways speed
                 var liquid = LiquidAt(world, transform.position);
                 var kind = LiquidSettings.For(liquid);   // Liquids/LiquidSettings.cs: water, oil, lava
