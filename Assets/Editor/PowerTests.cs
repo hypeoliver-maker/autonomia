@@ -387,10 +387,10 @@ namespace Autonomia.EditorTools
                 Check(machines.Get(p + Vector3Int.right).Energy <= PowerSettings.IndustrialBatteryWh, "a loaded industrial battery box is clamped to its capacity",
                       $"{machines.Get(p + Vector3Int.right).Energy:0.0} Wh");
             }
-            Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.CopperCasing, ItemId.BauxitePlate, BlockType.GoldCable, ItemId.BronzeCasing, BlockType.GoldCable,
+            Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.CopperCasing, ItemId.BauxitePlate, BlockType.GoldCable, ItemId.BauxiteCasing, BlockType.GoldCable,
                   ItemId.NickelBatteryCell, ItemId.NickelBatteryCell, ItemId.NickelBatteryCell), BlockType.IndustrialBatteryBox, 1),
                   "industrial battery box uses three nickel cells, casings, bauxite plates and gold cables", "recipe matches");
-            Check(Makes(Craft(3, null, BlockType.CopperWire, null, ItemId.RefinedIronPlate, ItemId.NickelWireCoil, ItemId.RefinedIronPlate),
+            Check(Makes(Craft(3, null, BlockType.CopperWire, null, ItemId.BauxitePlate, ItemId.NickelWireCoil, ItemId.BauxitePlate),
                   ItemId.NickelBatteryCell, 1) && Recipes.SmeltFor((ushort)BlockType.NickelOre)?.Output == (ushort)ItemId.NickelIngot,
                   "nickel battery cell and nickel ore processing", "recipe matches");
 
@@ -469,9 +469,9 @@ namespace Autonomia.EditorTools
             // ---- part 5: macerator -----------------------------------------------------------------
             Check(Makes(Craft(3, ItemId.Flint, ItemId.Flint, ItemId.Flint), BlockType.Macerator, 1),
                   "macerator: 3 flint in a row (Oliver, 20 Dec 2026)", "FFF");
-            Check(Makes(Craft(3, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, ItemId.TinWireCoil, ItemId.RefinedIronPlate, ItemId.TinWireCoil,
+            Check(Makes(Craft(3, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, ItemId.NickelWireCoil, ItemId.RefinedIronPlate, ItemId.NickelWireCoil,
                   BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire, BlockType.InsulatedCopperWire), ItemId.IndustrialCircuit, 1),
-                  "industrial electronic circuit: tin coils and a refined iron plate", "recipe matches");
+                  "industrial electronic circuit: nickel coils and a refined iron plate", "recipe matches");
             {
                 var p = NextSite();
                 var mac = Put(p, BlockType.Macerator);
@@ -500,8 +500,8 @@ namespace Autonomia.EditorTools
                   ItemId.ElectronicCircuit, BlockType.Generator, ItemId.ElectronicCircuit), BlockType.SolarPanel, 1), "solar panel: wafers on top, carbon plating in the middle, circuits and a generator below", "recipe matches");
             Check(Makes(Craft(2, ItemId.CoalDust, null, ItemId.CoalDust), ItemId.ThinCarbonPlating, PowerSettings.ThinCarbonPlatingMade) &&
                   Craft(2, ItemId.CoalDust, ItemId.CoalDust) == null, "thin carbon plating: 2 coal dust stacked (side by side makes nothing)", "recipe matches");
-            Check(Makes(Craft(3, BlockType.SolarPanel, BlockType.SolarPanel, BlockType.SolarPanel, ItemId.IndustrialCircuit, ItemId.BronzeCasing, ItemId.IndustrialCircuit,
-                  BlockType.SolarPanel, BlockType.SolarPanel, BlockType.SolarPanel), BlockType.IndustrialSolarPanel, 1), "industrial solar panel: 6 solar panels, a bronze casing, 2 industrial circuits", "recipe matches");
+            Check(Makes(Craft(3, BlockType.SolarPanel, BlockType.SolarPanel, BlockType.SolarPanel, ItemId.IndustrialCircuit, ItemId.BauxiteCasing, ItemId.IndustrialCircuit,
+                  BlockType.SolarPanel, BlockType.SolarPanel, BlockType.SolarPanel), BlockType.IndustrialSolarPanel, 1), "industrial solar panel: 6 solar panels, a bauxite casing, 2 industrial circuits", "recipe matches");
             {
                 var p = NextSite();
                 var sun = Put(p, BlockType.IndustrialSolarPanel);
@@ -552,9 +552,9 @@ namespace Autonomia.EditorTools
         static void GridMonitorChecks()
         {
             report.Append("Grid monitor:\n");
-            var R = ItemId.RefinedIronPlate;
+            var R = ItemId.BauxitePlate;
             Check(Makes(Craft(3, R, ItemId.IndustrialCircuit, R, R, ItemId.BauxiteCasing, R, R, ItemId.GoldCoil, R), BlockType.GridMonitor, 1),
-                  "grid monitor: a bauxite plate casing, an industrial circuit, a gold coil and 6 refined iron plates", "PEP / PMP / PGP");
+                  "grid monitor: a bauxite plate casing, an industrial circuit, a gold coil and 6 bauxite plates", "PEP / PMP / PGP");
             var B = ItemId.BauxitePlate;
             Check(Makes(Craft(3, B, B, B, B, ItemId.Stick, B, B, B, B), ItemId.BauxiteCasing, 1), "bauxite plate casing: 8 bauxite plates around a stick, like the bronze casing", "recipe matches");
             Check(Makes(Craft(3, null, ItemId.GoldPlate, null, ItemId.GoldPlate, ItemId.CopperCoil, ItemId.GoldPlate, null, ItemId.GoldPlate), ItemId.GoldCoil, 1),

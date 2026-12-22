@@ -32,7 +32,16 @@ namespace Autonomia
             b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b) ||
             BlockInfo.IsBuildingStone(b);
 
-        static bool IsWood(BlockType b) =>
+        /// <summary>Ground you can dig by hand; a drill does it faster.</summary>
+        static bool IsLooseGround(BlockType b) =>
+            b == BlockType.Grass || b == BlockType.Dirt || b == BlockType.TilledSoil || b == BlockType.Sand || b == BlockType.Clay || b == BlockType.Snow;
+
+        /// <summary>The power (Wh) breaking one block of this kind takes from the tool in hand, in the drill mode set now.</summary>
+        public static float PowerCost(BlockType b, ushort held) =>
+            held == (ushort)ItemId.Chainsaw ? (Chainsaw.Cuts(MaterialOf(b)) ? Chainsaw.CutWh : 0f)
+            : ItemInfo.MiningCostWh(held) * (DrillModes.IsDrill(held) ? DrillModes.PowerFactor(DrillModes.Current) : 1f);
+
+        public static bool IsWood(BlockType b) =>
             BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || Crates.IsCrate(b) || BlockInfo.IsWoodPiece(b) ||
             b == BlockType.LargeCraftingTable || b == BlockType.AutoCraftingTable;
 
@@ -107,20 +116,21 @@ namespace Autonomia
             if (b == BlockType.Voltite) { why = "Too hard for any tool: blast it free with an explosive charge"; return false; }
             if (BlockInfo.IsLog(b) && tool != ToolKind.Axe) { why = "Too tough: needs an axe"; return false; }
 
-            if (ItemInfo.IsPoweredTool(held))
+            if (ItemInfo.IsPoweredTool(held) && tool != ToolKind.Axe)
             {
                 if (b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
                 // The hard stone layer is tier 3: only the Voltite drill digs it (the iron pickaxe still can, very slowly).
                 if (b == BlockType.HardStone && tier < 3) { why = "Too hard: needs a Voltite drill"; return false; }
                 if (tier < 2 && BlockInfo.IsTier2Rock(b))   // regular stone and every tier 2 ore
                 {
-                    why = "Requires an industrial drill";
+                    why = "Requires an advanced drill";
                     return false;
                 }
                 if (NeedsPickaxe(b) || IsMachine(b))
                     seconds = b == BlockType.HardStone ? Tier3Settings.DrillHardStoneSeconds
                             : b == BlockType.Stone ? (tier >= 3 ? Tier3Settings.DrillStoneSeconds : 1.4f)
                             : seconds / (tier >= 3 ? 4f : tier == 2 ? 3f : 1.9f);
+                else if (IsLooseGround(b)) seconds /= tier >= 3 ? 5f : tier == 2 ? 4f : 2.5f;   // dirt, sand and the like: faster than by hand
                 return true;
             }
 
@@ -135,6 +145,7 @@ namespace Autonomia
                 seconds /= held == (ushort)ItemId.RubyPickaxe ? RubyPickSpeed : IronPickSpeed;
                 return true;
             }
+            if (held == (ushort)ItemId.Chainsaw && Chainsaw.Cuts(b)) { seconds /= Chainsaw.Speed; return true; }
             if (IsWood(b) && tool == ToolKind.Axe) seconds /= held == (ushort)ItemId.RubyAxe ? 8.5f : tier >= 1 ? 7f : 4f;
             if (IsMachine(b) && tool == ToolKind.Pickaxe) seconds /= 2f;
             return true;
@@ -145,7 +156,7 @@ namespace Autonomia
         {
             b = MaterialOf(b);
             var tool = ItemInfo.Tool(held);
-            if (tool == ToolKind.None || tool == ToolKind.Drill) return 0;
+            if (tool == ToolKind.None || tool == ToolKind.Drill || held == (ushort)ItemId.Chainsaw) return 0;
             if (tool == ToolKind.Axe) return IsWood(b) ? 1 : 0;
             if (b == BlockType.OilStone) b = BlockType.Stone;
             if (!NeedsPickaxe(b) && !IsMachine(b)) return 0;

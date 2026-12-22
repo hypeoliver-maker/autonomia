@@ -144,6 +144,8 @@ namespace Autonomia
         Hoe = 392,                 // right click grass or dirt: tilled soil for seeds
         Beetroot = 393, Kale = 394, Onion = 395, Beans = 396, Wheat = 397,
         BeetrootSeeds = 398, KaleSeeds = 399, OnionSeeds = 400, BeanSeeds = 401, WheatSeeds = 402,
+        // The overnight pass (22 Dec 2026)
+        Motor = 403, Chainsaw = 404,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -174,20 +176,20 @@ namespace Autonomia
                 case ItemId.CopperIngot: return "Copper ingot";
                 case ItemId.TinIngot: return "Tin ingot";
                 case ItemId.IronGear: return "Iron gear";
-                case ItemId.AdvancedCircuit: return "Advanced circuit";
+                case ItemId.AdvancedCircuit: return "Advanced electronic circuit";
                 case ItemId.QuantumCircuit: return "Quantum circuit";
                 case ItemId.GoblinRelic: return "Goblin war relic";
                 case ItemId.CactusSubstance: return "Cactus substance";
-                case ItemId.BasicDrill: return "Basic drill";
-                case ItemId.IndustrialDrill: return "Industrial drill";
+                case ItemId.BasicDrill: return "Drill";
+                case ItemId.IndustrialDrill: return "Advanced drill";
                 case ItemId.IronPlate: return "Iron plate";
                 case ItemId.CopperPlate: return "Copper plate";
                 case ItemId.TinPlate: return "Tin plate";
                 case ItemId.MachineCasing: return "Machine casing";
                 case ItemId.RawFish: return "Raw fish";
                 case ItemId.CookedFish: return "Cooked fish";
-                case ItemId.BatteryCell: return "Basic Battery Cell";
-                case ItemId.NickelBatteryCell: return "Battery Cell";
+                case ItemId.BatteryCell: return "Battery cell";
+                case ItemId.NickelBatteryCell: return "Industrial battery cell";
                 case ItemId.NickelIngot: return "Nickel ingot";
                 case ItemId.NickelWire: return "Nickel wire";
                 case ItemId.NickelWireCoil: return "Nickel wiring coil";
@@ -198,6 +200,8 @@ namespace Autonomia
                 case ItemId.RawMeat: return "Raw meat";
                 case ItemId.CookedMeat: return "Cooked meat";
                 case ItemId.QuantumDrill: return "Quantum drill";
+                case ItemId.Motor: return "Motor";
+                case ItemId.Chainsaw: return "Chainsaw";
                 case ItemId.TinWire: return "Tin wire";
                 case ItemId.TinWireCoil: return "Tin wire coil";
                 case ItemId.ElectronicCircuit: return "Electronic circuit";
@@ -252,10 +256,10 @@ namespace Autonomia
         {
             switch (b)
             {
-                case BlockType.Crate: return "Basic crate";
+                case BlockType.Crate: return "Crate";
                 case BlockType.RuinBrick: return "Ruin brick";
                 case BlockType.Anvil: return "Anvil";
-                case BlockType.Quarry: return "Tier 2 Quarry";
+                case BlockType.Quarry: return "Quarry";
                 case BlockType.ItemPump: return "Item pump";
                 case BlockType.TransportPipe: return "Item pipe";
                 case BlockType.FluidPipe: return "Waterproof pipe";
@@ -269,10 +273,10 @@ namespace Autonomia
                 case BlockType.OilStone: return "Oil-stained stone";
                 case BlockType.ClayKiln: return "Clay kiln";
                 case BlockType.CraftingTable: return "Crafting table";
-                case BlockType.BatteryBox: return "Basic Battery";
-                case BlockType.IndustrialBatteryBox: return "Industrial Battery Box";
-                case BlockType.IndustrialSolarPanel: return "Advanced Solar Panel";
-                case BlockType.AdvancedIndustrialSolarPanel: return "Industrial Solar Panel";
+                case BlockType.BatteryBox: return "Battery box";
+                case BlockType.IndustrialBatteryBox: return "Industrial battery box";
+                case BlockType.IndustrialSolarPanel: return "Industrial solar panel";
+                case BlockType.AdvancedIndustrialSolarPanel: return "Advanced industrial solar panel";
                 case BlockType.RubberLog: return "Rubber log";
                 case BlockType.ElectricFurnace: return "Electric furnace";
                 case BlockType.SolarPanel: return "Solar panel";
@@ -304,7 +308,7 @@ namespace Autonomia
                 case BlockType.AutoCraftingTable: return "Automatic crafting table (3x3)";
                 case BlockType.AutoFarm: return "Automatic farming block";
                 case BlockType.IndustrialAutoFarm: return "Industrial automatic farming block";
-                case BlockType.AdvancedAutoFarm: return "Advanced automatic farming block";
+                case BlockType.AdvancedAutoFarm: return "Tier 3 automatic farming block";
                 default:
                 {
                     if (Crops.IsCrop(b)) return Crops.BlockName(b);
@@ -351,6 +355,8 @@ namespace Autonomia
                 case ItemId.GoblinRelic: return new Color(0.85f, 0.68f, 0.18f);
                 case ItemId.CactusSubstance: return new Color(0.42f, 0.62f, 0.28f);
                 case ItemId.BasicDrill: return new Color(0.89f, 0.58f, 0.15f);
+                case ItemId.Motor: return new Color(0.62f, 0.40f, 0.26f);
+                case ItemId.Chainsaw: return new Color(0.90f, 0.36f, 0.16f);
                 case ItemId.IndustrialDrill: return new Color(0.24f, 0.42f, 0.81f);
                 case ItemId.Hammer: return new Color(0.45f, 0.40f, 0.34f);
                 case ItemId.Chisel: return new Color(0.70f, 0.71f, 0.74f);
@@ -646,6 +652,7 @@ namespace Autonomia
             {
                 case ItemId.FlintAxe:
                 case ItemId.RubyAxe:
+                case ItemId.Chainsaw:
                 case ItemId.IronAxe: return ToolKind.Axe;
                 case ItemId.BasicDrill:
                 case ItemId.IndustrialDrill:
@@ -667,6 +674,7 @@ namespace Autonomia
                 case ItemId.RubyAxe:
                 case ItemId.RubyPickaxe:
                 case ItemId.IronPickaxe: return 1;
+                case ItemId.Chainsaw:
                 case ItemId.IndustrialDrill: return 2;
                 case ItemId.VoltiteDrill: return 3;
                 case ItemId.QuantumDrill: return 9;
@@ -675,9 +683,9 @@ namespace Autonomia
         }
 
         public static int CapacityWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 :
-                                                   id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCapacityWh : Packs.CapacityWh(id);
+                                                   id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCapacityWh : id == (ushort)ItemId.Chainsaw ? Chainsaw.CapacityWh : Packs.CapacityWh(id);
         public static int MiningCostWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 :
-                                                     id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCostWh : 0;
+                                                     id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCostWh : id == (ushort)ItemId.Chainsaw ? Chainsaw.CutWh : 0;
         public static bool IsPoweredTool(ushort id) => CapacityWh(id) > 0;
 
         /// <summary>How many times a tool can be used before it breaks (0 = never breaks).</summary>

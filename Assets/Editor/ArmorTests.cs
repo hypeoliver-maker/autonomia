@@ -207,9 +207,9 @@ namespace Autonomia.EditorTools
                 object P = ItemId.ThinCarbonPlating;
                 Check(Make(2, P, P, P, P) == "Heavy compressed carbon x1", "heavy compressed carbon: 4 thin carbon plating (2 x 2, by hand)", "recipe matches");
                 Check(Make(3, G, B, G, B, S, B, G, B, G) == "Titanium-infused platinum plate x2", "titanium-infused platinum plate (placeholder: no platinum or titanium ore yet)", "recipe matches");
-                Check(Make(3, ItemId.RefinedIronPlate, BlockType.Generator, ItemId.RefinedIronPlate, ItemId.RefinedIronPlate, ItemId.ElectronicCircuit, ItemId.RefinedIronPlate, ItemId.RefinedIronPlate, null, ItemId.RefinedIronPlate) == "Jetpack x1",
+                Check(Make(3, ItemId.BauxitePlate, BlockType.Generator, ItemId.BauxitePlate, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, ItemId.BauxitePlate, null, ItemId.BauxitePlate) == "Jetpack x1",
                       "jetpack recipe", "recipe matches");
-                Check(Make(3, null, ItemId.Rubber, null, ItemId.IronPlate, ItemId.ElectronicCircuit, ItemId.IronPlate, null, ItemId.Rubber, null) == "Wristwatch x1", "wristwatch recipe", "recipe matches");
+                Check(Make(3, null, ItemId.Rubber, null, ItemId.GoldPlate, ItemId.IndustrialCircuit, ItemId.GoldPlate, null, ItemId.Rubber, null) == "Wristwatch x1", "wristwatch recipe", "recipe matches");
             }
 
             // ---- ids: the live game reserves 341-367 for armor and equipment, and uses 337-340 for tier 3

@@ -165,7 +165,7 @@ namespace Autonomia
                         loot[loot.Length-1] = ItemStack.Of(ItemId.IronPlate, prison ? 4 : 3);
                         bonus = false;
                     }
-                    machines.SeedCrate(origin + m.Pos, loot);
+                    machines?.SeedCrate(origin + m.Pos, loot);
                 }
             }
             if (buried)
@@ -197,7 +197,7 @@ namespace Autonomia
                 if ((h & 0x20000) != 0)
                 {
                     Set(ox + 3, floor + 1, oz + 5, BlockType.Crate);
-                    if (first) machines.SeedCrate(origin + new Vector3Int(3, 1, 5),
+                    if (first) machines?.SeedCrate(origin + new Vector3Int(3, 1, 5),
                         GoblinLoot.Roll(new System.Random((int)h), 2, false));
                 }
             }

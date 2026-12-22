@@ -8,6 +8,8 @@
 - One milestone at a time, in order 0-5 (his full brief is in this session's first message). Stop starting new parts at about 95% weekly usage.
 - Item/block ids only at the end. Raise Net.Version when the protocol or ids change.
 
+- Milestone 4 design is in `Build/OvernightRun/M4-DESIGN.md`. Milestone 3 code is in this branch.
+
 ## Oliver's answers ("Use your defaults")
 1. Use the weekly limit up to about 95%, keep the rest for finishing, publishing and this report.
 2. Basic drill -> "Drill", Industrial drill -> "Advanced drill", Voltite drill keeps its name.

@@ -297,6 +297,13 @@ namespace Autonomia
         {
             var p = Player.transform.position;
             string text = DungeonPlacer.FindNearby(World.Generator, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z), 60);
+            var ways = World.Sites?.Dungeons.Walkways.Near(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z), 6);
+            if (ways != null)
+            {
+                Vector3Int? near = null;
+                foreach (var w in ways) if (near == null || (w - p).sqrMagnitude < (near.Value - p).sqrMagnitude) near = w;
+                if (near != null) text += "Cave walkways at " + near.Value.x + " " + near.Value.y + " " + near.Value.z + "\n";
+            }
             Debug.Log(text);
             try { System.IO.File.WriteAllText(System.IO.Path.Combine(Application.persistentDataPath, "dungeons.txt"), text); } catch (System.Exception) { }
             var lines = text.Split('\n');

@@ -53,6 +53,20 @@ namespace Autonomia
             return 1f - Mathf.InverseLerp(2f, 9f, ground - p.y);
         }
 
+        float deepAt, deep;
+        /// <summary>1 far under the ground with rock overhead: no sky can be seen there, so none may shine through the hairline seams between blocks.</summary>
+        float Deep(VoxelWorld w, Vector3 p)
+        {
+            if (Time.unscaledTime < deepAt) return deep;
+            deepAt = Time.unscaledTime + 0.25f; deep = 0f;
+            int x = Mathf.FloorToInt(p.x), z = Mathf.FloorToInt(p.z), y = Mathf.FloorToInt(p.y);
+            if (w == null || w.Generator == null || (uint)x >= WorldSettings.SizeBlocks || (uint)z >= WorldSettings.SizeBlocks || !w.IsLoaded(x / Chunk.S, z / Chunk.S)) return 0f;
+            float under = w.GetChunk(x / Chunk.S, z / Chunk.S).GroundAt(x % Chunk.S, z % Chunk.S) - p.y;
+            if (under < 24f) return 0f;
+            for (int k = 1; k < under; k++) if (w.GetBlock(x, y + k, z) != BlockType.Air) return deep = Mathf.InverseLerp(24f, 34f, under);
+            return 0f;   // an open shaft or pit: the sky is up there
+        }
+
         void LateUpdate()
         {
             if (Time.unscaledTime >= find && (cam == null || day == null || dome == null || weather == null))
@@ -76,6 +90,7 @@ namespace Autonomia
             Outdoors = Mathf.MoveTowards(Outdoors, open, Time.deltaTime * 1.5f);
 
             Shader.SetGlobalFloat("_LookOut", Outdoors);
+            Shader.SetGlobalFloat("_SkyDeep", inGame && !MoonSky ? Deep(gm.World, cam.transform.position) : 0f);
             Vector3 to = day.SunDirection;
             float up = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.0f, 0.16f, to.y));
             float low = 1f - Mathf.Clamp01(Mathf.Abs(to.y - 0.04f) / 0.34f);

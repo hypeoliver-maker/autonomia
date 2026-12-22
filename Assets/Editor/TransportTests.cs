@@ -178,8 +178,8 @@ namespace Autonomia.EditorTools
             Check(Recipes.SmeltFor((ushort)BlockType.Cactus)?.Output == (ushort)ItemId.CactusSubstance, "cactus smelts into cactus substance");
             Check(Recipes.Match(Grid(3, P, E, P, G, M, G), 3)?.Output == (ushort)BlockType.ItemPump,
                   "item pump: 2 plates, a circuit, 2 gears and a machine casing");
-            Check(Recipes.Match(Grid(3, P, ItemId.AdvancedCircuit, P, G, M, G, null, BlockType.FluidPipe), 3)?.Output == (ushort)BlockType.FluidPump,
-                  "fluid pump (tier 2): plates, an advanced circuit, gears, a casing and a waterproof pipe under it");
+            Check(Recipes.Match(Grid(3, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, ItemId.BauxitePlate, ItemId.Motor, ItemId.BauxitePlate, null, BlockType.FluidPipe), 3)?.Output == (ushort)BlockType.FluidPump,
+                  "fluid pump (tier 2): bauxite plates, an industrial circuit, a motor and a waterproof pipe under it");
             Check(Recipes.Match(Grid(3, P, BlockType.Glass, P, BlockType.Glass, null, BlockType.Glass, P, BlockType.Glass, P), 3)?.Output == (ushort)BlockType.FluidTank,
                   "tank: iron plates in the corners, glass on the sides");
             foreach (var id in new[] { BlockType.TransportPipe, BlockType.FluidPipe, BlockType.FluidTank, BlockType.FluidPump })

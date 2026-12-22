@@ -121,7 +121,7 @@ namespace Autonomia.EditorTools
                   (int)ItemId.Hoe == 392 && (int)ItemId.Beetroot == 393 && (int)ItemId.WheatSeeds == 402, "the saved ids are the reserved ones (blocks 138-156, items 392-402)");
             string farm = "";
             foreach (var b in new[] { BlockType.AutoFarm, BlockType.IndustrialAutoFarm, BlockType.AdvancedAutoFarm }) farm += ItemInfo.Name((ushort)b) + ", ";
-            Check(farm == "Automatic farming block, Industrial automatic farming block, Advanced automatic farming block, ", "the three farming blocks have Oliver's names", farm);
+            Check(farm == "Automatic farming block, Industrial automatic farming block, Tier 3 automatic farming block, ", "the three farming blocks have Oliver's names", farm);
             bool items = true;
             foreach (var k in Kinds)
                 items &= ItemIcons.TryGet((ushort)Crops.Produce(k), out _) && ItemIcons.TryGet((ushort)Crops.Seed(k), out _) &&
@@ -164,9 +164,9 @@ namespace Autonomia.EditorTools
             }
             Check(Recipes.Match(G(2, ItemId.Flint, ItemId.Flint, null, ItemId.Stick), 2)?.Output == (ushort)ItemId.Hoe, "hoe: two flint and a stick in the inventory grid");
             Check(Recipes.Match(G(2, ItemId.Flint, ItemId.Flint, ItemId.Flint, ItemId.Stick), 2)?.Output == (ushort)ItemId.FlintAxe, "the flint axe recipe still makes the axe");
-            var P = ItemId.IronPlate; var R = ItemId.RefinedIronPlate; var N = ItemId.IronGear; var A = ItemId.GoldPlate;
+            var P = ItemId.IronPlate; var N = ItemId.IronGear; var A = ItemId.GoldPlate;
             var one = Recipes.Match(G(3, P, ItemId.ElectronicCircuit, P, N, ItemId.MachineCasing, N, P, ItemId.Hoe, P), 3);
-            var two = Recipes.Match(G(3, R, ItemId.IndustrialCircuit, R, N, BlockType.AutoFarm, N, R, ItemId.BronzeCasing, R), 3);
+            var two = Recipes.Match(G(3, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, ItemId.BauxitePlate, BlockType.AutoFarm, ItemId.Motor, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.BauxitePlate), 3);
             var three = Recipes.Match(G(3, A, ItemId.AdvancedIndustrialCircuit, A, ItemId.DenseGoldCable, BlockType.IndustrialAutoFarm, ItemId.DenseGoldCable, ItemId.Voltite, ItemId.CarbonSupportCasing, ItemId.Voltite), 3);
             Check(one?.Output == (ushort)BlockType.AutoFarm && one.Tier == 1, "automatic farming block: a tier 1 recipe of tier 1 parts");
             Check(two?.Output == (ushort)BlockType.IndustrialAutoFarm && two.Tier == 2, "industrial: a tier 2 recipe around the tier 1 block");

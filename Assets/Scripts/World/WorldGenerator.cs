@@ -78,9 +78,12 @@ namespace Autonomia
         }
 
         readonly OreLayout oreLayout;
+        /// <summary>Where the older dungeon rules stay (worlds from before 22 Dec 2026).</summary>
+        public readonly DungeonLayout Dungeons;
 
         public WorldGenerator(int seed, SaveData save = null)
         {
+            Dungeons = new DungeonLayout(save);
             oreLayout = new OreLayout(save);
             Seed = seed;
             rollingSeed = Noise.SubSeed(seed, LayerRolling);

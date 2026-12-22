@@ -16,6 +16,9 @@ namespace Autonomia
         // cave areas hold a dungeon and most caves you explore have none (Oliver: 12-17%).
         public static int UndergroundRegion = 4;
         public static float UndergroundChance = 0.20f;
+        // Oliver, 22 Dec 2026: a dungeon about every second or third mining trip. A second draw per region on top of the first one, only in new worlds
+        // and the unexplored parts of older ones (DungeonLayout.cs). The walkways in the big caves (CaveWalkways.cs) come on top of that.
+        public static float MoreUndergroundChance = 0.25f;
         public static int AbandonedMineWeight = 40, GoblinMineWeight = 25, HideoutWeight = 35;
         // Underground dungeons are only found from the caves (Oliver): no stairs to the surface, at least this
         // much rock between their highest block and the ground, and a cave has to break into them in at least
@@ -63,7 +66,7 @@ namespace Autonomia
         /// <summary>About one of this kind per this many chunks (before the fit check), for the blueprints and reports.</summary>
         public static int ChunksPer(StructureKind kind)
         {
-            float under = UndergroundRegion * UndergroundRegion / UndergroundChance;
+            float under = UndergroundRegion * UndergroundRegion / (UndergroundChance + MoreUndergroundChance);
             float weights = AbandonedMineWeight + GoblinMineWeight + HideoutWeight;
             switch (kind)
             {

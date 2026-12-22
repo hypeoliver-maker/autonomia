@@ -136,7 +136,7 @@ namespace Autonomia
                             if (type == BlockType.Reeds) { CutReeds(world, cell); break; }
                             ushort held = gm.Inventory.SelectedId;
                             if (!Dev && !Mining.BreakTime(type, held, out _, out _)) break;   // this tool cannot break it
-                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < ItemInfo.MiningCostWh(held) * (DrillModes.IsDrill(held) ? DrillModes.PowerFactor(DrillModes.Current) : 1f)) break;
+                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < Mining.PowerCost(type, held)) break;
                             breakNormal = before - cell;
                             var tool = ItemInfo.Tool(held);
                             var logs = (tool == ToolKind.Axe || tool == ToolKind.Drill) && BlockInfo.IsLog(type) ? FindTree(world, cell) : null;
@@ -220,7 +220,7 @@ namespace Autonomia
             bool hitBlock = Raycast(world, origin, dir, Reach, out var cell, out var before);
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
-            if (Input.GetMouseButtonDown(0) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist))) { ResetBreak(); return; }
+            if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist))) { ResetBreak(); return; }
             if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
 
             if (!hitBlock)
@@ -304,9 +304,10 @@ namespace Autonomia
             ushort held = gm.Inventory.SelectedId;
 
             bool drill = DrillModes.IsDrill(held);
-            float need = ItemInfo.MiningCostWh(held) * (drill ? DrillModes.PowerFactor(DrillModes.Current) : 1f);
+            float need = Mining.PowerCost(type, held);
             if (!Dev && gm.Inventory.SelectedStack.ChargeWh < need)
             {
+                if (held == (ushort)ItemId.Chainsaw && need > 0f) Message("The chainsaw's battery is empty");
                 ResetBreak();
                 return;
             }
@@ -329,7 +330,8 @@ namespace Autonomia
                 {
                     fellLogs = FindTree(world, cell);
                     if (fellLogs != null && !Dev && tool == ToolKind.Axe)
-                        breakNeeded = Mathf.Min(breakNeeded + 0.3f * (fellLogs.Count - 1), 15f);
+                        breakNeeded = held == (ushort)ItemId.Chainsaw ? Mathf.Min(breakNeeded + Chainsaw.SecondsPerLog * (fellLogs.Count - 1), Chainsaw.LongestTree)
+                                                                               : Mathf.Min(breakNeeded + 0.3f * (fellLogs.Count - 1), 15f);
                 }
                 // The wide modes take longer: there is more rock to chew through.
                 if (drill && fellLogs == null && !Dev) breakNeeded *= DrillModes.TimeFactor(DrillModes.Current);
@@ -392,7 +394,7 @@ namespace Autonomia
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
             if (BlockInfo.IsRichOre(type) && !Dev) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= ItemInfo.MiningCostWh(held) * DrillModes.PowerFactor(DrillModes.Current);
+            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(type, held);
             else if (!Dev && gm.Inventory.WearSelected(Mining.Wear(type, held))) ToolBroke(held);
             if (DrillModes.IsDrill(held) && DrillModes.Current != DrillMode.Single) BreakExtra(world, cell, held);
             SwingTimer = 0.25f;
@@ -547,7 +549,8 @@ namespace Autonomia
             Sfx.Break(BlockType.Log, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
             Sfx.TreeFall(logs[logs.Count - 1] + new Vector3(0.5f, 0.5f, 0.5f));
             DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!Dev && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
+            if (!Dev && held == (ushort)ItemId.Chainsaw) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Chainsaw.CutWh * logs.Count;
+            else if (!Dev && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
             SwingTimer = 0.25f;
         }
 
@@ -570,7 +573,8 @@ namespace Autonomia
                 Sfx.Break(BlockType.Log, cut[0] + new Vector3(0.5f, 0.5f, 0.5f));
                 DropAt(drops, cut[0] + new Vector3(0.5f, 0.5f, 0.5f));
             }
-            if (gm.Inventory.WearSelected(Mathf.Max(1, cut.Count))) ToolBroke(held);
+            if (held == (ushort)ItemId.Chainsaw) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Chainsaw.CutWh * cut.Count;
+            else if (gm.Inventory.WearSelected(Mathf.Max(1, cut.Count))) ToolBroke(held);
             SwingTimer = 0.25f;
         }
 
@@ -626,27 +630,33 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
-            g.Hurt(Combat.WeaponDamage(held), knock);
+            g.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), knock);
             WearWeapon(held);
         }
 
         void StrikeAnimal(WildAnimal animal)
         {
             ushort held = gm.Inventory.SelectedId;
-            animal.Hurt(Combat.WeaponDamage(held));
+            animal.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev));
             WearWeapon(held);
         }
 
         void StrikeBeast(Animal a)
         {
             ushort held = gm.Inventory.SelectedId;
-            if (a.Hurt(Combat.WeaponDamage(held)) && !Dev)
+            if (a.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev)) && !Dev)
                 DropAt(new List<ItemStack> { a.Drop() }, a.transform.position + Vector3.up * 0.4f);
             WearWeapon(held);
         }
 
         void WearWeapon(ushort held)
         {
+            if (held == (ushort)ItemId.Chainsaw)
+            {
+                int s = gm.Inventory.Selected;
+                if (!Dev && gm.Inventory.Slots[s].ChargeWh >= Chainsaw.HitWh) gm.Inventory.Slots[s].ChargeWh -= Chainsaw.HitWh;
+                return;
+            }
             if (!Dev && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 ToolBroke(held);
         }

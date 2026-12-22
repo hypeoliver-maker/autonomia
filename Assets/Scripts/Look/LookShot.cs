@@ -37,6 +37,14 @@ namespace Autonomia
             day.paused = true;
             var g = gm.World.Generator;
 
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lookpart") is int part && part > 0)
+            {
+                yield return Part(System.Environment.GetCommandLineArgs()[part + 1]);
+                GameSettings.FancyLook = had; GameSettings.ShowDebug = debug; GameSettings.Save();
+                gm.ExitToTitle(); SaveSystem.Delete(info);
+                Debug.Log("[LookShot] FINISHED"); Application.Quit(0); yield break;
+            }
+
             // A shore: land here, plenty of water ahead.
             Vector3 shore = Vector3.zero, meadow = Vector3.zero; float shoreYaw = 0;
             var start = gm.Player.transform.position;
@@ -92,6 +100,39 @@ namespace Autonomia
             SaveSystem.Delete(info);
             Debug.Log("[LookShot] FINISHED");
             Application.Quit(0);
+        }
+
+        IEnumerator Part(string part)
+        {
+            weather.Set(WeatherSystem.Kind.Clear);
+            var me = gm.Player.transform.position;
+            if (part == "tools")
+            {
+                gm.Inventory.Slots[0] = ItemStack.Of(ItemId.Chainsaw, 1); gm.Inventory.Slots[0].ChargeWh = 80f;
+                gm.Inventory.Slots[1] = ItemStack.Of(ItemId.Motor, 3); gm.Inventory.Slots[2] = ItemStack.Of(ItemId.IndustrialDrill, 1); gm.Inventory.Slots[3] = ItemStack.Of(ItemId.NickelBatteryCell, 2);
+                gm.Inventory.Selected = 0;
+                yield return Shot("chainsaw", me + Vector3.up * 1.7f, 60, 8, 0.42f, 2f);
+                gm.Inventory.Selected = 2;
+                yield return Shot("drill", me + Vector3.up * 1.7f, 60, 8, 0.42f, 2f);
+                gm.Inventory.Selected = 8;
+            }
+            if (part == "walkways")
+            {
+                int n = 0;
+                foreach (var w in new System.Collections.Generic.List<Vector3Int>(gm.World.Sites.Dungeons.Walkways.Near(Mathf.FloorToInt(me.x), Mathf.FloorToInt(me.z), 3)))
+                {
+                    if (n++ == 3) break;
+                    foreach (int yawTo in new[] { 45, 225 })
+                    {
+                        var back = Quaternion.Euler(0, yawTo, 0) * Vector3.back;
+                        var eye = w + new Vector3(.5f, 4.5f, .5f);
+                        for (int k = 0; k < 14 && gm.World.GetBlock(Mathf.FloorToInt(eye.x + back.x), Mathf.FloorToInt(eye.y), Mathf.FloorToInt(eye.z + back.z)) == BlockType.Air; k++) eye += back;
+                        yield return Shot("walkway-" + n + "-" + yawTo, eye, yawTo, 16, 0.42f, 3f);
+                        if (n == 3) { GameSettings.FancyLook = false; yield return Shot("walkway-plain-" + yawTo, eye, yawTo, 16, 0.42f, 1f); GameSettings.FancyLook = true; }
+                    }
+                    Debug.Log("[LookShot] walkway " + w);
+                }
+            }
         }
 
         void LateUpdate()

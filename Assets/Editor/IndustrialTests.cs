@@ -218,20 +218,20 @@ namespace Autonomia.EditorTools
             Check(Makes(Craft(3, W, W, W, W, ItemId.GoldCoil, W, W, W, W), ItemId.DenseGoldCable, 1), "dense gold cable: 8 golden power cables around a gold coil", "recipe matches");
             Check(Makes(Craft(3, W, W, W, ItemId.GoldCoil, ItemId.IndustrialCircuit, ItemId.GoldCoil, W, W, W), ItemId.AdvancedIndustrialCircuit, 1),
                   "advanced industrial electronic circuit: an industrial circuit in golden power cable and gold coils", "recipe matches");
-            Check(Makes(Craft(3, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.MachineCasing,
+            Check(Makes(Craft(3, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.BauxiteCasing,
                       ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating, ItemId.ThinCarbonPlating), ItemId.CarbonSupportCasing, 1),
-                  "carbon machine support casing: a machine casing wrapped in thin carbon plating", "recipe matches");
+                  "carbon machine support casing: a bauxite casing wrapped in thin carbon plating", "recipe matches");
             Check(Makes(Craft(3, ItemId.GoldPlate, ItemId.DenseGoldCable, ItemId.GoldPlate, null, BlockType.IndustrialBatteryBox, null, ItemId.GoldPlate, ItemId.BauxiteCasing, ItemId.GoldPlate),
                   BlockType.AdvancedIndustrialBatteryBox, 1), "advanced industrial battery box recipe", "recipe matches");
-            Check(Makes(Craft(3, ItemId.RefinedIronPlate, ItemId.IndustrialCircuit, ItemId.RefinedIronPlate, null, BlockType.ElectricFurnace, null, ItemId.RefinedIronPlate, ItemId.BronzeCasing, ItemId.RefinedIronPlate),
+            Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, null, BlockType.ElectricFurnace, null, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.BauxitePlate),
                   BlockType.IndustrialElectricFurnace, 1), "industrial electric furnace recipe", "recipe matches");
-            Check(Makes(Craft(3, ItemId.RefinedIronPlate, ItemId.IndustrialCircuit, ItemId.RefinedIronPlate, null, BlockType.Macerator, null, ItemId.RefinedIronPlate, ItemId.BronzeCasing, ItemId.RefinedIronPlate),
+            Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, null, BlockType.Macerator, null, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.BauxitePlate),
                   BlockType.IndustrialMacerator, 1), "industrial macerator recipe", "recipe matches");
-            Check(Makes(Craft(3, ItemId.RefinedIronPlate, ItemId.IndustrialCircuit, ItemId.RefinedIronPlate, ItemId.IronGear, BlockType.Generator, ItemId.IronGear, ItemId.RefinedIronPlate, ItemId.BronzeCasing, ItemId.RefinedIronPlate),
+            Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, ItemId.BauxitePlate, BlockType.Generator, ItemId.Motor, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.BauxitePlate),
                   BlockType.GasolineGenerator, 1), "gasoline generator recipe", "recipe matches");
-            Check(Makes(Craft(3, BlockType.Planks, BlockType.Planks, BlockType.Planks, ItemId.IronPlate, BlockType.CraftingTable, ItemId.IronPlate, BlockType.Planks, BlockType.Planks, BlockType.Planks),
+            Check(Makes(Craft(3, BlockType.Planks, BlockType.Planks, BlockType.Planks, ItemId.BauxitePlate, BlockType.CraftingTable, ItemId.BauxitePlate, BlockType.Planks, BlockType.Planks, BlockType.Planks),
                   BlockType.LargeCraftingTable, 1), "4x4 crafting table recipe (made at the 3x3 table)", "recipe matches");
-            Check(Makes(Craft(3, null, ItemId.IndustrialCircuit, null, ItemId.IronGear, BlockType.CraftingTable, ItemId.IronGear, null, ItemId.MachineCasing, null),
+            Check(Makes(Craft(3, null, ItemId.IndustrialCircuit, null, ItemId.BauxitePlate, BlockType.CraftingTable, ItemId.BauxitePlate, null, ItemId.Motor, null),
                   BlockType.AutoCraftingTable, 1), "automatic crafting table recipe", "recipe matches");
             {
                 object E = ItemId.IndustrialCircuit, G = BlockType.GoldCable, S = BlockType.IndustrialSolarPanel, K = BlockType.Generator;

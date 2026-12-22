@@ -13,6 +13,7 @@ namespace Autonomia
         /// <summary>Uses left on this tool stack, or int.MaxValue if it never wears out.</summary>
         public static int UsesLeft(ItemStack held)
         {
+            if (!held.IsEmpty && held.id == (ushort)ItemId.Chainsaw) return Mathf.FloorToInt(held.ChargeWh / Chainsaw.CutWh + 0.01f);   // one log per charge
             int dur = held.IsEmpty ? 0 : ItemInfo.Durability(held.id);
             return dur <= 0 ? int.MaxValue : Mathf.Max(0, dur - held.wear);
         }

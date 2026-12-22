@@ -139,6 +139,7 @@ Shader "Autonomia/SkyGradient"
                 return c * tint * lerp(0.80, 1.05, saturate(edge.x * 0.4 + edge.y * 0.6));
             }
 
+            float _SkyDeep;
             fixed4 frag(v2f i) : SV_Target
             {
                 float t = saturate(i.up * 1.6);
@@ -178,6 +179,7 @@ Shader "Autonomia/SkyGradient"
                     c.rgb = c.rgb * (1.0 - cl.a) + cl.rgb;
                     c.rgb += (CaveHash(float3(i.pos.xy, 7.0)) - 0.5) / 255.0;
                 }
+                if (_Look > 0.5) c.rgb *= 1.0 - _SkyDeep;
                 c.rgb = CaveFogSky(c.rgb, i.rel, i.pos.xy);
                 c.a = 1;
                 return c;

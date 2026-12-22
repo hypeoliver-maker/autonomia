@@ -34,7 +34,7 @@ namespace Autonomia
     public static class DungeonPlacer
     {
         const int S = Chunk.S;
-        const uint ShipLayer = 690, FortLayer = 691, UndergroundLayer = 692;
+        const uint ShipLayer = 690, FortLayer = 691, UndergroundLayer = 692, MoreUndergroundLayer = 693;
 
         static uint Hash(uint layer, int seed, int rx, int rz) =>
             Noise.Mix(Noise.SubSeed(seed, layer) ^ Noise.Mix(unchecked((uint)rx * 0x9E3779B1u) ^ Noise.Mix(unchecked((uint)rz + 0x85EBCA6Bu))));
@@ -42,7 +42,7 @@ namespace Autonomia
         static float Unit(uint h) => (h & 0xFFFFFF) / 16777216f;
 
         /// <summary>True if this chunk is the chosen spot of its region for one of the dungeon families.</summary>
-        public static bool Pick(int seed, int cx, int cz, out DungeonPick pick)
+        public static bool Pick(int seed, int cx, int cz, out DungeonPick pick, bool more = true)
         {
             pick = default;
             int mid = WorldSettings.ChunksPerSide / 2;
@@ -55,7 +55,8 @@ namespace Autonomia
             {
                 pick = Make(StructureKind.GoblinFort, GoblinFort.Variants, h);
             }
-            else if (Spot(UndergroundLayer, seed, cx, cz, DungeonSettings.UndergroundRegion, DungeonSettings.UndergroundChance, out h))
+            else if (Spot(UndergroundLayer, seed, cx, cz, DungeonSettings.UndergroundRegion, DungeonSettings.UndergroundChance, out h) ||
+                more && Spot(MoreUndergroundLayer, seed, cx, cz, DungeonSettings.UndergroundRegion, DungeonSettings.MoreUndergroundChance, out h))
             {
                 int total = DungeonSettings.AbandonedMineWeight + DungeonSettings.GoblinMineWeight + DungeonSettings.HideoutWeight;
                 int roll = (int)(Noise.Mix(h ^ 0x27D4EB2Fu) % (uint)Mathf.Max(1, total));
@@ -120,7 +121,7 @@ namespace Autonomia
                 for (int cx = pcx - radius; cx <= pcx + radius; cx++)
                 {
                     if ((uint)cx >= WorldSettings.ChunksPerSide || (uint)cz >= WorldSettings.ChunksPerSide) continue;
-                    if (!Pick(gen.Seed, cx, cz, out var pick)) continue;
+                    if (!Pick(gen.Seed, cx, cz, out var pick, !gen.Dungeons.IsOld(cx, cz))) continue;
                     var c = new Chunk(cx, cz);
                     gen.Fill(c);
                     var bp = Blueprint(pick);

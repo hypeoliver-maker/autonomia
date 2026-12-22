@@ -138,17 +138,16 @@ namespace Autonomia
             Shapeless(1, B(BlockType.FluidPipe), 1, B(BlockType.TransportPipe), I(ItemId.CactusSubstance));
             Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
-            Shaped(2, B(BlockType.Quarry), 1, new[] { "GAG", "MDM", "CBC" },
-                'G', I(ItemId.IronGear), 'A', I(ItemId.AdvancedCircuit), 'M', I(ItemId.MachineCasing),
-                'D', I(ItemId.IndustrialDrill), 'C', I(ItemId.DenseCopperCoil), 'B', B(BlockType.BatteryBox));
+            Shaped(2, B(BlockType.Quarry), 1, new[] { "PAP", "MDM", "CBC" },
+                'P', I(ItemId.BauxitePlate), 'A', I(ItemId.IndustrialCircuit), 'M', I(ItemId.Motor),
+                'D', I(ItemId.IndustrialDrill), 'C', I(ItemId.BauxiteCasing), 'B', I(ItemId.NickelBatteryCell));
 
             // Pumps: 2 gears, a circuit, a machine casing and 2 iron plates. The fluid pump is tier 2 (Oliver: desert surface
             // oil must not give oil early): it takes an advanced circuit (like the quarry) and a waterproof pipe.
             Shaped(1, B(BlockType.ItemPump), 1, new[] { "PEP", "GMG" },
                 'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing));
-            Shaped(2, B(BlockType.FluidPump), 1, new[] { "PAP", "GMG", ".F." },
-                'P', I(ItemId.IronPlate), 'A', I(ItemId.AdvancedCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
-                'F', B(BlockType.FluidPipe));
+            Shaped(2, B(BlockType.FluidPump), 1, new[] { "PAP", "PMP", ".F." },
+                'P', I(ItemId.BauxitePlate), 'A', I(ItemId.IndustrialCircuit), 'M', I(ItemId.Motor), 'F', B(BlockType.FluidPipe));
 
             // ---- automatic rubber (Machines/RubberLine.cs, numbers in Machines/RubberSettings.cs) ----
             // PLACEHOLDER (not decided yet): the tree tap in a frame of plates and gears, on a waterproof pipe.
@@ -164,12 +163,12 @@ namespace Autonomia
             Shaped(1, B(BlockType.Beacon), 1, new[] { "G", "R", "T" }, 'G', B(BlockType.Glass), 'R', I(ItemId.Ruby), 'T', B(BlockType.Torch));
             // PLACEHOLDER (not decided yet): the pump that lays its own pipe down to an oil lake. Like the fluid pump with three
             // waterproof pipes below.
-            Shaped(2, B(BlockType.GroundPump), 1, new[] { "PAP", "GMG", "FFF" },
-                'P', I(ItemId.IronPlate), 'A', I(ItemId.AdvancedCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing),
+            Shaped(2, B(BlockType.GroundPump), 1, new[] { "PAP", "CMC", "FFF" },
+                'P', I(ItemId.BauxitePlate), 'A', I(ItemId.IndustrialCircuit), 'C', I(ItemId.BauxiteCasing), 'M', I(ItemId.Motor),
                 'F', B(BlockType.FluidPipe));
             // PLACEHOLDER (not decided yet): the refinery. It takes oil from waterproof pipes and does nothing else yet.
             Shaped(2, B(BlockType.Refinery), 1, new[] { "PTP", "AMA", "PFP" },
-                'P', I(ItemId.IronPlate), 'T', B(BlockType.FluidTank), 'A', I(ItemId.AdvancedCircuit), 'M', I(ItemId.MachineCasing),
+                'P', I(ItemId.BauxitePlate), 'T', B(BlockType.FluidTank), 'A', I(ItemId.IndustrialCircuit), 'M', I(ItemId.BauxiteCasing),
                 'F', B(BlockType.FluidPipe));
             // Relic of War (Oliver, 20 Dec 2026): 1 ruby, 3 gold plates, 2 refined iron (ingots), at the crafting table.
             Shaped(2, I(ItemId.RelicOfWar), 1, new[] { "GGG", "IRI" },
@@ -177,7 +176,7 @@ namespace Autonomia
             // PLACEHOLDER (only the relic is decided): the chunk totem, the relic in the middle of iron plates,
             // an electronic circuit on top and a machine casing below.
             Shaped(2, B(BlockType.ChunkTotem), 1, new[] { "PCP", "PRP", "PMP" },
-                'P', I(ItemId.IronPlate), 'C', I(ItemId.ElectronicCircuit), 'R', I(ItemId.RelicOfWar), 'M', I(ItemId.MachineCasing));
+                'P', I(ItemId.BauxitePlate), 'C', I(ItemId.IndustrialCircuit), 'R', I(ItemId.RelicOfWar), 'M', I(ItemId.BauxiteCasing));
 
             // ---- tier 1: power ----
             Shaped(1, B(BlockType.CopperWire), 6, new[] { "CCC" }, 'C', I(ItemId.CopperIngot));
@@ -214,34 +213,40 @@ namespace Autonomia
             Shaped(1, I(ItemId.ThinCarbonPlating), PowerSettings.ThinCarbonPlatingMade, new[] { "C", "C" }, 'C', I(ItemId.CoalDust));
             // Bronze casing: 8 bronze plates around a stick, like the machine casing.
             Shaped(1, I(ItemId.BronzeCasing), PowerSettings.BronzeCasingMade, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.BronzePlate), 'S', I(ItemId.Stick));
-            // The electronic circuit with a tin coil instead of tin wire and a refined iron plate instead of the iron plate.
-            Shaped(1, I(ItemId.IndustrialCircuit), PowerSettings.IndustrialCircuitMade, new[] { "WWW", "TPT", "WWW" },
-                'W', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.TinWireCoil), 'P', I(ItemId.RefinedIronPlate));
+            // The electronic circuit with a nickel coil instead of tin wire and a refined iron plate instead of the iron plate.
+            Shaped(2, I(ItemId.IndustrialCircuit), PowerSettings.IndustrialCircuitMade, new[] { "WWW", "TPT", "WWW" },
+                'W', B(BlockType.InsulatedCopperWire), 'T', I(ItemId.NickelWireCoil), 'P', I(ItemId.RefinedIronPlate));
             // Nickel is a tier 2 material; the original tin cell remains available to tier 1.
             Shaped(2, I(ItemId.NickelWire), 6, new[] { "NNN" }, 'N', I(ItemId.NickelIngot));
             Shaped(2, I(ItemId.NickelWireCoil), 1, new[] { "WWW", "WCW", "WWW" }, 'W', I(ItemId.NickelWire), 'C', I(ItemId.CopperIngot));
-            Shaped(2, I(ItemId.NickelBatteryCell), 1, new[] { ".W.", "RNR" }, 'W', B(BlockType.CopperWire), 'R', I(ItemId.RefinedIronPlate), 'N', I(ItemId.NickelWireCoil));
+            Shaped(2, I(ItemId.NickelBatteryCell), 1, new[] { ".W.", "RNR" }, 'W', B(BlockType.CopperWire), 'R', I(ItemId.BauxitePlate), 'N', I(ItemId.NickelWireCoil));
             Shaped(2, I(ItemId.CopperCasing), 1, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.CopperPlate), 'S', I(ItemId.Stick));
             Shaped(2, I(ItemId.CarbonFiber), 1, new[] { "TTT" }, 'T', I(ItemId.ThinCarbonPlating));
             Shaped(2, B(BlockType.IndustrialBatteryBox), 1, new[] { "PCP", "GBG", "NNN" },
-                'P', I(ItemId.BauxitePlate), 'C', I(ItemId.CopperCasing), 'G', B(BlockType.GoldCable), 'B', I(ItemId.BronzeCasing), 'N', I(ItemId.NickelBatteryCell));
-            // Industrial solar panel: 3 solar panels on top, 3 below, the bronze casing in the middle between 2 industrial circuits.
+                'P', I(ItemId.BauxitePlate), 'C', I(ItemId.CopperCasing), 'G', B(BlockType.GoldCable), 'B', I(ItemId.BauxiteCasing), 'N', I(ItemId.NickelBatteryCell));
+            // Industrial solar panel: 3 solar panels on top, 3 below, a bauxite casing in the middle between 2 industrial circuits.
             Shaped(2, B(BlockType.IndustrialSolarPanel), 1, new[] { "SSS", "EBE", "SSS" },
-                'S', B(BlockType.SolarPanel), 'E', I(ItemId.IndustrialCircuit), 'B', I(ItemId.BronzeCasing));
+                'S', B(BlockType.SolarPanel), 'E', I(ItemId.IndustrialCircuit), 'B', I(ItemId.BauxiteCasing));
             // Macerator (Oliver, 20 Dec 2026): costs 3 flint, in a row at the crafting table (was plate, industrial circuit, plate over gear, bronze casing, gear).
             Shaped(2, B(BlockType.Macerator), 1, new[] { "FFF" }, 'F', I(ItemId.Flint));
             // The ingot smasher is a powered anvil: the same pattern with an anvil underneath.
             Shaped(1, B(BlockType.IngotSmasher), 1, new[] { "PEP", "GMG", ".A." },
                 'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing), 'A', B(BlockType.Anvil));
 
+            // ---- tier 2: the motor and the chainsaw (22 Dec 2026) ----
+            // Motor (Oliver: mainly gears, refined iron and one dense copper coil). It goes into everything of tier 2 that turns.
+            Shaped(2, I(ItemId.Motor), 1, new[] { "GRG", "RCR", "GRG" }, 'G', I(ItemId.IronGear), 'R', I(ItemId.RefinedIronIngot), 'C', I(ItemId.DenseCopperCoil));
+            // Chainsaw (Oliver: a motor, a battery and bauxite): the bar in bauxite plates, the motor and the battery behind it. New ones are empty.
+            Shaped(2, I(ItemId.Chainsaw), 1, new[] { "PPP", "PMP", ".N." }, 'P', I(ItemId.BauxitePlate), 'M', I(ItemId.Motor), 'N', I(ItemId.NickelBatteryCell));
+
             // ---- tier 2: the grid monitor (Machines/GridMonitor.cs; it only reads its network) ----
             // Bauxite plate casing: 8 bauxite plates around a stick, like the bronze casing.
             Shaped(2, I(ItemId.BauxiteCasing), 1, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.BauxitePlate), 'S', I(ItemId.Stick));
             // Gold coil: 4 gold plates around a copper coil (gold is rare: 2-4 ore a vein).
             Shaped(2, I(ItemId.GoldCoil), 1, new[] { ".G.", "GCG", ".G." }, 'G', I(ItemId.GoldPlate), 'C', I(ItemId.CopperCoil));
-            // Oliver: 1 bauxite plate casing, 1 industrial electronic circuit, 1 gold coil and 6 refined iron plates.
+            // Oliver: 1 bauxite plate casing, 1 industrial electronic circuit, 1 gold coil and 6 plates (bauxite since the tier 2 pass).
             Shaped(2, B(BlockType.GridMonitor), 1, new[] { "PEP", "PMP", "PGP" },
-                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'M', I(ItemId.BauxiteCasing), 'G', I(ItemId.GoldCoil));
+                'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'M', I(ItemId.BauxiteCasing), 'G', I(ItemId.GoldCoil));
 
             // ---- tier 2: industrial (Oliver, 21 Dec 2026). The recipes for everything he did not decide are mine and easy to change. ----
             // Golden power cable: 3 gold ingots over 3 rubber make 6 (carries PowerSettings.GoldWireW, 4 x the insulated wire).
@@ -251,30 +256,30 @@ namespace Autonomia
             // Advanced industrial electronic circuit: an industrial circuit with golden power cable around it and a gold coil each side.
             Shaped(2, I(ItemId.AdvancedIndustrialCircuit), 1, new[] { "WWW", "CIC", "WWW" },
                 'W', B(BlockType.GoldCable), 'C', I(ItemId.GoldCoil), 'I', I(ItemId.IndustrialCircuit));
-            // Carbon machine support casing: a machine casing wrapped in thin carbon plating.
-            Shaped(2, I(ItemId.CarbonSupportCasing), 1, new[] { "TTT", "TMT", "TTT" }, 'T', I(ItemId.ThinCarbonPlating), 'M', I(ItemId.MachineCasing));
+            // Carbon machine support casing: a bauxite casing wrapped in thin carbon plating.
+            Shaped(2, I(ItemId.CarbonSupportCasing), 1, new[] { "TTT", "TMT", "TTT" }, 'T', I(ItemId.ThinCarbonPlating), 'M', I(ItemId.BauxiteCasing));
             // Industrial battery box (above) holds 2.5 x the battery box. The advanced one holds 33% more than that:
             // the industrial battery box under a dense gold cable, between gold plates, on a bauxite casing.
             Shaped(2, B(BlockType.AdvancedIndustrialBatteryBox), 1, new[] { "PDP", ".X.", "PCP" },
                 'P', I(ItemId.GoldPlate), 'D', I(ItemId.DenseGoldCable), 'X', B(BlockType.IndustrialBatteryBox), 'C', I(ItemId.BauxiteCasing));
             // Industrial electric furnace, gasoline generator, industrial macerator: the plain machine in the middle,
-            // refined iron plates around it, an industrial circuit above and a bronze casing below (2 x the power cost, 2 x the speed).
+            // bauxite plates around it, an industrial circuit above and a bauxite casing below (2 x the power cost, 2 x the speed).
             Shaped(2, B(BlockType.IndustrialElectricFurnace), 1, new[] { "PEP", ".X.", "PCP" },
-                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.ElectricFurnace), 'C', I(ItemId.BronzeCasing));
+                'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.ElectricFurnace), 'C', I(ItemId.BauxiteCasing));
             Shaped(2, B(BlockType.IndustrialMacerator), 1, new[] { "PEP", ".X.", "PCP" },
-                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Macerator), 'C', I(ItemId.BronzeCasing));
-            Shaped(2, B(BlockType.GasolineGenerator), 1, new[] { "PEP", "GXG", "PCP" },
-                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Generator), 'G', I(ItemId.IronGear), 'C', I(ItemId.BronzeCasing));
+                'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Macerator), 'C', I(ItemId.BauxiteCasing));
+            Shaped(2, B(BlockType.GasolineGenerator), 1, new[] { "PEP", "PXM", "PCP" },
+                'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Generator), 'M', I(ItemId.Motor), 'C', I(ItemId.BauxiteCasing));
             // Industrial Solar Panel: eight Advanced Solar Panels and eight supporting components.
             Shaped(2, B(BlockType.AdvancedIndustrialSolarPanel), 1, new[] { "SSSS", "EWEG", "KFBK", "SSSS" },
                 'S', B(BlockType.IndustrialSolarPanel), 'E', I(ItemId.IndustrialCircuit), 'W', I(ItemId.SiliconWafer), 'G', B(BlockType.GoldCable),
                 'K', B(BlockType.Generator), 'F', I(ItemId.CarbonFiber), 'B', I(ItemId.BauxitePlate));
-            // 4x4 crafting table: a crafting table in the middle of planks and iron plates. Made at the 3 x 3 table.
+            // 4x4 crafting table: a crafting table in the middle of planks and bauxite plates. Made at the 3 x 3 table.
             Shaped(2, B(BlockType.LargeCraftingTable), 1, new[] { "PPP", "ITI", "PPP" },
-                'P', B(BlockType.Planks), 'I', I(ItemId.IronPlate), 'T', B(BlockType.CraftingTable));
+                'P', B(BlockType.Planks), 'I', I(ItemId.BauxitePlate), 'T', B(BlockType.CraftingTable));
             // Automatic crafting table (3 x 3): only a copy of the crafting table for now, the automatic part is not made yet.
             Shaped(2, B(BlockType.AutoCraftingTable), 1, new[] { ".E.", "GTG", ".M." },
-                'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.IronGear), 'T', B(BlockType.CraftingTable), 'M', I(ItemId.MachineCasing));
+                'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.BauxitePlate), 'T', B(BlockType.CraftingTable), 'M', I(ItemId.Motor));
 
             // ---- farming (Oliver, 21 Dec 2026; the recipes are mine and easy to change. Numbers in Farming/FarmSettings.cs) ----
             // Hoe: two flint on a stick, made by hand like the flint axe.
@@ -282,9 +287,9 @@ namespace Autonomia
             // The automatic farming blocks, each from the materials of its own tier. Tier 1: a machine casing with a hoe below.
             Shaped(1, B(BlockType.AutoFarm), 1, new[] { "PEP", "GMG", "PHP" },
                 'P', I(ItemId.IronPlate), 'E', I(ItemId.ElectronicCircuit), 'G', I(ItemId.IronGear), 'M', I(ItemId.MachineCasing), 'H', I(ItemId.Hoe));
-            // Tier 2: the tier 1 block in refined iron and bronze, with an industrial circuit.
-            Shaped(2, B(BlockType.IndustrialAutoFarm), 1, new[] { "PEP", "GXG", "PCP" },
-                'P', I(ItemId.RefinedIronPlate), 'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.IronGear), 'X', B(BlockType.AutoFarm), 'C', I(ItemId.BronzeCasing));
+            // Tier 2: the tier 1 block in bauxite, with an industrial circuit and a motor.
+            Shaped(2, B(BlockType.IndustrialAutoFarm), 1, new[] { "PEP", "PXM", "PCP" },
+                'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'M', I(ItemId.Motor), 'X', B(BlockType.AutoFarm), 'C', I(ItemId.BauxiteCasing));
             // Tier 3: the tier 2 block in gold and carbon, with 2 Voltite.
             Shaped(3, B(BlockType.AdvancedAutoFarm), 1, new[] { "GAG", "DXD", "VCV" },
                 'G', I(ItemId.GoldPlate), 'A', I(ItemId.AdvancedIndustrialCircuit), 'D', I(ItemId.DenseGoldCable), 'X', B(BlockType.IndustrialAutoFarm),
@@ -313,11 +318,11 @@ namespace Autonomia
             Shaped(2, I(ItemId.TitaniumPlatinumPlate), 2, new[] { "GBG", "BSB", "GBG" },
                 'G', I(ItemId.GoldPlate), 'B', I(ItemId.BauxitePlate), 'S', I(ItemId.Sapphire));
             // Back slot and wrist slot items (placeholders: they can be worn but do nothing yet).
-            Shaped(2, I(ItemId.Jetpack), 1, new[] { "PGP", "PCP", "P.P" }, 'P', I(ItemId.RefinedIronPlate), 'G', B(BlockType.Generator), 'C', I(ItemId.ElectronicCircuit));
-            // Battery pack: a tier 1 battery box in an iron frame (it holds what the box holds and recharges your drill while worn).
-            Shaped(2, I(ItemId.BatteryPack), 1, new[] { "PPP", "PBP", "P.P" }, 'P', I(ItemId.IronPlate), 'B', B(BlockType.BatteryBox));
+            Shaped(2, I(ItemId.Jetpack), 1, new[] { "PGP", "PCP", "P.P" }, 'P', I(ItemId.BauxitePlate), 'G', B(BlockType.Generator), 'C', I(ItemId.IndustrialCircuit));
+            // Battery pack: a tier 1 battery box in a bauxite frame (it holds what the box holds and recharges your drill while worn).
+            Shaped(2, I(ItemId.BatteryPack), 1, new[] { "PPP", "PBP", "P.P" }, 'P', I(ItemId.BauxitePlate), 'B', B(BlockType.BatteryBox));
             Shaped(2, I(ItemId.Hoverpack), 1, new[] { "GEG", "EJE", "GEG" }, 'G', I(ItemId.GoldPlate), 'E', I(ItemId.IndustrialCircuit), 'J', I(ItemId.Jetpack));
-            Shaped(2, I(ItemId.Wristwatch), 1, new[] { ".R.", "PCP", ".R." }, 'R', I(ItemId.Rubber), 'P', I(ItemId.IronPlate), 'C', I(ItemId.ElectronicCircuit));
+            Shaped(2, I(ItemId.Wristwatch), 1, new[] { ".R.", "PCP", ".R." }, 'R', I(ItemId.Rubber), 'P', I(ItemId.GoldPlate), 'C', I(ItemId.IndustrialCircuit));
 
             // ---- smelting (clay kiln and electric furnace) ----
             // Every dust smelts into its ingot (coal dust has no ingot). Same heat as the ore; refined iron costs more.

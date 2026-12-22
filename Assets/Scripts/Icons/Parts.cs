@@ -469,6 +469,23 @@ namespace Autonomia
                     case ItemId.ElectronicCircuit: CircuitBoard(0x315e3a,0xd9a04e,0xb1dc68); break;
                     case ItemId.BasicDrill: Drill(0xa56627,0xffbd55); break;
                     case ItemId.IndustrialDrill: Drill(0x285387,0x6bbcec); break;
+                    case ItemId.Motor:
+                        Box(27,14,4,4,0x9aa3ae); Box(27,14,4,1,Glint);
+                        Box(5,7,20,18,0x3a424e); Box(6,8,18,16,0xb4652f);
+                        for (int x=7;x<24;x+=3) { Box(x,8,1,16,0x7a3f1f); Box(x+1,8,1,16,0xe29d4a); }
+                        Box(3,6,4,20,0x5b6571); Box(3,6,1,20,0xb3c3c6); Box(23,6,4,20,0x5b6571); Box(23,6,1,20,0xb3c3c6);
+                        Box(8,25,14,3,0x303443); Box(10,4,8,3,0x495158); Box(11,4,3,1,0xffbd55); break;
+                    case ItemId.Chainsaw:
+                        for (int i=0;i<7;i++) { Box(11+2*i,12-2*i,2,2,0x8d949f); Box(17+2*i,18-2*i,2,2,0x8d949f); }
+                        Face(0x4a515d, 11,14, 25,0, 31,6, 17,20);
+                        Face(0xaab2c0, 12,14, 25,1, 27,3, 14,16);
+                        Face(0x6b7482, 16,18, 29,5, 30,6, 17,19);
+                        Face(0x9a2a24, 4,18, 11,11, 20,20, 13,27);
+                        Face(0xe0552a, 5,17, 12,10, 19,17, 12,24);
+                        Face(0xff9155, 6,16, 12,10, 14,12, 8,18);
+                        Box(11,16,3,3,0x3c414c); Box(12,17,1,1,Glint);
+                        Face(0x3f4e60, 1,24, 6,19, 11,24, 6,29); Face(0x141a22, 4,24, 6,22, 8,24, 6,26);
+                        Face(0x55677c, 15,24, 21,18, 23,20, 17,26); break;
                     case ItemId.MachineCasing:
                         Face(0x5b6571,3,10,16,4,29,10,29,23,16,29,3,23);
                         Face(0xb3c3c6,3,10,16,4,29,10,16,16);

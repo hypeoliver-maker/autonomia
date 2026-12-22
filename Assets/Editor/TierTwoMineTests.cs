@@ -53,7 +53,7 @@ namespace Autonomia.EditorTools
                 int guards = 0, crates = 0, parts = 0;
                 foreach (var site in world.Sites.Dungeons.Loaded)
                 {
-                    if (site.Origin.y >= WorldGenerator.SoftStoneBottom) continue;
+                    if (site.Origin.y >= WorldGenerator.SoftStoneBottom || site.Variant == "cave walkways") continue;
                     if (entrance == default) entrance = site.Entrance;
                     Check(site.Entrance == entrance, "load order");
                     parts++;

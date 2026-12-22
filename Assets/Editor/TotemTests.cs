@@ -66,10 +66,10 @@ namespace Autonomia.EditorTools
                                                      ItemId.RefinedIronIngot, ItemId.Ruby, ItemId.RefinedIronIngot), 3);
             Check(relic != null && relic.Output == (ushort)ItemId.RelicOfWar && relic.Count == 1,
                 "Relic of War: 3 gold plates over refined iron, ruby, refined iron");
-            var totem = Autonomia.Recipes.Match(Grid(ItemId.IronPlate, ItemId.ElectronicCircuit, ItemId.IronPlate,
-                                                     ItemId.IronPlate, ItemId.RelicOfWar, ItemId.IronPlate,
-                                                     ItemId.IronPlate, ItemId.MachineCasing, ItemId.IronPlate), 3);
-            Check(totem != null && totem.Output == (ushort)BlockType.ChunkTotem, "chunk totem: the relic in iron plates, circuit on top, casing below (placeholder)");
+            var totem = Autonomia.Recipes.Match(Grid(ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate,
+                                                     ItemId.BauxitePlate, ItemId.RelicOfWar, ItemId.BauxitePlate,
+                                                     ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.BauxitePlate), 3);
+            Check(totem != null && totem.Output == (ushort)BlockType.ChunkTotem, "chunk totem: the relic in bauxite plates, circuit on top, casing below (placeholder)");
             Check(ItemInfo.Name((ushort)ItemId.RelicOfWar) == "Relic of War" && ItemInfo.Name((ushort)BlockType.ChunkTotem) == "Chunk totem",
                 $"names: {ItemInfo.Name((ushort)ItemId.RelicOfWar)}, {ItemInfo.Name((ushort)BlockType.ChunkTotem)}");
             Check(Machines.IsEntityBlock(BlockType.ChunkTotem) && TransportUI.Handles(BlockType.ChunkTotem), "the totem keeps its own data and has a screen");

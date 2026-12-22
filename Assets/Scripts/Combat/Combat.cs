@@ -26,9 +26,14 @@ namespace Autonomia
                 case ItemId.IronPickaxe: return 6;
                 case ItemId.RubyPickaxe: return 7;
                 case ItemId.QuantumDrill: return 40;
+                case ItemId.Chainsaw: return Chainsaw.Damage;
                 default: return 2;
             }
         }
+
+        /// <summary>Damage of the thing in hand as it is now: a chainsaw only bites with power in its battery.</summary>
+        public static int DamageOf(ItemStack held, bool dev = false) =>
+            held.IsEmpty ? WeaponDamage(0) : held.id == (ushort)ItemId.Chainsaw ? (dev || held.ChargeWh >= Chainsaw.HitWh ? Chainsaw.Damage : Chainsaw.EmptyDamage) : WeaponDamage(held.id);
 
         /// <summary>Ray against a box (min..max). Returns the distance along the ray, or -1.</summary>
         public static float RayBox(Vector3 origin, Vector3 dir, Vector3 min, Vector3 max)

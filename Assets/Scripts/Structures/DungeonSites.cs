@@ -18,12 +18,16 @@ namespace Autonomia
         readonly HashSet<int> chickensOut = new HashSet<int>();
 
         readonly TierTwoMines mines;
+        readonly DungeonLayout layout;
+        public readonly CaveWalkways Walkways;
         public DungeonSites(SaveData save, WorldSites sites)
         {
             data = save;
             owner = sites;
             placed = new HashSet<int>(data.dungeonSites ??= new List<int>());
             mines = new TierTwoMines(data, placed);
+            layout = new DungeonLayout(data);
+            Walkways = new CaveWalkways(data, layout);
         }
 
         /// <summary>Stamps this chunk's dungeon, if it has one. Only untouched chunks, or ones the save already knows.</summary>
@@ -31,7 +35,7 @@ namespace Autonomia
         {
             bool known = placed.Contains(key);
             if (edited && !known) return false;
-            if (!DungeonPlacer.Pick(data.seed, c.X, c.Z, out var pick)) return false;
+            if (!DungeonPlacer.Pick(data.seed, c.X, c.Z, out var pick, !layout.IsOld(c.X, c.Z))) return false;
             var bp = DungeonPlacer.Blueprint(pick);
             if (!DungeonPlacer.TryStamp(c, bp, out var site)) return false;
             owner.Guards.Register(key, site.Kind, new BoundsInt(site.Origin, bp.Size), site.Guards, true);
@@ -42,7 +46,7 @@ namespace Autonomia
         // A mine can share a column with an older surface or soft-stone site.
         internal void StampMine(Chunk c, int key)
         {
-            var site = mines.Stamp(c);
+            var site = mines.Stamp(c) ?? Walkways.Stamp(c);
             if (site == null) return;
             owner.Guards.Register(~key, site.Kind, new BoundsInt(c.X * Chunk.S, site.Origin.y - 6, c.Z * Chunk.S, Chunk.S, 16, Chunk.S), site.Guards, true);
             Register(~key, site);

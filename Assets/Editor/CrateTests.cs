@@ -173,8 +173,7 @@ namespace Autonomia.EditorTools
                     if(stack.id==(ushort)ItemId.TinPlate) total+=stack.count;
                 }
                 Check(slots==crate.Slots && compact && total==(slots.Length-5)*33 &&
-                    slots[0].wear==5 && slots[1].wear==29 && slots[2].wear==4100 &&
-                    slots[3].wear==4100 && slots[4].wear==7290 && slots[5].count==64,
+                    slots[0].wear==4100 && slots[1].wear==4100 && slots[2].wear==7290 && slots[3].wear==5 && slots[4].wear==29 && slots[5].count==64,
                     type+" full sort preserves counts, tool wear and charge");
                 var before=(ItemStack[])slots.Clone();
                 Inventory.SortCrate(crate);
