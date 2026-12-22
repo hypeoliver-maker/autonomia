@@ -309,6 +309,10 @@ namespace Autonomia
                 case BlockType.AutoFarm: return "Automatic farming block";
                 case BlockType.IndustrialAutoFarm: return "Industrial automatic farming block";
                 case BlockType.AdvancedAutoFarm: return "Tier 3 automatic farming block";
+                case BlockType.MoonDust: return "Moon dust";
+                case BlockType.MoonRock: return "Moon rock";
+                case BlockType.RocketPad: return "Launch platform";
+                case BlockType.Rocket: case BlockType.RocketHull: return "Rocket";
                 default:
                 {
                     if (Crops.IsCrop(b)) return Crops.BlockName(b);
@@ -516,6 +520,10 @@ namespace Autonomia
                 case BlockType.AutoFarm: return new Color(0.50f, 0.56f, 0.50f);
                 case BlockType.IndustrialAutoFarm: return new Color(0.66f, 0.46f, 0.22f);
                 case BlockType.AdvancedAutoFarm: return new Color(0.84f, 0.66f, 0.26f);
+                case BlockType.MoonDust: return new Color(0.50f, 0.50f, 0.52f);
+                case BlockType.MoonRock: return new Color(0.34f, 0.34f, 0.36f);
+                case BlockType.RocketPad: return new Color(0.34f, 0.35f, 0.38f);
+                case BlockType.Rocket: case BlockType.RocketHull: return new Color(0.86f, 0.87f, 0.90f);
                 default:
                     if (Crops.IsCrop(b)) return Crops.IsRipe(b) ? Crops.Colour(Crops.Kind(b)) : new Color(0.34f, 0.60f, 0.24f);
                     return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);

@@ -71,6 +71,7 @@ namespace Autonomia
             chunks.Clear();
             edits.Clear();
             kept.Clear();
+            Rockets.Clear();
             Sites = save == null ? null : new WorldSites(save);
             Seed = seed;
             Mining.Seed = seed;
@@ -225,6 +226,7 @@ namespace Autonomia
                 foreach (var kv in own)
                 {
                     c.Blocks[kv.Key] = kv.Value;
+                    if (kv.Value == (byte)BlockType.Rocket) Rockets.Add(new Vector3Int(c.X * S + kv.Key % S, kv.Key / (S * S), c.Z * S + kv.Key / S % S));
                     int y = kv.Key / (S * S);
                     if (kv.Value != (byte)BlockType.Air) { if (y > c.MaxY) c.MaxY = y; if (y < c.MinY) c.MinY = y; }
                     else if (y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);
@@ -272,6 +274,8 @@ namespace Autonomia
             if (c.Blocks[idx] == (byte)type) return true;
             var before = (BlockType)c.Blocks[idx];
             c.Blocks[idx] = (byte)type;
+            if (type == BlockType.Rocket) Rockets.Add(new Vector3Int(x, y, z));
+            else if (before == BlockType.Rocket) Rockets.Remove(new Vector3Int(x, y, z));
             BlockSet?.Invoke(x, y, z, type);   // before the knock-on changes below, so friends get them in the same order
             if (Machines.Instance != null) Machines.Instance.OnBlockChanged(x, y, z, before, type);
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnBlockChanged(x, y, z, before, type); // wakes liquid next to it
@@ -293,7 +297,21 @@ namespace Autonomia
             if (lx == S - 1) TouchNeighbour(cx + 1, cz, y, type);
             if (lz == 0) TouchNeighbour(cx, cz - 1, y, type);
             if (lz == S - 1) TouchNeighbour(cx, cz + 1, y, type);
+            Autonomia.Rockets.OnBlockChanged(this, new Vector3Int(x, y, z), before, type);
             return true;
+        }
+
+        /// <summary>The foot blocks of the rockets standing in loaded chunks (Rocket/RocketView.cs draws them).</summary>
+        public readonly HashSet<Vector3Int> Rockets = new HashSet<Vector3Int>();
+
+        /// <summary>Every placed block of this kind, loaded or not.</summary>
+        public List<Vector3Int> EditedCells(BlockType type)
+        {
+            var list = new List<Vector3Int>();
+            foreach (var chunk in edits)
+                foreach (var kv in chunk.Value)
+                    if (kv.Value == (byte)type) { int cx = chunk.Key / Side, cz = chunk.Key % Side; list.Add(new Vector3Int(cx * S + kv.Key % S, kv.Key / (S * S), cz * S + kv.Key / S % S)); }
+            return list;
         }
 
         void TouchNeighbour(int cx, int cz, int y, BlockType type)

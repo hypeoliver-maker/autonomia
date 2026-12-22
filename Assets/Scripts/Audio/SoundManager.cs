@@ -528,15 +528,18 @@ namespace Autonomia
                 case BlockType.Ice: return SfxMat.Glass;
                 case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: case BlockType.IndustrialBatteryBox: case BlockType.Macerator:
                 case BlockType.IngotSmasher: case BlockType.IndustrialSolarPanel: case BlockType.Beacon: case BlockType.BeaconLit: case BlockType.GroundPump:
-                case BlockType.PumpPipe: case BlockType.ChunkTotem: case BlockType.GridMonitor: case BlockType.Crank: return SfxMat.Metal;
+                case BlockType.PumpPipe: case BlockType.ChunkTotem: case BlockType.GridMonitor: case BlockType.Crank:
+                case BlockType.RocketPad: case BlockType.Rocket: case BlockType.RocketHull: return SfxMat.Metal;
             }
             switch (t)
             {
+                case BlockType.MoonRock:
                 case BlockType.SoftStone: return SfxMat.SoftStone;
                 case BlockType.Grass: return SfxMat.Grass;
                 case BlockType.TilledSoil:
                 case BlockType.Dirt: return SfxMat.Dirt;
                 case BlockType.Clay: return SfxMat.Clay;
+                case BlockType.MoonDust:
                 case BlockType.Sand: return SfxMat.Sand;
                 case BlockType.Snow: return SfxMat.Snow;
                 case BlockType.Glass: return SfxMat.Glass;
@@ -628,6 +631,8 @@ namespace Autonomia
         }
         public static void MachineCompleteAt(Vector3 at) => M?.PlayIdAt(SfxId.MachineComplete, at, 0.65f);
         public static void GoblinHurt(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinHurt, pos, .55f);
+        /// <summary>An alien's laser (Audio/NatureSounds.cs).</summary>
+        public static void Laser(Vector3 pos) => M?.PlayClipAt(NatureSounds.Laser(), pos, 0.55f, Random.Range(0.92f, 1.08f));
         public static void GoblinDie(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinDie, pos, .72f);
         public static void GoblinGrowl(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinGrowl, pos, 0.8f);
         /// <summary>Goblins talking by the fire: quiet, so you hear a camp before you see it.</summary>

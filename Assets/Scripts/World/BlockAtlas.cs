@@ -1043,6 +1043,7 @@ namespace Autonomia
             for (int i = 0; i < BlockInfo.Tier2Tiles; i++) painter.Paint(BlockInfo.Tier2TileStart + i, pixels);   // tier 2 ores, beacon, pump, refinery
             RubberArt.PaintInto(pixels, Size);    // liquid rubber, automatic tree tap (Machines/RubberArt.cs)
             VoltiteArt.PaintInto(pixels, Size);   // tier 3 Voltite crystal (Tier3/VoltiteArt.cs)
+            MoonArt.PaintInto(pixels, Size);      // moon ground and the launch platform (Rocket/MoonArt.cs)
             FarmArt.PaintInto(pixels, Size);      // tilled soil and the crop sheets (Farming/FarmArt.cs)
             // Four horizontal swatches for cast steel, black scale, polished face and copper.
             for (int y=0;y<Size;y++)

@@ -124,7 +124,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var me = gm.Local;
             w.Write(me.Position); w.Write(me.Yaw); w.Write(me.Pitch);
-            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0)));
+            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0) | RocketRide.State << 4));
             w.Write((byte)Mathf.Clamp(me.Health, 0, 255));
             w.Write((byte)Mathf.Clamp(me.Hunger, 0, 255));
             w.Write((byte)gm.Local.Inventory.Selected);
@@ -267,6 +267,7 @@ namespace Autonomia
                 if (!avatars.TryGetValue(key, out var a) || a == null) avatars[key] = a = RemoteAvatar.Create(name, id);
                 a.Set(pos, yaw, pitch, (flags & 1) != 0, (flags & 4) != 0);
                 a.Equip = worn;
+                a.Ride = (byte)(flags >> 4 & 3);
             }
             List<ulong> gone = null;
             foreach (var k in avatars.Keys) if (!seenThisPose.Contains(k)) (gone ??= new List<ulong>()).Add(k);

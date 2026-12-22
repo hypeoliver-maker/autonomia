@@ -176,6 +176,11 @@ namespace Autonomia
         AutoFarm = 154,          // "Automatic farming block": harvests and replants the field around it (Farming/FarmMachine.cs)
         IndustrialAutoFarm = 155,
         AdvancedAutoFarm = 156,
+        // The moon and the rocket (Oliver, 22 Dec 2026; World/Moon.cs, Assets/Scripts/Rocket/).
+        MoonDust = 157, MoonRock = 158,
+        RocketPad = 159,         // launch platform: 3 x 3 of them under a rocket
+        Rocket = 160,            // the foot of a standing rocket, with four RocketHull blocks on it (Rocket/Rockets.cs)
+        RocketHull = 161,
     }
 
     public static class BlockInfo
@@ -220,7 +225,9 @@ namespace Autonomia
         /// </summary>
         public const int FarmTileStart = ExtractorTile + 1, SoilTile = FarmTileStart, CropTileStart = FarmTileStart + 2,
                          AutoFarmTileStart = CropTileStart + Crops.Kinds;
-        public const int TileCount = AutoFarmTileStart + 9;
+        /// <summary>Moon dust, moon rock, launch platform top and side (Rocket/MoonArt.cs).</summary>
+        public const int MoonTileStart = AutoFarmTileStart + 9;
+        public const int TileCount = MoonTileStart + 4;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -356,6 +363,10 @@ namespace Autonomia
                 case BlockType.TilledSoil: return face == 0 ? SoilTile : face == 1 ? 2 : SoilTile + 1;
                 case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm:
                     return face == 1 ? MachinePanels.Face(0, 1) : AutoFarmTileStart + 3 * (type - BlockType.AutoFarm) + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                case BlockType.MoonDust: return MoonTileStart;
+                case BlockType.MoonRock: return MoonTileStart + 1;
+                case BlockType.RocketPad: return face < 2 ? MoonTileStart + 2 : MoonTileStart + 3;
+                case BlockType.Rocket: case BlockType.RocketHull: return MoonTileStart + 3;   // never drawn: the model is Rocket/RocketView.cs
                 default:
                     if (Crops.IsCrop(type)) return CropTileStart + (int)Crops.Kind(type);
                     return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
@@ -372,7 +383,7 @@ namespace Autonomia
         public static bool IsPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.FluidPipe;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone (or a stick), walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || type == BlockType.StonePebble;

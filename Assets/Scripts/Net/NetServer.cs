@@ -132,7 +132,8 @@ namespace Autonomia
             var s = d.players.Find(x => x.id == p.Id);
             if (s == null) d.players.Add(s = new PlayerSave { id = p.Id });
             s.name = p.Name;
-            s.x = p.Position.x; s.y = p.Position.y; s.z = p.Position.z; s.yaw = p.Yaw;
+            var at = p.FlightTo ?? p.Position;
+            s.x = at.x; s.y = at.y; s.z = at.z; s.yaw = p.Yaw;
             s.health = p.Health; s.hunger = p.Hunger; s.dev = p.DevMode;
             s.selected = p.Inventory.Selected;
             s.items = (ItemStack[])p.Inventory.Slots.Clone();
@@ -200,6 +201,8 @@ namespace Autonomia
             p.Thrusting = (flags & 8) != 0;
             p.DevMode = (flags & 2) != 0;
             p.Dead = (flags & 4) != 0;
+            p.Ride = (byte)(flags >> 4 & 3);
+            if (p.Dead) p.FlightTo = null;
             p.Health = r.ReadByte();
             p.Hunger = r.ReadByte();
             p.Inventory.Selected = Mathf.Clamp(r.ReadByte(), 0, Inventory.HotbarSize - 1);
@@ -374,7 +377,7 @@ namespace Autonomia
             if ((lookTimer -= dt) <= 0f) { lookTimer = 0.25f; SendLooks(); }
 
             foreach (var kv in avatars)
-                if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
+                if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) { kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead); kv.Value.Ride = p.Ride; }
         }
 
         /// <summary>The host's clock, sent with everything that moves so a friend's game can draw it smoothly (Interp).</summary>
@@ -733,7 +736,7 @@ namespace Autonomia
         /// </summary>
         public bool HitPlayer(PlayerState p, int points, Vector3 from, float push)
         {
-            if (!p.Welcomed || p.Dead || p.DevMode || points <= 0 || p.Health <= 0) return false;
+            if (!p.Welcomed || p.Dead || p.DevMode || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
             points = Armor.Reduce(points, p.Equip);   // their worn armor; the friend's game gets the reduced hit
@@ -802,7 +805,7 @@ namespace Autonomia
         {
             w.Write(key); w.Write(name ?? ""); w.Write(id ?? "");
             w.Write(p.Position); w.Write(p.Yaw); w.Write(p.Pitch);
-            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0)));
+            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0) | p.Ride << 4));
             foreach (var worn in Armor.Ids(p.Equip)) w.Write(worn);   // what they wear: every game shows it on the character screen
         }
 

@@ -77,6 +77,7 @@ namespace Autonomia
                 case BlockType.TilledSoil:
                 case BlockType.Sand:
                 case BlockType.Clay:
+                case BlockType.MoonDust:
                 case BlockType.Snow: return 0.75f;
                 case BlockType.Planks:
                 case BlockType.CraftingTable:
@@ -85,6 +86,7 @@ namespace Autonomia
                 case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: return 2f;
                 case BlockType.ClayKiln: return 1.5f;
                 case BlockType.RuinBrick:
+                case BlockType.MoonRock: case BlockType.Rocket: case BlockType.RocketHull:
                 case BlockType.SoftStone: return 1.5f;
                 case BlockType.Marble: case BlockType.PolishedMarble: case BlockType.MarbleBricks:
                 case BlockType.MarblePillar: case BlockType.ChiseledMarble: return 2f;
@@ -182,6 +184,7 @@ namespace Autonomia
             {
                 case BlockType.Air:
                 case BlockType.Water:
+                case BlockType.Rocket: case BlockType.RocketHull:   // the whole rocket drops as one (Rocket/Rockets.cs)
                 case BlockType.Lava: return;
                 case BlockType.TilledSoil:
                 case BlockType.Grass: drops.Add(ItemStack.Of(BlockType.Dirt)); return;

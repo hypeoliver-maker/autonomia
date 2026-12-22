@@ -35,7 +35,7 @@ namespace Autonomia
             var seen = new HashSet<ushort>();
             foreach (BlockType b in Enum.GetValues(typeof(BlockType)))
             {
-                if (b == BlockType.Air || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
+                if (b == BlockType.Air || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
                 if (seen.Add((ushort)b)) all.Add((ushort)b);
             }
             foreach (ItemId i in Enum.GetValues(typeof(ItemId)))
@@ -71,6 +71,7 @@ namespace Autonomia
                 case BlockType.Anvil: case BlockType.Quarry: case BlockType.SolarPanel: case BlockType.BatteryBox: case BlockType.Grinder: case BlockType.ItemPump:
                 case BlockType.FluidPipe: case BlockType.FluidPump: case BlockType.FluidTank:
                 case BlockType.AutoTreeTap:   // the extractor is a power block
+                case BlockType.RocketPad: case BlockType.Rocket:
                 case BlockType.Refinery: case BlockType.Crank: case BlockType.Beacon: case BlockType.BeaconLit:
                 case BlockType.CopperWire: case BlockType.InsulatedCopperWire: case BlockType.TransportPipe:
                 case BlockType.CraftingTable: case BlockType.Torch: case BlockType.Lantern:

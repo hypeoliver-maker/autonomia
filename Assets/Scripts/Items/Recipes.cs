@@ -281,6 +281,13 @@ namespace Autonomia
             Shaped(2, B(BlockType.AutoCraftingTable), 1, new[] { ".E.", "GTG", ".M." },
                 'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.BauxitePlate), 'T', B(BlockType.CraftingTable), 'M', I(ItemId.Motor));
 
+            // ---- the rocket (Oliver, 22 Dec 2026; late tier 2, no tier 3 parts. The recipes are mine and easy to change) ----
+            Shaped(2, B(BlockType.RocketPad), 9, new[] { "BRB", "RCR", "BRB" }, 'B', I(ItemId.BauxitePlate), 'R', I(ItemId.RefinedIronPlate), 'C', I(ItemId.BauxiteCasing));
+            // Rocket: bauxite casings and carbon support casings round the circuit, the battery and two fuel tanks, on two motors.
+            Shaped(2, B(BlockType.Rocket), 1, new[] { "CKKC", "CAFC", "CNFC", "PMMP" },
+                'C', I(ItemId.BauxiteCasing), 'K', I(ItemId.CarbonSupportCasing), 'A', I(ItemId.AdvancedIndustrialCircuit), 'F', B(BlockType.FluidTank),
+                'N', I(ItemId.NickelBatteryCell), 'P', I(ItemId.BauxitePlate), 'M', I(ItemId.Motor));
+
             // ---- farming (Oliver, 21 Dec 2026; the recipes are mine and easy to change. Numbers in Farming/FarmSettings.cs) ----
             // Hoe: two flint on a stick, made by hand like the flint axe.
             Shaped(0, I(ItemId.Hoe), 1, new[] { "FF", ".S" }, 'F', I(ItemId.Flint), 'S', I(ItemId.Stick));

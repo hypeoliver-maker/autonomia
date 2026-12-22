@@ -166,7 +166,8 @@ namespace Autonomia
             var n = gen.Sample(Mathf.Clamp(x - step, 0, S), Mathf.Clamp(z + step, 0, S));   // the north-west neighbour lights the relief
             float relief = Mathf.Clamp((c.Ground - n.Ground) * 0.035f, -0.2f, 0.2f);
             Color col;
-            if (c.Water >= 0)
+            if (Moon.Contains(x, z)) col = new Color(0.42f, 0.42f, 0.44f);
+            else if (c.Water >= 0)
             {
                 col = Color.Lerp(Shallow, Deep, Mathf.Clamp01((c.Water - c.Ground) / 7f));
                 if (c.Biome == Biome.Snow) col = Color.Lerp(col, new Color(0.80f, 0.90f, 0.97f), 0.75f);   // frozen over
@@ -291,6 +292,7 @@ namespace Autonomia
         void GoHome()
         {
             if (!hasHome || gm.Dead) return;
+            if (RocketRide.Riding || Moon.Contains(gm.Player.transform.position) != Moon.Contains(home)) { gm.ShowToast(RocketRide.Riding ? "Get out of the rocket first" : "Too far: only the rocket goes between the moon and the Earth"); return; }
             int x = Mathf.FloorToInt(home.x), z = Mathf.FloorToInt(home.z);
             int y = Mathf.Clamp(Mathf.FloorToInt(home.y), 1, WorldSettings.Height - 4);
             int top = WorldSettings.Height - 3;

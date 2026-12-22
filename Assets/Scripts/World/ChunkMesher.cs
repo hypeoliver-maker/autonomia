@@ -593,6 +593,7 @@ namespace Autonomia
                     {
                         var type = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
                         if (type == BlockType.Air) continue;
+                        if (Rockets.IsRocket(type)) continue;   // the model is Rocket/RocketView.cs
                         if (type == BlockType.Anvil) { AddAnvil(x,y,z,tileW,pad); continue; }
                         if (type == BlockType.LooseStick) { AddLooseStick(x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsPebble(type)) { AddPebble(type, x, y, z, tileW, pad); continue; }

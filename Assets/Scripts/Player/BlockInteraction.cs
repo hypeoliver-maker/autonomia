@@ -159,6 +159,13 @@ namespace Autonomia
                             var eater = AnimalFarm.Living().Find(x => x.NetId == cell.x);
                             if (cell.x > 0 && eater != null && Vector3.Distance(p.Eye, eater.Body.position) <= FeedReach + 2.5f) FeedAnimal(eater);
                             break;
+                        case ActKind.RocketLaunch:
+                            if (Rockets.Launch(world, cell, before, out var why)) p.FlightTo = Rockets.Beside(world, before);
+                            else gm.ShowToast(why);
+                            break;
+                        case ActKind.RocketLanded:
+                            p.FlightTo = null;
+                            break;
                         case ActKind.UseAir:
                             UseItemInAir();
                             break;
@@ -205,7 +212,7 @@ namespace Autonomia
             hitCooldown -= Time.deltaTime;
             messageCooldown -= Time.deltaTime;
 
-            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen;
+            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding;
             var world = VoxelWorld.Instance;
             if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); HideModeHighlights(); ResetBreak(); return; }
 
@@ -256,6 +263,9 @@ namespace Autonomia
             }
             if (Input.GetMouseButton(0)) HoldBreak(world, cell);
             else ResetBreak();
+
+            // A rocket: get in. Your own game does that, the host only hears about the launch (Rocket/RocketRide.cs).
+            if (Input.GetMouseButtonDown(1) && !player.Crouching && Rockets.IsRocket(world.GetBlock(cell.x, cell.y, cell.z))) { pebbleClick = true; RocketRide.Instance.Board(world, cell); return; }
 
             // Crouched (Left Ctrl) with a block in hand: no using, no screen, just place it (e.g. against a kiln).
             bool crouchPlace = player.Crouching && gm.Inventory.SelectedBlock != BlockType.Air;
@@ -977,6 +987,7 @@ namespace Autonomia
         internal bool TestUse(Vector3Int cell, Vector3Int before) => Use(VoxelWorld.Instance, cell, before);
 
         /// <summary>Tests (Tier3/Tier3GameTest.cs): one frame of holding the left button on 'cell' (true once it is broken).</summary>
+        internal void TestPlace(Vector3Int hit, Vector3Int at) => Place(VoxelWorld.Instance, hit, at, true);
         internal bool TestHoldBreak(Vector3Int cell)
         {
             var world = VoxelWorld.Instance;
@@ -1050,6 +1061,18 @@ namespace Autonomia
             var existing = world.GetBlock(at.x, at.y, at.z);
             if (existing != BlockType.Air && existing != BlockType.Water && !BlockInfo.IsPebble(existing)) return;
             if (BlockInfo.IsSolid(type) && OverlapsPlayer(at)) return;
+            if (type == BlockType.Rocket)
+            {
+                if (!firstClick) return;
+                string no = Rockets.CannotStand(world, at);
+                if (no != null) { Message(no); return; }
+                for (int y = 1; y < Rockets.Tall; y++) if (OverlapsPlayer(at + Vector3Int.up * y)) return;
+                Rockets.Put(world, at);
+                Sfx.Place(type, at + new Vector3(0.5f, 0.5f, 0.5f));
+                if (!Dev) gm.Inventory.TakeSelected();
+                cooldown = PlaceRepeat; SwingTimer = 0.25f;
+                return;
+            }
             if (BlockInfo.IsSapling(type))
             {
                 var ground = world.GetBlock(at.x, at.y - 1, at.z);

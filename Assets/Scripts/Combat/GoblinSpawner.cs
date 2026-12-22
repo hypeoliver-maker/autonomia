@@ -85,14 +85,17 @@ namespace Autonomia
                     !world.IsStreamed(Mathf.FloorToInt(p.x) / Chunk.S, Mathf.FloorToInt(p.z) / Chunk.S)) Destroy(g.gameObject);
             }
             surface.Clear();
+            WorldPlayer? onMoon = null;
             foreach (var who in everyone)
             {
                 if (who.Ignored) continue;
                 Vector3 p = who.Feet;
+                if (Moon.Contains(p)) { if (who.Remote == null ? !RocketRide.Riding : who.Remote.Ride == 0) onMoon = who; continue; }
                 if (world.Sites?.Encounter(p) == true) continue;
                 if (p.y < world.Generator.Height(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z)) - 6) SpawnCamps(world, p, everyone);
                 else surface.Add(who);
             }
+            Aliens(world, everyone, onMoon);
             if (surface.Count == 0 || PartyOut()) return;
             if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
             if (partyWait <= 0f) partyWait = Between(FirstMin, FirstMax);
@@ -109,8 +112,31 @@ namespace Autonomia
 
         static bool PartyOut()
         {
-            foreach (var b in GoblinBand.All) if (b.Roams && b.Peak >= 2 && b.Members.Count > 0) return true;
+            foreach (var b in GoblinBand.All) if (b.Roams && b.Peak >= 2 && b.Members.Count > 0 && !b.Members[0].Alien) return true;
             return false;
+        }
+
+        // ---- the moon ------------------------------------------------------------------------------------------
+
+        const float AlienFirst = 35f, AlienNextMin = 70f, AlienNextMax = 150f;
+        const int MaxAliens = 5;
+        float alienWait = AlienFirst;
+        /// <summary>For tests: seconds until the next aliens may turn up.</summary>
+        internal float AlienWait { get => alienWait; set => alienWait = value; }
+
+        /// <summary>Someone walks on the moon: now and then one to three aliens come over the hills, sword or laser.</summary>
+        void Aliens(VoxelWorld world, List<WorldPlayer> everyone, WorldPlayer? who)
+        {
+            if (who == null) { alienWait = Mathf.Max(alienWait, AlienFirst); return; }
+            alienWait -= CheckInterval;
+            if (alienWait > 0f) return;
+            int here = 0;
+            foreach (var g in Goblin.All) if (g != null && g.Alien) here++;
+            if (here >= MaxAliens) return;
+            int size = rng.Next(1, 4);
+            var kinds = new List<GoblinKind>();
+            for (int i = 0; i < size; i++) kinds.Add((i & 1) == 0 == rng.NextDouble() < 0.6 ? GoblinKind.Warrior : GoblinKind.Crossbowman);
+            alienWait = SpawnParty(world, everyone, who.Value, kinds) != null ? Between(AlienNextMin, AlienNextMax) : CheckInterval;
         }
 
         // ---- who ----------------------------------------------------------------------------------------------
@@ -140,7 +166,7 @@ namespace Autonomia
         // ---- search parties ------------------------------------------------------------------------------------
 
         /// <summary>A party somewhere round this player, out of sight. Null if no good place turned up this time.</summary>
-        internal GoblinBand SpawnParty(VoxelWorld world, List<WorldPlayer> everyone, WorldPlayer who)
+        internal GoblinBand SpawnParty(VoxelWorld world, List<WorldPlayer> everyone, WorldPlayer who, List<GoblinKind> kinds = null)
         {
             for (int attempt = 0; attempt < 14; attempt++)
             {
@@ -153,7 +179,7 @@ namespace Autonomia
                 bool seen = false;
                 foreach (var p in everyone) seen |= InView(world, p, at + Vector3.up * 1.4f);
                 if (seen) continue;
-                var band = PlaceParty(world, at, Compose(rng, rng.Next(2, 6), true));
+                var band = PlaceParty(world, at, kinds ?? Compose(rng, rng.Next(2, 6), true));
                 if (band != null) return band;
             }
             return null;

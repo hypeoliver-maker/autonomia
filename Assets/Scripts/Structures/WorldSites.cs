@@ -91,6 +91,7 @@ namespace Autonomia
         // Only use untouched generated terrain. Player edits are always applied afterwards.
         public void Stamp(Chunk c, int key, bool edited)
         {
+            if (Moon.Contains(c.X * Chunk.S, c.Z * Chunk.S)) return;
             StampOriginal(c, key, edited);
             Dungeons.StampMine(c, key);
         }

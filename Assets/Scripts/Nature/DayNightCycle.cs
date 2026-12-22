@@ -200,7 +200,7 @@ namespace Autonomia
 
             domeMat.SetColor("_Horizon", hor);
             domeMat.SetColor("_Zenith", zen);
-            Shader.SetGlobalFloat("_NightDim", Night);
+            Shader.SetGlobalFloat("_NightDim", moonWorld && !fancy ? 0.62f : Night);
 
             // The far terrain fades into the horizon colour, so it blends into the sky.
             RenderSettings.fogColor = hor;

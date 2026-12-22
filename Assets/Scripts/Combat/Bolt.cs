@@ -43,8 +43,26 @@ namespace Autonomia
         Interp path;
         double endAt = -1;
 
+        static Mesh beam;
+        static Material beamMaterial;
+
         static Bolt Make(Vector3 from, Vector3 velocity)
         {
+            if (Moon.Contains(from))
+            {
+                // On the moon only the aliens shoot: a glowing streak that flies straight.
+                if (beam == null)
+                {
+                    var l = new BoxMesh();
+                    l.Add(new Vector3(-0.045f, -0.045f, -0.55f), new Vector3(0.045f, 0.045f, 0.45f), Color.white, false);
+                    beam = l.ToMesh("Laser");
+                    beamMaterial = new Material(Resources.Load<Shader>("Glow")) { color = new Color(0.45f, 1f, 0.95f) };
+                }
+                var b = Make(from, velocity, beam, "Laser");
+                b.GetComponent<MeshRenderer>().sharedMaterial = beamMaterial;
+                b.gravity = 0f;
+                return b;
+            }
             if (mesh == null)
             {
                 var b = new BoxMesh();
@@ -162,7 +180,7 @@ namespace Autonomia
                 if (BlockInfo.IsSolid(world.GetBlock(Mathf.FloorToInt(q.x), Mathf.FloorToInt(q.y), Mathf.FloorToInt(q.z))))
                 {
                     transform.position = q;
-                    if (Rock) { Destroy(gameObject); return; }   // a rock breaks where it lands
+                    if (Rock || gravity == 0f) { Destroy(gameObject); return; }   // a rock breaks where it lands
                     stuck = true;
                     velocity = velocity.normalized * 0.001f;   // still points the way it flew
                     life = Mathf.Min(life, 3f);

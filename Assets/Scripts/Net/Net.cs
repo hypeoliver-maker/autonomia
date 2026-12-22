@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)(7787 + MultiplayerTest.Slot) : (ushort)7777;
-        public const string Version = "mp25";  // host and client must match (change when the protocol changes). mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
+        public const string Version = "mp26";  // host and client must match (change when the protocol changes). mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -81,7 +81,7 @@ namespace Autonomia
         public const string Levels = "s.levels";   // how high flowing liquid stands, in the chunks near you
     }
 
-    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7, FeedMob = 8 }
+    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7, FeedMob = 8, RocketLaunch = 9, RocketLanded = 10 }
 
     /// <summary>Something that happened to a goblin or chicken (s.mobev): sounds, flashes and effects on joined games.</summary>
     public enum MobEv : byte { Hurt = 1, Died = 2, Blast = 3 }

@@ -24,7 +24,7 @@ namespace Autonomia
         /// <summary>Takes damage in half-hearts. Ignored while dev mode (creative) is on. armored: the worn armor takes its share off first (falls, lava; hunger does not use it).</summary>
         public void Damage(int points, bool armored = false)
         {
-            if (IsDead || points <= 0) return;
+            if (IsDead || points <= 0 || RocketRide.Flying && Controller != null) return;   // nothing gets at you in the air
             if (Controller != null && Controller.DevMode) return;
             if (armored) points = Armor.Reduce(points, Worn);
             Current = Mathf.Max(0, Current - points);
@@ -42,7 +42,7 @@ namespace Autonomia
         /// </summary>
         public bool Hit(int points, Vector3 from, float push, bool force = false)
         {
-            if (IsDead || points <= 0) return false;
+            if (IsDead || points <= 0 || RocketRide.Flying) return false;
             if (Controller != null && Controller.DevMode) return false;
             if (!force && Time.time - LastHurtTime < 0.5f) return false;   // force: a joined game applying the host's hit (the host kept the half second)
             LastHurtTime = Time.time;

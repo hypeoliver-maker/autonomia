@@ -136,6 +136,8 @@ namespace Autonomia
             gameObject.AddComponent<LightSystem>();   // torches, lanterns, helmet lamp (Assets/Scripts/Lighting/)
             gameObject.AddComponent<WeatherSystem>(); // rain, dry thunderstorm, fog (Assets/Scripts/Weather/)
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
+            gameObject.AddComponent<RocketRide>();    // the rocket to the moon (Assets/Scripts/Rocket/)
+            gameObject.AddComponent<RocketView>();
             gameObject.AddComponent<MapSystem>();     // minimap, M map, waypoints, home (Assets/Scripts/Map/)
             gameObject.AddComponent<SoundManager>();  // footsteps, mining, pickups, machine hum (Assets/Scripts/Audio/)
             gameObject.AddComponent<NetSession>();    // multiplayer: host a world or join a friend (Assets/Scripts/Net/)
@@ -444,6 +446,7 @@ namespace Autonomia
             Local.Hunger = Player.Hunger.Current;
             Local.Drill = DrillModes.Current;
             Local.Dead = Dead;
+            Local.Ride = RocketRide.State;
             Local.Thrusting = Player.Thrusting;
             if (Net.IsAuthority && InGame) Packs.Tick(Local, Time.deltaTime);   // a joined game's host does this for it
             if (Net.IsAuthority && (!Paused || Net.Online)) SharedClock.Seconds += Time.deltaTime;   // a paused host keeps the world going for friends

@@ -15,6 +15,7 @@ namespace Autonomia
         public static float Outdoors { get; private set; } = 1f;
         /// <summary>Set on the moon: black sky with the Earth, no clouds or sunset.</summary>
         public static bool MoonSky;
+        internal static bool TestMoon;
 
         Light sun;
         Camera cam;
@@ -82,6 +83,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             bool fancy = GameSettings.FancyLook, inGame = gm != null && gm.InGame;
             if (!applied || fancy != wasFancy) Switch(fancy);
+            MoonSky = TestMoon || inGame && Moon.Contains(cam.transform.position);
 
             double now = inGame ? SharedClock.Seconds : Time.timeAsDouble;
             Wind.Tick(now, weather != null ? weather.Current : WeatherSystem.Kind.Clear, Time.deltaTime);
@@ -98,7 +100,7 @@ namespace Autonomia
             low = low * low * (3f - 2f * low) * (1f - grey);
             var light = Color.Lerp(new Color(1f, 0.90f, 0.70f), new Color(1f, 0.58f, 0.28f), low);
             float strength = up * (1f - 0.85f * grey);
-            if (MoonSky) { light = new Color(0.72f, 0.78f, 0.90f); strength = 0.30f; }
+            if (MoonSky) { light = new Color(0.80f, 0.80f, 0.85f); strength = 0.30f; }
             Shader.SetGlobalVector("_SunLight", new Vector4(light.r, light.g, light.b, strength));
             var glow = Color.Lerp(new Color(1f, 0.62f, 0.30f), new Color(0.98f, 0.36f, 0.22f), Mathf.InverseLerp(0.12f, -0.12f, to.y));
             Shader.SetGlobalVector("_SkyGlow", new Vector4(glow.r, glow.g, glow.b, MoonSky ? 0f : low));

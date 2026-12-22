@@ -66,6 +66,13 @@ namespace Autonomia
         public ushort[] Equip = new ushort[Armor.SlotCount];
         public string DisplayName => playerName;
 
+        public static readonly System.Collections.Generic.List<RemoteAvatar> All = new System.Collections.Generic.List<RemoteAvatar>();
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+        /// <summary>0 on foot, 1 sitting in a standing rocket, 2 flying: then they are inside it, and in the air this carries the model.</summary>
+        public byte Ride;
+        GameObject ship;
+
         public void Set(Vector3 position, float yaw, float lookPitch, bool crouch, bool isDead)
         {
             target = position;
@@ -79,7 +86,16 @@ namespace Autonomia
         void Update()
         {
             float k = 1f - Mathf.Exp(-Time.deltaTime * 14f);
+            if ((target - transform.position).sqrMagnitude > 60f * 60f) transform.position = target;   // gone somewhere else (a rocket, home): no gliding through the world
             transform.position = Vector3.Lerp(transform.position, target, k);
+            foreach (Transform part in transform) if (ship == null || part != ship.transform) { if (part.gameObject.activeSelf != (Ride == 0)) part.gameObject.SetActive(Ride == 0); }
+            if (Ride == 2)
+            {
+                if (ship == null) { ship = RocketView.Build("Rocket"); ship.transform.SetParent(transform, false); }
+                ship.transform.rotation = Quaternion.identity;
+                RocketView.Burn(ship, 0.9f);
+            }
+            else if (ship != null) { Destroy(ship); ship = null; }
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, targetYaw, 0f), k);
             transform.localScale = new Vector3(1f, dead ? 0.15f : crouching ? 0.85f : 1f, 1f);
             if (head != null) head.localRotation = Quaternion.Euler(Mathf.Clamp(pitch, -60f, 60f), 0f, 0f);
@@ -104,7 +120,8 @@ namespace Autonomia
 
         void OnDestroy()
         {
-            foreach (var mf in GetComponentsInChildren<MeshFilter>()) if (mf.sharedMesh != null) Destroy(mf.sharedMesh);
+            if (ship != null) ship.transform.SetParent(null); if (ship != null) Destroy(ship);   // its mesh is shared by all rockets
+            foreach (var mf in GetComponentsInChildren<MeshFilter>(true)) if (mf.sharedMesh != null) Destroy(mf.sharedMesh);
         }
     }
 }

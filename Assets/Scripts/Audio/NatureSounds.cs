@@ -105,6 +105,45 @@ namespace Autonomia
             return Clip("StoneFall" + variant, d, 1, 0.60f);
         }
 
+        static AudioClip rocket, laser;
+
+        /// <summary>The rocket engine: a deep, rough roar with a hiss on top. Loops without a seam.</summary>
+        public static AudioClip RocketLoop()
+        {
+            if (rocket != null) return rocket;
+            int n = Rate * 4, fade = Rate / 2;
+            var rng = new System.Random(1300);
+            var full = new float[n + fade];
+            Low a = default, b = default, c = default, h = default;
+            for (int i = 0; i < full.Length; i++)
+            {
+                float t = i / (float)Rate, w = (float)rng.NextDouble() * 2f - 1f;
+                float crackle = 0.72f + 0.28f * Mathf.Sin(t * 71f + 2f * Mathf.Sin(t * 13f));
+                full[i] = (b.Run(a.Run(w, 140f), 220f) * 7f + c.Run(w, 700f) * 0.9f) * crackle + (w - h.Run(w, 3500f)) * 0.08f;
+            }
+            var d = new float[n];
+            for (int i = 0; i < n; i++) d[i] = i < fade ? full[i] * Mathf.Sqrt(i / (float)fade) + full[n + i] * Mathf.Sqrt(1f - i / (float)fade) : full[i];
+            return rocket = Clip("RocketLoop", d, 1, 0.85f);
+        }
+
+        /// <summary>A laser: a short falling chirp with a little fizz.</summary>
+        public static AudioClip Laser()
+        {
+            if (laser != null) return laser;
+            int n = (int)(Rate * 0.24f);
+            var rng = new System.Random(1310);
+            var d = new float[n];
+            float phase = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)Rate;
+                phase += (380f + 1900f * Mathf.Exp(-t * 17f)) / Rate;
+                float s = Mathf.Sin(phase * 2f * Mathf.PI);
+                d[i] = (s * 0.7f + 0.25f * Mathf.Sin(phase * 4.02f * Mathf.PI) + 0.10f * ((float)rng.NextDouble() * 2f - 1f)) * Mathf.Clamp01(t / 0.004f) * Mathf.Exp(-t * 13f) * Mathf.Clamp01((n - i) / 300f);
+            }
+            return laser = Clip("Laser", d, 1, 0.5f);
+        }
+
         /// <summary>Seamless stereo wind. rustle: the thin, high sound of grass and leaves instead of the deep rush of air.</summary>
         public static AudioClip WindLoop(bool rustle)
         {

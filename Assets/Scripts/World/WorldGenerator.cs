@@ -253,6 +253,7 @@ namespace Autonomia
         /// <summary>Everything about one column: ground height and water.</summary>
         public Column Sample(int x, int z)
         {
+            if (Moon.Contains(x, z)) return new Column { Ground = Moon.Height(Seed, x, z), Water = -1, Biome = Biome.Stonelands };
             int ground = Round(LandHeight(x, z, out var mix, out float rise));
             var col = new Column { Ground = ground, Water = ground < WaterLevel ? WaterLevel : -1, Biome = mix.Main, Raised = rise >= 0.5f ? Round(rise) : 0 };
 
@@ -386,6 +387,7 @@ namespace Autonomia
 
         public void Fill(Chunk c)
         {
+            if (Moon.Contains(c.X * Chunk.S, c.Z * Chunk.S)) { Moon.Fill(c, Seed); return; }
             const int S = Chunk.S;
             const int G = S + 2; // one extra column on each side, for slopes
             var cols = new Column[G * G];
@@ -565,6 +567,7 @@ namespace Autonomia
         /// </summary>
         public void StoneLayers(int x, int z, out int hardTop, out int softBottom)
         {
+            if (Moon.Contains(x, z)) { hardTop = softBottom = 0; return; }
             hardTop = HardStoneTop + Round(8f * Noise.Fbm(x / 70f, z / 70f, strataHardSeed, 2));
             softBottom = SoftStoneBottom + Round(8f * Noise.Fbm(x / 70f, z / 70f, strataSoftSeed, 2));
         }

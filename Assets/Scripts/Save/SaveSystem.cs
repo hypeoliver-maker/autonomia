@@ -167,7 +167,8 @@ namespace Autonomia
             d.seed = gm.World.Seed;
             d.hasPlayer = true;
             d.lastPlayed = DateTime.UtcNow.Ticks;
-            d.x = p.transform.position.x; d.y = p.transform.position.y; d.z = p.transform.position.z;
+            var at = RocketRide.SavePosition ?? p.transform.position;   // in the air: beside the landing place
+            d.x = at.x; d.y = at.y; d.z = at.z;
             d.yaw = p.Yaw;
             d.health = p.Health.Current; d.hunger = p.Hunger.Current;
             d.selected = gm.Inventory.Selected; d.dev = p.DevMode;

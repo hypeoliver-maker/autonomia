@@ -223,7 +223,7 @@ namespace Autonomia
         {
             if (gm == null || rig == null || blocks == null) return;
             float dt = Time.deltaTime;
-            bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead;
+            bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !RocketRide.Riding;
             ushort held = gm.Inventory.SelectedId;
             bool saw = held == (ushort)ItemId.Chainsaw;
             bool show = playing && (saw || DrillModes.IsDrill(held));

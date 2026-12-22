@@ -51,10 +51,20 @@ namespace Autonomia
 
         public void Teleport(Vector3 p)
         {
+            RocketRide.Instance?.Cancel();   // moved away some other way: no longer in the rocket
             transform.position = p;
             velocity = Vector3.zero;
             fallStartY = p.y;
             wasGrounded = true;
+        }
+
+        /// <summary>In a rocket (Rocket/RocketRide.cs): it says where you are, walking and falling stop.</summary>
+        public void Sit(Vector3 p)
+        {
+            transform.position = p;
+            velocity = push = Vector3.zero;
+            fallStartY = p.y;
+            wasGrounded = true; grounded = true;
         }
 
         /// <summary>A push (from a hit or a blast). Fades out with friction over a moment.</summary>
@@ -89,6 +99,8 @@ namespace Autonomia
                 CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
             }
 
+            if (RocketRide.Riding) return;   // you only look round; the rocket does the rest
+
             float fwd = (Held(KeyCode.W) ? 1f : 0f) - (Held(KeyCode.S) ? 1f : 0f);
             float right = (Held(KeyCode.D) ? 1f : 0f) - (Held(KeyCode.A) ? 1f : 0f);
             Vector3 wish = transform.forward * fwd + transform.right * right;
@@ -121,7 +133,7 @@ namespace Autonomia
                 }
                 else
                 {
-                    velocity.y = Mathf.Max(velocity.y - 28f * dt, -60f);
+                    velocity.y = Mathf.Max(velocity.y - Moon.GravityAt(transform.position) * dt, -60f);   // the moon pulls far less: jumps go seven blocks up
                     if (grounded && Held(KeyCode.Space)) velocity.y = 8.6f;
                     FlyWithPack(dt, wish, speed, keepX, keepZ);
                 }
@@ -191,6 +203,7 @@ namespace Autonomia
             else if (!wasGrounded)
             {
                 float dist = fallStartY - y;
+                if (Moon.Contains(transform.position)) dist = 3f + (dist - Moon.SafeFall) * 0.3f;
                 if (dist > 3f) Health.Damage(Mathf.FloorToInt(dist - 3f), true);
             }
             wasGrounded = grounded;
@@ -203,7 +216,7 @@ namespace Autonomia
             float max = WorldSettings.SizeBlocks - HalfWidth - Eps;
             p.x = Mathf.Clamp(p.x, HalfWidth + Eps, max);
             p.z = Mathf.Clamp(p.z, HalfWidth + Eps, max);
-            transform.position = p;
+            transform.position = Moon.KeepIn(p, Moon.Contains(p));
         }
 
         // ---- collision against the block grid ----

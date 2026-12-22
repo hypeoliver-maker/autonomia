@@ -117,9 +117,14 @@ namespace Autonomia
             return t;
         }
 
-        static readonly Color GoblinGreen = new Color(0.36f, 0.58f, 0.22f);
-        static readonly Color DarkGreen = new Color(0.20f, 0.36f, 0.14f);
-        static readonly Color Leather = new Color(0.42f, 0.28f, 0.15f);
+        /// <summary>One of the blue people of the moon: a goblin's wits in another body, with a laser or an energy sword.</summary>
+        public bool Alien { get; private set; }
+        static Material glowMaterial;
+        static readonly Color Energy = new Color(0.45f, 1f, 0.95f);
+
+        Color GoblinGreen => Alien ? new Color(0.27f, 0.47f, 0.86f) : new Color(0.36f, 0.58f, 0.22f);
+        Color DarkGreen => Alien ? new Color(0.13f, 0.22f, 0.50f) : new Color(0.20f, 0.36f, 0.14f);
+        Color Leather => Alien ? new Color(0.70f, 0.72f, 0.80f) : new Color(0.42f, 0.28f, 0.15f);
         static readonly Color Iron = new Color(0.62f, 0.63f, 0.66f);
         static readonly Color Wood = new Color(0.50f, 0.34f, 0.18f);
         static readonly Color DarkIron = new Color(0.28f, 0.29f, 0.33f);
@@ -131,6 +136,7 @@ namespace Autonomia
             go.transform.position = feet;
             var g = go.AddComponent<Goblin>();
             g.Kind = kind;
+            g.Alien = Moon.Contains(feet);   // the same on every game: no message needed
             g.body = GoblinBrain.Body(kind);
             g.brain = GoblinBrain.For(kind);
             g.MaxHealth = g.Health = g.body.MaxHealth;
@@ -169,6 +175,7 @@ namespace Autonomia
             legL = Part("LegL", model, new Vector3(-0.12f, 0.7f, 0f), legs);
             legR = Part("LegR", model, new Vector3(0.12f, 0.7f, 0f), legs);
 
+            if (Alien) { BuildAlien(); return; }
             var body = new BoxMesh();
             body.Add(new Vector3(-0.24f, 0.7f, -0.14f), new Vector3(0.24f, 1.2f, 0.14f), Leather);
             body.Add(new Vector3(-0.25f, 0.68f, -0.15f), new Vector3(0.25f, 0.74f, 0.15f), DarkGreen);   // belt
@@ -228,6 +235,67 @@ namespace Autonomia
                 armRight.Add(new Vector3(-0.28f, -0.52f, 0.38f), new Vector3(0.28f, -0.48f, 0.42f), Iron);      // bow
             }
             armR = Part("ArmR", model, new Vector3(0.31f, 1.18f, 0f), armRight);
+            Paint();
+        }
+
+        // Big blue head with black eyes and two feelers, a silver suit, and a weapon that shines in the dark.
+        void BuildAlien()
+        {
+            Color skin = GoblinGreen, deep = DarkGreen, suit = Leather, black = new Color(0.03f, 0.03f, 0.07f);
+            var body = new BoxMesh();
+            body.Add(new Vector3(-0.20f, 0.68f, -0.12f), new Vector3(0.20f, 1.16f, 0.12f), suit);
+            body.Add(new Vector3(-0.21f, 0.90f, -0.13f), new Vector3(0.21f, 0.96f, 0.13f), deep);
+            body.Add(new Vector3(-0.07f, 1.12f, -0.07f), new Vector3(0.07f, 1.24f, 0.07f), skin);
+            body.Add(new Vector3(-0.17f, 1.22f, -0.17f), new Vector3(0.17f, 1.40f, 0.18f), skin);
+            body.Add(new Vector3(-0.26f, 1.38f, -0.25f), new Vector3(0.26f, 1.78f, 0.22f), skin);
+            body.Add(new Vector3(-0.21f, 1.78f, -0.20f), new Vector3(0.21f, 1.85f, 0.16f), skin);
+            foreach (int s in new[] { -1, 1 })
+            {
+                body.Add(new Vector3(s * 0.135f - 0.085f, 1.44f, 0.20f), new Vector3(s * 0.135f + 0.085f, 1.62f, 0.232f), black);
+                body.Add(new Vector3(s * 0.12f - 0.03f, 1.56f, 0.232f), new Vector3(s * 0.12f + 0.03f, 1.60f, 0.24f), new Color(0.85f, 0.95f, 1f));
+                body.Add(new Vector3(s * 0.13f - 0.015f, 1.84f, -0.03f), new Vector3(s * 0.13f + 0.015f, 2.02f, 0f), deep);
+            }
+            body.Add(new Vector3(-0.05f, 1.28f, 0.18f), new Vector3(0.05f, 1.30f, 0.19f), deep);
+            var torso = Part("Body", model, Vector3.zero, body);
+            var bulbs = new BoxMesh();
+            foreach (int s in new[] { -1, 1 }) bulbs.Add(new Vector3(s * 0.13f - 0.04f, 2.00f, -0.055f), new Vector3(s * 0.13f + 0.04f, 2.08f, 0.025f), Color.white, false);
+            Glow("Bulbs", torso, bulbs);
+
+            var arm = new BoxMesh();
+            arm.Add(new Vector3(-0.055f, -0.5f, -0.055f), new Vector3(0.055f, 0f, 0.055f), skin);
+            armL = Part("ArmL", model, new Vector3(-0.26f, 1.12f, 0f), arm);
+            var right = new BoxMesh();
+            var beam = new BoxMesh();
+            right.Add(new Vector3(-0.055f, -0.5f, -0.055f), new Vector3(0.055f, 0f, 0.055f), skin);
+            if (Kind == GoblinKind.Crossbowman)   // laser gun
+            {
+                right.Add(new Vector3(-0.045f, -0.56f, -0.06f), new Vector3(0.045f, -0.44f, 0.34f), new Color(0.78f, 0.80f, 0.86f));
+                right.Add(new Vector3(-0.03f, -0.66f, -0.02f), new Vector3(0.03f, -0.54f, 0.06f), deep);
+                beam.Add(new Vector3(-0.055f, -0.57f, 0.10f), new Vector3(0.055f, -0.43f, 0.16f), Color.white, false);
+                beam.Add(new Vector3(-0.03f, -0.53f, 0.34f), new Vector3(0.03f, -0.47f, 0.40f), Color.white, false);
+            }
+            else   // energy sword
+            {
+                right.Add(new Vector3(-0.035f, -0.55f, -0.05f), new Vector3(0.035f, -0.45f, 0.17f), deep);
+                right.Add(new Vector3(-0.09f, -0.53f, 0.14f), new Vector3(0.09f, -0.47f, 0.19f), new Color(0.78f, 0.80f, 0.86f));
+                beam.Add(new Vector3(-0.03f, -0.53f, 0.19f), new Vector3(0.03f, -0.47f, Kind == GoblinKind.Elite ? 1.05f : 0.86f), Color.white, false);
+            }
+            armR = Part("ArmR", model, new Vector3(0.26f, 1.12f, 0f), right);
+            Glow("Energy", armR, beam);
+            Paint();
+        }
+
+        static void Glow(string name, Transform parent, BoxMesh mesh)
+        {
+            if (glowMaterial == null) glowMaterial = new Material(Resources.Load<Shader>("Glow")) { color = Energy };
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh.ToMesh(name);
+            t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = glowMaterial;
+        }
+
+        void Paint()
+        {
             mpb = new MaterialPropertyBlock();
             if (texWhite == null) { texWhite = Pixel(Color.white); texHurt = Pixel(new Color(1f, 0.3f, 0.3f)); texFlash = Pixel(new Color(1f, 0.55f, 0.2f)); }
         }
@@ -469,7 +537,7 @@ namespace Autonomia
             velocity.z = wish.z * speed * (inLiquid ? 0.5f : 1f) + push.z;
             push = Vector3.MoveTowards(push, Vector3.zero, 18f * dt);
             if (inLiquid) velocity.y = Mathf.Max(velocity.y - 9f * dt, -2f) + (wish.sqrMagnitude > 0f ? 12f * dt : 0f);
-            else velocity.y = Mathf.Max(velocity.y - 28f * dt, -50f);
+            else velocity.y = Mathf.Max(velocity.y - Moon.GravityAt(me) * dt, -50f);
 
             // Hop up single blocks in the way.
             if (grounded && wish.sqrMagnitude > 0.01f)
@@ -478,7 +546,7 @@ namespace Autonomia
                 int ax = Mathf.FloorToInt(ahead.x), az = Mathf.FloorToInt(ahead.z), ay = Mathf.FloorToInt(me.y + 0.1f);
                 if (BlockInfo.IsSolid(world.GetBlock(ax, ay, az)) && !BlockInfo.IsSolid(world.GetBlock(ax, ay + 1, az)) &&
                     !BlockInfo.IsSolid(world.GetBlock(ax, ay + 2, az)))
-                    velocity.y = 8.6f;
+                    velocity.y = Alien ? 4.2f : 8.6f;
             }
             Move(world, velocity * dt);
             if (world.GetBlock(Mathf.FloorToInt(transform.position.x), Mathf.FloorToInt(transform.position.y + 0.2f), Mathf.FloorToInt(transform.position.z)) == BlockType.Lava)
@@ -581,7 +649,8 @@ namespace Autonomia
             Vector3 from = transform.position + Vector3.up * 1.3f + s.Dir * 0.4f;
             Vector3 aim = s.Prey.Feet + Vector3.up * 1.2f - from;
             aim += Vector3.up * aim.magnitude * 0.04f;
-            Bolt.Fire(from, aim.normalized * 24f);
+            if (Alien) { Bolt.Fire(from, (s.Prey.Feet + Vector3.up * 1.2f - from).normalized * 30f); Sfx.Laser(from); }   // straight and fast, and you see it coming
+            else Bolt.Fire(from, aim.normalized * 24f);
             Shots++;
             return true;
         }

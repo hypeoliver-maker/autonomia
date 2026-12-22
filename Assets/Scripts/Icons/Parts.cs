@@ -363,6 +363,16 @@ namespace Autonomia
                 Box(22,2,5,1,0xffcb71);
             }
 
+            void RocketIcon()
+            {
+                Face(0x5a1512,16,1,12,8,20,8,16,1); Face(0xc83a2c,16,2,13,8,19,8,16,2);
+                Box(11,8,10,15,0x3a3d46); Box(12,8,8,14,0xdfe1e8); Box(12,8,2,14,0xf6f7fb); Box(18,8,2,14,0xa9adb9);
+                Box(12,9,8,1,0xc83a2c); Box(14,11,4,4,0xb0863c); Box(15,12,2,2,0x67c4f2);
+                Face(0x7c1f18,11,16,6,22,6,28,11,24); Face(0xc83a2c,11,17,7,22,7,26,11,23);
+                Face(0x7c1f18,21,16,26,22,26,28,21,24); Face(0xc83a2c,21,17,25,22,25,26,21,23);
+                Box(13,23,6,2,0x2b2d35); Face(0xf08a24,13,25,19,25,16,31,13,25); Face(0xffdf6b,15,25,17,25,16,28,15,25);
+            }
+
             void Beacon(bool lit)
             {
                 Box(6,23,20,6,0x383c47); Box(8,25,11,3,0x687785);
@@ -403,13 +413,14 @@ namespace Autonomia
             public bool Draw(ushort key, Color32[] px, int w, int ox, int oy)
             {
                 if (Farm(key)) { Bake(px, w, ox, oy); return true; }   // hoe, crops and seeds (FarmIcons.cs)
-                if (ItemInfo.IsBlock(key) && (BlockType)key!=BlockType.Crank && !BlockInfo.IsBeacon((BlockType)key)) return false;
+                if (ItemInfo.IsBlock(key) && (BlockType)key!=BlockType.Crank && (BlockType)key!=BlockType.Rocket && !BlockInfo.IsBeacon((BlockType)key)) return false;
                 System.Array.Clear(ink,0,ink.Length);
                 var id=(ItemId)key;
                 if (ItemInfo.IsBlock(key))
                 {
                     var block=(BlockType)key;
                     if (block==BlockType.Crank) Crank();
+                    else if (block==BlockType.Rocket) RocketIcon();
                     else Beacon(block==BlockType.BeaconLit);
                 }
                 else switch (id)

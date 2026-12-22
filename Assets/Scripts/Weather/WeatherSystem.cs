@@ -77,6 +77,7 @@ namespace Autonomia
 
             exposureTimer -= Time.deltaTime;
             if (exposureTimer <= 0f) { exposureTimer = 0.3f; exposureTarget = SkyOpen() ? 1f : 0f; }
+            if (Look.MoonSky) exposure = exposureTarget = 0f;   // no weather on the moon
             exposure = Mathf.MoveTowards(exposure, exposureTarget, Time.deltaTime * 1.2f);
 
             Exposure = exposure;

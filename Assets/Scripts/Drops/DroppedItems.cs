@@ -330,7 +330,7 @@ namespace Autonomia
             // Stuck inside a block (something was placed on it): pop up on top.
             if (Solid(d.pos.x, d.pos.y, d.pos.z)) d.pos.y = Mathf.Floor(d.pos.y) + 1f + d.half;
 
-            d.vel.y = Mathf.Max(d.vel.y - Gravity * dt, -18f); // never more than a block per frame, so it cannot fall through
+            d.vel.y = Mathf.Max(d.vel.y - (Moon.Contains(d.pos) ? Moon.Gravity : Gravity) * dt, -18f); // never more than a block per frame, so it cannot fall through
             if (BlockInfo.IsLiquid(world.GetBlock(Mathf.FloorToInt(d.pos.x), Mathf.FloorToInt(d.pos.y), Mathf.FloorToInt(d.pos.z))))
             {
                 // Sinks slowly through water and lava.

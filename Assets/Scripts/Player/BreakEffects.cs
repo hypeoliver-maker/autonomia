@@ -233,7 +233,7 @@ namespace Autonomia
             var world = VoxelWorld.Instance;
             float dt = Time.deltaTime;
             var cam = Camera.main;
-            bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead;
+            bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !RocketRide.Riding;
 
             float progress = blocks.BreakProgress;
             var cell = blocks.BreakingCell;
