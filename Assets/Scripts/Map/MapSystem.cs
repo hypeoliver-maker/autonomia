@@ -333,7 +333,9 @@ namespace Autonomia
             Vector3 p = gm.Player.transform.position;
             float size = 172f * s, pad = 14f * s;
             var r = new Rect(Screen.width - size - pad, pad, size, size);
-            UiKit.Fill(new Rect(r.x - 3f * s, r.y - 3f * s, r.width + 6f * s, r.height + 6f * s), UiKit.PanelEdge);
+            var frame = new Rect(r.x - 4f * s, r.y - 4f * s, r.width + 8f * s, r.height + 8f * s);
+            Glass.Box(frame, Glass.A(Glass.Fill, 0.6f), 8f * s);
+            Glass.Ring(frame, Glass.Edge, Mathf.Max(1f, 1.6f * s), 8f * s);
 
             // the shown window is MiniShown pixels, centred on the player (the texture is a little bigger)
             float offX = (p.x - miniCx) / MiniScale, offZ = (p.z - miniCz) / MiniScale;
@@ -368,8 +370,11 @@ namespace Autonomia
             GUI.matrix = old;
             GUI.EndGroup();
 
-            GUI.Label(new Rect(r.x, r.yMax + 2f * s, r.width, 20f * s), $"{p.x:0}, {p.z:0}   M: map",
-                new GUIStyle(UiKit.Dimmed) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(13 * s) });
+            var coords = new Rect(r.x + 8f * s, r.yMax + 8f * s, r.width - 16f * s, 20f * s);
+            Glass.Box(coords, Glass.A(Glass.Fill, 0.66f), 9f * s);
+            var small = new GUIStyle(UiKit.Dimmed) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(13 * s) };
+            small.normal.textColor = Glass.Text;
+            GUI.Label(coords, $"{p.x:0}, {p.z:0}   M: map", small);
         }
 
         static void Px(float x, float y, float w, float h, Color c)
@@ -462,7 +467,7 @@ namespace Autonomia
         void DrawMapArea(Rect map, float s, Vector3 pp)
         {
             Event e = Event.current;
-            UiKit.Fill(map, new Color(0.03f, 0.04f, 0.06f, 1f));
+            UiKit.Fill(map, new Color(0.01f, 0.05f, 0.10f, 0.85f));
 
             // input first, so the picture of this frame already matches
             if (map.Contains(e.mousePosition) || mouseDownOnMap)

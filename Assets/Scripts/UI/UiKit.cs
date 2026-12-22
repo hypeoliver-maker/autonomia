@@ -7,16 +7,14 @@ namespace Autonomia
     {
         public static float S = 1f;   // UI scale for this frame
 
-        public static readonly Color Dim = new Color(0.02f, 0.04f, 0.09f, 0.62f);
-        public static readonly Color PanelFill = new Color(0.09f, 0.11f, 0.15f, 0.96f);
-        public static readonly Color PanelEdge = new Color(0.33f, 0.40f, 0.52f, 1f);
-        public static readonly Color Accent = new Color(0.36f, 0.72f, 0.38f, 1f);
-        public static readonly Color TextDim = new Color(0.68f, 0.72f, 0.78f, 1f);
+        public static readonly Color Dim = new Color(0.01f, 0.04f, 0.10f, 0.36f);
+        public static readonly Color PanelFill = Glass.Fill;
+        public static readonly Color PanelEdge = Glass.Edge;
+        public static readonly Color Accent = Glass.Cyan;
+        public static readonly Color TextDim = Glass.Soft;
 
         static bool ready;
-        static Texture2D btnNormal, btnHover, btnActive, btnOff, btnSel;
-        static GUIStyle button, buttonSel, buttonOff, title, heading, left, center, dim;
-
+        static GUIStyle button, title, heading, left, center, dim, field;
 
         public static GUIStyle Title => title;
         public static GUIStyle Heading => heading;
@@ -24,52 +22,32 @@ namespace Autonomia
         public static GUIStyle Center => center;
         public static GUIStyle Dimmed => dim;
 
-        static Texture2D Solid(Color c)
-        {
-            var t = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
-            t.SetPixel(0, 0, c); t.Apply();
-            return t;
-        }
-
         public static void Begin()
         {
             S = Mathf.Clamp(Screen.height / 900f, 0.75f, 2.5f);
             if (!ready)
             {
                 ready = true;
-                btnNormal = Solid(new Color(0.20f, 0.24f, 0.31f, 1f));
-                btnHover = Solid(new Color(0.27f, 0.33f, 0.43f, 1f));
-                btnActive = Solid(new Color(0.15f, 0.18f, 0.24f, 1f));
-                btnOff = Solid(new Color(0.14f, 0.15f, 0.18f, 1f));
-                btnSel = Solid(new Color(0.24f, 0.46f, 0.30f, 1f));
-
-                button = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleCenter, border = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0) };
-                foreach (var st in new[] { button.normal, button.focused }) { st.background = btnNormal; st.textColor = Color.white; }
-                button.hover.background = btnHover; button.hover.textColor = Color.white;
-                button.active.background = btnActive; button.active.textColor = Color.white;
-    
-                buttonSel = new GUIStyle(button);
-                foreach (var st in new[] { buttonSel.normal, buttonSel.hover, buttonSel.active, buttonSel.focused }) { st.background = btnSel; st.textColor = Color.white; }
-                buttonOff = new GUIStyle(button);
-                foreach (var st in new[] { buttonOff.normal, buttonOff.hover, buttonOff.active, buttonOff.focused }) { st.background = btnOff; st.textColor = TextDim; }
+                // The buttons are drawn as glass (below); this style only places their text and catches the click.
+                button = new GUIStyle { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = true };
+                button.normal.textColor = button.hover.textColor = button.active.textColor = button.focused.textColor = Glass.Text;
 
                 title = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = true };
                 heading = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = true };
                 left = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, richText = true };
                 center = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, richText = true };
                 dim = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, richText = true };
-                foreach (var st in new[] { title, heading, left, center }) st.normal.textColor = Color.white;
+                foreach (var st in new[] { title, heading, left, center }) st.normal.textColor = Glass.Text;
                 dim.normal.textColor = TextDim;
-
+                field = new GUIStyle { alignment = TextAnchor.MiddleLeft, padding = new RectOffset(12, 12, 0, 0), clipping = TextClipping.Clip };
+                field.normal.textColor = field.hover.textColor = field.focused.textColor = field.active.textColor = Glass.Text;
             }
             title.fontSize = Mathf.RoundToInt(64 * S);
             heading.fontSize = Mathf.RoundToInt(28 * S);
             left.fontSize = Mathf.RoundToInt(17 * S);
             center.fontSize = Mathf.RoundToInt(17 * S);
             dim.fontSize = Mathf.RoundToInt(14 * S);
-            button.fontSize = buttonSel.fontSize = buttonOff.fontSize = Mathf.RoundToInt(18 * S);
-            GUI.skin.textField.fontSize = Mathf.RoundToInt(18 * S);
-            GUI.skin.textField.alignment = TextAnchor.MiddleLeft;
+            button.fontSize = field.fontSize = Mathf.RoundToInt(18 * S);
         }
 
         public static void PlayClick() => Sfx.Click();
@@ -84,33 +62,44 @@ namespace Autonomia
 
         public static void Dimmer() => Fill(new Rect(0, 0, Screen.width, Screen.height), Dim);
 
-        public static void Panel(Rect r)
+        public static void Panel(Rect r) => Glass.Panel(r, Glass.Cyan, S);
+
+        /// <summary>The glass body of a button, a switch or a list row.</summary>
+        public static void Surface(Rect r, bool enabled, bool selected, bool hover)
         {
-            float b = 2f * S;
-            Fill(r, PanelEdge);
-            Fill(new Rect(r.x + b, r.y + b, r.width - 2 * b, r.height - 2 * b), PanelFill);
+            float radius = Mathf.Min(12f * S, r.height * 0.4f);
+            Glass.Box(r, !enabled ? new Color(1f, 1f, 1f, 0.04f) : selected ? Glass.A(Glass.Cyan, 0.40f) : hover ? Glass.A(Glass.Cyan, 0.24f) : new Color(0.04f, 0.14f, 0.24f, 0.62f), radius);
+            Glass.Ring(r, !enabled ? new Color(0.6f, 0.8f, 1f, 0.16f) : selected || hover ? Glass.Cyan : new Color(0.55f, 0.83f, 1f, 0.40f), Mathf.Max(1f, 1.3f * S), radius);
         }
 
         public static bool Button(Rect r, string text, bool enabled = true, bool selected = false)
         {
             bool old = GUI.enabled;
             GUI.enabled = enabled;
-            bool hit = GUI.Button(r, text, !enabled ? buttonOff : selected ? buttonSel : button);
+            Surface(r, enabled, selected, enabled && r.Contains(Event.current.mousePosition));
+            var c = GUI.color;
+            if (!enabled) GUI.color = new Color(c.r, c.g, c.b, 0.55f);
+            bool hit = GUI.Button(r, text, button);
+            GUI.color = c;
             GUI.enabled = old;
             if (hit) PlayClick();
             return hit;
+        }
+
+        /// <summary>A text box on glass.</summary>
+        public static string TextField(Rect r, string value, int maxLength)
+        {
+            float radius = 10f * S;
+            Glass.Box(r, new Color(0f, 0.05f, 0.11f, 0.66f), radius);
+            Glass.Ring(r, new Color(0.55f, 0.83f, 1f, 0.45f), Mathf.Max(1f, 1.3f * S), radius);
+            return GUI.TextField(r, value, maxLength, field);
         }
 
         public static bool Toggle(Rect r, string label, bool value)
         {
             GUI.Label(new Rect(r.x, r.y, r.width * 0.5f, r.height), label, left);
             var b = new Rect(r.x + r.width * 0.44f, r.y, r.width * 0.56f, r.height);
-            if (GUI.Button(b, value ? "ON" : "OFF", button) )
-            {
-                PlayClick();
-                return !value;
-            }
-            return value;
+            return Button(b, value ? "ON" : "OFF", true, value) ? !value : value;
         }
 
         /// <summary>Labelled slider. valueText is shown at the right, e.g. "80%".</summary>
@@ -134,10 +123,11 @@ namespace Autonomia
                     break;
             }
             float t = Mathf.InverseLerp(min, max, v);
-            Fill(track, new Color(0.04f, 0.05f, 0.07f, 1f));
-            Fill(new Rect(track.x, track.y, track.width * t, track.height), Accent);
-            float hw = 12f * S;
-            Fill(new Rect(track.x + track.width * t - hw / 2f, r.y + r.height * 0.5f - 12f * S, hw, 24f * S), GUIUtility.hotControl == id ? Color.white : new Color(0.85f, 0.88f, 0.92f));
+            Glass.Box(track, new Color(0f, 0.05f, 0.11f, 0.75f), track.height / 2f);
+            Glass.Box(new Rect(track.x, track.y, track.width * t, track.height), Accent, track.height / 2f);
+            float hw = 20f * S;
+            Glass.Box(new Rect(track.x + track.width * t - hw / 2f, track.center.y - hw / 2f, hw, hw), GUIUtility.hotControl == id ? Color.white : Glass.Text, hw / 2f);
+            Glass.Ring(new Rect(track.x + track.width * t - hw / 2f, track.center.y - hw / 2f, hw, hw), Accent, 2f * S, hw / 2f);
             GUI.Label(new Rect(track.xMax + 14f * S, r.y, r.xMax - track.xMax - 14f * S, r.height), valueText, left);
             return v;
         }
