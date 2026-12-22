@@ -7,7 +7,9 @@ namespace Autonomia
     public enum UiOpKind : byte
     {
         HotbarSwap = 1, QuickMove, Gather, SlotClick, DragRelease, Craft, SortBackpack, QuickStack, SortCrate,
-        DevTake, DevKit, ReturnItems, PumpInterval, TotemToggle, QuarryButton, SetScreen, FillRecipe, PipeSetting,
+        DevTake, DevKit, ReturnItems, PumpInterval, TotemToggle, QuarryButton, SetScreen, FillRecipe,
+        CraftRecipe,
+        PipeSetting,   // new kinds go last: the byte goes over the network
     }
 
     /// <summary>Which slot array an operation touches, for the player doing it.</summary>
@@ -243,8 +245,18 @@ namespace Autonomia
                 {
                     var grid = ActiveGrid(p);
                     if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || op.Index * op.Index != grid.Length) return;
-                    bool ok = Recipes.Fill(Recipes.All[op.Extra], grid, op.Index, bag);
+                    // Shift set: as much material as there is (Ctrl+click in the recipe book).
+                    bool ok = op.Shift ? Recipes.FillMax(Recipes.All[op.Extra], grid, op.Index, bag) > 0 : Recipes.Fill(Recipes.All[op.Extra], grid, op.Index, bag);
                     if (!predict) Tell(p, ok ? "Grid filled" : "Make room for the previous ingredients");
+                    break;
+                }
+                case UiOpKind.CraftRecipe:
+                {
+                    var grid = ActiveGrid(p);
+                    if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || op.Index * op.Index != grid.Length) return;
+                    if (!Recipes.CraftFromInventory(Recipes.All[op.Extra], grid, op.Index, bag)) return;
+                    if (predict || p.IsLocal) Sfx.Craft();
+                    if (!dev) Vitals(p, predict, 0, 0, 0.5f);
                     break;
                 }
                 case UiOpKind.SetScreen:
