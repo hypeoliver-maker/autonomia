@@ -392,6 +392,8 @@ namespace Autonomia
                 byte flags = r.ReadByte(), health = r.ReadByte(), fuse = r.ReadByte();
                 mobsSeen.Add(id);
                 mobs.TryGetValue(id, out var m);
+                // An older update can come in after the news of its death: that must not bring it back.
+                if (m == null && mobsDead.TryGetValue(id, out float died) && Time.realtimeSinceStartup - died < 3f) continue;
                 if (m == null)
                 {
                     if (kind >= NetServer.MobAnimal)
@@ -408,7 +410,7 @@ namespace Autonomia
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f, flags);
                 else if (m is SpiderNestView || m is Campfire) { }
                 else if (m is WildAnimal climber && spider) climber.ApplyRemoteSpider(t, pos, turn, flags, health, fuse);
-                else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, (flags & 1) != 0, health, fuse);
+                else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, flags, health, fuse);
                 else if (m is Animal beast) beast.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health);
                 else ((Chicken)m).ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 4) != 0);
             }
@@ -427,6 +429,8 @@ namespace Autonomia
             foreach (var id in mobsSeen) mobMisses.Remove(id);
         }
 
+        readonly Dictionary<int, float> mobsDead = new Dictionary<int, float>();
+
         void RemoveMob(int id)
         {
             if (mobs.TryGetValue(id, out var m) && m != null) UnityEngine.Object.Destroy(m.gameObject);
@@ -438,6 +442,7 @@ namespace Autonomia
         {
             foreach (var m in mobs.Values) if (m != null) UnityEngine.Object.Destroy(m.gameObject);
             mobs.Clear();
+            mobsDead.Clear();
         }
 
         void OnMobEvent(BinaryReader r)
@@ -447,16 +452,22 @@ namespace Autonomia
             var at = r.ReadVector3();
             var extra = r.ReadVector3();
             mobs.TryGetValue(id, out var m);
+            if (kind == MobEv.Died || kind == MobEv.Blast)
+            {
+                if (mobsDead.Count > 200) mobsDead.Clear();
+                mobsDead[id] = Time.realtimeSinceStartup;
+            }
             switch (kind)
             {
                 case MobEv.Hurt:
                     if (m is Goblin g) g.RemoteHurt();
                     else if (m is Chicken c) c.RemoteHurt();
                     else if (m is Animal hurt) hurt.HurtSound();
+                    else if (m is WildAnimal beast) beast.Flinch();
                     break;
                 case MobEv.Died:
                     if (m is Goblin) Sfx.GoblinDie(at + Vector3.up);
-                    else if (m is WildAnimal dead && dead.Spider != SpiderKind.None) dead.DropCorpse();
+                    else if (m is WildAnimal dead) dead.DropCorpse();
                     else if (m is Animal beastDead) beastDead.HurtSound();
                     else Sfx.ChickenHurt(at + Vector3.up * 0.3f);
                     if (MultiplayerTest.Mode != null) Debug.Log($"[Net] mob {id} died at {at}"); RemoveMob(id);

@@ -538,7 +538,7 @@ namespace Autonomia
                             w.Write(animal.NetId);
                             w.Write(animal.Fish != null ? MobFish : animal.Bear ? MobBear : MobWolf);
                             w.Write(t.position); w.Write(t.eulerAngles.y);
-                            w.Write((byte)(animal.Running ? 1 : 0));
+                            w.Write(animal.Flags);
                             w.Write((byte)animal.Health);
                             w.Write((byte)Mathf.RoundToInt(animal.Attack * 255f)); // attack progress in the fuse byte
                         }

@@ -3,59 +3,6 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    // One encounter is a bear, a shy wolf, or a pack. A pack shares only a
-    // wandering destination and the player seen by any surviving member.
-    public sealed class WildlifeGroup
-    {
-        public readonly List<WildAnimal> Members = new List<WildAnimal>(4);
-        public readonly bool Bear, Pack;
-        public bool Alert { get; private set; }
-        public WorldPlayer Target { get; private set; }
-        public Vector3 Destination { get; private set; }
-        public bool Moving { get; private set; }
-        float nextChange;
-
-        public WildlifeGroup(bool bear, bool pack)
-        {
-            Bear = bear;
-            Pack = pack;
-        }
-
-        public void Think(VoxelWorld world, List<WorldPlayer> players, float now)
-        {
-            float notice = Bear ? 2.8f : Pack ? 13f : 9f;
-            float best = float.MaxValue;
-            bool found = false;
-            var previous = Target.Remote;
-            foreach (var who in players)
-            {
-                if (who.Ignored) continue;
-                float range = Alert && previous == who.Remote ? (Bear ? 16f : 22f) : notice;
-                foreach (var a in Members)
-                {
-                    Vector3 feet = a.transform.position;
-                    float d = (feet - who.Feet).sqrMagnitude;
-                    if (d >= best || d > range * range || !a.CanSee(world, who.Eye)) continue;
-                    best = d;
-                    Target = who;
-                    found = true;
-                }
-            }
-            if (Alert != found) nextChange = 0f;
-            Alert = found;
-            if (found || now < nextChange) return;
-
-            Moving = !Moving;
-            nextChange = now + (Moving ? Random.Range(4f, 7f) : Random.Range(1.2f, 3f));
-            var center = Vector3.zero;
-            foreach (var a in Members) center += a.transform.position;
-            center /= Members.Count;
-            Destination = center;
-            if (Moving) Destination += Quaternion.Euler(0, Random.Range(0f,360f), 0) * Vector3.forward * Random.Range(4f,8f);
-            foreach (var a in Members) a.PickOffset(Pack);
-        }
-    }
-
     public sealed class WildAnimal : MonoBehaviour
     {
         public static readonly List<WildAnimal> All = new List<WildAnimal>();
@@ -79,9 +26,30 @@ namespace Autonomia
         SpiderNest nest;
         Vector3 sampled, behind;                 // copies: where the host had it, and how far the drawn one still trails
         WildlifeGroup group;
-        Vector3 offset;
-        float cooldown, detourTime, detourAngle;
+        Vector3 place;                           // its own spot round the group's destination
+        float cooldown, backOff, pace, yawSpeed, nextFloor;
+        float steer, steerLeft, sideLeft;        // the way round something, and how long it keeps to it
+        float walked, checkLeft;
+        Vector3 checkedAt;
         int ground;
+        bool growled, hunted;
+        float voiceLeft, shownAttack;
+
+        /// <summary>For the picture and the sounds, in every game: warning, lying down, after somebody.</summary>
+        public bool Warning { get; private set; }
+        public bool Resting { get; private set; }
+        public bool Hunting { get; private set; }
+        public byte Flags => (byte)((Running ? 1 : 0) | (Warning ? 2 : 0) | (Resting ? 4 : 0) | (Hunting ? 8 : 0));
+        /// <summary>Seconds it has wanted to move without getting anywhere.</summary>
+        public float Stuck { get; private set; }
+        /// <summary>At its spot (a walk), or on its side of the player (a pack).</summary>
+        public bool Arrived { get; private set; }
+        public bool InPlace { get; private set; }
+        /// <summary>Pack: which side of the player is its own, in degrees.</summary>
+        internal float Side;
+        internal WildlifeGroup Group => group;
+        internal void SetPlace(Vector3 at) { place = at; Arrived = false; Stuck = 0f; }
+        internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, Bear ? 60 : 16);
 
         public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet, bool fish = false)
         {
@@ -133,12 +101,20 @@ namespace Autonomia
             return a;
         }
 
-        public void ApplyRemote(double time, Vector3 feet, float yaw, bool running, byte health, byte attack)
+        public void ApplyRemote(double time, Vector3 feet, float yaw, byte flags, byte health, byte attack)
         {
             path.Add(time, feet, yaw);
-            Running = running;
+            Show(flags);
             Health = health;
             Attack = attack / 255f;
+        }
+
+        void Show(int flags)
+        {
+            Running = (flags & 1) != 0;
+            Warning = (flags & 2) != 0;
+            Resting = (flags & 4) != 0;
+            Hunting = (flags & 8) != 0;
         }
 
         /// <summary>A spider's update: it needs its whole turn, not only a compass direction.</summary>
@@ -160,9 +136,23 @@ namespace Autonomia
             NetServer.Instance?.MobEvent(NetServer.SpiderVoice, NetId, transform.position, new Vector3((int)cry, 0, 0));
         }
 
+        /// <summary>It was hit (every game shows and hears its own).</summary>
+        public void Flinch()
+        {
+            if (model == null) return;
+            model.Flinch();
+            WildSound.Play(Bear ? WildCry.BearHurt : WildCry.WolfHurt, transform.position + Vector3.up);
+        }
+
         /// <summary>Leaves a body behind (each game shows its own).</summary>
         public void DropCorpse()
         {
+            if (model != null)
+            {
+                WildCorpse.Drop(transform.position, transform.rotation, Bear);
+                foreach (var r in GetComponentsInChildren<Renderer>()) r.enabled = false;   // a joined game hears a moment later that it is gone
+                return;
+            }
             var push = Brain != null && Brain.Body.Air ? Brain.Body.Velocity * .5f : transform.up * 1.5f;
             SpiderCorpse.Drop(transform.position, transform.rotation, Weaver, push);
         }
@@ -187,9 +177,12 @@ namespace Autonomia
             path.Sample(NetClient.RenderTime, out var feet, out float yaw);
             Vector3 delta = feet - transform.position;
             delta.y = 0;
+            float turned = Mathf.DeltaAngle(transform.eulerAngles.y, yaw);
             transform.SetPositionAndRotation(feet, Quaternion.Euler(0, yaw, 0));
-            if (Fish != null) Fish.Pose(Time.deltaTime);
-            else model.Pose(delta.magnitude, Running, Attack, Time.deltaTime);
+            if (Fish != null) { Fish.Pose(Time.deltaTime); return; }
+            // The bite comes 20 times a second: run on smoothly in between.
+            shownAttack = Attack <= 0f ? 0f : Mathf.Max(shownAttack, Mathf.MoveTowards(shownAttack, Attack, Time.deltaTime * 4f));
+            Show(VoxelWorld.Instance, delta.magnitude, turned, shownAttack, Time.deltaTime);
         }
 
         public void Hurt(int damage)
@@ -202,6 +195,12 @@ namespace Autonomia
                 NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
                 if (Health > 0) { Brain.Knock(NearestPlayer()); spiderModel.Flinch(); }
                 else DropCorpse();
+            }
+            else if (Fish == null)
+            {
+                NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
+                group.Provoked(this, Health == 0, Time.time);
+                if (Health > 0) Flinch(); else DropCorpse();
             }
             if (Health == 0)
             {
@@ -255,12 +254,6 @@ namespace Autonomia
             return true;
         }
 
-        public void PickOffset(bool pack)
-        {
-            var jitter = pack ? Random.insideUnitCircle * 3f : Vector2.zero;
-            offset = new Vector3(jitter.x, 0, jitter.y);
-        }
-
         public void Tick(VoxelWorld world, float dt)
         {
             if (Health == 0) return;
@@ -274,38 +267,126 @@ namespace Autonomia
                 if (Brain.Body.Drowned) { Health = 0; Destroy(gameObject); }
                 return;
             }
+            Beast(world, Mathf.Min(dt, .1f));
+        }
+
+        // ---- bears and wolves ----------------------------------------------------------------------------------------
+
+        const float MaxRise = 1.35f;
+        float Reach => Bear ? 2.05f : 1.52f;
+        float Girth => Bear ? .8f : .48f;
+
+        void Beast(VoxelWorld world, float dt)
+        {
             Vector3 p = transform.position;
-            bool flee = group.Alert && !Bear && !group.Pack;
-            Vector3 to = group.Alert ? group.Target.Feet - p : group.Destination + offset - p;
+            var mood = group.Mood;
+            Vector3 to = group.Alert ? group.Target.Feet - p : group.Destination + place - p;
             float rise = Mathf.Abs(to.y);
-            to.y = 0;
+            to.y = 0f;
             float distance = to.magnitude;
-            Vector3 wish = flee ? -to.normalized : to.normalized;
-            if (flee && distance < .01f) wish = transform.forward;
-            float reach = Bear ? 2.05f : 1.52f;
-            const float maxRise = 1.35f;
-            bool engage = group.Alert && !flee && distance < reach && rise < maxRise;
-            bool move = group.Alert ? !engage || distance > reach - .35f :
-                        distance > .5f && (group.Moving || (group.Pack && distance > 5f));
-            Running = group.Alert;
+            Vector3 toPlayer = to, wish = Vector3.zero, face = Vector3.zero;
+            bool engage = false, run = false;
             cooldown -= dt;
-            detourTime -= dt;
+            backOff -= dt;
 
-            if (move && group.Pack)
+            switch (mood)
             {
-                foreach (var other in group.Members)
-                {
-                    if (other == this) continue;
-                    var away = p - other.transform.position;
-                    away.y = 0;
-                    if (away.sqrMagnitude < 1.1f) wish += away.normalized * (1.05f - away.magnitude) * 1.8f;
-                }
+                case WildMood.Walk:
+                    if (distance < .55f || Stuck > 3f) Arrived = true;
+                    if (!Arrived) wish = to / distance;
+                    break;
+                case WildMood.Warn:
+                    face = to;
+                    break;
+                case WildMood.Flee:
+                    wish = distance < .01f ? transform.forward : -to / distance;
+                    run = true;
+                    break;
+                case WildMood.Attack:
+                    run = true;
+                    face = to;
+                    engage = distance < Reach && rise < MaxRise;
+                    if (group.Pack && !engage && (!group.Closing || backOff > 0f)) to = Around(p, distance, dt);
+                    else if (engage && distance <= Reach - .35f || distance < .05f) to = Vector3.zero;
+                    if (to.sqrMagnitude > .09f) wish = to.normalized;
+                    break;
             }
-            if (move && detourTime > 0) wish = Quaternion.Euler(0, detourAngle, 0) * wish;
-            if ((move || engage) && wish.sqrMagnitude > .001f)
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(wish),
-                    dt * (Running ? 490f : 155f));
 
+            // Room for each other, also when they stand still.
+            Vector3 push = Vector3.zero;
+            foreach (var o in All)
+            {
+                if (o == this || o.model == null) continue;
+                var away = p - o.transform.position;
+                float room = Girth + o.Girth + .12f, d = new Vector2(away.x, away.z).magnitude;
+                if (Mathf.Abs(away.y) > 2f || d >= room) continue;
+                away.y = 0f;
+                push += (d < .01f ? Quaternion.Euler(0f, Side, 0f) * Vector3.right : away / d) * (room - d) / room;
+            }
+            if (wish != Vector3.zero) { wish += push * 2.2f; wish = wish.sqrMagnitude < .01f ? Vector3.zero : wish.normalized; }
+            else if (push.sqrMagnitude > .02f && !engage && mood != WildMood.Rest && mood != WildMood.Warn) { wish = push.normalized; run = false; }
+
+            Vector3 way = wish == Vector3.zero ? Vector3.zero : Steer(world, p, wish, dt);
+            if (way != Vector3.zero) face = way;
+
+            // Turn with a soft start and stop.
+            float before = transform.eulerAngles.y, yaw = before;
+            if (face.sqrMagnitude > .001f)
+                yaw = Mathf.SmoothDampAngle(before, Quaternion.LookRotation(face).eulerAngles.y, ref yawSpeed, run ? .07f : .22f, run ? 520f : 170f, dt);
+            else yawSpeed = 0f;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            Bite(world, p, toPlayer, distance, engage, dt);
+
+            // Speed up, slow down, and slower through a sharp turn.
+            float along = way == Vector3.zero ? 0f : Mathf.Clamp01((Vector3.Dot(transform.forward, way) - .45f) / .4f);
+            float top = run ? (Bear ? WildlifeSettings.BearRun : WildlifeSettings.WolfRun) : (Bear ? WildlifeSettings.BearWalk : WildlifeSettings.WolfWalk);
+            if (backOff > 0f && run) top *= .55f;
+            pace = Mathf.MoveTowards(pace, Attack > 0f ? 0f : top * along, dt * (run ? 22f : 5f));
+            float travelled = 0f;
+            if (pace > .02f)
+            {
+                var next = p + transform.forward * Mathf.Min(.3f, pace * dt);
+                if (!Crowded(p, next) && Step(world, next, transform.forward, ground, out int floor))
+                {
+                    travelled = Vector3.Distance(next, p);
+                    p = next;
+                    ground = floor;
+                }
+                else { pace = 0f; steerLeft = 0f; }
+            }
+            Progress(p, way != Vector3.zero && Attack <= 0f, travelled, top, dt);
+
+            // The ground can change under it (somebody digs or builds).
+            nextFloor -= dt;
+            if (nextFloor <= 0f)
+            {
+                nextFloor = .25f;
+                if (!Footing(world, p, Bear ? .59f : .28f, ground, 12, out int floor, out _)) { }
+                else if (floor < ground) ground = floor;
+            }
+            p.y = Mathf.MoveTowards(p.y, ground, dt * 8f);
+            transform.position = p;
+
+            Running = run && pace > (Bear ? 2f : 2.4f);
+            Warning = mood == WildMood.Warn;
+            Resting = mood == WildMood.Rest;
+            Hunting = mood == WildMood.Attack;
+            Show(world, travelled, Mathf.DeltaAngle(before, yaw), Attack, dt);
+        }
+
+        // Along the ring to its own side of the player, never straight through the middle.
+        Vector3 Around(Vector3 p, float distance, float dt)
+        {
+            float mine = group.Angle(p), left = Mathf.DeltaAngle(mine, Side), ring = WildlifeSettings.PackRing;
+            InPlace = Mathf.Abs(left) < 22f && Mathf.Abs(distance - ring) < 1.6f;
+            if (InPlace) return Vector3.zero;
+            float next = mine + Mathf.Clamp(left, -40f, 40f);
+            return new Vector3(group.Target.Feet.x + Mathf.Sin(next * Mathf.Deg2Rad) * ring - p.x, 0f, group.Target.Feet.z + Mathf.Cos(next * Mathf.Deg2Rad) * ring - p.z);
+        }
+
+        void Bite(VoxelWorld world, Vector3 p, Vector3 to, float distance, bool engage, float dt)
+        {
             bool facing = Vector3.Dot(transform.forward, to.normalized) > .65f || distance < .35f;
             if (Attack > 0)
             {
@@ -318,59 +399,153 @@ namespace Autonomia
                     {
                         if (who.Remote != group.Target.Remote || who.Ignored) continue;
                         var delta = who.Feet - p;
-                        if (Mathf.Abs(delta.y) < maxRise && delta.x*delta.x + delta.z*delta.z < reach*reach && CanSee(world, who.Eye))
-                            WorldPlayers.Hit(who, MeleeDamage, p, Bear ? 7f : 3f);
+                        if (Mathf.Abs(delta.y) < MaxRise && delta.x*delta.x + delta.z*delta.z < Reach*Reach && CanSee(world, who.Eye) &&
+                            WorldPlayers.Hit(who, MeleeDamage, p, Bear ? 7f : 3f)) group.Contact(Time.time);
                         break;
                     }
                 }
-                if (Attack >= 1) Attack = 0;
+                if (Attack >= 1)
+                {
+                    Attack = 0;
+                    if (group.Pack && group.Members.Count > 1) backOff = Random.Range(.5f, 1.1f);   // makes room for the next one
+                }
             }
             else if (engage && facing && cooldown <= 0 && CanSee(world, group.Target.Eye))
             {
                 Attack = .001f;
                 cooldown = Bear ? 1.5f : 1.15f;
             }
-
-            float travelled = 0;
-            if (move && Attack == 0 && Vector3.Dot(transform.forward, wish.normalized) > .88f)
-            {
-                float speed = Running ? (Bear ? 5.3f : 6.1f) : (Bear ? .95f : 1.55f);
-                var next = p + transform.forward * Mathf.Min(.3f, speed * dt);
-                if (Step(world, next))
-                {
-                    travelled = Vector3.Distance(next, p);
-                    p = next;
-                }
-                else if (detourTime <= 0f)
-                {
-                    detourTime = Running ? .45f : 1.2f;
-                    detourAngle = Random.value < .5f ? -70f : 70f;
-                }
-            }
-            p.y = Mathf.MoveTowards(p.y, ground, dt * 8f);
-            transform.position = p;
-            model.Pose(travelled, Running, Attack, dt);
         }
 
-        // Same dry, single-block steps as chickens. Check the full width before
-        // moving, and never query a missing chunk through a generating accessor.
-        bool Step(VoxelWorld world, Vector3 next)
+        // Would this step push into another one? Walking apart is always allowed.
+        bool Crowded(Vector3 from, Vector3 to)
+        {
+            foreach (var o in All)
+            {
+                if (o == this || o.model == null) continue;
+                var at = o.transform.position;
+                if (Mathf.Abs(at.y - from.y) > 2f) continue;
+                float room = (Girth + o.Girth) * .82f, a = (at.x - from.x) * (at.x - from.x) + (at.z - from.z) * (at.z - from.z), b = (at.x - to.x) * (at.x - to.x) + (at.z - to.z) * (at.z - to.z);
+                if (b < room * room && b < a) return true;
+            }
+            return false;
+        }
+
+        // Straight there if the next bit is open, else the smallest way round, and it keeps to the side it chose.
+        Vector3 Steer(VoxelWorld world, Vector3 p, Vector3 wish, float dt)
+        {
+            sideLeft -= dt;
+            steerLeft -= dt;
+            if (steerLeft > 0f) return Quaternion.Euler(0f, steer, 0f) * wish;
+            steerLeft = .12f;
+            if (Open(world, p, wish)) { steer = 0f; return wish; }
+            float side = sideLeft > 0f && steer != 0f ? Mathf.Sign(steer) : Random.value < .5f ? -1f : 1f;
+            for (int a = 30; a <= 150; a += 30)
+                for (int s = 0; s < 2; s++)
+                {
+                    float angle = a * (s == 0 ? side : -side);
+                    if (!Open(world, p, Quaternion.Euler(0f, angle, 0f) * wish)) continue;
+                    steer = angle;
+                    steerLeft = .3f;
+                    sideLeft = 2f;
+                    return Quaternion.Euler(0f, angle, 0f) * wish;
+                }
+            return wish;
+        }
+
+        bool Open(VoxelWorld world, Vector3 p, Vector3 way)
+        {
+            int level = ground;
+            float stride = Bear ? .7f : .5f;
+            for (int i = 1; i <= 2; i++)
+                if (!Step(world, p + way * (stride * i), way, level, out level)) return false;
+            return true;
+        }
+
+        // Wants to move and gets nowhere: try another way, and let the group know.
+        void Progress(Vector3 p, bool wants, float travelled, float top, float dt)
+        {
+            if (!wants) { if (group.Mood != WildMood.Walk) Stuck = 0f; walked = 0f; checkLeft = 1f; checkedAt = p; return; }
+            walked += travelled;
+            checkLeft -= dt;
+            if (checkLeft > 0f) return;
+            checkLeft = 1f;
+            var gone = p - checkedAt;
+            gone.y = 0f;
+            checkedAt = p;
+            if (gone.magnitude > top * .22f) { Stuck = 0f; return; }
+            Stuck += 1f;
+            steer = (Random.value < .5f ? -1f : 1f) * Random.Range(80f, 160f);
+            steerLeft = .7f;
+        }
+
+        // The highest ground under it. 'open' is false over water, a drop or a fence.
+        static bool Footing(VoxelWorld world, Vector3 at, float r, int from, int depth, out int floor, out bool open)
+        {
+            floor = int.MinValue;
+            open = true;
+            for (int x = Mathf.FloorToInt(at.x-r); x <= Mathf.FloorToInt(at.x+r); x++)
+                for (int z = Mathf.FloorToInt(at.z-r); z <= Mathf.FloorToInt(at.z+r); z++)
+                {
+                    // Never query a missing chunk through a generating accessor.
+                    if (!world.TryGetBlock(x, from, z, out var b) || BlockInfo.IsLiquid(b) ||
+                        !NatureGround.TryGround(world, x, z, from, depth, out float top)) { open = false; continue; }
+                    if (NatureGround.IsFence(world, x, (int)top - 1, z)) open = false;
+                    floor = Mathf.Max(floor, (int)top);
+                }
+            return floor != int.MinValue;
+        }
+
+        /// <summary>Dry, open ground there, not much higher or lower than here.</summary>
+        internal bool CanStand(VoxelWorld world, Vector3 at, out Vector3 feet)
+        {
+            feet = new Vector3(Mathf.Floor(at.x) + .5f, 0f, Mathf.Floor(at.z) + .5f);
+            for (int up = 4; up >= -4; up--)
+            {
+                if (!Footing(world, feet, Bear ? .59f : .28f, ground + up, 1, out int floor, out bool open) || !open || !Clear(world, feet, floor, Bear ? .59f : .28f)) continue;
+                feet.y = floor;
+                return true;
+            }
+            return false;
+        }
+
+        internal WildlifeModel Model => model;
+        internal bool Flinching => model != null && model.Flinching;
+
+        // Dry, single-block steps. Check the full width before moving.
+        bool Step(VoxelWorld world, Vector3 next, Vector3 way, int from, out int floor)
         {
             float r = Bear ? .59f : .28f;
-            int high = ground - 1;
-            for (int x = Mathf.FloorToInt(next.x-r); x <= Mathf.FloorToInt(next.x+r); x++)
-                for (int z = Mathf.FloorToInt(next.z-r); z <= Mathf.FloorToInt(next.z+r); z++)
-                {
-                    if (!world.TryGetBlock(x, ground, z, out var b) || BlockInfo.IsLiquid(b) ||
-                        !NatureGround.TryGround(world, x, z, ground, 2, out float top)) return false;
-                    high = Mathf.Max(high, (int)top);
-                }
-            if (!Clear(world, next, high, r)) return false;
-            Vector3 nose = next + transform.forward * (Bear ? 1.36f : .86f);
+            if (!Footing(world, next, r, from, 2, out floor, out bool open) || !open) { floor = from; return false; }
+            if (!Clear(world, next, floor, r)) return false;
             // The muzzle can pass over a one-block step before the feet reach it.
-            if (!Clear(world, nose, high + 1, Bear ? .21f : .14f, 1)) return false;
-            ground = high;
-            return true;
+            return Clear(world, next + way * (Bear ? 1.36f : .86f), floor + 1, Bear ? .21f : .14f, 1);
+        }
+
+        // ---- the picture and the voice, the same in every game --------------------------------------------------------
+
+        void Show(VoxelWorld world, float travelled, float turned, float attack, float dt)
+        {
+            if (model.Ground == null && world != null) model.Ground = at => GroundUnder(world, at);
+            // Turning on the spot takes little steps too.
+            model.Pose(travelled + Mathf.Abs(turned) * Mathf.Deg2Rad * (Bear ? .5f : .34f), Running, attack, Warning, Resting, Hunting, dt);
+
+            voiceLeft -= dt;
+            if (Warning && (!growled || voiceLeft <= 0f)) { voiceLeft = 2.4f; WildSound.Play(WildCry.BearGrowl, transform.position + Vector3.up); }
+            if (Hunting && !hunted) { voiceLeft = 3f; WildSound.Play(Bear ? WildCry.BearRoar : WildCry.WolfGrowl, transform.position + Vector3.up); }
+            growled = Warning;
+            hunted = Hunting;
+        }
+
+        // The top of the ground there, at most a block higher or lower than the animal.
+        static float GroundUnder(VoxelWorld world, Vector3 at)
+        {
+            if (world == null) return at.y;
+            int x = Mathf.FloorToInt(at.x), z = Mathf.FloorToInt(at.z), y = Mathf.FloorToInt(at.y + .02f);
+            bool Solid(int h) => world.TryGetBlock(x, h, z, out var b) && BlockInfo.IsSolid(b) && !NatureGround.IsFoliage(b);
+            if (Solid(y) && Solid(y + 1)) return at.y;   // a wall or a trunk, not a step
+            for (int i = 0; i >= -3; i--) if (Solid(y + i)) return y + i + 1;
+            return at.y;
         }
 
         static bool Clear(VoxelWorld world, Vector3 p, int y, float radius, int height = 2)
