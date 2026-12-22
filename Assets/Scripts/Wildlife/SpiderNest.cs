@@ -17,8 +17,6 @@ namespace Autonomia
         public const float LeaveRange = 48f;      // this far from home they give up
         const float Forget = 9f;                  // seconds without anyone seeing the player
         const float NewScout = 25f;               // calm this long before the next scout goes out
-        const int Biters = 3;                     // the others circle
-        const float BiteGap = .7f;                // between two bites of the whole swarm
 
         public readonly SurfaceNode Home;
         public readonly List<WildAnimal> Members = new List<WildAnimal>(8);
@@ -230,7 +228,7 @@ namespace Autonomia
             int ahead = 0;
             foreach (var a in Members)
                 if (a != me && a.Spider == SpiderKind.Hunter && a.Brain.Closing && a.Brain.Score < score) ahead++;
-            return ahead < Biters;
+            return ahead < CombatSettings.NestBiters;
         }
 
         /// <summary>This hunter's place in the ring round the player: a compass angle that slowly turns.</summary>
@@ -249,7 +247,7 @@ namespace Autonomia
         public bool TakeBite(float now)
         {
             if (now < nextBite) return false;
-            nextBite = now + BiteGap;
+            nextBite = now + (Members.Count > 1 ? CombatSettings.NestBiteGap : 0f);   // a lone spider keeps its own pace
             return true;
         }
 

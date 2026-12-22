@@ -11,8 +11,9 @@ namespace Autonomia
     {
         public enum Doing : byte { Rest, Scout, Startled, RunHome, Waking, Hunt, GoHome }
 
-        public const int Bite = 2;                  // half-hearts
-        const float Run = 6.1f, Calm = 1.6f, Flee = 6.7f, BiteReach = 1.85f, Elbow = 1.35f, WebReach = 9f;
+        /// <summary>A web spider: from lifting its abdomen to the end of the shot.</summary>
+        public const float WebSeconds = 1.1f;
+        const float Run = 6.1f, Calm = 1.6f, Flee = 6.7f, Elbow = 1.35f, WebReach = 9f;
 
         public readonly SpiderMover Body = new SpiderMover();
         public Doing State { get; private set; }
@@ -89,13 +90,15 @@ namespace Autonomia
         /// <summary>Hit by a player: a push that takes it off a wall or the ceiling.</summary>
         public void Knock(Vector3 from)
         {
+            // In the middle of its bite it holds on: get away, or kill it.
+            if (!weaver && me.Attack > 0f && me.Attack < CombatSettings.Contact && Body.Face == SpiderGrid.Floor && !Body.Air) return;
             var away = Body.Point - from;
             away.y = 0f;
             away = away.sqrMagnitude > .01f ? away.normalized : Vector3.forward;
-            Body.Launch(Body.Up * (Body.Face == SpiderGrid.Floor ? 3.2f : 2f) + away * 4.2f);
+            Body.Launch(Body.Up * (Body.Face == SpiderGrid.Floor ? 3.2f : 2f) + away * 3f);
             me.Attack = 0f;
             pounce = false;
-            coolOff = Time.time + .35f;
+            coolOff = Time.time + .15f;
         }
 
         public void Tick(VoxelWorld world, float dt)
@@ -209,9 +212,11 @@ namespace Autonomia
             if (Attacking)
             {
                 float old = me.Attack;
-                me.Attack += dt / (weaver ? .85f : .34f);
+                me.Attack += dt / (weaver ? WebSeconds : CombatSettings.ClockSeconds(CombatSettings.Spider));
                 look = to;
-                if (old < .55f && me.Attack >= .55f) Strike(world, chest);
+                // Head up and forelegs back it still creeps after you, until it snaps.
+                if (!weaver && dist > .9f && old < CombatSettings.Contact) wish = Vector3.ProjectOnPlane(to, Body.Up).normalized * Run * CombatSettings.SpiderPace;
+                if (old < CombatSettings.Contact && me.Attack >= CombatSettings.Contact) Strike(world, chest);
                 if (me.Attack >= 1f) me.Attack = 0f;
                 return;
             }
@@ -229,10 +234,10 @@ namespace Autonomia
 
             bool near = sees && dist < 4.5f;
             bool turn = near && now > coolOff && nest.MayClose(me, Score);
-            if (turn && dist < BiteReach - .2f)
+            if (turn && dist < CombatSettings.Spider.Start)
             {
                 look = to;
-                if (cooldown <= 0f && Vector3.Dot(Body.Forward, Vector3.ProjectOnPlane(to, Body.Up).normalized) > -.2f && nest.TakeBite(now)) me.Attack = .001f;
+                if (cooldown <= 0f && Vector3.Dot(Body.Forward, Vector3.ProjectOnPlane(to, Body.Up).normalized) > -.2f && nest.TakeBite(now)) { me.Attack = .001f; cooldown = CombatSettings.Spider.Every; me.Cry(SpiderCry.Hiss); }
                 return;
             }
             if (sees && now > leapAt && TryLeap(world, chest, feet, dist, turn)) return;
@@ -298,11 +303,10 @@ namespace Autonomia
                     SpiderWeb.Fire(start, target);
                     NetServer.Instance?.MobEvent(NetServer.WebShot, me.NetId, start, target);
                 }
-                else if ((NearestOn(who.Feet, chest) - chest).magnitude < BiteReach)
+                else if ((NearestOn(who.Feet, chest) - chest).magnitude < CombatSettings.Spider.Reach)
                 {
-                    WorldPlayers.Hit(who, Bite, Body.Point, 2f);
-                    coolOff = now + Random.Range(.7f, 1.5f);
-                    cooldown = .9f;
+                    WorldPlayers.Hit(who, CombatSettings.Spider.Damage, Body.Point, CombatSettings.Spider.Push);
+                    coolOff = now + Random.Range(.3f, .8f);
                 }
                 return;
             }
@@ -345,7 +349,7 @@ namespace Autonomia
                 var gap = NearestOn(who.Feet, Body.Point) - Body.Point;
                 if (gap.magnitude > .85f) return;
                 pounce = false;
-                if (nest.TakeBite(now)) WorldPlayers.Hit(who, Bite, Body.Point, 3f);
+                if (nest.TakeBite(now)) WorldPlayers.Hit(who, CombatSettings.SpiderLeapDamage, Body.Point, 3f);
                 // Lands beside him, not inside him.
                 var off = -gap;
                 off.y = 0f;

@@ -170,7 +170,7 @@ namespace Autonomia
             attacker.transform.rotation = Quaternion.LookRotation(Vector3.back);
             pack.Think(world, WorldPlayers.All(), Time.time);
             for (int i = 0; i < 24; i++) attacker.Tick(world, 1f / 60f);
-            Check(gm.Player.Health.Current == PlayerHealth.Max - 4, "one wolf bite costs two hearts");
+            Check(gm.Player.Health.Current == PlayerHealth.Max - CombatSettings.Wolf.Damage, $"one wolf bite costs {CombatSettings.Wolf.Damage} half-hearts ({gm.Player.Health.Current} left)");
             Remove(pack);
             yield return new WaitForSeconds(1f);
 

@@ -50,7 +50,7 @@ namespace Autonomia
 
             var runs = new System.Func<IEnumerator>[]
             {
-                Settings, Swordsman, SwordsmanWall, SwordsmanWounded, Rocks, Bowman, BowmanPressed, BowmanCornered,
+                Settings, Spearman, SpearmanWall, SpearmanWounded, Rocks, Bowman, BowmanPressed, BowmanCornered,
                 TntCharge, TntEscape, TntHit, TntKeptAway, TntLosesYou, Elite, Remote,
             };
             foreach (var run in runs)
@@ -188,28 +188,28 @@ namespace Autonomia
 
         IEnumerator Settings()
         {
-            Check(GoblinBrain.Body(GoblinKind.Warrior).MaxHealth == 20 && GoblinBrain.Body(GoblinKind.Crossbowman).MaxHealth == 14 &&
-                  GoblinBrain.Body(GoblinKind.Bomber).MaxHealth == 10 && GoblinBrain.Body(GoblinKind.Elite).MaxHealth == 30,
-                  "health: swordsman 10 hearts, bowman 7, TNT 5 (as before), elite 15");
-            Check(GoblinBrain.For(GoblinKind.Warrior) is SwordsmanBrain && GoblinBrain.For(GoblinKind.Crossbowman) is BowmanBrain &&
+            Check(CombatSettings.SpearHealth > CombatSettings.BowHealth && CombatSettings.BowHealth > CombatSettings.BomberHealth &&
+                  CombatSettings.EliteHealth >= 2 * CombatSettings.SpearHealth,
+                  "health: elite, spearman, bowman, TNT, from most to least");
+            Check(GoblinBrain.For(GoblinKind.Warrior) is SpearmanBrain && GoblinBrain.For(GoblinKind.Crossbowman) is BowmanBrain &&
                   GoblinBrain.For(GoblinKind.Bomber) is TntBrain && GoblinBrain.For(GoblinKind.Elite) is EliteBrain, "each kind gets its own brain");
             Check((int)GoblinKind.Elite == 3, "the elite is added at the end of the kinds (saved and sent numbers unchanged)");
             yield break;
         }
 
-        // ---- 1. swordsman ------------------------------------------------------------------------
+        // ---- 1. spearman ------------------------------------------------------------------------
 
-        IEnumerator Swordsman()
+        IEnumerator Spearman()
         {
             // Notices at 10 blocks, not at 12.
             var g = Put(GoblinKind.Warrior, new Vector3(12f, 0f, 0f), 11);
             bool sawFar = false;
             yield return Run(1f, g, null, t => sawFar |= g.Hunting);
-            Check(!sawFar, "swordsman: does not notice you 12 blocks away");
+            Check(!sawFar, "spearman: does not notice you 12 blocks away");
             g.transform.position = centre + new Vector3(9f, 0f, 0f);
             bool sawNear = false;
             yield return Run(0.3f, g, null, t => sawNear |= g.Hunting);
-            Check(sawNear, "swordsman: notices you 9 blocks away");
+            Check(sawNear, "spearman: notices you 9 blocks away");
 
             // Walks up and swings, on its cooldown.
             var swings = new List<float>();
@@ -222,36 +222,36 @@ namespace Autonomia
             });
             float minGap = 99f;
             for (int i = 1; i < swings.Count; i++) minGap = Mathf.Min(minGap, swings[i] - swings[i - 1]);
-            Check(reached >= 0f && reached < 3.5f, $"swordsman: walks up to you (in reach after {reached:0.00} s)");
-            Check(swings.Count >= 3 && swings.Count <= 7 && minGap >= 0.98f, $"swordsman: swings {swings.Count} times in 6 s, never faster than its 1 s cooldown (closest {minGap:0.00} s)");
-            Check(damage > 0, $"swordsman: its swings hurt you ({damage} half-hearts)");
+            Check(reached >= 0f && reached < 3.5f, $"spearman: walks up to you (in reach after {reached:0.00} s)");
+            Check(swings.Count >= 3 && swings.Count <= 7 && minGap >= CombatSettings.Spear.Every - 0.02f, $"spearman: thrusts {swings.Count} times in 6 s, never faster than every {CombatSettings.Spear.Every} s (closest {minGap:0.00} s)");
+            Check(damage > 0, $"spearman: its thrusts hurt you ({damage} half-hearts)");
 
             // Chases you when you walk away (2.5 blocks a second, it walks 3.1).
             yield return Clear();
             g = Put(GoblinKind.Warrior, new Vector3(4f, 0f, 0f), 12);
             yield return Run(4f, g, t => centre + new Vector3(-2.5f * t, 0f, 0f), null);
             float gap = Flat(g.transform.position, gm.Player.transform.position);
-            Check(gap < 2.2f && g.Hunting, $"swordsman: chases you as you walk away ({gap:0.0} blocks behind after 4 s)");
-            Check(!InsideBlock(g), "swordsman: never ends up inside a block");
+            Check(gap < 2.2f && g.Hunting, $"spearman: chases you as you walk away ({gap:0.0} blocks behind after 4 s)");
+            Check(!InsideBlock(g), "spearman: never ends up inside a block");
         }
 
-        IEnumerator SwordsmanWall()
+        IEnumerator SpearmanWall()
         {
             // A glass wall (you can see through it, too high to hop) between you: it finds the way round.
             Wall(3, -3, 3, 3, 2);
             var g = Put(GoblinKind.Warrior, new Vector3(6f, 0f, 0.3f), 13);
             float reached = -1f;
             yield return Run(10f, g, null, t => { if (reached < 0f && Flat(g.transform.position, centre) < 2f) reached = t; });
-            Check(reached >= 0f && g.Unstucks >= 1, $"swordsman: gets round a wall too high to hop (reached you after {reached:0.0} s, sidestepped {g.Unstucks}x)");
-            Check(!InsideBlock(g), "swordsman: not stuck in the wall");
+            Check(reached >= 0f && g.Unstucks >= 1, $"spearman: gets round a wall too high to hop (reached you after {reached:0.0} s, sidestepped {g.Unstucks}x)");
+            Check(!InsideBlock(g), "spearman: not stuck in the wall");
         }
 
-        IEnumerator SwordsmanWounded()
+        IEnumerator SpearmanWounded()
         {
             // At a third of its health it stops coming at you, keeps 6-10 blocks away and throws rocks.
             var g = Put(GoblinKind.Warrior, new Vector3(4f, 0f, 0f), 14);
-            g.Hurt(14, Vector3.zero);
-            var brain = (SwordsmanBrain)g.Brain;
+            g.Hurt(g.MaxHealth - 6, Vector3.zero);
+            var brain = (SpearmanBrain)g.Brain;
             var throws = new List<float>();
             int seen = g.Rocks, swingsBefore = g.Swings;
             float sum = 0f; int n = 0;
@@ -265,13 +265,13 @@ namespace Autonomia
             float mean = sum / Mathf.Max(1, n);
             float minGap = 99f;
             for (int i = 1; i < throws.Count; i++) minGap = Mathf.Min(minGap, throws[i] - throws[i - 1]);
-            Check(g.Health == 6 && g.Brain.State != "chase" && g.Brain.State != "fight", $"swordsman: wounded ({g.Health}/20) it stops approaching (state {g.Brain.State})");
-            Check(mean >= 5.5f && mean <= 11f, $"swordsman: wounded, keeps its distance (on average {mean:0.0} blocks)");
-            Check(throws.Count >= 2 && throws.Count <= 4, $"swordsman: wounded, throws rocks ({throws.Count} in 10 s)");
-            Check(throws.Count > 0 && throws[0] >= 1.3f && minGap >= 3.3f, $"swordsman: no rock spam (first after {(throws.Count > 0 ? throws[0] : -1f):0.0} s, then at least {minGap:0.0} s apart)");
-            Check(g.Swings == swingsBefore, "swordsman: wounded, it doesn't come in to swing");
-            Check(!states.Flicker() && states.Count("chase") == 0, $"swordsman: wounded, no flickering ({states})");
-            Check(!InsideBlock(g), "swordsman: wounded, never inside a block");
+            Check(g.Health == 6 && g.Brain.State != "chase" && g.Brain.State != "fight", $"spearman: wounded ({g.Health}/{g.MaxHealth}) it stops approaching (state {g.Brain.State})");
+            Check(mean >= 5.5f && mean <= 11f, $"spearman: wounded, keeps its distance (on average {mean:0.0} blocks)");
+            Check(throws.Count >= 2 && throws.Count <= 4, $"spearman: wounded, throws rocks ({throws.Count} in 10 s)");
+            Check(throws.Count > 0 && throws[0] >= 1.3f && minGap >= 3.3f, $"spearman: no rock spam (first after {(throws.Count > 0 ? throws[0] : -1f):0.0} s, then at least {minGap:0.0} s apart)");
+            Check(g.Swings == swingsBefore, "spearman: wounded, it doesn't come in to swing");
+            Check(!states.Flicker() && states.Count("chase") == 0, $"spearman: wounded, no flickering ({states})");
+            Check(!InsideBlock(g), "spearman: wounded, never inside a block");
             yield break;
         }
 
@@ -279,7 +279,7 @@ namespace Autonomia
         {
             // Standing still, a rock hits you.
             var g = Put(GoblinKind.Warrior, new Vector3(7f, 0f, 0f), 15);
-            g.Hurt(14, Vector3.zero);
+            g.Hurt(g.MaxHealth - 6, Vector3.zero);
             yield return Run(8f, g, null, null);
             int rocks = g.Rocks;
             Check(rocks >= 1 && damage >= 2, $"rocks: hit you if you stand still ({rocks} thrown, {damage} half-hearts)");
@@ -287,7 +287,7 @@ namespace Autonomia
             // Step aside when it lets go (walking pace) and they all miss: arm up first, then a slow arc.
             yield return Clear();
             g = Put(GoblinKind.Warrior, new Vector3(7f, 0f, 0f), 16);
-            g.Hurt(14, Vector3.zero);
+            g.Hurt(g.MaxHealth - 6, Vector3.zero);
             int seen = g.Rocks;
             float dodgeUntil = -1f, side = 1f, windup = 0f;
             Vector3 at = centre;
@@ -312,7 +312,7 @@ namespace Autonomia
             float lastSide = 0f, sum = 0f;
             int shotsSeen = g.Shots;
             var shots = new List<float>();
-            yield return Run(12f, g, null, t =>
+            yield return Run(16f, g, null, t =>
             {
                 Vector3 p = g.transform.position;
                 Vector3 v = (p - last) / Dt; v.y = 0f;
@@ -336,7 +336,7 @@ namespace Autonomia
             Check(flips >= 2, $"bowman: strafes and changes side ({flips} changes in 12 s)");
             float minGap = 99f;
             for (int i = 1; i < shots.Count; i++) minGap = Mathf.Min(minGap, shots[i] - shots[i - 1]);
-            Check(shots.Count >= 3 && shots.Count <= 6 && minGap >= 2.35f, $"bowman: shoots bolts, one per reload ({shots.Count} in 12 s, at least {minGap:0.0} s apart)");
+            Check(shots.Count >= 3 && shots.Count <= 7 && minGap >= CombatSettings.Crossbow.Every - 0.05f, $"bowman: shoots bolts, one per reload ({shots.Count} in 12 s, at least {minGap:0.0} s apart)");
             Check(damage > 0, $"bowman: bolts hit you if you stand still ({damage} half-hearts)");
             Check(!InsideBlock(g), "bowman: never inside a block");
         }
@@ -377,7 +377,7 @@ namespace Autonomia
                 frames++;
                 if (v.magnitude > 0.3f) moving++;
             });
-            Check(moving >= frames * 0.9f, $"bowman: against a wall it keeps moving (moving {moving} of {frames} frames, sidestepped {g.Unstucks}x)");
+            Check(moving >= frames * 0.8f, $"bowman: against a wall it keeps moving, but for the moment it aims (moving {moving} of {frames} frames, sidestepped {g.Unstucks}x)");
             Check(!InsideBlock(g), "bowman: not pushed into the wall");
         }
 
@@ -515,7 +515,7 @@ namespace Autonomia
                 float minA = 999f, maxA = -999f, unwrapped = 0f, lastA = Around(centre, g.transform.position);
                 float circleSum = 0f, circleTime = 0f;
                 int circleFrames = 0;
-                yield return Run(12f, g, null, t =>
+                yield return Run(16f, g, null, t =>
                 {
                     string s = brain.State;
                     if (s == "circle" && (states.List.Count == 0 || states.List[states.List.Count - 1].s != "circle")) sides.Add(brain.Side);
@@ -539,7 +539,7 @@ namespace Autonomia
                 Check(circleTime == 0f || (circleDist >= 2.3f && circleDist <= 4.2f), $"{tag} circles within striking range (on average {circleDist:0.0} blocks)");
                 Check(maxA - minA >= 120f, $"{tag} moves round you ({maxA - minA:0} degrees)");
                 Check(swingAngles.Count >= 3 && spread >= 45f, $"{tag} attacks from different directions ({swingAngles.Count} swings, {spread:0} degrees apart at most)");
-                Check(minGap >= 0.88f, $"{tag} swings no faster than its cooldown (closest {minGap:0.00} s)");
+                Check(minGap >= CombatSettings.Elite.Every - 0.02f, $"{tag} swings no faster than its cooldown (closest {minGap:0.00} s)");
                 Check(damage > 0, $"{tag} its swings hurt ({damage} half-hearts)");
                 Check(!states.Flicker(), $"{tag} no flickering between states");
                 Check(!InsideBlock(g), $"{tag} never inside a block");

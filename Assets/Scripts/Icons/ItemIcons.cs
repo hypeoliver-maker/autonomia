@@ -146,6 +146,38 @@ namespace Autonomia
             "1.o12po", "2.o10ao", "2.o10bo", "3.10o",
         };
 
+        static readonly string[] Loaf =
+        {
+            "", "", "", "",
+            "4.8o", "2.2o3cac2ac2o", "1.o2cac2acac3ao", "1.oca2ba2ba2ba2bo", "1.o3aba2ba2b2abo", "1.o12bo", "2.o10bo", "3.10o",
+        };
+
+        static readonly string[] DoughBall =
+        {
+            "", "", "", "", "",
+            "5.6o", "3.2o2c4a2o", "2.oc2w5a2ao", "2.oc7a2bo", "2.oc6a3bo", "2.o6a4bo", "3.2o6b2o", "5.6o",
+        };
+
+        // A clay bowl: a is what is in it, d and e the pieces on top.
+        static readonly string[] Bowl =
+        {
+            "", "", "", "",
+            "4.8o", "2.2oa2da2ea2o", "1.o2ae2a2d3adao", "1.oa2d3aea2deao", "1.2o3ae2ad2a2o", "1.op8opo", "2.o10po", "2.o10po", "3.o8po", "4.8o",
+        };
+
+        // Fish on a plate with greens beside it.
+        static readonly string[] Plate =
+        {
+            "", "", "", "",
+            "4.8o", "2.2o2w2g3w2o", "1.o2w3gw3awawo", "1.owgg2wa3c3awo", "1.ow2gwac4a2awo", "1.o3wg2a3bawawo", "2.o4w3a3wo", "3.2o6w2o", "5.6o",
+        };
+
+        static readonly string[] Sandwich =
+        {
+            "", "", "", "",
+            "3.10o", "2.o3c7ao", "1.o3c9ao", "1.o12ao", "1.ogg2wgg2wgg2o", "1.o12do", "1.o12do", "1.o12ao", "2.o10bo", "3.10o",
+        };
+
         static readonly string[] Tap =
         {
             "", "", "", "", "",
@@ -208,6 +240,13 @@ namespace Autonomia
                 case (ushort)ItemId.CookedChicken: look = new Look(Meat, C(0.68f, 0.38f, 0.16f), C(0.92f, 0.90f, 0.82f), Color.white); return true;
                 case (ushort)ItemId.RawMeat: look = new Look(Meat, C(0.78f, 0.22f, 0.20f), C(0.95f, 0.88f, 0.80f), Color.white); return true;
                 case (ushort)ItemId.CookedMeat: look = new Look(Meat, C(0.42f, 0.22f, 0.11f), C(0.92f, 0.88f, 0.78f), Color.white); return true;
+                case (ushort)ItemId.Dough: look = new Look(DoughBall, C(0.92f, 0.84f, 0.67f), Color.white, Color.white); return true;
+                case (ushort)ItemId.Bread: look = new Look(Loaf, C(0.80f, 0.53f, 0.24f), Color.white, Color.white); return true;
+                case (ushort)ItemId.GardenSalad: look = new Look(Bowl, C(0.36f, 0.66f, 0.24f), C(0.74f, 0.18f, 0.36f), C(0.96f, 0.92f, 0.86f)); return true;
+                case (ushort)ItemId.ChickenSoup: look = new Look(Bowl, C(0.94f, 0.76f, 0.32f), C(0.98f, 0.92f, 0.80f), C(0.86f, 0.36f, 0.20f)); return true;
+                case (ushort)ItemId.HeartyStew: look = new Look(Bowl, C(0.52f, 0.25f, 0.11f), C(0.76f, 0.44f, 0.22f), C(0.42f, 0.62f, 0.24f)); return true;
+                case (ushort)ItemId.FishAndGreens: look = new Look(Plate, C(0.94f, 0.58f, 0.28f), Color.white, Color.white); return true;
+                case (ushort)ItemId.HunterSandwich: look = new Look(Sandwich, C(0.82f, 0.58f, 0.30f), C(0.44f, 0.22f, 0.11f), Color.white); return true;
                 case (ushort)ItemId.Cheeseburger: look = new Look(Burger, C(0.82f, 0.55f, 0.24f), Color.white, Color.white); return true;
                 case (ushort)ItemId.QuantumDrill: look = new Look(Drill, C(0.50f, 0.25f, 0.75f), Steel, C(0.30f, 0.95f, 0.95f)); return true;
                 case (ushort)BlockType.CopperWire: look = new Look(CableCoil, CopperC, Steel, Color.white); return true;

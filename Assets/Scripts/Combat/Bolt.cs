@@ -5,21 +5,20 @@ namespace Autonomia
 {
     /// <summary>
     /// A crossbow bolt from a goblin crossbowman: flies fast with a little drop, so you can see it and
-    /// step aside. Hits the player for 1.5 hearts, or sticks in a block for a few seconds.
+    /// step aside. Hits the player (damage: CombatSettings.Crossbow), or sticks in a block for a few seconds.
     ///
     /// Multiplayer: the host runs the real bolt (flight, collision, damage). Joined games get each bolt near them 20 times
     /// a second, unreliably (NetServer.SendBolts), and draw it between updates (Remote copies). When the host's bolt ends,
     /// its last spot and time are sent a few more times; the copy flies to that spot and vanishes there, so a hit is seen
     /// as a hit and a miss as a miss.
     ///
-    /// Rocks (Throw: the wounded goblin swordsman's) use the same code: slower, a high arc, 1 heart, and they break on
+    /// Rocks (Throw: the wounded goblin spearman's) use the same code: slower, a high arc, less damage, and they break on
     /// the first block they hit instead of sticking. Joined games still draw a rock as a bolt (the update has no kind).
     /// </summary>
     public sealed class Bolt : MonoBehaviour
     {
-        const int BoltDamage = 3;
         public const float BoltGravity = 4f, RockGravity = 14f;
-        int damage = BoltDamage;
+        int damage;
         float gravity = BoltGravity;
         Vector3 velocity;
         float life = 5f;
@@ -87,9 +86,10 @@ namespace Autonomia
         }
 
         /// <summary>Shoots a real bolt (single player or host): it hurts whoever it hits.</summary>
-        public static Bolt Fire(Vector3 from, Vector3 velocity)
+        public static Bolt Fire(Vector3 from, Vector3 velocity, int damage)
         {
             var b = Make(from, velocity);
+            b.damage = damage;
             b.NetId = nextId++;
             All.Add(b);
             return b;

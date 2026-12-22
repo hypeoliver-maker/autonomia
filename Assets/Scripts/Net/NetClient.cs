@@ -127,7 +127,7 @@ namespace Autonomia
             w.Write(me.Position); w.Write(me.Yaw); w.Write(me.Pitch);
             w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0) | RocketRide.State << 4 | (me.Sprinting ? 64 : 0)));
             w.Write((byte)Mathf.Clamp(me.Health, 0, 255));
-            w.Write((byte)Mathf.Clamp(me.Hunger, 0, 255));
+            foreach (var m in me.Meals) { w.Write(m.id); w.Write((ushort)Mathf.CeilToInt(m.left)); }
             w.Write((byte)gm.Local.Inventory.Selected);
             w.Write((byte)DrillModes.Current);
             w.Write(me.StaminaUsed);
@@ -292,11 +292,10 @@ namespace Autonomia
         void OnVitals(BinaryReader r)
         {
             var player = GameManager.Instance.Player;
-            int food = r.ReadInt32(), heal = r.ReadInt32();
-            float exhaust = r.ReadSingle();
-            if (food > 0) { player.Hunger.Restore(food); Sfx.Eat(); }
-            if (heal > 0) player.Health.Heal(heal);
-            if (exhaust > 0f) player.Hunger.Exhaust(exhaust);
+            // The host took the food from our inventory: it works from here on.
+            ushort food = r.ReadUInt16();
+            if (player.Food.Eat(food)) Sfx.Eat();
+            if (food == (ushort)ItemId.Cheeseburger) player.Health.Heal(999);
         }
 
         void OnClock(BinaryReader r)
