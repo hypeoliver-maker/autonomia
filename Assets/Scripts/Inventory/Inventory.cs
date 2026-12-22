@@ -195,9 +195,16 @@ namespace Autonomia
                 case BlockType.Macerator:
                 case BlockType.IndustrialMacerator:
                 case BlockType.IngotSmasher: return index == 0 && Machines.ProcessResult(machine.Type, id, out _, out _);
+                case BlockType.AutoFarm:
+                case BlockType.IndustrialAutoFarm:
+                case BlockType.AdvancedAutoFarm: return index < Machines.SeedSlots && id == (ushort)Crops.Seed((CropKind)index);
                 default: return false;
             }
         }
+
+        /// <summary>A slot you can put things in but not take them out of: the seed store of an automatic farming block.</summary>
+        public static bool Locked(BlockEntity machine, int index) =>
+            machine != null && Machines.IsAutoFarm(machine.Type) && index >= 0 && index < Machines.SeedSlots;
 
         public static int Move(ref ItemStack from, ref ItemStack to, int limit)
         {
@@ -267,6 +274,7 @@ namespace Autonomia
         {
             var target = source == Slots && machine != null ? machine.Slots : Slots;
             if (target == null) return;
+            if (source != Slots && machine != null && source == machine.Slots && Locked(machine, index)) return;   // these seeds stay in
             int start = 0, end = target.Length;
             if (source == target)
             {

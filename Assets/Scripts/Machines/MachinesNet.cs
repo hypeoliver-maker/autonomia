@@ -10,7 +10,8 @@ namespace Autonomia
     /// - Pipe items: "this item started on this route at this point" and "it ended". The friend's game moves it along
     ///   the route itself at PipeSpeed, so an item costs one message when it starts, not one per step.
     /// - Visible state of pumps, tanks, quarries, cranks and anvils, only when it changes: running or not, fluid level,
-    ///   the quarry's place, stroke and power, the crank's turn, the anvil's blows. In between the friend's game animates
+    ///   the quarry's place, stroke and power, the crank's turn, the anvil's blows; and whether the other machines hum.
+    ///   In between the friend's game animates
     ///   (the quarry stroke goes on, the crank arm turns to its step, the anvil metal is struck).
     /// The friend's game also runs the views the host runs in its machine tick (crank arm, anvil metal, quarry rig, the
     /// fluid in pipes and tanks), which otherwise never ran there.
@@ -89,13 +90,14 @@ namespace Autonomia
         static bool Shows(BlockEntity e) =>
             e.Type == BlockType.Anvil || e.Type == BlockType.Crank || (e.Type == BlockType.Quarry && e.Quarry != null) ||
             e.Type == BlockType.FluidTank || e.Type == BlockType.FluidPump || e.Type == BlockType.GroundPump ||
-            JoinsTanksDirectly(e.Type);
+            JoinsTanksDirectly(e.Type) || SoundManager.Hums(e.Type);
 
         static int LookHash(BlockEntity e)
         {
             unchecked
             {
                 int h = (int)e.Type * 7919;
+                if (SoundManager.Hums(e.Type)) return h * 31 + SoundManager.LoopFor(e);
                 switch (e.Type)
                 {
                     case BlockType.Anvil: h = h * 31 + e.Slots[0].id; h = h * 31 + Mathf.RoundToInt(e.Progress); break;
@@ -129,6 +131,7 @@ namespace Autonomia
                 n++;
                 w.Write(e.Pos.x); w.Write(e.Pos.y); w.Write(e.Pos.z);
                 w.Write((byte)e.Type);
+                if (SoundManager.Hums(e.Type)) { w.Write((sbyte)SoundManager.LoopFor(e)); continue; }
                 switch (e.Type)
                 {
                     case BlockType.Anvil: w.Write(e.Slots[0].id); w.Write(e.Progress); break;
@@ -182,6 +185,12 @@ namespace Autonomia
                 var type = (BlockType)r.ReadByte();
                 entities.TryGetValue(pos, out var e);
                 bool here = e != null && e.Type == type;
+                if (SoundManager.Hums(type))
+                {
+                    int hum = r.ReadSByte();
+                    if (here) e.Hum = hum;
+                    continue;
+                }
                 switch (type)
                 {
                     case BlockType.Anvil:

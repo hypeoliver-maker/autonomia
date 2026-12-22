@@ -44,7 +44,7 @@ namespace Autonomia
             switch (t)
             {
                 case BlockType.Stone: case BlockType.OilStone: case BlockType.SoftStone:
-                case BlockType.Dirt: case BlockType.Grass: case BlockType.Sand: case BlockType.Clay: case BlockType.Snow:
+                case BlockType.Dirt: case BlockType.Grass: case BlockType.TilledSoil: case BlockType.Sand: case BlockType.Clay: case BlockType.Snow:
                 case BlockType.Marble: case BlockType.Sandstone: case BlockType.Basalt:
                     return true;
                 default: return false;

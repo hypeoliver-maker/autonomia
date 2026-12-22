@@ -111,6 +111,10 @@ namespace Autonomia
         // Animals from here on: goats, pigs, deer, foxes and rabbits (Assets/Scripts/Animals/).
         RawMeat = 390,             // from goats, pigs, deer and foxes (Assets/Scripts/Animals/)
         CookedMeat,
+        // Farming (Oliver, 21 Dec 2026; Assets/Scripts/Farming/). Crops and seeds are in the order of CropKind.
+        Hoe = 392,                 // right click grass or dirt: tilled soil for seeds
+        Beetroot = 393, Kale = 394, Onion = 395, Beans = 396, Wheat = 397,
+        BeetrootSeeds = 398, KaleSeeds = 399, OnionSeeds = 400, BeanSeeds = 401, WheatSeeds = 402,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -211,7 +215,7 @@ namespace Autonomia
                 case ItemId.OilCanister: return "Oil canister (old)";
                 case ItemId.ExplosiveCharge: return "Explosive charge";
                 case ItemId.VoltiteDrill: return "Voltite drill";
-                default: return ((ItemId)id).ToString();
+                default: return Crops.IsSeed(id) ? Crops.SeedName(Crops.KindOf(id)) : ((ItemId)id).ToString();
             }
         }
 
@@ -269,8 +273,12 @@ namespace Autonomia
                 case BlockType.GoldCable: return "Golden power cable";
                 case BlockType.LargeCraftingTable: return "4x4 crafting table";
                 case BlockType.AutoCraftingTable: return "Automatic crafting table (3x3)";
+                case BlockType.AutoFarm: return "Automatic farming block";
+                case BlockType.IndustrialAutoFarm: return "Industrial automatic farming block";
+                case BlockType.AdvancedAutoFarm: return "Advanced automatic farming block";
                 default:
                 {
+                    if (Crops.IsCrop(b)) return Crops.BlockName(b);
                     // CoalOre -> "Coal ore", PineNeedles -> "Pine needles"
                     string s = b.ToString();
                     var sb = new System.Text.StringBuilder();
@@ -379,7 +387,10 @@ namespace Autonomia
                 case ItemId.OilCanister: return new Color(0.20f, 0.18f, 0.22f);
                 case ItemId.ExplosiveCharge: return new Color(0.80f, 0.20f, 0.12f);
                 case ItemId.VoltiteDrill: return new Color(0.88f, 0.92f, 0.98f);
-                default: return Color.magenta;
+                case ItemId.Hoe: return new Color(0.35f, 0.35f, 0.40f);
+                default:
+                    if (Crops.IsSeed(id)) return Color.Lerp(Crops.Colour(Crops.KindOf(id)), new Color(0.55f, 0.42f, 0.25f), 0.5f);
+                    return Crops.IsProduce(id) ? Crops.Colour(Crops.KindOf(id)) : Color.magenta;
             }
         }
 
@@ -466,7 +477,13 @@ namespace Autonomia
                 case BlockType.RubberExtractor: return new Color(0.62f, 0.60f, 0.50f);
                 case BlockType.LiquidRubber: return new Color(0.93f, 0.89f, 0.76f);
                 case BlockType.Voltite: return new Color(0.86f, 0.92f, 1.00f);
-                default: return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
+                case BlockType.TilledSoil: return new Color(0.34f, 0.22f, 0.13f);
+                case BlockType.AutoFarm: return new Color(0.50f, 0.56f, 0.50f);
+                case BlockType.IndustrialAutoFarm: return new Color(0.66f, 0.46f, 0.22f);
+                case BlockType.AdvancedAutoFarm: return new Color(0.84f, 0.66f, 0.26f);
+                default:
+                    if (Crops.IsCrop(b)) return Crops.IsRipe(b) ? Crops.Colour(Crops.Kind(b)) : new Color(0.34f, 0.60f, 0.24f);
+                    return BlockInfo.IsWoodPiece(b) ? new Color(0.66f, 0.50f, 0.30f) : BlockInfo.IsOre(b) ? new Color(0.5f, 0.5f, 0.52f) : new Color(0.6f, 0.6f, 0.6f);
             }
         }
 
@@ -585,7 +602,8 @@ namespace Autonomia
         // ---- tools ------------------------------------------------------------------------------
 
         public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap ||
-            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword || id == (ushort)ItemId.Chisel || id == (ushort)ItemId.Hammer || IsCraftingTool(id);
+            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword || id == (ushort)ItemId.Chisel || id == (ushort)ItemId.Hammer ||
+            id == (ushort)ItemId.Hoe || IsCraftingTool(id);
 
         /// <summary>Tools that sit in the crafting grid and wear a little each craft instead of being used up.</summary>
         public static bool IsCraftingTool(ushort id) =>
@@ -648,6 +666,7 @@ namespace Autonomia
                 case ItemId.TreeTap: return 40;
                 case ItemId.FlintKnife: return 60;   // crafts (sticks, knife heads) and hits
                 case ItemId.FlintSaw: return 80;     // crafts (planks and wooden things)
+                case ItemId.Hoe: return FarmSettings.HoeDurability;   // blocks of ground it tills
                 default: return 0;
             }
         }
@@ -667,7 +686,7 @@ namespace Autonomia
                 case ItemId.RawMeat: return 3;
                 case ItemId.CookedMeat: return 9;
                 case ItemId.Cheeseburger: return 20;
-                default: return 0;
+                default: return Crops.IsProduce(id) ? FarmSettings.Food[(int)Crops.KindOf(id)] : 0;
             }
         }
 
@@ -697,6 +716,10 @@ namespace Autonomia
             if (id == (ushort)ItemId.VoltiteDrill) s += "\nMines hard stone";
             if (id == (ushort)ItemId.ExplosiveCharge) s = "Right click against Voltite to blast it free";
             if (id == (ushort)BlockType.Voltite) s = "Too hard for any tool: free it with an explosive charge";
+            if (id == (ushort)ItemId.Hoe) s = "Right click grass or dirt to till it";
+            if (Crops.IsSeed(id)) s = "Right click tilled soil to plant it\nGrows wild in the " + Crops.WildPlace(Crops.KindOf(id));
+            int farm = id - (ushort)BlockType.AutoFarm;
+            if (farm >= 0 && farm < 3) s = "Harvests and replants crops " + FarmSettings.Radius[farm] + " blocks around it\nUses " + FarmSettings.Watts[farm].ToString("0") + " W";
             float burn = FuelSeconds(id);
             if (burn > 0f) s = (s == null ? "" : s + "\n") + "Burn time " + burn.ToString("0.#") + "s";
             return s;

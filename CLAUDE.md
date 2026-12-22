@@ -33,6 +33,7 @@ Rules that follow from this:
 | The game's look (industrial block textures, night and cave darkness), item icons, items dropped on the ground | the look-and-shader session | `Assets/Scripts/Icons/`, `Assets/Scripts/Drops/`, `Assets/Editor/IconPreview.cs` (block textures live in `World/BlockAtlas.cs`; it may edit the painters there with Oliver's OK) |
 | Minimap, full map (M), waypoints, one home with teleport | the master chat built it | `Assets/Scripts/Map/`, `Assets/Editor/MapTests.cs` (small hooks in `GameManager`, `GameHud`, `SaveSystem`) |
 | Sound effects (footsteps, mining, pickups, machine hum), made in code | the master chat built it | `Assets/Scripts/Audio/`, `Assets/Editor/SoundTests.cs` (one-line `Sfx.` calls in Player, Combat, Drops, Nature) |
+| Farming: wild crops, tilling and planting, growing, the three automatic farming blocks | the farming session built it | `Assets/Scripts/Farming/`, `Assets/Scripts/Icons/FarmIcons.cs`, `Assets/Editor/FarmingTests.cs`, `Assets/Editor/FarmPreview.cs` (all numbers in `FarmSettings.cs`; small hooks in Machines, Net, UI, World, Player) |
 | Item book (dev mode item list next to the inventory) | the master chat built it | `Assets/Scripts/ItemBook/` (hook in `UI/ContainerUI.cs`) |
 | Goats, pigs, deer, foxes and rabbits: simple flee and berry-follow AI (chickens use the same `AnimalMind`), feeding, babies and saving (`AnimalFarm`) | the animals session built it | `Assets/Scripts/Animals/` (small hooks in `Net/`, `Player/BlockInteraction.cs`, `Nature/Chicken.cs`) |
 

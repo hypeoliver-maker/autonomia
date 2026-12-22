@@ -25,8 +25,8 @@ namespace Autonomia
 
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
-        public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)7787 : (ushort)7777;
-        public const string Version = "mp20";  // host and client must match (change when the protocol changes). mp20: goblin bands (campfires, poses); mp19 is the animals branch, mp18 farming. mp17: automatic rubber line (mp15: spider nests, mp14 the armor branch, mp16 the animals). mp13: tier 3 without the canister, forest scenery, wildlife (mp10 is the live game of 21 Dec 2026)
+        public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)(7787 + MultiplayerTest.Slot) : (ushort)7777;
+        public const string Version = "mp23";  // host and client must match (change when the protocol changes). mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -39,6 +39,8 @@ namespace Autonomia
             got.TryGetValue(msg, out var v);
             got[msg] = (v.n + 1, v.bytes + bytes);
         }
+
+        public static int CountOf(string msg) => got.TryGetValue(msg, out var v) ? v.n : 0;
 
         public static void Reset() => got.Clear();
 
@@ -74,7 +76,8 @@ namespace Autonomia
         public const string Hurt = "s.hurt";       // an enemy hit you (the host decides; shown when your game draws that moment)
         public const string Bolts = "s.bolts";     // crossbow bolts near you: flying, and just ended (unreliable, 20 per second)
         public const string Pipes = "s.pipes";     // items in pipes near you: started on a route, ended
-        public const string Looks = "s.looks";     // pumps, tanks, quarries, cranks, anvils near you: their visible state when it changes
+        public const string Looks = "s.looks";     // machines near you: their visible state and hum when it changes
+        public const string Sound = "s.sound";     // a sound of your own (picked something up, fed an animal, your tool broke)
         public const string Levels = "s.levels";   // how high flowing liquid stands, in the chunks near you
     }
 

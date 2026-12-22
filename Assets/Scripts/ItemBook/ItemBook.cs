@@ -35,7 +35,7 @@ namespace Autonomia
             var seen = new HashSet<ushort>();
             foreach (BlockType b in Enum.GetValues(typeof(BlockType)))
             {
-                if (b == BlockType.Air || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber) continue;
+                if (b == BlockType.Air || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
                 if (seen.Add((ushort)b)) all.Add((ushort)b);
             }
             foreach (ItemId i in Enum.GetValues(typeof(ItemId)))

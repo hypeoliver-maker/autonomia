@@ -5,7 +5,7 @@ namespace Autonomia
     // Native 32px item art. Coordinates start at the upper left of one atlas cell.
     public static partial class ItemIcons
     {
-        sealed class Parts
+        sealed partial class Parts
         {
             readonly int[,] ink = new int[Cell, Cell];
             const int Edge = 0x221f25, Glint = 0xfff6d7;
@@ -333,6 +333,7 @@ namespace Autonomia
 
             public bool Draw(ushort key, Color32[] px, int w, int ox, int oy)
             {
+                if (Farm(key)) { Bake(px, w, ox, oy); return true; }   // hoe, crops and seeds (FarmIcons.cs)
                 if (ItemInfo.IsBlock(key) && (BlockType)key!=BlockType.Crank && !BlockInfo.IsBeacon((BlockType)key)) return false;
                 System.Array.Clear(ink,0,ink.Length);
                 var id=(ItemId)key;
@@ -419,6 +420,13 @@ namespace Autonomia
                         Box(13,21,6,2,Edge); Box(10,14,3,1,0x9ef072);Box(19,14,3,1,0x9ef072);break;
                     default: if (!RegisteredPart(id.ToString())) return false; break;
                 }
+                Bake(px,w,ox,oy);
+                return true;
+            }
+
+            // Copies ink into the atlas cell and puts a one pixel outline round it.
+            void Bake(Color32[] px, int w, int ox, int oy)
+            {
                 for (int y=0;y<Cell;y++)
                 for (int x=0;x<Cell;x++)
                 {
@@ -431,7 +439,6 @@ namespace Autonomia
                     }
                     px[(oy+31-y)*w+ox+x]=new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
                 }
-                return true;
             }
         }
     }

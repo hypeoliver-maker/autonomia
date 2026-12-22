@@ -27,7 +27,9 @@ namespace Autonomia
         public float FluidAmount;     // litres of it
         public bool Running;          // pumps: moved something in the last tick (sound and looks)
         internal bool TreeGone;       // automatic tree tap: no rubber log there when it last looked (not saved)
+        public int Hum = -1;          // a joined friend's game: the hum the host says it makes, -1 for none (SoundManager.LoopFor)
         internal PumpJob Job;         // item pump: the next item it will send (not saved)
+        internal Machines.FarmWork Farm;   // automatic farming block: what it found around it (not saved)
         // Power this tick, written by the grid tick only for the grid monitor and the panels to read (not saved).
         // Makers: watts made; batteries: + charging, - discharging; machines: watts used. PowerWantW: peak or watts asked for.
         public float PowerW, PowerWantW;
@@ -138,7 +140,8 @@ namespace Autonomia
             t == BlockType.GroundPump || t == BlockType.Refinery || BlockInfo.IsBeacon(t) ||   // tier 2 oil (Machines/GroundPump.cs)
             JoinsTanksDirectly(t) ||   // automatic tree tap, rubber extractor (Machines/RubberLine.cs)
             t == BlockType.ChunkTotem ||   // keeps chunks loaded (Machines/ChunkTotem.cs)
-            t == BlockType.GridMonitor;    // shows its power network (Machines/GridMonitor.cs)
+            t == BlockType.GridMonitor ||  // shows its power network (Machines/GridMonitor.cs)
+            Crops.IsGrowing(t) || IsAutoFarm(t);   // growing crops count their time, and the farming blocks (Farming/)
 
         /// <summary>Every placed block entity (read-only use: the light system looks for torches and lanterns here).</summary>
         public Dictionary<Vector3Int, BlockEntity>.ValueCollection AllEntities => entities.Values;
@@ -151,11 +154,12 @@ namespace Autonomia
             t == BlockType.GoldCable || t == BlockType.AdvancedIndustrialBatteryBox || t == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
             t == BlockType.AdvancedIndustrialSolarPanel || t == BlockType.GasolineGenerator || t == BlockType.IndustrialMacerator ||
             t == BlockType.RubberExtractor ||
-            t == BlockType.Refinery;   // the refinery now needs power to turn oil into gasoline
+            t == BlockType.Refinery || IsAutoFarm(t);   // the refinery now needs power to turn oil into gasoline
 
         static int SlotCount(BlockType t)
         {
             if (Crates.IsCrate(t)) return Crates.Capacity(t);
+            if (IsAutoFarm(t)) return FarmSlots(t);   // the locked seed store, then the output
             switch (t)
             {
                 case BlockType.ClayKiln: return 3;        // input, fuel, output
@@ -203,6 +207,8 @@ namespace Autonomia
             ClearTransport();
             RubberUse.Clear();
             entities.Clear();
+            cropsDue.Clear();
+            uprooted.Clear();
             networks.Clear();
             networksDirty = true;
         }
@@ -250,6 +256,7 @@ namespace Autonomia
                 RemoveCargoVisual(removed);
             }
             if (IsEntityBlock(after)) Get(p);
+            GroundChanged(p, before, after);   // a crop on top may have lost its soil (Farming/FarmGrowth.cs)
             if (after == BlockType.ChunkTotem && before != after) TotemPlaced(p);   // a new totem keeps its own chunk loaded
             if (IsPowerBlock(before) || IsPowerBlock(after)) networksDirty = true;
         }
@@ -377,6 +384,7 @@ namespace Autonomia
                 else if (e.Type == BlockType.Quarry && e.Quarry != null) TickQuarryOutput(e,dt);
                 else if (e.Type == BlockType.ClayKiln) TickKiln(e, dt);
                 else if (e.Type == BlockType.TreeTapBlock) taps.Add(e);
+                else if (Crops.IsGrowing(e.Type)) TickCrop(e, dt);
                 else if (BlockInfo.IsSapling(e.Type))
                 {
                     e.Progress += dt;
@@ -405,6 +413,7 @@ namespace Autonomia
             // Picked berry bushes whose berries have grown back.
             if (ripe != null && VoxelWorld.Instance != null)
                 foreach (var p in ripe) VoxelWorld.Instance.SetBlock(p.x, p.y, p.z, BlockType.BerryBush);
+            FinishCrops(dt);   // crops moving on a stage, and those that lost their ground
             foreach (var n in networks) TickNetwork(n, dt);
             TickTransport(dt);   // items moving through pipes, tanks draining into the tank below
         }
@@ -539,7 +548,7 @@ namespace Autonomia
             var generators = new List<BlockEntity>();
             var furnaces = new List<BlockEntity>();
             var batteries = new List<BlockEntity>();
-            List<BlockEntity> pumps = null, processors = null, refineries = null, extractors = null;
+            List<BlockEntity> pumps = null, processors = null, refineries = null, extractors = null, farms = null;
             foreach (var e in n.Members)
             {
                 e.PowerW = e.PowerWantW = 0f;   // the grid monitor's numbers (written below, never read by the grid)
@@ -568,6 +577,13 @@ namespace Autonomia
                         // The same with liquid rubber and rubber (Machines/RubberLine.cs).
                         if (CanExtract(e)) { demand += RubberSettings.ExtractorW; (extractors ??= new List<BlockEntity>()).Add(e); e.PowerWantW = RubberSettings.ExtractorW; }
                         else { e.Progress = 0f; SetFlowing(e, false); }
+                        break;
+                    case BlockType.AutoFarm:
+                    case BlockType.IndustrialAutoFarm:
+                    case BlockType.AdvancedAutoFarm:
+                        // Asks for power only while there is something to pick or plant (Farming/FarmMachine.cs).
+                        if (FarmHasWork(e, dt)) { demand += FarmW(e.Type); (farms ??= new List<BlockEntity>()).Add(e); e.PowerWantW = FarmW(e.Type); }
+                        else { e.Progress = 0f; e.Running = false; }
                         break;
                     case BlockType.Macerator:
                     case BlockType.IndustrialMacerator:
@@ -658,12 +674,14 @@ namespace Autonomia
             if (pumps != null) foreach (var p in pumps) RunPump(p, dt * share);
             if (refineries != null) foreach (var r in refineries) RunRefinery(r, dt * share);
             if (extractors != null) foreach (var x in extractors) RunExtractor(x, dt * share);
+            if (farms != null) foreach (var f in farms) { f.Running = share > 0f; RunFarm(f, dt * share); }
             // What each machine got, for the grid monitor: its share of what it asked for (these add up to the delivered power).
             foreach (var f in furnaces) f.PowerW = f.PowerWantW * share;
             if (processors != null) foreach (var p in processors) p.PowerW = p.PowerWantW * share;
             if (pumps != null) foreach (var p in pumps) p.PowerW = p.PowerWantW * share;
             if (refineries != null) foreach (var r in refineries) r.PowerW = r.PowerWantW * share;
             if (extractors != null) foreach (var x in extractors) x.PowerW = x.PowerWantW * share;
+            if (farms != null) foreach (var f in farms) f.PowerW = f.PowerWantW * share;
             foreach (var q in readyQuarries) q.PowerW *= share;
             n.SupplyW = supply; n.DemandW = requested; n.DeliveredW = delivered;
             n.StorageWh = storage;

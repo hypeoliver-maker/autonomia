@@ -34,7 +34,7 @@ namespace Autonomia
         public static bool Compatible(BlockType type) => type == BlockType.Quarry || Crates.IsCrate(type) || type == BlockType.ClayKiln ||
             type == BlockType.ElectricFurnace || type == BlockType.Generator || Machines.IsProcessor(type) ||
             type == BlockType.IndustrialElectricFurnace || type == BlockType.GasolineGenerator || type == BlockType.Refinery ||
-            type == BlockType.RubberExtractor;
+            type == BlockType.RubberExtractor || Machines.IsAutoFarm(type);
 
         /// <summary>First slot a pump may take items from (finished output only), or -1 if it gives nothing.</summary>
         public static int OutputStart(BlockType type)
@@ -50,7 +50,11 @@ namespace Autonomia
                 case BlockType.RubberExtractor: return 0;   // the rubber it made
                 case BlockType.Grinder:
                 case BlockType.Macerator:
+                case BlockType.IndustrialMacerator:
                 case BlockType.IngotSmasher: return 1;
+                case BlockType.AutoFarm:
+                case BlockType.IndustrialAutoFarm:
+                case BlockType.AdvancedAutoFarm: return Machines.SeedSlots;   // the harvest; its own seeds stay in
                 default: return -1;
             }
         }
@@ -98,6 +102,10 @@ namespace Autonomia
                 case BlockType.IndustrialElectricFurnace:
                     if (Smeltable(e.Type, item.id) && SlotRoom(e.Slots[0], item) > 0) return 0;
                     return e.Type == BlockType.ClayKiln && ItemInfo.HeatUnits(item.id) > 0 && SlotRoom(e.Slots[1], item) > 0 ? 1 : -1;
+                case BlockType.AutoFarm:
+                case BlockType.IndustrialAutoFarm:
+                case BlockType.AdvancedAutoFarm:   // seeds go into the store of their crop
+                    return Crops.IsSeed(item.id) && Machines.SeedRoom(e, Crops.KindOf(item.id)) > 0 ? (int)Crops.KindOf(item.id) : -1;
                 default: return -1;
             }
         }
@@ -126,6 +134,10 @@ namespace Autonomia
                     int n = Smeltable(e.Type, item.id) ? SlotRoom(e.Slots[0], item) : 0;
                     if (e.Type == BlockType.ClayKiln && ItemInfo.HeatUnits(item.id) > 0) n += SlotRoom(e.Slots[1], item);
                     return n;
+                case BlockType.AutoFarm:
+                case BlockType.IndustrialAutoFarm:
+                case BlockType.AdvancedAutoFarm:
+                    return Crops.IsSeed(item.id) ? Machines.SeedRoom(e, Crops.KindOf(item.id)) : 0;
                 default: return 0;
             }
         }

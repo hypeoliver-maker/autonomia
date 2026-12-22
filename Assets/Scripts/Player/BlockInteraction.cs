@@ -17,7 +17,7 @@ namespace Autonomia
     ///
     /// Dev mode: everything breaks at once and nothing is used up or picked up.
     /// </summary>
-    public sealed class BlockInteraction : MonoBehaviour
+    public sealed partial class BlockInteraction : MonoBehaviour
     {
         public const float Reach = 6f;
         const float PlaceRepeat = 0.22f;
@@ -841,6 +841,7 @@ namespace Autonomia
                 if (!Dev && gm.Inventory.WearSelected(1)) ToolBroke(held);
                 return true;
             }
+            if (UseFarm(world, cell, type, held)) return true;   // hoe, seeds, picking crops (Farming/FarmActions.cs)
             if (BlockInfo.IsBerryBush(type))
             {
                 pebbleClick = true; // this click is used up: don't place the held block next to it
@@ -879,6 +880,7 @@ namespace Autonomia
                 if (Machines.ToggleBeacon(world, cell)) { Sfx.Place(BlockType.Glass, cell + new Vector3(0.5f, 0.5f, 0.5f)); SwingTimer = 0.25f; }
                 return true;
             }
+            if (Crops.IsCrop(type)) return UseItemInAir();   // growing, with food in hand: eat
             if (BlockInfo.IsLight(type) || BlockInfo.IsSapling(type)) return false;   // nothing to open: right click keeps placing what you hold
             if (type == BlockType.CraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
             // Industrial tier 2: the 4x4 table has its own screen; the automatic table is, for now, a copy of the 3x3 table.
@@ -1031,7 +1033,7 @@ namespace Autonomia
         void Place(VoxelWorld world, Vector3Int hit, Vector3Int at, bool firstClick)
         {
             var type = gm.Inventory.SelectedBlock;
-            if (type == BlockType.Air || type == BlockType.AutoTreeTap || type == BlockType.LiquidRubber) return;   // the tap only goes on a rubber log (Use)
+            if (type == BlockType.Air || type == BlockType.AutoTreeTap || type == BlockType.LiquidRubber || Crops.IsCrop(type)) return;   // the tap only goes on a rubber log (Use), crops only grow from seeds
             if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;   // a pebble gets replaced
             else if (at == hit) return;                                              // eye inside a block: nowhere sensible
             if (at.y < 0 || at.y >= Chunk.H) return;

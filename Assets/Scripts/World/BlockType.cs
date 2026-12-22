@@ -165,6 +165,17 @@ namespace Autonomia
         AutoTreeTap = 135,       // "Automatic tree tap": sits on a rubber log, pours liquid rubber into waterproof pipes and tanks
         RubberExtractor = 136,   // powered: draws liquid rubber from its tanks and makes rubber
         LiquidRubber = 137,      // a fluid in tanks and pipes only: never a block in the world, never an item
+        // Farming (Oliver, 21 Dec 2026; Assets/Scripts/Farming/, numbers in Farming/FarmSettings.cs).
+        TilledSoil = 138,        // grass or dirt worked with the hoe: seeds go in here
+        // Three growth stages a crop, in the order of CropKind: 1 sprout, 2 half grown, 3 ripe (wild crops are ripe).
+        Beetroot1 = 139, Beetroot2 = 140, Beetroot3 = 141,
+        Kale1 = 142, Kale2 = 143, Kale3 = 144,
+        Onion1 = 145, Onion2 = 146, Onion3 = 147,
+        Beans1 = 148, Beans2 = 149, Beans3 = 150,
+        Wheat1 = 151, Wheat2 = 152, Wheat3 = 153,
+        AutoFarm = 154,          // "Automatic farming block": harvests and replants the field around it (Farming/FarmMachine.cs)
+        IndustrialAutoFarm = 155,
+        AdvancedAutoFarm = 156,
     }
 
     public static class BlockInfo
@@ -203,7 +214,13 @@ namespace Autonomia
         /// <summary>Voltite: white crystals in dark rock (Tier3/VoltiteArt.cs), after the forest tiles.</summary>
         public const int VoltiteTile = ForestTile + 7;
         public const int AutoTapTile = VoltiteTile + 1, LiquidRubberTile = VoltiteTile + 2, ExtractorTile = VoltiteTile + 3;   // Machines/RubberArt.cs, World/MachinePanels.cs
-        public const int TileCount = ExtractorTile + 1;
+        /// <summary>
+        /// Farming (Farming/FarmArt.cs): tilled soil top and side, one sheet of leaf, stem and fruit swatches per crop, then lid,
+        /// side and front of the three automatic farming blocks (World/MachinePanels.cs, designs 120-122).
+        /// </summary>
+        public const int FarmTileStart = ExtractorTile + 1, SoilTile = FarmTileStart, CropTileStart = FarmTileStart + 2,
+                         AutoFarmTileStart = CropTileStart + Crops.Kinds;
+        public const int TileCount = AutoFarmTileStart + 9;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -336,7 +353,12 @@ namespace Autonomia
                 case BlockType.LiquidRubber: return LiquidRubberTile;
                 case BlockType.ChunkTotem: return face == 2 ? Tile(BlockType.RubyOreT2, 0) : MachinePanels.Face(5, face);   // placeholder: a ruby face on a steel block
                 case BlockType.GridMonitor: return face == 1 ? MachinePanels.Face(0, 1) : MonitorTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
-                default: return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
+                case BlockType.TilledSoil: return face == 0 ? SoilTile : face == 1 ? 2 : SoilTile + 1;
+                case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm:
+                    return face == 1 ? MachinePanels.Face(0, 1) : AutoFarmTileStart + 3 * (type - BlockType.AutoFarm) + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                default:
+                    if (Crops.IsCrop(type)) return CropTileStart + (int)Crops.Kind(type);
+                    return IsWoodPiece(type) ? 33 : 3;  // doors, fences, gates and roofs are planks
             }
         }
 
@@ -361,9 +383,9 @@ namespace Autonomia
         /// <summary>A beacon, with or without its red line showing.</summary>
         public static bool IsBeacon(BlockType type) => type == BlockType.Beacon || type == BlockType.BeaconLit;
 
-        /// <summary>Tall grass and flowers: drawn as blades and a stem (ChunkMesherPlants.cs), walked through, broken at a touch.</summary>
+        /// <summary>Tall grass, flowers and crops: drawn as blades and a stem (ChunkMesherPlants.cs, Farming/ChunkMesherCrops.cs), walked through, broken at a touch.</summary>
         public static bool IsPlant(BlockType type) => type == BlockType.TallGrass || type == BlockType.Flower ||
-            type == BlockType.Reeds || type == BlockType.Wildflowers;
+            type == BlockType.Reeds || type == BlockType.Wildflowers || Crops.IsCrop(type);
 
         /// <summary>A berry bush, ripe or picked clean.</summary>
         public static bool IsBerryBush(BlockType type) => type == BlockType.BerryBush || type == BlockType.BerryBushPicked;

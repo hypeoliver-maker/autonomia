@@ -297,6 +297,9 @@ namespace Autonomia
 
         public void SendToast(PlayerState p, string text) => Send(p.ClientId, Msg.Toast, w => w.Write(text ?? ""));
 
+        /// <summary>A sound only that friend hears (Sfx.Own): what they did happened here, so their game did not make it.</summary>
+        public void SendSound(PlayerState p, SfxId id) => Send(p.ClientId, Msg.Sound, w => w.Write((byte)id));
+
         public void SendOpen(PlayerState p, UiScreen screen, Vector3Int pos)
         {
             if (screen == UiScreen.Machine) SendEntity(pos, false);   // the panel opens with fresh contents
@@ -320,6 +323,7 @@ namespace Autonomia
                 int left = p.Inventory.Add(stack);
                 if (left >= stack.count) { if (MultiplayerTest.Mode != null && Time.frameCount % 120 == 0) Debug.Log($"[Net] {p.Name} has no room for {stack.count} x {ItemInfo.Name(stack.id)}"); continue; }
                 stack.count = left;
+                SendSound(p, SfxId.Pickup);
                 return true;
             }
             return false;
@@ -760,7 +764,7 @@ namespace Autonomia
             foreach (var c in list)
             {
                 var pos = new Vector3Int(c.x, c.y, c.z);
-                if (!Machines.IsEntityBlock(c.t) || !seen.Add(pos)) continue;
+                if (!Machines.IsEntityBlock(c.t) || Crops.IsGrowing(c.t) || !seen.Add(pos)) continue;   // a crop's age only matters here
                 var e = m.Get(pos);
                 if (e != null && e.Type == c.t) batch.list.Add(m.ExportOne(e));
             }

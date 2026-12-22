@@ -457,6 +457,7 @@ namespace Autonomia
             ScatterPebbles(c, cols, G);
             Forage.Stamp(c, this);   // berry bushes on the plains, sticks on the ground (Nature/Forage.cs)
             BiomeDecor.Stamp(c, this, cols, G);   // ice, cactus, desert oil, tall grass and flowers, ore outcrops (World/BiomeDecor.cs)
+            WildCrops.Stamp(c, this, cols, G);    // beetroot, kale, onions, beans and wheat, rare (Farming/WildCrops.cs)
         }
 
         // Flint only lies near water (Oliver): up to FlintReach blocks from it, most at lakes and ponds.
