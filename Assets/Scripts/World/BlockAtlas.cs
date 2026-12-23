@@ -1058,6 +1058,7 @@ namespace Autonomia
             FarmArt.PaintInto(pixels, Size);      // tilled soil and the crop sheets (Farming/FarmArt.cs)
             PipeArt.PaintInto(pixels, Size);      // valve, sorting, gold and teleport pipes (Machines/PipeArt.cs)
             ShapeArt.PaintInto(pixels, Size);     // metal, wood and embers for the 3D parts (World/ShapeArt.cs)
+            WindChargeArt.PaintInto(pixels);      // windmill, charging tables, advanced quarry (Machines/WindChargeArt.cs)
             // Four horizontal swatches for cast steel, black scale, polished face and copper.
             for (int y=0;y<Size;y++)
             for (int x=0;x<Size;x++)

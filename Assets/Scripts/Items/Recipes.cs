@@ -133,7 +133,12 @@ namespace Autonomia
             Shaped(1, B(BlockType.Anvil), 1, new[] { "III", ".I.", "III" }, 'I', I(ItemId.IronIngot));
             Shaped(1, I(ItemId.MachineCasing), 1, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.IronPlate), 'S', I(ItemId.Stick));
 
-            Shaped(1, I(ItemId.IronGear), 2, new[] { ".I.", "I.I", ".I." }, 'I', I(ItemId.IronIngot));
+            // Gears are a chain (Oliver, 22 Dec 2026): each is made by fitting the next metal round the one before.
+            Shaped(0, I(ItemId.WoodenGear), 1, new[] { ".S.", "S.S", ".S." }, 'S', I(ItemId.Stick));
+            Shaped(1, I(ItemId.IronGear), 2, new[] { ".I.", "IWI", ".I." }, 'I', I(ItemId.IronIngot), 'W', I(ItemId.WoodenGear));
+            Shaped(1, I(ItemId.BronzeGear), 1, new[] { ".B.", "BGB", ".B." }, 'B', I(ItemId.BronzeIngot), 'G', I(ItemId.IronGear));
+            Shaped(2, I(ItemId.GoldGear), 1, new[] { ".G.", "GBG", ".G." }, 'G', I(ItemId.GoldIngot), 'B', I(ItemId.BronzeGear));
+            Shaped(3, I(ItemId.SapphireGear), 1, new[] { ".S.", "SGS", ".S." }, 'S', I(ItemId.Sapphire), 'G', I(ItemId.GoldGear));
             Shaped(1, I(ItemId.AdvancedCircuit), 1, new[] { "TWT", ".E.", "TDT" },
                 'T', I(ItemId.TinIngot), 'W', B(BlockType.CopperWire), 'E', I(ItemId.ElectronicCircuit), 'D', I(ItemId.DenseCopperCoil));
             Shaped(1, I(ItemId.BasicDrill), 1, new[] { ".P.", "GEG", ".B." },
@@ -164,9 +169,25 @@ namespace Autonomia
             Shaped(2, B(BlockType.TeleportCable), 2, new[] { "GQG", "GWG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'W', B(BlockType.GoldCable));
             Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
-            Shaped(2, B(BlockType.Quarry), 1, new[] { "PAP", "MDM", "CBC" },
+            Shaped(2, B(BlockType.Quarry), 1, new[] { "PAP", "MDM", "GBG" },
                 'P', I(ItemId.BauxitePlate), 'A', I(ItemId.IndustrialCircuit), 'M', I(ItemId.Motor),
-                'D', I(ItemId.IndustrialDrill), 'C', I(ItemId.BauxiteCasing), 'B', I(ItemId.NickelBatteryCell));
+                'D', I(ItemId.IndustrialDrill), 'G', I(ItemId.BronzeGear), 'B', I(ItemId.NickelBatteryCell));
+            // The advanced quarry: a quarry between gold gears, sapphire gears above, the drill one tier over what it mines below.
+            Shaped(3, B(BlockType.AdvancedQuarry), 1, new[] { "SAS", "GQG", "CDC" },
+                'S', I(ItemId.SapphireGear), 'A', I(ItemId.AdvancedIndustrialCircuit), 'G', I(ItemId.GoldGear),
+                'Q', B(BlockType.Quarry), 'C', I(ItemId.CarbonSupportCasing), 'D', I(ItemId.VoltiteDrill));
+
+            // ---- tier 1.5: wind power (Machines/Windmill.cs): refined iron and bronze ----
+            Shaped(1, B(BlockType.Windmill), 1, new[] { "PGP", "PKP", "PCP" },
+                'P', I(ItemId.RefinedIronPlate), 'G', I(ItemId.BronzeGear), 'K', I(ItemId.BronzeCasing), 'C', I(ItemId.CopperCoil));
+            Shaped(1, I(ItemId.WindTurbine), 1, new[] { ".P.", ".G.", "P.P" }, 'P', I(ItemId.BronzePlate), 'G', I(ItemId.IronGear));
+            // Charging tables (Machines/ChargingTable.cs): the battery box of the same tier, 4 coils and 3 plates of the tier.
+            Shaped(1, B(BlockType.ChargingTable), 1, new[] { "C.C", "CXC", "PPP" },
+                'C', I(ItemId.CopperCoil), 'X', B(BlockType.BatteryBox), 'P', I(ItemId.BronzePlate));
+            Shaped(2, B(BlockType.IndustrialChargingTable), 1, new[] { "C.C", "CXC", "PPP" },
+                'C', I(ItemId.NickelWireCoil), 'X', B(BlockType.IndustrialBatteryBox), 'P', I(ItemId.BauxitePlate));
+            Shaped(2, B(BlockType.AdvancedChargingTable), 1, new[] { "C.C", "CXC", "PPP" },
+                'C', I(ItemId.GoldCoil), 'X', B(BlockType.AdvancedIndustrialBatteryBox), 'P', I(ItemId.GoldPlate));
 
             // Pumps: 2 gears, a circuit, a machine casing and 2 iron plates. The fluid pump is tier 2 (Oliver: desert surface
             // oil must not give oil early): it takes an advanced circuit (like the quarry) and a waterproof pipe.

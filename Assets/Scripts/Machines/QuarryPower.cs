@@ -12,10 +12,10 @@ namespace Autonomia
         void TickQuarryOutput(BlockEntity e, float dt)
         {
             var q = e.Quarry;
-            bool loaded = Quarry.Loaded(VoxelWorld.Instance,e.Pos,q.Forward);
+            bool loaded = Quarry.Loaded(VoxelWorld.Instance,e.Pos,q.Forward,q.Span);
             q.RefreshRig(loaded);
             if (!loaded || !q.Started || q.Paused || moving.Count >= MaxInFlight || (q.ExportDelay -= dt) > 0) return;
-            q.ExportDelay = .5f;
+            q.ExportDelay = q.Advanced ? .2f : .5f;   // the advanced one digs 2.5 blocks a second: its pipe must keep up
             bool connected = false;
             foreach (var side in Sides)
                 if (pipes.Contains(e.Pos + side)) { connected = true; break; }
@@ -42,10 +42,11 @@ namespace Autonomia
         float QuarryDemand(Network network)
         {
             readyQuarries.Clear();
+            float total = 0f;
             foreach (var e in network.Members)
-                if (e.Type == BlockType.Quarry && e.Quarry != null && e.Quarry.Prepare(e,VoxelWorld.Instance))
-                { readyQuarries.Add(e); e.PowerWantW = Quarry.Watts; }   // PowerWantW: for the grid monitor
-            return readyQuarries.Count * Quarry.Watts;
+                if (Quarry.IsController(e.Type) && e.Quarry != null && e.Quarry.Prepare(e,VoxelWorld.Instance))
+                { readyQuarries.Add(e); e.PowerWantW = e.Quarry.PowerDraw; total += e.PowerWantW; }   // PowerWantW: for the grid monitor
+            return total;
         }
 
         // Furnaces and pumps have already reserved their share. Rotate the first
@@ -66,7 +67,7 @@ namespace Autonomia
                 used += got;
             }
             network.QuarryTime += dt;
-            if (network.QuarryTime >= Quarry.Seconds)
+            if (network.QuarryTime >= Quarry.Seconds)   // whose turn comes first moves on once a second
             {
                 network.QuarryTime %= Quarry.Seconds;
                 network.FirstQuarry = (network.FirstQuarry+1)%count;
@@ -83,11 +84,12 @@ namespace Autonomia
         {
             AvailableW = available;
             if (available <= 0f) { Status = "No power"; return 0f; }
-            float remaining = Seconds - Stroke;
+            float watts = PowerDraw;
+            float remaining = StrokeSeconds - Stroke;
             float time = Mathf.Min(dt,remaining);
-            float neededWh = Watts*time/3600f;
-            float draw = Mathf.Min(Watts,available);
-            if (draw < Watts && e.Energy + .000001f < (Watts-draw)*remaining/3600f)
+            float neededWh = watts*time/3600f;
+            float draw = Mathf.Min(watts,available);
+            if (draw < watts && e.Energy + .000001f < (watts-draw)*remaining/3600f)
             {
                 Status = "Insufficient power";
                 InputW = Mathf.Min(draw,(BufferWh-e.Energy)*3600f/dt);
@@ -101,7 +103,7 @@ namespace Autonomia
             Moving = true;
             Status = "Running";
             Stroke += time;
-            if (Stroke >= Seconds-.00001f)
+            if (Stroke >= StrokeSeconds-.00001f)
             {
                 if (!Extract(e,VoxelWorld.Instance)) { Stroke = 0; Moving = false; }
             }

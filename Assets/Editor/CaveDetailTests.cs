@@ -22,7 +22,7 @@ namespace Autonomia.EditorTools
         public static void Run()
         {
             sb = new StringBuilder(); ok = true;
-            try { Blocks(); foreach (int seed in new[] { 12345, 777 }) World(seed); OldWorld(); Hanging(); }
+            try { Blocks(); foreach (int seed in new[] { 12345, 777 }) World(seed); OldWorld(); Hanging(); Quarries(); }
             catch (System.Exception ex) { ok = false; sb.AppendLine("DETAIL FAIL exception: " + ex); }
             CaveDetails.Enabled = true;
             UnityEngine.Debug.Log(sb.ToString());
@@ -201,6 +201,46 @@ namespace Autonomia.EditorTools
             w.SetBlock(x, y, z, BlockType.Air);
             Check(w.GetBlock(x, y - 1, z) == BlockType.Air && w.GetBlock(x, y - 2, z) == BlockType.Air, "without its roof the rest comes off too");
             Object.DestroyImmediate(w.gameObject);
+        }
+
+        // Both quarries dig to the end over half blocks and pebbles, right down to where their stone stops.
+        static void Quarries()
+        {
+            foreach (var kind in new[] { BlockType.Quarry, BlockType.AdvancedQuarry })
+            {
+                var w = Make(NewSave(12345), false);
+                var machines = w.gameObject.AddComponent<Machines>();
+                typeof(Machines).GetMethod("Awake", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(machines, null);
+                bool deep = kind == BlockType.AdvancedQuarry;
+                var at = new Vector3Int(5219, Chunk.H - 12, 5219);
+                w.SetBlock(at.x, at.y, at.z, kind);
+                var q = Quarry.Survey(w, at, Vector3Int.forward, kind);
+                // The two layers over the stone it may not take.
+                var low = deep ? new[] { BlockType.HardStoneHalf, BlockType.HardStonePebble, BlockType.Stone, BlockType.Stone } : new[] { BlockType.StoneHalf, BlockType.RegularStonePebble, BlockType.SoftStone, BlockType.SoftStone };
+                var high = deep ? new[] { BlockType.Air, BlockType.Air, BlockType.StoneHalf, BlockType.RegularStonePebble } : new[] { BlockType.Air, BlockType.Air, BlockType.SoftStoneHalf, BlockType.StonePebble };
+                for (int i = 0; i < q.Count; i++)
+                {
+                    var p = q.Cell(i);
+                    var c = w.GetChunk(p.x / S, p.z / S);
+                    int lx = p.x % S, lz = p.z % S, floor = q.Bottom[i];
+                    for (int y = floor - 1; y < Chunk.H; y++)
+                        c.Blocks[Chunk.Index(lx, y, lz)] = (byte)(y == floor - 1 ? deep ? BlockType.HardStone : BlockType.Stone : y == floor ? low[i % 4] : y == floor + 1 ? high[i % 4] : BlockType.Air);
+                }
+                var e = machines.Get(at);
+                q = e.Quarry = Quarry.Survey(w, at, Vector3Int.forward, kind);
+                q.Started = true;
+                var power = at + Vector3Int.back;
+                w.SetBlock(power.x, power.y, power.z, BlockType.AdvancedIndustrialBatteryBox);
+                var battery = machines.Get(power);
+                for (int n = 0; n < 12000 && !q.Complete; n++)
+                {
+                    battery.Energy = Machines.CapacityWh(battery.Type);
+                    machines.Step(q.StrokeSeconds);
+                    for (int i = 0; i < e.Slots.Length; i++) e.Slots[i] = default;
+                }
+                Check(q.Complete && q.Mined == q.Count && q.Skipped == 0, $"{ItemInfo.Name((ushort)kind)} digs to the end over half blocks and pebbles ({q.Mined} of {q.Count} blocks, {q.Skipped} columns left, {q.Status})");
+                Object.DestroyImmediate(w.gameObject);
+            }
         }
     }
 }

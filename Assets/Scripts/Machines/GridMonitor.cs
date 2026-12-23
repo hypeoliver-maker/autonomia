@@ -41,11 +41,11 @@ namespace Autonomia
 
     public sealed partial class Machines
     {
-        public static bool IsProducer(BlockType t) => IsGenerator(t) || IsSolar(t);
+        public static bool IsProducer(BlockType t) => IsGenerator(t) || IsSolar(t) || t == BlockType.Windmill;
 
         public static bool IsConsumer(BlockType t) =>
             t == BlockType.ElectricFurnace || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
-            t == BlockType.FluidPump || t == BlockType.GroundPump || t == BlockType.Quarry ||
+            t == BlockType.FluidPump || t == BlockType.GroundPump || Quarry.IsController(t) ||
             t == BlockType.IndustrialElectricFurnace || t == BlockType.IndustrialMacerator || t == BlockType.Refinery ||
             t == BlockType.RubberExtractor || IsAutoFarm(t);
 

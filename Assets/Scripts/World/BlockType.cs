@@ -186,7 +186,13 @@ namespace Autonomia
         // Cave details (World/CaveDetails.cs, amounts in World/CaveDetailSettings.cs).
         RoofSpike = 167,         // hangs from the roof of the tier 2 caves: one block of a spike, its shape follows the ones above and below it
         RegularStonePebble = 168, HardStonePebble = 169,   // like StonePebble, in the caves of the deeper layers
-        // Pipes update (Oliver, 22 Dec 2026; Machines/PipeKinds.cs, Machines/ThinShape.cs). Ids 180-184 stay free for the windmill branch.
+        // Wind power, charging and the next quarry (Oliver, 22 Dec 2026).
+        Windmill = 180,                  // wind power, more than a solar panel, but its turbine wears out (Machines/Windmill.cs)
+        ChargingTable = 181,             // a battery box that charges a tool, or you, very fast (Machines/ChargingTable.cs)
+        IndustrialChargingTable = 182,
+        AdvancedChargingTable = 183,
+        AdvancedQuarry = 184,            // the next quarry: 32 x 32, also mines stone and tier 2 ores (Machines/Quarry.cs)
+        // Pipes update (Oliver, 22 Dec 2026; Machines/PipeKinds.cs, Machines/ThinShape.cs).
         ValvePipe = 190,         // "Valve pipe": an item pipe that only lets items through one way, front to back
         SortingPipe = 191,       // "Sorting pipe": an item pipe with a filter for each of its six sides
         GoldPipe = 192,          // "Gold pipe": an item pipe that moves items much faster
@@ -250,7 +256,13 @@ namespace Autonomia
         public const int PineLogTile = PipeTileStart + PipeTiles, PineLogTopTile = PineLogTile + 1;
         /// <summary>The materials of the 3D parts of machines, torches and lanterns (World/ShapeArt.cs).</summary>
         public const int ShapeTile = PineLogTile + 2;
-        public const int TileCount = ShapeTile + 1;
+        /// <summary>Lid, side and front of the windmill (Machines/WindChargeArt.cs), after the tiles of the 3D parts.</summary>
+        public const int WindmillTileStart = ShapeTile + 1;
+        /// <summary>Lid and side of the three charging tables.</summary>
+        public const int ChargerTileStart = WindmillTileStart + 3;
+        /// <summary>Lid, side and controller front of the advanced quarry.</summary>
+        public const int AdvancedQuarryTileStart = ChargerTileStart + 6;
+        public const int TileCount = AdvancedQuarryTileStart + 3;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -396,6 +408,12 @@ namespace Autonomia
                 case BlockType.GoldPipe: return PipeTileStart + 2;
                 case BlockType.TeleportPipe: return PipeTileStart + 3;
                 case BlockType.TeleportCable: return PipeTileStart + 4;
+                case BlockType.Windmill:
+                    return face == 1 ? MachinePanels.Face(0, 1) : WindmillTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                case BlockType.ChargingTable: case BlockType.IndustrialChargingTable: case BlockType.AdvancedChargingTable:
+                    return face == 1 ? MachinePanels.Face(0, 1) : ChargerTileStart + 2 * (type - BlockType.ChargingTable) + (face == 0 ? 0 : 1);
+                case BlockType.AdvancedQuarry:
+                    return face == 1 ? MachinePanels.Face(0, 1) : AdvancedQuarryTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
                 case BlockType.RocketPad: return face < 2 ? MoonTileStart + 2 : MoonTileStart + 3;

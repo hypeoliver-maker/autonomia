@@ -62,7 +62,8 @@ namespace Autonomia
             b == BlockType.GroundPump || b == BlockType.Refinery || b == BlockType.ChunkTotem || b == BlockType.GridMonitor ||
             b == BlockType.GoldCable || b == BlockType.AdvancedIndustrialBatteryBox || b == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
             b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator ||
-            b == BlockType.RubberExtractor || Machines.IsAutoFarm(b);
+            b == BlockType.RubberExtractor || Machines.IsAutoFarm(b) ||
+            b == BlockType.Windmill || Machines.IsChargingTable(b) || b == BlockType.AdvancedQuarry;
 
         /// <summary>Seconds to break one block of a roof spike, whatever you hold.</summary>
         public const float SpikeSeconds = 0.6f;

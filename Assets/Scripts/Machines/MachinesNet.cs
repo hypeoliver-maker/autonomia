@@ -88,7 +88,7 @@ namespace Autonomia
 
         /// <summary>Blocks whose looks depend on state that only the host's machine tick changes.</summary>
         static bool Shows(BlockEntity e) =>
-            e.Type == BlockType.Anvil || e.Type == BlockType.Crank || (e.Type == BlockType.Quarry && e.Quarry != null) ||
+            e.Type == BlockType.Anvil || e.Type == BlockType.Crank || (Quarry.IsController(e.Type) && e.Quarry != null) || e.Type == BlockType.Windmill ||
             e.Type == BlockType.FluidTank || e.Type == BlockType.FluidPump || e.Type == BlockType.GroundPump ||
             JoinsTanksDirectly(e.Type) || SoundManager.Hums(e.Type) || MachineMotion.Moves(e.Type);
 
@@ -104,7 +104,9 @@ namespace Autonomia
                 {
                     case BlockType.Anvil: h = h * 31 + e.Slots[0].id; h = h * 31 + Mathf.RoundToInt(e.Progress); break;
                     case BlockType.Crank: h = h * 31 + Mathf.RoundToInt(e.Progress); break;
+                    case BlockType.Windmill: h = h * 31 + e.Slots[TurbineSlot].id; h = h * 31 + Mathf.RoundToInt(e.FuelMax * 200f); h = h * 31 + e.Slots[TurbineSlot].wear / 30; break;
                     case BlockType.Quarry:
+                    case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         h = h * 31 + q.Cursor; h = h * 31 + q.Layer; h = h * 31 + (int)q.TargetType; h = h * 31 + QuarryFlags(q);
                         h = h * 31 + Mathf.FloorToInt(q.Stroke * 4f);   // a few updates per block mined, the stroke is drawn in between
@@ -140,7 +142,9 @@ namespace Autonomia
                 {
                     case BlockType.Anvil: w.Write(e.Slots[0].id); w.Write(e.Progress); break;
                     case BlockType.Crank: w.Write(e.Progress); break;
+                    case BlockType.Windmill: w.Write(e.Slots[TurbineSlot].id); w.Write(e.Slots[TurbineSlot].wear); w.Write(e.FuelMax); w.Write(e.Facing.x); w.Write(e.Facing.z); break;
                     case BlockType.Quarry:
+                    case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         w.Write(q.Cursor); w.Write(q.Layer); w.Write(q.Stroke); w.Write((byte)q.TargetType); w.Write((byte)QuarryFlags(q));
                         break;
@@ -228,7 +232,19 @@ namespace Autonomia
                         if (turned) Sfx.Mining(BlockType.Grinder, e.Pos + Vector3Int.down, 0.5f);
                         break;
                     }
+                    case BlockType.Windmill:
+                    {
+                        ushort turbine = r.ReadUInt16();
+                        int wear = r.ReadInt32();
+                        float site = r.ReadSingle();
+                        var facing = new Vector3Int(r.ReadInt32(), 0, r.ReadInt32());
+                        if (!here) break;
+                        e.Slots[TurbineSlot] = turbine == 0 ? default : new ItemStack { id = turbine, count = 1, wear = wear };
+                        e.FuelMax = site; e.Facing = facing;
+                        break;
+                    }
                     case BlockType.Quarry:
+                    case BlockType.AdvancedQuarry:
                     {
                         int cursor = r.ReadInt32(), layer = r.ReadInt32();
                         float stroke = r.ReadSingle();
@@ -293,11 +309,13 @@ namespace Autonomia
                     case BlockType.BeaconLit: litBeacons.Add(e.Pos); break;
                     case BlockType.Anvil: AnvilView.Refresh(e); break;
                     case BlockType.Crank: CrankView.Refresh(e); break;
+                    case BlockType.Windmill: WindmillView.Refresh(e); break;
                     case BlockType.Quarry:
+                    case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         if (q == null || world == null) break;
-                        if (q.Moving && !q.Complete) q.Stroke = Mathf.Min(q.Stroke + 0.1f, Quarry.Seconds - 0.01f);
-                        q.RefreshRig(Quarry.Loaded(world, e.Pos, q.Forward));
+                        if (q.Moving && !q.Complete) q.Stroke = Mathf.Min(q.Stroke + 0.1f, q.StrokeSeconds - 0.01f);
+                        q.RefreshRig(Quarry.Loaded(world, e.Pos, q.Forward, q.Span));
                         break;
                     case BlockType.FluidPump:
                     case BlockType.GroundPump:

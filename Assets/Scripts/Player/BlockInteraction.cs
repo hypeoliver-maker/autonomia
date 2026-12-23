@@ -311,7 +311,7 @@ namespace Autonomia
             Fit(highlight, world, cell);
             breakNormal = before - cell;
             UpdateModeHighlights(world, cell);
-            if (gm.Inventory.SelectedBlock == BlockType.Quarry)
+            if (Quarry.IsController(gm.Inventory.SelectedBlock))
                 PreviewQuarry(world, BlockInfo.IsPebble(world.GetBlock(cell.x,cell.y,cell.z)) ? cell : before);
 
             if (gm.Inventory.SelectedId == (ushort)ItemId.Hammer && world.GetBlock(cell.x,cell.y,cell.z) == BlockType.Anvil)
@@ -449,7 +449,7 @@ namespace Autonomia
             var drops = new List<ItemStack>();
             var like = Home.Like(type, cell);
             // Only release machine cargo once removal succeeds, even in developer mode.
-            var controller = (type == BlockType.Quarry || type == BlockType.Anvil) ? Machines.Instance.Get(cell) : null;
+            var controller = (Quarry.IsController(type) || type == BlockType.Anvil) ? Machines.Instance.Get(cell) : null;
             // Crates spill from OnBlockChanged only after the world has actually removed them.
             if (controller == null && !Crates.IsCrate(type) && Machines.IsEntityBlock(type) && Machines.Instance != null)
                 drops.AddRange(Machines.Instance.TakeContents(cell));
@@ -1172,9 +1172,10 @@ namespace Autonomia
                 surveyLine.loop = true;
             }
             var direction = QuarryForward;
-            bool valid = Quarry.ValidSite(at,direction) && Quarry.Loaded(world,at,direction) &&
+            int span = Quarry.SpanOf(gm.Inventory.SelectedBlock);
+            bool valid = Quarry.ValidSite(at,direction,span) && Quarry.Loaded(world,at,direction,span) &&
                 !OverlapsPlayer(at) && world.GetBlock(at.x,at.y,at.z)==BlockType.Air;
-            var area = Quarry.Bounds(at,direction);
+            var area = Quarry.Bounds(at,direction,span);
             float y = at.y + .16f;
             surveyLine.SetPosition(0,new Vector3(area.xMin,y,area.yMin));
             surveyLine.SetPosition(1,new Vector3(area.xMax,y,area.yMin));
@@ -1248,16 +1249,17 @@ namespace Autonomia
             // Drag-placing across a pebble must not overwrite it or bypass the pickup check.
             if (BlockInfo.IsPebble(existing) && !Dev) return;
             Quarry survey = null;
-            if (type == BlockType.Quarry)
+            if (Quarry.IsController(type))
             {
                 if (!firstClick) return;
                 var forward = QuarryForward;
-                if (existing != BlockType.Air || !Quarry.ValidSite(at,forward) || !Quarry.Loaded(world,at,forward))
+                int span = Quarry.SpanOf(type);
+                if (existing != BlockType.Air || !Quarry.ValidSite(at,forward,span) || !Quarry.Loaded(world,at,forward,span))
                 {
-                    Message("Quarry needs a clear, loaded 16 x 16 site");
+                    Message($"Quarry needs a clear, loaded {span} x {span} site");
                     return;
                 }
-                survey = Quarry.Survey(world,at,forward);
+                survey = Quarry.Survey(world,at,forward,type);
             }
             if (type == BlockType.WoodDoor)
             {
