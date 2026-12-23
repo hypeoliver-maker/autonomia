@@ -137,13 +137,13 @@ namespace Autonomia
                 yield return Shot("11-garden", V(8f, 1.7f, -8f), -38, 6, 0.36f, 1f);
                 gm.Inventory.Slots[0] = ItemStack.Of(ItemId.RubySaw); yield return Shot("12-saw", V(1.8f, 1.8f, 2.4f), 200, 8, 0.42f, 1f);
                 gm.Inventory.Slots[0] = ItemStack.Of(HomeBlocks.ItemOf(HomeBlocks.Wood(0, HomeBlocks.Chair))); yield return Shot("13-bed", V(4.6f, 2f, 5.2f), -50, 22, 0.42f, 1f);
-                if (!Application.isBatchMode)
-                {
-                    gm.SetInventoryOpen(true); ItemBook.ShowTab(7); yield return Shot("20-book", V(4.6f, 2f, 5.2f), -50, 22, 0.42f, 1f);
-                    ItemBook.Show(HomeBlocks.ItemOf(HomeBlocks.BedStart)); yield return Shot("21-recipe", V(4.6f, 2f, 5.2f), -50, 22, 0.42f, 1f);
-                    gm.SetInventoryOpen(false);
-                }
                 gm.Inventory.Slots[0] = default;
+            }
+            if (part == "homebook")   // the recipe book: needs a window
+            {
+                gm.SetInventoryOpen(true); ItemBook.ShowTab(7); yield return Shot("20-book", me, 0, 10, 0.42f, 1f);
+                ItemBook.Show(HomeBlocks.ItemOf(HomeBlocks.BedStart)); yield return Shot("21-recipe", me, 0, 10, 0.42f, 1f);
+                gm.SetInventoryOpen(false);
             }
             if (part == "blocks")
             {

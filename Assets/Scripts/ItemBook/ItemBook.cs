@@ -35,6 +35,7 @@ namespace Autonomia
             i == 4 ? (ushort)ItemId.BasicDrill : i == 5 ? (ushort)ItemId.IronChestplate : i == 6 ? (ushort)ItemId.Cheeseburger : HomeBlocks.ItemOf(HomeBlocks.TimberStart);
 
         static List<ushort> all;
+        static readonly List<ushort> pieces = new List<ushort>();
         static readonly List<ushort> shown = new List<ushort>();
         static string shownSearch;
         static int shownTab = -1, shownStock;
@@ -59,7 +60,7 @@ namespace Autonomia
                 if (b == BlockType.Air || HomeBlocks.IsHome(b) || BlockInfo.IsWoodPiece(b) || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
                 if (seen.Add((ushort)b)) all.Add((ushort)b);
             }
-            foreach (var piece in HomeBlocks.All) if (seen.Add(piece.Item)) all.Add(piece.Item);   // building pieces and furniture
+            foreach (var piece in HomeBlocks.All) if (seen.Add(piece.Item)) { all.Add(piece.Item); pieces.Add(piece.Item); }   // building pieces and furniture
             foreach (ItemId i in Enum.GetValues(typeof(ItemId)))
             {
                 if (i == ItemId.RecipeBook || i == ItemId.None || i == ItemId.OilCanister) continue;   // the canister is retired (Items.cs)
@@ -333,6 +334,7 @@ namespace Autonomia
                 case 4: return tool && !gear;
                 case 5: return gear;
                 case 6: return !block && ItemInfo.Food(id) > 0;
+                case 7: return false;
                 default: return true;
             }
         }
@@ -354,7 +356,7 @@ namespace Autonomia
             shownTab = tab; shownSearch = search; shownMakeable = makeableOnly; shownStock = stock;
             shown.Clear();
             string q = search.Trim().ToLowerInvariant();
-            foreach (var id in all)
+            foreach (var id in tab == 7 ? pieces : all)   // building pieces keep their own order: by wood, by stone, roofs, furniture
                 if (InTab(id, tab) && (q.Length == 0 || ItemInfo.Name(id).ToLowerInvariant().Contains(q)) &&
                     (!makeableOnly || Makeable(id,gm.Inventory,grid)>0)) shown.Add(id);
         }
