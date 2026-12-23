@@ -63,10 +63,13 @@ namespace Autonomia
         public string Toast { get; private set; }
         public float ToastUntil { get; private set; }
         public bool Dead => InGame && Player.Health.IsDead;
+        /// <summary>In a friend's world for the first time: the character and class screens are open, and nothing can hurt you (GameHud draws them).</summary>
+        public bool Choosing { get; private set; }
 
         Material material;
         Camera cam;
         GameHud hud;
+        BlockInteraction hands;
         static readonly Color Sky = new Color(0.55f, 0.74f, 0.95f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -107,19 +110,16 @@ namespace Autonomia
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Sky;
             cam.nearClipPlane = 0.05f;
-            float view = WorldSettings.RenderDistanceChunks * WorldSettings.ChunkSize;
-            cam.farClipPlane = view * 1.6f;
-
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Sky;
-            RenderSettings.fogStartDistance = view * 0.55f;
-            RenderSettings.fogEndDistance = view * 0.97f;
+            cam.gameObject.AddComponent<VideoSettings>();   // view distance, fog, edges and everything else on the settings screen (Assets/Scripts/Menu/)
 
-            playerObj.AddComponent<BlockInteraction>();
+            hands = playerObj.AddComponent<BlockInteraction>();
             playerObj.AddComponent<DrillView>();
             playerObj.AddComponent<ToolView>();     // two-handed pickaxe and axes, with a heavy swing
-            playerObj.AddComponent<BreakEffects>();   // first-person hand, cracks and chips while breaking
+            playerObj.AddComponent<HandView>();     // your hand and everything else you hold: swords, the knife, food, blocks
+            playerObj.AddComponent<BreakEffects>();   // cracks and chips while breaking
 
             hud = gameObject.AddComponent<GameHud>();
             gameObject.AddComponent<GoblinSpawner>();   // goblins in caves and on the surface at night (Assets/Scripts/Combat/)
@@ -128,6 +128,11 @@ namespace Autonomia
             gameObject.AddComponent<AnimalSpawner>();   // goats, pigs, deer and foxes (Assets/Scripts/Animals/)
             gameObject.AddComponent<AnimalFarm>();      // your own goats, pigs and chickens: feeding, babies, saving
             gameObject.AddComponent<CombatHud>();
+            gameObject.AddComponent<SkillTicker>();     // experience from running, sneaking and stamina (Assets/Scripts/Skills/)
+            gameObject.AddComponent<LevelUps>();        // the sound and notification every fifth level
+            gameObject.AddComponent<SneakView>();       // the screen while you sneak
+            if (UiShot.Requested) gameObject.AddComponent<UiShot>();   // screenshots of every screen (-uishot)
+            if (MenuShot.Requested) gameObject.AddComponent<MenuShot>();   // screenshots of the title menu and its scenes (-menushot)
             if (ArmorShot.Requested) gameObject.AddComponent<ArmorShot>();   // screenshots of the character screen (-armorshot)
             if (FlightTest.Requested) gameObject.AddComponent<FlightTest>();   // jetpack and hoverpack check (-flighttest)
             if (SmokeTest.Requested) gameObject.AddComponent<SmokeTest>();   // automatic check of the built game (-smoketest)
@@ -139,6 +144,7 @@ namespace Autonomia
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
             gameObject.AddComponent<RocketRide>();    // the rocket to the moon (Assets/Scripts/Rocket/)
             gameObject.AddComponent<RocketView>();
+            gameObject.AddComponent<HomeLive>();      // moving parts, sounds and smoke of the furniture, sleeping (Assets/Scripts/Home/)
             gameObject.AddComponent<MapSystem>();     // minimap, M map, waypoints, home (Assets/Scripts/Map/)
             gameObject.AddComponent<SoundManager>();  // footsteps, mining, pickups, machine hum (Assets/Scripts/Audio/)
             gameObject.AddComponent<NetSession>();    // multiplayer: host a world or join a friend (Assets/Scripts/Net/)
@@ -146,12 +152,13 @@ namespace Autonomia
             StartPanorama();
         }
 
-        /// <summary>Title screen backdrop: a random world seen from the air, turning slowly.</summary>
+        /// <summary>The title screen's backdrop: a world of its own in which the menu scenes play (Menu/MenuScenes.cs), or just stand still where there is no screen.</summary>
         void StartPanorama()
         {
-            World.Init(new System.Random().Next(1, int.MaxValue), material);
+            World.Init(MenuScenes.Seed, material);
             Player.SetDevMode(false);
             Player.Teleport(World.SpawnPoint() + Vector3.up * 28f);
+            MenuScenes.Begin(this);
             Player.Health.Respawn();
             Player.Yaw = Random.Range(0f, 360f);
             Player.Frozen = true;
@@ -180,14 +187,21 @@ namespace Autonomia
         void LoadWorld(WorldInfo info)
         {
             var d = info.Data;
+            MenuScenes.End();
             Acting = null;
             Local.ClearUi();
+            // Stamina usage is a per-world counter. A new host starts counting from zero.
+            Local.StaminaUsed = Local.StaminaCounted = 0f;
             SharedClock.Seconds = d.worldSeconds;
             World.Init(d.seed, material, d);
+            Home.Import(d.home);
+            Sleep.Load(d);
             World.ImportEdits(d.edits);
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.Import(d.liquidLevels, d.liquidQueue);
             MapSystem.Instance?.Load(d);
+            Local.Skills.Import(d.skills);
+            SetCharacter(d.look, Classes.From(d.playerClass));
             Inventory.Clear();
             System.Array.Clear(Local.Equip, 0, Local.Equip.Length);   // what is worn comes from the save below
             if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
@@ -195,9 +209,10 @@ namespace Autonomia
                 Player.Teleport(SafePosition(new Vector3(d.x, d.y, d.z)));
                 Player.Yaw = d.yaw;
                 Player.SetDevMode(d.dev);
+                Player.Food.Load(d.meals);   // first: food decides how many hearts there are
                 Player.Health.Respawn();
                 Player.Health.SetCurrent(d.health);
-                Player.Hunger.Set(d.hunger);
+                Player.Stamina.Refill();
                 d.items.CopyTo(Inventory.Slots, 0);
                 if (d.equip != null && d.equip.Length == Armor.SlotCount) d.equip.CopyTo(Local.Equip, 0);
                 Inventory.Migrate();   // old saves: block-only slots, and the recipe book goes in slot 0
@@ -208,15 +223,46 @@ namespace Autonomia
                 Player.SetDevMode(false);
                 Player.Teleport(World.SpawnPoint());
                 Player.Yaw = 0f;
+                Player.Food.Clear();
                 Player.Health.Respawn();
-                Player.Hunger.Set(PlayerHunger.Max);
+                Player.Stamina.Refill();
                 Inventory.GiveStarterItems();
+                Classes.GiveHeadStart(Local.Class, Local.Skills);
             }
+
             CurrentWorld = info;
+            Choosing = d.choosing && Net.IsClient;
+            if (Choosing && LookNetTest.PickForMe) ChooseCharacter(Appearance.Default, PlayerClass.Survivor);
             SaveFailed = false;
             InventoryOpen = false;
             SetPaused(false);
             if (d.pendingReturns?.Count > 0) hud.ReturnItems();
+        }
+
+        /// <summary>Who you are in this world: your look and your class. Your own hands take the colours of both.</summary>
+        public void SetCharacter(int look, PlayerClass cls)
+        {
+            Local.Id = NetSession.PlayerId;
+            Local.LookPacked = look;
+            Local.Class = cls;
+            HandColours.Set(Local.Appearance, cls);
+        }
+
+        /// <summary>The first time in a friend's world: look and class are chosen, and the host hears about it.</summary>
+        public void ChooseCharacter(Appearance look, PlayerClass cls)
+        {
+            SetCharacter(look.Pack(), cls);
+            Choosing = false;
+            Player.Health.Respawn();
+            NetClient.SendWho(look.Pack(), cls);
+            SetPaused(false);
+        }
+
+        /// <summary>Another look, same class (the game menu).</summary>
+        public void ChangeLook(Appearance look)
+        {
+            SetCharacter(look.Pack(), Local.Class);
+            if (Net.IsClient) NetClient.SendWho(look.Pack(), Local.Class);
         }
 
         /// <summary>If the terrain changed since the save (new generator), lift the player out of solid ground.</summary>
@@ -286,9 +332,10 @@ namespace Autonomia
 
         public void Respawn()
         {
-            Player.Teleport(World.SpawnPoint());
+            Player.Teleport(Sleep.WakePoint() ?? World.SpawnPoint());   // beside your bed, if it still stands
+            Player.Food.Clear();   // dying empties you
             Player.Health.Respawn();
-            Player.Hunger.Set(PlayerHunger.Max);
+            Player.Stamina.Refill();
             SetPaused(false);
         }
 
@@ -339,7 +386,7 @@ namespace Autonomia
             Paused = paused;
             // In a multiplayer session the world keeps running while one player has the menu open.
             Time.timeScale = paused && !Net.Online ? 0f : 1f;
-            Player.Frozen = paused || InventoryOpen || !InGame;
+            Player.Frozen = paused || InventoryOpen || !InGame || Choosing;
             UpdateCursor();
         }
 
@@ -383,22 +430,18 @@ namespace Autonomia
 
         void UpdateCursor()
         {
-            bool free = Paused || Dead || InventoryOpen || !InGame;
+            bool free = Paused || Dead || InventoryOpen || !InGame || Choosing;
             Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = free;
         }
 
         void Update()
         {
-            cam.fieldOfView = GameSettings.Fov;
-            if (Input.GetKeyDown(KeyCode.F11)) GameSettings.Fullscreen = !GameSettings.Fullscreen;
+            if (!MenuScenes.Running) cam.fieldOfView = GameSettings.Fov - SneakView.Narrower;
+            if (Input.GetKeyDown(Keys.Of(KeyCode.F11))) GameSettings.Fullscreen = !GameSettings.Fullscreen;
 
-            if (!InGame)
-            {
-                Player.Yaw += Time.deltaTime * 4f;   // slow turn behind the menu
-                Player.transform.rotation = Quaternion.Euler(0f, Player.Yaw, 0f);
-                return;
-            }
+            if (!InGame) return;
+            if (Choosing) { Player.Frozen = true; UpdateCursor(); return; }
             if (Dead)
             {
                 Player.Frozen = true;
@@ -413,13 +456,13 @@ namespace Autonomia
             }
             if (!Paused)
             {
-                if (Input.GetKeyDown(KeyCode.F1)) SetDevMode(!Player.DevMode);
+                if (Input.GetKeyDown(Keys.Of(KeyCode.F1))) SetDevMode(!Player.DevMode);
                 if (Input.GetKeyDown(KeyCode.F2) && Player.DevMode) GiveDevKit();
                 if (Player.DevMode && Net.IsAuthority) LiquidDebugKeys();   // F7 oil numbers, F8 water, F9 oil, F10 lava at the cursor
                 if (Player.DevMode && Input.GetKeyDown(KeyCode.F5) && World.Generator != null) DungeonFinder();   // F5 nearest dungeons
                 bool typing = MapSystem.TextFocused || (InventoryOpen && ItemBook.TextFocused);   // a text box has the keyboard
-                if (Input.GetKeyDown(KeyCode.E) && !typing && (InventoryOpen || !Player.Crouching)) SetInventoryOpen(!InventoryOpen);   // crouched: no screen opens
-                if (Input.GetKeyDown(KeyCode.M) && !typing)   // the map (Assets/Scripts/Map/)
+                if (Input.GetKeyDown(Keys.Of(KeyCode.E)) && !typing && (InventoryOpen || !Player.Crouching)) SetInventoryOpen(!InventoryOpen);   // crouched: no screen opens
+                if (Input.GetKeyDown(Keys.Of(KeyCode.M)) && !typing)   // the map (Assets/Scripts/Map/)
                 {
                     if (Screen == UiScreen.Map) SetInventoryOpen(false);
                     else if (!InventoryOpen) OpenScreen(UiScreen.Map, null);
@@ -443,8 +486,10 @@ namespace Autonomia
             Local.Pitch = Player.Pitch;
             Local.Crouching = Player.Crouching;
             Local.DevMode = Player.DevMode;
+            Local.Sprinting = Player.Sprinting;
+            Local.Swinging = hands != null && hands.SwingTimer > 0f;
             Local.Health = Player.Health.Current;
-            Local.Hunger = Player.Hunger.Current;
+            System.Array.Copy(Player.Food.Meals, Local.Meals, Meals.Slots);
             Local.Drill = DrillModes.Current;
             Local.Dead = Dead;
             Local.Ride = RocketRide.State;

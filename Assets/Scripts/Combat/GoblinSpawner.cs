@@ -11,7 +11,7 @@ namespace Autonomia
     /// A camp's goblins turn up together when you are CampMin..CampMax blocks away. Goblins you kill stay dead: a cleared
     /// camp stays quiet and only gets one goblin back every RefillSeconds of play. That is saved with the world.
     ///
-    /// Above ground: now and then a search party of 2 to 5, always with a swordsman and a bowman, walks in from far off
+    /// Above ground: now and then a search party of 2 to 5, always with a spearman and a bowman, walks in from far off
     /// (GoblinBand). One at a time near a player, minutes apart, a bit more often at night.
     ///
     /// The kinds are picked by Any(): the elite is the rarest, and a band has one at most.
@@ -62,6 +62,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var world = VoxelWorld.Instance;
             if (gm == null || world == null || world.Generator == null) return;
+            if (!gm.InGame && MenuScenes.Running && world.Seed == lastSeed) return;   // the goblins there are actors behind the title menu
             if (!gm.InGame || world.Seed != lastSeed) { ClearAll(); lastSeed = world.Seed; if (!gm.InGame) return; }
             if ((gm.Paused && !Net.Online) || Net.IsClient) return;   // goblins live on the host; joined games show copies (Net/NetClient.cs)
             LoadState(gm.CurrentWorld?.Data);
@@ -141,14 +142,14 @@ namespace Autonomia
 
         // ---- who ----------------------------------------------------------------------------------------------
 
-        /// <summary>A random goblin: 47% swordsmen, 30% bowmen, 18% TNT goblins and, rarest, 5% elites.</summary>
+        /// <summary>A random goblin: 44% spearmen, 28% bowmen, 16% TNT goblins, 7% wizards and, rarest, 5% elites.</summary>
         public static GoblinKind Any(System.Random r)
         {
             double x = r.NextDouble();
-            return x < 0.47 ? GoblinKind.Warrior : x < 0.77 ? GoblinKind.Crossbowman : x < 0.95 ? GoblinKind.Bomber : GoblinKind.Elite;
+            return x < 0.44 ? GoblinKind.Warrior : x < 0.72 ? GoblinKind.Crossbowman : x < 0.88 ? GoblinKind.Bomber : x < 0.95 ? GoblinKind.Wizard : GoblinKind.Elite;
         }
 
-        /// <summary>A band: always a swordsman, a party also a bowman, the rest random, but never two elites or three TNT goblins.</summary>
+        /// <summary>A band: always a spearman, a party also a bowman, the rest random, but never two elites, two wizards or three TNT goblins.</summary>
         public static List<GoblinKind> Compose(System.Random r, int size, bool party)
         {
             var list = new List<GoblinKind> { GoblinKind.Warrior };
@@ -156,7 +157,7 @@ namespace Autonomia
             while (list.Count < size)
             {
                 var k = Any(r);
-                if (k == GoblinKind.Elite && list.Contains(k)) continue;
+                if ((k == GoblinKind.Elite || k == GoblinKind.Wizard) && list.Contains(k)) continue;
                 if (k == GoblinKind.Bomber && list.FindAll(o => o == k).Count >= 2) continue;
                 list.Add(k);
             }

@@ -74,7 +74,7 @@ namespace Autonomia
         {
             cell = Vector3Int.FloorToInt(origin);
             before = cell;
-            if (BlockInfo.IsTargetable(world.GetBlock(cell.x, cell.y, cell.z))) return true;
+            if (Hits(world, cell, origin, dir, maxDist, ref before)) return true;
 
             var step = new Vector3Int(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1, dir.z > 0 ? 1 : -1);
             var delta = new Vector3(
@@ -93,9 +93,30 @@ namespace Autonomia
                 before = cell;
                 cell[axis] += step[axis];
                 max[axis] += delta[axis];
-                if (BlockInfo.IsTargetable(world.GetBlock(cell.x, cell.y, cell.z))) return true;
+                if (Hits(world, cell, origin, dir, maxDist, ref before)) return true;
             }
             return false;
+        }
+
+        /// <summary>Building pieces are hit only where they really are, and then 'before' is the cell in front of the side you see (Home/Home.cs).</summary>
+        static bool Hits(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float maxDist, ref Vector3Int before)
+        {
+            var t = world.GetBlock(cell.x, cell.y, cell.z);
+            if (t != BlockType.HomeShape && t != BlockType.HomeDecor) return Aimable(world, cell, origin, dir, maxDist);
+            if (!Home.RayHits(cell, origin, dir, maxDist, out _, out var face)) return false;
+            before = cell + face;
+            return true;
+        }
+
+        /// <summary>
+        /// Can the ray aim at the block in this cell? A thin block (wire, pipe, cable) is only aimed at where it really is
+        /// (its core and arms, Machines/ThinShape.cs), so the ray goes on past it to the block behind.
+        /// </summary>
+        static bool Aimable(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float maxDist)
+        {
+            var type = world.GetBlock(cell.x, cell.y, cell.z);
+            if (!BlockInfo.IsTargetable(type)) return false;
+            return !ThinShape.IsThin(type) || ThinShape.Hit(world, cell, type, origin, dir.normalized, maxDist, out _);
         }
 
         void ToolBroke(ushort held)
@@ -135,8 +156,9 @@ namespace Autonomia
                             if (cell.y <= 0 || type == BlockType.Air || !BlockInfo.IsTargetable(type)) break;
                             if (type == BlockType.Reeds) { CutReeds(world, cell); break; }
                             ushort held = gm.Inventory.SelectedId;
-                            if (!Dev && !Mining.BreakTime(type, held, out _, out _)) break;   // this tool cannot break it
-                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < Mining.PowerCost(type, held)) break;
+                            var like = Home.Like(type, cell);
+                            if (!Dev && !Mining.BreakTime(like, held, out _, out _)) break;   // this tool cannot break it
+                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < Mining.PowerCost(like, held)) break;
                             breakNormal = before - cell;
                             var tool = ItemInfo.Tool(held);
                             var logs = (tool == ToolKind.Axe || tool == ToolKind.Drill) && BlockInfo.IsLog(type) ? FindTree(world, cell) : null;
@@ -153,7 +175,7 @@ namespace Autonomia
                             if (!p.PebbleClick) Place(world, cell, before, false);
                             break;
                         case ActKind.HitMob:
-                            if (cell.x > 0) RemoteHitMob(p, cell.x, cell.y);
+                            if (cell.x > 0) RemoteHitMob(p, cell.x, cell.y, cell.z);
                             break;
                         case ActKind.FeedMob:
                             var eater = AnimalFarm.Living().Find(x => x.NetId == cell.x);
@@ -165,6 +187,9 @@ namespace Autonomia
                             break;
                         case ActKind.RocketLanded:
                             p.FlightTo = null;
+                            break;
+                        case ActKind.WakeUp:
+                            p.Sleeping = false;
                             break;
                         case ActKind.UseAir:
                             UseItemInAir();
@@ -212,11 +237,11 @@ namespace Autonomia
             hitCooldown -= Time.deltaTime;
             messageCooldown -= Time.deltaTime;
 
-            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding;
+            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding && !Sleep.Lying;
             var world = VoxelWorld.Instance;
             if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); HideModeHighlights(); ResetBreak(); return; }
 
-            if (Input.GetKeyDown(KeyCode.R) && DrillModes.IsDrill(gm.Inventory.SelectedId))
+            if (Input.GetKeyDown(Keys.Of(KeyCode.R)) && DrillModes.IsDrill(gm.Inventory.SelectedId))
             {
                 DrillModes.Cycle();
                 Sfx.Click();
@@ -227,7 +252,7 @@ namespace Autonomia
             bool hitBlock = Raycast(world, origin, dir, Reach, out var cell, out var before);
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
-            if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist))) { ResetBreak(); return; }
+            if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist) || TryHitNest(origin, dir, blockDist))) { ResetBreak(); return; }
             if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
 
             if (!hitBlock)
@@ -243,7 +268,25 @@ namespace Autonomia
                 return;
             }
             highlight.SetActive(true);
-            highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
+            var aimed = world.GetBlock(cell.x, cell.y, cell.z);
+            if (ThinShape.IsThin(aimed))
+            {
+                // The outline hugs the pipe or wire (its core and arms), not the whole block.
+                var box = ThinShape.BoundsOf(world, cell, aimed);
+                highlight.transform.position = box.min - Vector3.one * 0.004f;
+                highlight.transform.localScale = box.size + Vector3.one * 0.008f;
+            }
+            else if (HomeBlocks.IsHome(aimed))
+            {
+                var box = Home.Outline(cell);
+                highlight.transform.position = box.min;
+                highlight.transform.localScale = box.size;
+            }
+            else
+            {
+                highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
+                highlight.transform.localScale = Vector3.one;
+            }
             breakNormal = before - cell;
             UpdateModeHighlights(world, cell);
             if (Quarry.IsController(gm.Inventory.SelectedBlock))
@@ -268,12 +311,13 @@ namespace Autonomia
             if (Input.GetMouseButtonDown(1) && !player.Crouching && Rockets.IsRocket(world.GetBlock(cell.x, cell.y, cell.z))) { pebbleClick = true; RocketRide.Instance.Board(world, cell); return; }
 
             // Crouched (Left Ctrl) with a block in hand: no using, no screen, just place it (e.g. against a kiln).
-            bool crouchPlace = player.Crouching && gm.Inventory.SelectedBlock != BlockType.Air;
+            bool crouchPlace = player.Crouching && HoldsPlaceable;
+            if (Input.GetMouseButtonDown(1) && !crouchPlace && Home.DefAt(cell) is HomeDef chair && (chair.Shape == HomeShape.Chair || chair.Shape == HomeShape.Armchair)) { pebbleClick = true; player.SitOn(cell); return; }
             if (Net.IsClient)
             {
                 // A joined friend asks the host, which opens, uses or places exactly as below (RunRemote).
                 if (Input.GetMouseButtonDown(1)) { cooldown = PlaceRepeat; SwingTimer = 0.25f; NetClient.SendAct(ActKind.UseOrPlace, cell, before, crouchPlace); }
-                else if (Input.GetMouseButton(1) && cooldown <= 0f && gm.Inventory.SelectedBlock != BlockType.Air)
+                else if (Input.GetMouseButton(1) && !pebbleClick && cooldown <= 0f && HoldsPlaceable)
                 {
                     cooldown = PlaceRepeat;
                     NetClient.SendAct(ActKind.Place, cell, before, crouchPlace);
@@ -312,9 +356,10 @@ namespace Autonomia
                 return;
             }
             ushort held = gm.Inventory.SelectedId;
+            var like = Home.Like(type, cell);   // a building piece breaks like the wood or stone it is made of
 
             bool drill = DrillModes.IsDrill(held);
-            float need = Mining.PowerCost(type, held);
+            float need = Mining.PowerCost(like, held);
             if (!Dev && gm.Inventory.SelectedStack.ChargeWh < need)
             {
                 if (held == (ushort)ItemId.Chainsaw && need > 0f) Message("The chainsaw's battery is empty");
@@ -329,7 +374,7 @@ namespace Autonomia
                 breakingInDev = Dev;
                 breakingMode = DrillModes.Current;
                 if (Dev) breakNeeded = 0.05f;
-                else if (!Mining.BreakTime(type, held, out breakNeeded, out string why))
+                else if (!Mining.BreakTime(like, held, out breakNeeded, out string why))
                 {
                     if (!string.IsNullOrEmpty(why)) Message(why);
                     breakNeeded = float.PositiveInfinity;
@@ -345,6 +390,7 @@ namespace Autonomia
                 }
                 // The wide modes take longer: there is more rock to chew through.
                 if (drill && fellLogs == null && !Dev) breakNeeded *= DrillModes.TimeFactor(DrillModes.Current);
+                if (!Dev) breakNeeded /= Classes.DigSpeed(type);
             }
             if (float.IsInfinity(breakNeeded)) { BreakProgress = 0f; return; }
 
@@ -379,11 +425,13 @@ namespace Autonomia
         void BreakBlock(VoxelWorld world, Vector3Int cell, BlockType type, ushort held)
         {
             var drops = new List<ItemStack>();
+            var like = Home.Like(type, cell);
             // Only release machine cargo once removal succeeds, even in developer mode.
             var controller = (Quarry.IsController(type) || type == BlockType.Anvil) ? Machines.Instance.Get(cell) : null;
             // Crates spill from OnBlockChanged only after the world has actually removed them.
             if (controller == null && !Crates.IsCrate(type) && Machines.IsEntityBlock(type) && Machines.Instance != null)
                 drops.AddRange(Machines.Instance.TakeContents(cell));
+            bool natural = !world.HasEdit(cell);   // nobody placed it
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
             // A crank comes off with the grinder it sits on.
             if (type == BlockType.Grinder && world.GetBlock(cell.x, cell.y + 1, cell.z) == BlockType.Crank &&
@@ -401,11 +449,14 @@ namespace Autonomia
                 if (Dev) DroppedItems.SpawnAll(drops,cell + Vector3.one * .5f);
             }
             Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
+            int first = drops.Count;
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
+            Skills.Mined(type, natural, drops, first);
+            Skills.Harvested(type, drops, first);
             if (BlockInfo.IsRichOre(type) && !Dev) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(type, held);
-            else if (!Dev && gm.Inventory.WearSelected(Mining.Wear(type, held))) ToolBroke(held);
+            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(like, held);
+            else if (!Dev && gm.Inventory.WearSelected(Mining.Wear(like, held))) ToolBroke(held);
             if (DrillModes.IsDrill(held) && DrillModes.Current != DrillMode.Single) BreakExtra(world, cell, held);
             SwingTimer = 0.25f;
         }
@@ -432,10 +483,13 @@ namespace Autonomia
                     var c = modeCells[i];
                     if (c.y <= 0 || c.y >= Chunk.H) continue;
                     var t = world.GetBlock(c.x, c.y, c.z);
-                    if (!DrillCanTake(t, held)) continue;
+                    if (!DrillCanTake(Home.Like(t, c), held)) continue;
                     if (!Dev && perBlock > 0f && gm.Inventory.Slots[sel].ChargeWh < perBlock) break;   // out of power
+                    bool natural = !world.HasEdit(c);
                     if (!world.SetBlock(c.x, c.y, c.z, BlockType.Air)) continue;
+                    int first = drops.Count;
                     Mining.Drops(t, c.x, c.y, c.z, drops);
+                    Skills.Mined(t, natural, drops, first, true);
                     if (!Dev && perBlock > 0f) gm.Inventory.Slots[sel].ChargeWh -= perBlock;
                     if (mined < 2) Sfx.Break(t, c + new Vector3(0.5f, 0.5f, 0.5f));
                     mined++;
@@ -588,6 +642,30 @@ namespace Autonomia
             SwingTimer = 0.25f;
         }
 
+        /// <summary>Tests: a left click aimed at this point. True if there was something to hit there and the arm was ready.</summary>
+        internal bool StrikeForTest(Vector3 at)
+        {
+            if (hitCooldown > 0f) return false;
+            Vector3 eye = player.CameraPivot.position;
+            return TryHitCreature(eye, (at - eye).normalized, Reach);
+        }
+
+        /// <summary>Tests: the same for a web or egg sac.</summary>
+        internal bool StrikeNestForTest(Vector3 at)
+        {
+            if (hitCooldown > 0f) return false;
+            Vector3 eye = player.CameraPivot.position;
+            return TryHitNest(eye, (at - eye).normalized, Reach);
+        }
+
+        /// <summary>Every hit on a creature costs stamina, more with a heavy weapon (Combat/CombatSettings.cs). Too tired: no hit.</summary>
+        bool CanStrike()
+        {
+            if (player.Stamina.TrySpend(CombatSettings.AttackStamina(gm.Inventory.SelectedId))) return true;
+            hitCooldown = 0.15f;
+            return false;
+        }
+
         /// <summary>Resolve the nearest goblin or wild animal in melee range.</summary>
         bool TryHitCreature(Vector3 origin, Vector3 dir, float maxDist)
         {
@@ -598,7 +676,7 @@ namespace Autonomia
                 if (g == null) continue;
                 Vector3 p = g.transform.position;
                 float t = Combat.RayBox(origin, dir, new Vector3(p.x - Goblin.HalfWidth, p.y, p.z - Goblin.HalfWidth),
-                                                     new Vector3(p.x + Goblin.HalfWidth, p.y + Goblin.Height, p.z + Goblin.HalfWidth));
+                                                     new Vector3(p.x + Goblin.HalfWidth, p.y + g.BodyHeight, p.z + Goblin.HalfWidth));
                 if (t < 0f || t > bestT) continue;
                 best = g; bestT = t;
             }
@@ -619,6 +697,7 @@ namespace Autonomia
                 beast = a; bestT = t;
             }
             if (best == null && animal == null && beast == null) return false;
+            if (!CanStrike()) return true;
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
             if (beast != null)
@@ -640,21 +719,21 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
-            g.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), knock);
+            g.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), true), knock);
             WearWeapon(held);
         }
 
         void StrikeAnimal(WildAnimal animal)
         {
             ushort held = gm.Inventory.SelectedId;
-            animal.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev));
+            animal.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), animal.Fish == null));
             WearWeapon(held);
         }
 
         void StrikeBeast(Animal a)
         {
             ushort held = gm.Inventory.SelectedId;
-            if (a.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev)) && !Dev)
+            if (a.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), false)) && !Dev)
                 DropAt(new List<ItemStack> { a.Drop() }, a.transform.position + Vector3.up * 0.4f);
             WearWeapon(held);
         }
@@ -685,10 +764,23 @@ namespace Autonomia
                 best = c; bestT = t;
             }
             if (best == null) return false;
+            if (!CanStrike()) return true;
             hitCooldown = 0.35f;
             SwingTimer = 0.25f;
             if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(best.NetId, 1, 0), Vector3Int.zero, false);
             else StrikeChicken(best);
+            return true;
+        }
+
+        /// <summary>A web, an egg sac or a thread of a spider nest (Wildlife/SpiderNestView.cs). Any item breaks it.</summary>
+        bool TryHitNest(Vector3 origin, Vector3 dir, float maxDist)
+        {
+            var nest = SpiderNestView.Aim(origin, dir, Mathf.Min(maxDist, Reach), out int key);
+            if (nest == null) return false;
+            hitCooldown = 0.25f;
+            SwingTimer = 0.25f;
+            if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(nest.NetId, 4, key), Vector3Int.zero, false);
+            nest.Break(key);      // at once, also on a joined game
             return true;
         }
 
@@ -730,12 +822,18 @@ namespace Autonomia
                 DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, c.transform.position + Vector3.up * 0.3f);
         }
 
-        /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2) and goats, pigs, deer and foxes (3).</summary>
-        void RemoteHitMob(PlayerState p, int id, int kind)
+        /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2), goats, pigs, deer and foxes (3) and the
+        /// pieces of a spider nest (4, with which piece).</summary>
+        void RemoteHitMob(PlayerState p, int id, int kind, int piece)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
             const float Slack = 2.5f;
-            if (kind == 0)
+            if (kind == 4)
+            {
+                var nest = SpiderNestView.All.Find(x => x != null && x.NetId == id);
+                if (nest != null && nest.TryPiece(piece, out var at) && Vector3.Distance(p.Eye, at) <= Reach + Slack) nest.Break(piece);
+            }
+            else if (kind == 0)
             {
                 var g = Goblin.All.Find(x => x != null && x.NetId == id);
                 if (g != null && Vector3.Distance(p.Eye, g.transform.position + Vector3.up * 0.9f) <= Combat.AttackReach + Slack) StrikeGoblin(g, p.Look);
@@ -861,6 +959,7 @@ namespace Autonomia
                 if (!Dev && gm.Inventory.WearSelected(1)) ToolBroke(held);
                 return true;
             }
+            if (HomeBlocks.IsHome(type) && UseHome(world, cell, before, held)) return true;   // doors, lamps, beds, the singing fish (Home/HomeActions.cs)
             if (UseFarm(world, cell, type, held)) return true;   // hoe, seeds, picking crops (Farming/FarmActions.cs)
             if (BlockInfo.IsBerryBush(type))
             {
@@ -912,7 +1011,7 @@ namespace Autonomia
                 var tap = Machines.Instance.Get(cell);
                 int n = tap == null || tap.Slots[0].IsEmpty ? 0 : tap.Slots[0].count;
                 if (n == 0) return true;
-                if (!Dev) Give(new List<ItemStack> { tap.Slots[0] });
+                if (!Dev) { var sap = tap.Slots[0]; sap.count = Skills.Tapped(n); Give(new List<ItemStack> { sap }); }
                 tap.Slots[0] = default;
                 Machines.Instance.RegisterCollect(cell);
                 SwingTimer = 0.25f;
@@ -927,7 +1026,7 @@ namespace Autonomia
             {
                 var n = Machines.Instance.NetworkAt(cell);
                 Message(n == null ? "Wire: not connected to any machine"
-                    : $"Wire: connected, carries up to {n.CapacityW:0} W. A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
+                    : $"Wire: carries up to {n.CapacityW:0} W, loses {Machines.WireLossPerBlock(type) * 100f:0.##}% per block ({(1f - n.Transmittance) * 100f:0.#}% on this grid). A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
                 return true;
             }
             bool autoTap = held == (ushort)BlockType.AutoTreeTap;   // Machines/RubberLine.cs
@@ -1001,28 +1100,20 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             if (held == (ushort)ItemId.RecipeBook) { gm.OpenScreen(UiScreen.RecipeBook, null); return true; }
-            int food = ItemInfo.Food(held);
-            if (food > 0)
+            if (!Meals.IsFood(held)) return false;
+            var eaten = gm.ActingRemote ? gm.Acting.Meals : player.Food.Meals;
+            if (!Meals.CanEat(eaten, held, out string why)) { Message(why); return true; }
+            Meals.Eat(eaten, held);
+            // A friend eats: the host takes the food from their inventory, their own game does the rest.
+            if (gm.ActingRemote) NetServer.Instance?.SendAte(gm.Acting, held);
+            else
             {
-                bool burger = held == (ushort)ItemId.Cheeseburger;
-                if (gm.ActingRemote)
-                {
-                    // A friend eats: the host takes the food from their inventory, their own game fills the bars.
-                    if (gm.Acting.Hunger >= PlayerHunger.Max && !burger) return true;
-                    NetServer.Instance?.SendVitals(gm.Acting, food, burger ? PlayerHealth.Max : 0, 0f);
-                    if (!Dev) gm.Inventory.TakeSelected();
-                    return true;
-                }
-                var hunger = player.Hunger;
-                if (hunger.Current >= PlayerHunger.Max && !burger) return true;
-                hunger.Restore(food);
                 Sfx.Eat();
-                if (burger) player.Health.Heal(PlayerHealth.Max);   // the dev cheeseburger fills both bars
-                if (!Dev) gm.Inventory.TakeSelected();
+                if (held == (ushort)ItemId.Cheeseburger) player.Health.Heal(999);
                 SwingTimer = 0.25f;
-                return true;
             }
-            return false;
+            if (!Dev) gm.Inventory.TakeSelected();
+            return true;
         }
 
         LineRenderer surveyLine;
@@ -1054,7 +1145,9 @@ namespace Autonomia
 
         void Place(VoxelWorld world, Vector3Int hit, Vector3Int at, bool firstClick)
         {
+            if (PlaceHome(world, hit, at, firstClick)) return;   // building pieces and furniture (Home/HomeActions.cs)
             var type = gm.Inventory.SelectedBlock;
+            if (HomeBlocks.IsHome(type)) return;
             if (type == BlockType.Air || type == BlockType.AutoTreeTap || type == BlockType.LiquidRubber || Crops.IsCrop(type)) return;   // the tap only goes on a rubber log (Use), crops only grow from seeds
             if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;   // a pebble gets replaced
             else if (at == hit) return;                                              // eye inside a block: nowhere sensible
@@ -1132,7 +1225,9 @@ namespace Autonomia
             try
             {
                 if (!world.SetBlock(at.x, at.y, at.z, type)) return;
-                if (turned) Machines.Instance.SetFacing(at, Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
+                if (turned) Machines.Instance.SetFacing(at, type == BlockType.ValvePipe || type == BlockType.ItemPump ?
+                    Machines.PlaceFacing(type, at, hit, LookDir) :   // the way items flow (Machines/PipeKinds.cs)
+                    Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
             }
             finally { if (turned) world.EndBatch(); }
             if (survey != null) Machines.Instance.Get(at).Quarry = survey;

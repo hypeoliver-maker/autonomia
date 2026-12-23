@@ -20,14 +20,16 @@ namespace Autonomia
         readonly Dictionary<Vector3Int, BlockEntity> entities;
         readonly HashSet<Vector3Int> pipes;
         readonly Dictionary<Vector3Int, int> incoming;
+        readonly System.Func<BlockEntity, BlockEntity> partnerOf;   // the other teleport pipe on the same number (Machines/PipeKinds.cs)
 
         public PipeRouting(Vector3Int[] directions, Dictionary<Vector3Int, BlockEntity> blocks, HashSet<Vector3Int> pipeCells,
-                           Dictionary<Vector3Int, int> onTheWay)
+                           Dictionary<Vector3Int, int> onTheWay, System.Func<BlockEntity, BlockEntity> partner = null)
         {
             sides = directions;
             entities = blocks;
             pipes = pipeCells;
             incoming = onTheWay;
+            partnerOf = partner;
         }
 
         /// <summary>Blocks an item pipe connects to (besides pipes and the item pump).</summary>
@@ -35,6 +37,7 @@ namespace Autonomia
             type == BlockType.ElectricFurnace || type == BlockType.Generator || Machines.IsProcessor(type) ||
             type == BlockType.IndustrialElectricFurnace || type == BlockType.GasolineGenerator || type == BlockType.Refinery ||
             type == BlockType.RubberExtractor || Machines.IsAutoFarm(type);
+
 
         /// <summary>First slot a pump may take items from (finished output only), or -1 if it gives nothing.</summary>
         public static int OutputStart(BlockType type)
@@ -157,11 +160,27 @@ namespace Autonomia
             Room(e, item) - (incoming.TryGetValue(cell, out int n) ? n : 0);
 
         /// <summary>
+        /// May an item step from cell 'from' to the next cell 'to'? A valve pipe lets items through one way only (from its back
+        /// to its front), a sorting pipe only lets an item out of the sides its filters allow (Machines/PipeKinds.cs).
+        /// </summary>
+        bool Allowed(Vector3Int from, Vector3Int to, ushort item)
+        {
+            var d = to - from;
+            if (entities.TryGetValue(from, out var a))
+            {
+                if (a.Type == BlockType.ValvePipe && a.Facing != Vector3Int.zero && d != a.Facing) return false;
+                if (a.Type == BlockType.SortingPipe && !Machines.PassesSide(a, d, item)) return false;
+            }
+            return !(entities.TryGetValue(to, out var b) && b.Type == BlockType.ValvePipe && b.Facing != Vector3Int.zero && d != b.Facing);
+        }
+
+        /// <summary>
         /// The shortest route from start through pipes to the nearest block with room for the item:
         /// start, pipe cells..., destination. From a pump, blocks touching the pump are its supply side
-        /// and never a destination. Null if nothing can take it.
+        /// and never a destination, except the one in front of a pump that has a front (then only that side is
+        /// used). Two teleport pipes on the same number count as next to each other. Null if nothing can take it.
         /// </summary>
-        public Vector3Int[] Find(Vector3Int start, ItemStack item, bool fromPump)
+        public Vector3Int[] Find(Vector3Int start, ItemStack item, bool fromPump, Vector3Int front = default)
         {
             frontier.Clear();
             parent.Clear();
@@ -172,13 +191,16 @@ namespace Autonomia
                 var cell = frontier.Dequeue();
                 foreach (var side in sides)
                 {
+                    if (fromPump && front != Vector3Int.zero && cell == start && side != front) continue;   // a pump with a front sends only that way
                     var q = cell + side;
+                    if (!Allowed(cell, q, item.id)) continue;
                     if (pipes.Contains(q))
                     {
                         if (parent.TryAdd(q, cell)) frontier.Enqueue(q);
                         continue;
                     }
-                    if (fromPump && (q - start).sqrMagnitude <= 1) continue;   // the pump's own neighbours supply it
+                    bool inFront = front != Vector3Int.zero && cell == start && q == start + front;
+                    if (fromPump && (q - start).sqrMagnitude <= 1 && !inFront) continue;   // the pump's own neighbours supply it
                     if (parent.ContainsKey(q) || !entities.TryGetValue(q, out var dest) || Free(q, dest, item) <= 0) continue;
                     path.Clear();
                     path.Add(q);
@@ -186,6 +208,12 @@ namespace Autonomia
                     path.Add(start);
                     path.Reverse();
                     return path.ToArray();
+                }
+                // A teleport pipe is joined to the one on its number, however far away.
+                if (partnerOf != null && entities.TryGetValue(cell, out var tp) && tp.Type == BlockType.TeleportPipe)
+                {
+                    var other = partnerOf(tp);
+                    if (other != null && pipes.Contains(other.Pos) && parent.TryAdd(other.Pos, cell)) frontier.Enqueue(other.Pos);
                 }
             }
             return null;

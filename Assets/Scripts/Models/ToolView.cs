@@ -26,7 +26,10 @@ namespace Autonomia
         // Camera space, below and just behind the eyes: where the arms come from.
         public static readonly Vector3 ShoulderRight = new Vector3(0.40f, -0.55f, -0.05f), ShoulderLeft = new Vector3(-0.10f, -0.50f, 0.00f);   // the body turns into the swing
 
-        static readonly Color Skin = new Color(0.86f, 0.66f, 0.50f), SkinDark = new Color(0.74f, 0.54f, 0.40f), Sleeve = new Color(0.25f, 0.42f, 0.62f);
+        // Your own hands: the skin, or the gloves, and the sleeve of the character you play (Character/HandColours.cs).
+        static Color Skin => HandColours.Hand;
+        static Color SkinDark => HandColours.Knuckles;
+        static Color Sleeve => HandColours.Sleeve;
 
         GameManager gm;
         BlockInteraction blocks;
@@ -35,6 +38,7 @@ namespace Autonomia
         MeshFilter toolFilter;
         Material mat;
         ushort builtFor;
+        int handsVersion = -1;
 
         // swing: s is the pose, -1 wound up, 0 at rest, 1 at impact
         enum Stage { Idle, Raise, Hang, Strike, Hit }
@@ -95,7 +99,7 @@ namespace Autonomia
         static readonly Color RubyMetal = new Color(0.62f, 0.07f, 0.15f), RubyDark = new Color(0.34f, 0.03f, 0.08f), RubyEdge = new Color(0.95f, 0.42f, 0.50f);
 
         /// <summary>A bar from a to b with a w × h cross-section (h measured toward 'up').</summary>
-        static void Seg(ModelBuilder m, Vector3 a, Vector3 b, float w, float h, Color col, float overlap = 0.006f)
+        internal static void Seg(ModelBuilder m, Vector3 a, Vector3 b, float w, float h, Color col, float overlap = 0.006f)
         {
             Vector3 d = b - a;
             float len = d.magnitude;
@@ -103,7 +107,7 @@ namespace Autonomia
             m.Box((a + b) * 0.5f, new Vector3(w, h, len + overlap), Quaternion.LookRotation(d / len, Vector3.up), col);
         }
 
-        static void Fist(ModelBuilder m, Vector3 at, bool left)
+        internal static void Fist(ModelBuilder m, Vector3 at, bool left)
         {
             m.Box(at, new Vector3(0.078f, 0.082f, 0.080f), Skin);
             m.Box(at + new Vector3(0f, 0f, 0.036f), new Vector3(0.082f, 0.070f, 0.022f), SkinDark);           // knuckles over the haft
@@ -119,8 +123,8 @@ namespace Autonomia
             m.Box(new Vector3(0f, 0.075f, 0f), new Vector3(0.044f, 0.014f, 0.044f), Leather);
         }
 
-        /// <summary>The held model of a swing tool, hands included (tool space, see GripRight).</summary>
-        public static Mesh BuildTool(ushort id)
+        /// <summary>The held model of a swing tool (tool space, see GripRight). hands: with both fists on the haft, as you see your own.</summary>
+        public static Mesh BuildTool(ushort id, bool hands = true)
         {
             var m = new ModelBuilder();
             bool ruby = id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe;
@@ -212,8 +216,7 @@ namespace Autonomia
                 m.Box(new Vector3(-0.033f, y, 0f), new Vector3(0.008f, 0.15f, 0.016f), Quaternion.Euler(30f, 0f, 0f), Cord);
                 m.Box(new Vector3(-0.033f, y, 0f), new Vector3(0.008f, 0.15f, 0.016f), Quaternion.Euler(-30f, 0f, 0f), Cord * 0.9f);
             }
-            Fist(m, GripRight, false);
-            Fist(m, GripLeft, true);
+            if (hands) { Fist(m, GripRight, false); Fist(m, GripLeft, true); }
             return m.ToMesh("HeldTool");
         }
 
@@ -222,7 +225,9 @@ namespace Autonomia
         {
             var m = new ModelBuilder();
             m.Box(Vector3.zero, Vector3.one, Sleeve);
-            m.Box(new Vector3(0f, 0f, 0.47f), new Vector3(1.04f, 1.04f, 0.06f), Sleeve * 0.8f);   // cuff
+            m.Box(new Vector3(0f, 0f, 0.47f), new Vector3(1.04f, 1.04f, 0.06f), HandColours.Cuff);
+            if (HandColours.Wrapped)   // the turns of the bandage
+                for (int i = 0; i < 6; i++) m.Box(new Vector3(0f, 0f, 0.34f - i * 0.13f), new Vector3(1.03f, 1.03f, 0.022f), HandColours.Cuff);
             return m.ToMesh("ToolArm");
         }
 
@@ -247,9 +252,9 @@ namespace Autonomia
 
         // A pose: where the right hand is (camera space), which way the haft points from it and which way the
         // head's working side (pick point, axe edge) faces.
-        struct Pose
+        internal readonly struct Pose
         {
-            public Vector3 Hand; public Quaternion Rot;
+            public readonly Vector3 Hand; public readonly Quaternion Rot;
             public Pose(Vector3 hand, Vector3 haft, Vector3 face)
             {
                 Hand = hand;
@@ -376,8 +381,15 @@ namespace Autonomia
             if (!show || held != (ushort)ItemId.Hammer) queued = striking = null;
             if (!show) { equip = 0f; s = 0f; stage = Stage.Idle; haveLast = false; return; }
             if (dt <= 0f) return;
-            if (held != builtFor || toolFilter.sharedMesh == null)
+            if (held != builtFor || toolFilter.sharedMesh == null || handsVersion != HandColours.Version)
             {
+                if (handsVersion != HandColours.Version)
+                {
+                    handsVersion = HandColours.Version;
+                    var sleeve = armR.GetComponent<MeshFilter>();
+                    if (sleeve.sharedMesh != null) Destroy(sleeve.sharedMesh);
+                    sleeve.sharedMesh = armL.GetComponent<MeshFilter>().sharedMesh = ArmMesh();
+                }
                 builtFor = held;
                 var old = toolFilter.sharedMesh;
                 toolFilter.sharedMesh = BuildTool(held);
@@ -403,7 +415,7 @@ namespace Autonomia
             equip = Mathf.MoveTowards(equip, 1f, dt / 0.55f);
             float lift = 1f - Mathf.Pow(1f - equip, 3f);
 
-            float mx = Input.GetAxisRaw("Mouse X"), my = Input.GetAxisRaw("Mouse Y");
+            float mx = Input.GetAxisRaw("Mouse X") * GameSettings.HandSway, my = Input.GetAxisRaw("Mouse Y") * GameSettings.HandSway;
             swayVel.x -= mx * 30f; swayVel.y -= my * 30f;
             swayVel += (-32f * sway - 6.5f * swayVel) * dt;
             sway = Vector2.ClampMagnitude(sway + swayVel * dt, 12f);
@@ -430,7 +442,7 @@ namespace Autonomia
             StepSwing(dt);
 
             // walking: a slow, heavy roll; less of it mid-swing
-            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * (stage == Stage.Idle ? 1f : 0.4f);
+            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * (stage == Stage.Idle ? 1f : 0.4f) * GameSettings.HandSway;
             bobPhase += speed * 1.45f * dt;
             Vector3 bob = new Vector3(Mathf.Sin(bobPhase * 0.5f) * 0.016f * walk, -Mathf.Abs(Mathf.Sin(bobPhase)) * 0.022f * walk, 0f);
             float breath = Mathf.Sin(Time.time * 1.2f) * 0.003f;

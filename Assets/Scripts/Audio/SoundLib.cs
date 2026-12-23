@@ -10,7 +10,7 @@ namespace Autonomia
     {
         Pickup, Click, Eat, Hurt, Death, ToolBreak, Craft, Land, LandHard, Splash, Jump,
         TreeFall, GoblinHurt, GoblinDie, GoblinGrowl, ChickenCluck, ChickenHurt, Drink,
-        WarriorLaugh, CrossbowSnicker, Forge, LandGrass, LandDirt, MachineComplete,
+        WarriorLaugh, CrossbowSnicker, Forge, LandGrass, LandDirt, MachineComplete, Whoosh,
     }
 
     /// <summary>Original effects from Tools/RenderEffects.py and the classic SoundLib (69d2ff2).
@@ -28,7 +28,27 @@ namespace Autonomia
         }
 
         public static AudioClip Make(SfxMat mat, SfxKind kind, int variant) => mat == SfxMat.Grass && kind == SfxKind.Step ? NatureSounds.GrassStep(variant) : Load($"{mat}/{kind}{variant}");
-        public static AudioClip Make(SfxId id, int variant) => id == SfxId.MachineComplete ? CompletionChime(variant) : Load($"Events/{id}{variant}");
+        public static AudioClip Make(SfxId id, int variant) => id == SfxId.MachineComplete ? CompletionChime(variant) : id == SfxId.Whoosh ? Whoosh(variant) : Load($"Events/{id}{variant}");
+
+        // Air rushing past: soft noise that swells and falls (the dash, and the elite goblin's sword).
+        static AudioClip Whoosh(int variant)
+        {
+            const int rate = 22050;
+            var samples = new float[(int)(rate * 0.24f)];
+            var random = new System.Random(71 + variant);
+            float low = 0f, body = 0f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = i / (float)samples.Length, swell = Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.6f));
+                float open = 0.08f + 0.22f * swell + 0.02f * variant;   // the filter opens as it passes
+                low += open * ((float)random.NextDouble() * 2f - 1f - low);
+                body += 0.05f * (low - body);
+                samples[i] = (low - body) * swell * swell * 0.9f;
+            }
+            var clip = AudioClip.Create($"Whoosh{variant}", samples.Length, 1, rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
 
         static AudioClip CompletionChime(int variant)
         {

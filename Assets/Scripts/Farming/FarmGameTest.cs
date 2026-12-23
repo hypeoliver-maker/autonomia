@@ -80,12 +80,12 @@ namespace Autonomia
 
         bool Use(Vector3Int cell) => bi.TestUse(cell, cell + Vector3Int.up);
 
-        // Wolves and hunger must not end the test while the time runs faster.
+        // Wolves must not end the test while the time runs faster.
         void Update()
         {
             if (gm == null || !gm.InGame) return;
             gm.Player.Health.SetCurrent(PlayerHealth.Max);
-            gm.Player.Hunger.Set(PlayerHunger.Max);
+            gm.Player.Stamina.Refill();
         }
 
         IEnumerator Run(WorldInfo info)

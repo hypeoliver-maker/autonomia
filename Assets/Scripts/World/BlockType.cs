@@ -181,12 +181,24 @@ namespace Autonomia
         RocketPad = 159,         // launch platform: 3 x 3 of them under a rocket
         Rocket = 160,            // the foot of a standing rocket, with four RocketHull blocks on it (Rocket/Rockets.cs)
         RocketHull = 161,
-        // Wind power, charging and the next quarry (Oliver, 22 Dec 2026). Ids from 180: 162-169 belong to another branch.
+        // Wind power, charging and the next quarry (Oliver, 22 Dec 2026). Ids from 180: 162-169 belong to the cave details branch.
         Windmill = 180,                  // wind power, more than a solar panel, but its turbine wears out (Machines/Windmill.cs)
         ChargingTable = 181,             // a battery box that charges a tool, or you, very fast (Machines/ChargingTable.cs)
         IndustrialChargingTable = 182,
         AdvancedChargingTable = 183,
         AdvancedQuarry = 184,            // the next quarry: 32 x 32, also mines stone and tier 2 ores (Machines/Quarry.cs)
+        // Pipes update (Oliver, 22 Dec 2026; Machines/PipeKinds.cs, Machines/ThinShape.cs).
+        ValvePipe = 190,         // "Valve pipe": an item pipe that only lets items through one way, front to back
+        SortingPipe = 191,       // "Sorting pipe": an item pipe with a filter for each of its six sides
+        GoldPipe = 192,          // "Gold pipe": an item pipe that moves items much faster
+        TeleportPipe = 193,      // "Teleport pipe": two with the same number are joined, however far apart
+        TeleportCable = 194,     // "Teleport power cable": the same for power
+        // Hearth and Home (Oliver, 22 Dec 2026; Assets/Scripts/Home/). Every building piece and piece of furniture is one of these three;
+        // which one stands where is kept in Home.cs. 162-169 are the cave details branch.
+        HomeCube = 195,          // a whole block: planks, plaster, bricks...
+        HomeShape = 196,         // solid, but not a whole block: stairs, roofs, windows, tables...
+        HomeDecor = 197,         // you walk through it: ladders, shelves, pictures, open doors...
+        PineLog = 198,           // the trunk of a pine
     }
 
     public static class BlockInfo
@@ -233,8 +245,14 @@ namespace Autonomia
                          AutoFarmTileStart = CropTileStart + Crops.Kinds;
         /// <summary>Moon dust, moon rock, launch platform top and side (Rocket/MoonArt.cs).</summary>
         public const int MoonTileStart = AutoFarmTileStart + 9;
-        /// <summary>Lid, side and front of the windmill (Machines/WindChargeArt.cs), after the moon tiles.</summary>
-        public const int WindmillTileStart = MoonTileStart + 4;
+        /// <summary>Pipes update (Machines/PipeArt.cs): valve, sorting, gold, teleport pipe, teleport power cable.</summary>
+        public const int PipeTileStart = MoonTileStart + 4, PipeTiles = 5;
+        /// <summary>The bark and the end of a pine log (Resources/Blocks/pinelog).</summary>
+        public const int PineLogTile = PipeTileStart + PipeTiles, PineLogTopTile = PineLogTile + 1;
+        /// <summary>The materials of the 3D parts of machines, torches and lanterns (World/ShapeArt.cs).</summary>
+        public const int ShapeTile = PineLogTile + 2;
+        /// <summary>Lid, side and front of the windmill (Machines/WindChargeArt.cs), after the tiles of the 3D parts.</summary>
+        public const int WindmillTileStart = ShapeTile + 1;
         /// <summary>Lid and side of the three charging tables.</summary>
         public const int ChargerTileStart = WindmillTileStart + 3;
         /// <summary>Lid, side and controller front of the advanced quarry.</summary>
@@ -281,6 +299,8 @@ namespace Autonomia
                 case BlockType.SoftStone: return 18;
                 case BlockType.HardStone: return 19;
                 case BlockType.Log: return face >= 2 ? 20 : 21;
+                case BlockType.PineLog: return face >= 2 ? PineLogTile : PineLogTopTile;
+                case BlockType.HomeCube: case BlockType.HomeShape: case BlockType.HomeDecor: return 33;   // never drawn like this (Home/HomeShapes.cs)
                 case BlockType.Leaves: return 22;
                 case BlockType.LeavesLight: return 23;
                 case BlockType.PineNeedles: return 24;
@@ -375,6 +395,11 @@ namespace Autonomia
                 case BlockType.TilledSoil: return face == 0 ? SoilTile : face == 1 ? 2 : SoilTile + 1;
                 case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm:
                     return face == 1 ? MachinePanels.Face(0, 1) : AutoFarmTileStart + 3 * (type - BlockType.AutoFarm) + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                case BlockType.ValvePipe: return PipeTileStart;
+                case BlockType.SortingPipe: return PipeTileStart + 1;
+                case BlockType.GoldPipe: return PipeTileStart + 2;
+                case BlockType.TeleportPipe: return PipeTileStart + 3;
+                case BlockType.TeleportCable: return PipeTileStart + 4;
                 case BlockType.Windmill:
                     return face == 1 ? MachinePanels.Face(0, 1) : WindmillTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.ChargingTable: case BlockType.IndustrialChargingTable: case BlockType.AdvancedChargingTable:
@@ -392,16 +417,23 @@ namespace Autonomia
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type);
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.HomeDecor && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type);
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
-        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || IsPipe(type);
+        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TeleportCable || IsPipe(type);
 
         /// <summary>See-through item and fluid pipes (drawn in the transparent pass).</summary>
-        public static bool IsPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.FluidPipe;
+        public static bool IsPipe(BlockType type) => IsItemPipe(type) || type == BlockType.FluidPipe;
+
+        /// <summary>The item pipes: the plain one and the four new kinds (Machines/PipeKinds.cs). Items travel through all of them.</summary>
+        public static bool IsItemPipe(BlockType type) => type == BlockType.TransportPipe || type == BlockType.ValvePipe || type == BlockType.SortingPipe ||
+            type == BlockType.GoldPipe || type == BlockType.TeleportPipe;
+
+        /// <summary>Drawn as a see-through frame: every pipe, and the teleport power cable.</summary>
+        public static bool IsFramePipe(BlockType type) => IsPipe(type) || type == BlockType.TeleportCable;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.HomeShape && type != BlockType.HomeDecor && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type);
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone (or a stick), walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || type == BlockType.StonePebble;
@@ -455,7 +487,7 @@ namespace Autonomia
         /// <summary>Blocks you can target with the mouse (break, open). Pebbles count; air and liquids do not.</summary>
         public static bool IsTargetable(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire;
 
-        public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog;
+        public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog || type == BlockType.PineLog;
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
         /// <summary>Any ore block, normal or rich.</summary>
         public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type) || type == BlockType.RubyOre ||

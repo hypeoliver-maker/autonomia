@@ -68,11 +68,26 @@ namespace Autonomia
             if (gm == null || !gm.InGame || gm.Player == null) return;
             DrawPack(gm);
             float t = Time.time - gm.Player.Health.LastHurtTime;
+            if (Time.time - gm.Player.Health.LastBlock < 0.8f) { DrawBlock(Time.time - gm.Player.Health.LastBlock); return; }
             if (t > 0.45f) return;
             if (vignette == null) vignette = MakeVignette();
             GUI.color = new Color(1f, 1f, 1f, 1f - t / 0.45f);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), vignette);
             GUI.color = Color.white;
+        }
+
+        static GUIStyle blockStyle;
+        /// <summary>The Brawler blocked a hit (Classes/): a gold word under the crosshair instead of the red flash.</summary>
+        static void DrawBlock(float t)
+        {
+            float s = UiKit.S, k = 1f - Mathf.Clamp01((t - 0.35f) / 0.45f);
+            blockStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            blockStyle.fontSize = Mathf.RoundToInt((22f + 10f * Mathf.Max(0f, 1f - t / 0.12f)) * s);
+            var r = new Rect(Screen.width / 2f - 150f * s, Screen.height / 2f + (34f - 14f * t) * s, 300f * s, 40f * s);
+            blockStyle.normal.textColor = new Color(0f, 0f, 0f, 0.7f * k);
+            GUI.Label(new Rect(r.x + 1.5f * s, r.y + 1.5f * s, r.width, r.height), "Blocked", blockStyle);
+            blockStyle.normal.textColor = Glass.A(Glass.Gold, k);
+            GUI.Label(r, "Blocked", blockStyle);
         }
 
         /// <summary>The worn pack's fuel or power, bottom right (Items/Packs.cs).</summary>
@@ -82,10 +97,10 @@ namespace Autonomia
             string text = Packs.Describe(gm.Local.Equip[(int)EquipSlot.Pack], out float left);
             if (text == null) return;
             var r = new Rect(Screen.width - 232f, Screen.height - 70f, 216f, 40f);
-            GUI.color = new Color(0f, 0f, 0f, 0.55f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = left > 0.2f ? new Color(1f, 0.75f, 0.25f) : new Color(1f, 0.3f, 0.2f);
-            GUI.DrawTexture(new Rect(r.x + 6f, r.yMax - 12f, (r.width - 12f) * Mathf.Clamp01(left), 6f), Texture2D.whiteTexture);
+            Glass.Box(r, Glass.A(Glass.Fill, 0.6f), 10f);
+            Glass.Ring(r, Glass.A(Glass.Cyan, 0.45f), 1.3f, 10f);
+            Glass.Box(new Rect(r.x + 8f, r.yMax - 12f, r.width - 16f, 6f), new Color(0f, 0.05f, 0.1f, 0.7f), 3f);
+            Glass.Box(new Rect(r.x + 8f, r.yMax - 12f, (r.width - 16f) * Mathf.Clamp01(left), 6f), left > 0.2f ? Glass.Gold : Glass.Red, 3f);
             GUI.color = Color.white;
             var style = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold };
             style.normal.textColor = Color.white;

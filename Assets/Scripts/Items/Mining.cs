@@ -24,13 +24,20 @@ namespace Autonomia
 
         // Scenery uses ordinary tools and yields existing materials, never directional log items.
         static BlockType MaterialOf(BlockType b) => b == BlockType.MossyRock ? BlockType.SoftStone :
-            b == BlockType.DeadTrunk || b == BlockType.FallenLogX || b == BlockType.FallenLogZ ? BlockType.Log : b;
+            b == BlockType.DeadTrunk || b == BlockType.FallenLogX || b == BlockType.FallenLogZ ? BlockType.Log : HomeBlocks.IsHome(b) ? BlockType.Planks : b;   // whoever knows the place asks Home.Like first
 
         public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
 
         static bool NeedsPickaxe(BlockType b) =>
             b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b) ||
             BlockInfo.IsBuildingStone(b);
+
+        /// <summary>Rock and ore as the world made it: what the mining skill is about (Skills/Skills.cs).</summary>
+        public static bool IsRock(BlockType b)
+        {
+            b = BlockInfo.BaseOre(MaterialOf(b));
+            return b != BlockType.RuinBrick && (NeedsPickaxe(b) || b == BlockType.OilStone || b == BlockType.MoonRock);
+        }
 
         /// <summary>Ground you can dig by hand; a drill does it faster.</summary>
         static bool IsLooseGround(BlockType b) =>
@@ -47,7 +54,7 @@ namespace Autonomia
 
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
-            b == BlockType.CopperWire || b == BlockType.InsulatedCopperWire || b == BlockType.BlastFurnace || b == BlockType.TransportPipe ||
+            b == BlockType.CopperWire || b == BlockType.InsulatedCopperWire || b == BlockType.BlastFurnace || BlockInfo.IsItemPipe(b) || b == BlockType.TeleportCable ||
             b == BlockType.Anvil || b == BlockType.Quarry || b == BlockType.Grinder || b == BlockType.ItemPump ||
             b == BlockType.FluidPipe || b == BlockType.FluidTank || b == BlockType.FluidPump ||
             b == BlockType.IndustrialBatteryBox || b == BlockType.IndustrialSolarPanel || b == BlockType.Macerator || b == BlockType.IngotSmasher ||
@@ -177,6 +184,7 @@ namespace Autonomia
         public static void Drops(BlockType b, int x, int y, int z, List<ItemStack> drops)
         {
             if (b == BlockType.Reeds) return;
+            if (HomeBlocks.IsHome(b)) { Home.Drops(new UnityEngine.Vector3Int(x, y, z), drops); return; }
             b = MaterialOf(b);
             int yield = OreYield(b);
             b = BlockInfo.Tier1Of(BlockInfo.BaseOre(b));   // tier 2 coal, iron, copper, tin and ruby drop what the tier 1 ore drops

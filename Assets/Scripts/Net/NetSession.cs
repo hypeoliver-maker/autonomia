@@ -31,6 +31,7 @@ namespace Autonomia
         NetServer server;
         NetClient client;
         float joinDeadline;
+        int sessionGeneration; // Stop invalidates any Relay operations still awaiting a reply.
 
         /// <summary>What friends type to join: a Relay join code, or this computer's IP address.</summary>
         public string JoinCode { get; private set; } = "";
@@ -99,18 +100,24 @@ namespace Autonomia
             Busy = true;
             Status = "Starting...";
             UsingRelay = false;
+            int generation = sessionGeneration;
             if (tryRelay)
             {
                 try
                 {
                     await SignIn();
+                    if (generation != sessionGeneration) return;
                     var alloc = await RelayService.Instance.CreateAllocationAsync(Net.MaxPlayers - 1);
-                    JoinCode = await RelayService.Instance.GetJoinCodeAsync(alloc.AllocationId);
+                    if (generation != sessionGeneration) return;
+                    var code = await RelayService.Instance.GetJoinCodeAsync(alloc.AllocationId);
+                    if (generation != sessionGeneration) return;
+                    JoinCode = code;
                     transport.SetRelayServerData(alloc.ToRelayServerData("dtls"));
                     UsingRelay = true;
                 }
                 catch (Exception e)
                 {
+                    if (generation != sessionGeneration) return;
                     Debug.LogWarning("[Net] Relay unavailable, hosting over IP instead: " + e.Message);
                 }
             }
@@ -129,6 +136,7 @@ namespace Autonomia
                 return;
             }
             Net.Role = NetRole.Host;
+            if (gm.Paused) gm.SetPaused(true); // keep the menu open, resume the world for friends
             KeepRunning(true);
             server = new NetServer(nm);
             Busy = false;
@@ -159,6 +167,7 @@ namespace Autonomia
             Ensure();
             Busy = true;
             Status = "Connecting...";
+            int generation = sessionGeneration;
             try
             {
                 string host = codeOrAddress;
@@ -170,7 +179,9 @@ namespace Autonomia
                 else
                 {
                     await SignIn();
+                    if (generation != sessionGeneration) return;
                     var join = await RelayService.Instance.JoinAllocationAsync(codeOrAddress.ToUpperInvariant());
+                    if (generation != sessionGeneration) return;
                     transport.SetRelayServerData(join.ToRelayServerData("dtls"));
                 }
                 nm.NetworkConfig.ConnectionData = Encoding.UTF8.GetBytes(Net.Version + "|" + PlayerId.Replace("|", "") + "|" + PlayerName.Replace("|", ""));
@@ -183,6 +194,7 @@ namespace Autonomia
             }
             catch (Exception e)
             {
+                if (generation != sessionGeneration) return;
                 Fail(e is RelayServiceException || e is ServicesInitializationException || e is AuthenticationException
                     ? "Join code not found, or Relay is not set up: " + e.Message
                     : "Could not join: " + e.Message);
@@ -216,6 +228,9 @@ namespace Autonomia
         /// <summary>Ends hosting or leaves (the host's world is saved by the caller first).</summary>
         public void Stop()
         {
+            sessionGeneration++;
+            joinDeadline = 0f;
+            UsingRelay = false;
             server?.Stop();
             client?.Stop();
             server = null;

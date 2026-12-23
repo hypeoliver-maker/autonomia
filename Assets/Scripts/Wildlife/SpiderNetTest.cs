@@ -94,6 +94,12 @@ namespace Autonomia
             }
             StartCoroutine(Record());
             yield return new WaitForSeconds(4f);
+            // A piece broken on the host before the friend looks: they must not see it.
+            yield return Until(() => n.View.Built, 5f);
+            var first = n.View.List()[0];
+            int whole = n.View.Pieces;
+            n.View.Break(first.key);
+            File.WriteAllText(At("broken-host"), first.key + " " + whole);
             var scout = n.Scout;
             Check(scout != null, "a scout is out");
             SpiderGrid.Nearest(world, new Vector3(SpiderTests.X0 + 10.5f, SpiderTests.Y0 + .1f, SpiderTests.Z0 + 15.5f), 1, out var post);
@@ -110,6 +116,13 @@ namespace Autonomia
             record = false;
             Compare(history);
             Check(n.Members.Count == 5, $"the friend killed two ({n.Members.Count} of 7 left)");
+            yield return Until(() => File.Exists(At("broken-client")), 30f);
+            if (File.Exists(At("broken-client")))
+            {
+                int key = int.Parse(File.ReadAllText(At("broken-client")));
+                yield return Until(() => !n.View.TryPiece(key, out _), 5f);
+                Check(!n.View.TryPiece(key, out _), "a web the friend broke is gone on the host");
+            }
 
             // The friend leaves; the host walks up to the nest himself.
             yield return Until(() => File.Exists(At("client-left")), 30f);
@@ -224,7 +237,11 @@ namespace Autonomia
             // Until bitten a few times.
             float end = Time.realtimeSinceStartup + 50f;
             while (Time.realtimeSinceStartup < end && !(first >= 0 && Time.time - start > first + 2f && (webs > 0 || Time.time - start > first + 5f))) { yield return Late(); Watch(); if (gm.Dead) break; }
-            Check(most == 7 && kinds.Count == 2, $"sees all the spiders ({most}, {kinds.Count} kinds)");
+            Check(most == 7 && kinds.Count == 3, $"sees all the spiders ({most}, {kinds.Count} kinds)");
+            var view = SpiderNestView.All.FirstOrDefault(x => x.Built && x.Home.Cell == home);
+            var told = File.ReadAllText(At("broken-host")).Split(' ');
+            Check(view != null && !view.TryPiece(int.Parse(told[0]), out _) && view.Pieces == int.Parse(told[1]) - 1,
+                $"the piece broken on the host is gone here too ({(view != null ? view.Pieces : -1)} of {told[1]})");
             Check(nest, "sees the nest with webs and eggs where the host has it");
             Check(reared, "sees them rear up");
             Check(flew, "sees them leap");
@@ -251,6 +268,19 @@ namespace Autonomia
             yield return Until(() => { bodies = Mathf.Max(bodies, FindObjectsByType<SpiderCorpse>(FindObjectsSortMode.None).Length); return bodies > 0; }, 1f);
             Check(before - WildAnimal.All.Count(a => a.Spider != SpiderKind.None) >= 2, $"killed two with the sword ({(gm.Dead ? "but died" : "alive, health " + gm.Player.Health.Current)})");
             Check(bodies > 0, "their bodies drop");
+            if (view != null && !gm.Dead)
+            {
+                // Over to the nest to break something low down.
+                var low = view.List().OrderBy(x => x.centre.y).First();
+                var beside = new Vector3(low.centre.x, SpiderTests.Y0 + .01f, low.centre.z - 1.5f);
+                float until = Time.realtimeSinceStartup + 1.5f;
+                while (Time.realtimeSinceStartup < until) { gm.Player.Teleport(beside); yield return null; }
+                gm.Player.GetComponent<BlockInteraction>().StrikeNestForTest(low.centre);
+                bool gone = !view.TryPiece(low.key, out _);
+                Check(gone, "breaks a web with a click");
+                File.WriteAllText(At("broken-client"), low.key.ToString());
+                gm.Player.Teleport(Stand);
+            }
             Check(jumps == 0, $"they move smoothly: {jumps} jumps in {frames} frames, top speed {fastest:0} blocks a second");
             File.WriteAllLines(At("tmp-samples"), lines);
             File.Move(At("tmp-samples"), At("client-samples"));

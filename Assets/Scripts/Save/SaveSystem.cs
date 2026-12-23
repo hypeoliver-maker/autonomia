@@ -17,6 +17,12 @@ namespace Autonomia
         public bool dev;
         public ItemStack[] items;
         public ItemStack[] equip;      // what is worn (head, torso, legs and feet, back pack, wristwatch); null in older saves
+        public float[] skills;         // experience per Skill (Skills/Skills.cs); null in older saves
+        public int look;               // how you look (Appearance.Pack); 0 in older saves: nobody chose
+        public int playerClass;        // PlayerClass; 0 is the Survivor, also for older saves
+        public bool choosing;          // only in the copy a friend gets: pick a look and a class first
+        public int difficulty;         // Difficulties.Pack; 0 in older saves: Normal. Does nothing yet
+        public Meal[] meals;           // eaten food and seconds left (Items/Meals.cs); null in older saves
         public List<int> sites, defeatedGuards;
         public List<GuardRoster> guardRosters;   // one fixed crew per generated site, including cleared sites
         public List<int> dungeonSites;     // chunks holding a fort, ship crash, mineshaft or hideout (Structures/DungeonSites)
@@ -36,6 +42,9 @@ namespace Autonomia
         public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
         public List<AnimalSave> animals;   // your goats, pigs and chickens (Animals/AnimalFarm.cs)
+        public long[] home;                // which building piece or piece of furniture stands where (Home/Home.cs)
+        public bool hasBed;                // the bed you wake up in after dying (Home/Sleep.cs)
+        public int bedX, bedY, bedZ;
     }
 
     /// <summary>Old saves contain edits but no terrain snapshots. Freeze the choice
@@ -127,16 +136,19 @@ namespace Autonomia
             return name.Length == 0 ? "World" : name;
         }
 
-        public static List<WorldInfo> List()
+        public static List<WorldInfo> List() => List(Root);
+
+        /// <summary>The same, off the main thread (which alone may ask Unity for Root).</summary>
+        public static List<WorldInfo> List(string root)
         {
             var list = new List<WorldInfo>();
-            if (!Directory.Exists(Root)) return list;
-            foreach (var dir in Directory.GetDirectories(Root))
+            if (!Directory.Exists(root)) return list;
+            foreach (var dir in Directory.GetDirectories(root))
             {
                 string folder = Path.GetFileName(dir);
                 try
                 {
-                    var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(FileOf(folder)));
+                    var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(Path.Combine(dir, "world.json")));
                     if (data == null) continue;
                     if (string.IsNullOrEmpty(data.name)) data.name = folder;
                     list.Add(new WorldInfo { Folder = folder, Data = data });
@@ -147,7 +159,7 @@ namespace Autonomia
             return list;
         }
 
-        public static WorldInfo Create(string name, int seed)
+        public static WorldInfo Create(string name, int seed, Difficulty difficulty = Difficulty.Normal)
         {
             name = name.Trim();
             if (name.Length == 0) name = "New World";
@@ -155,7 +167,7 @@ namespace Autonomia
             for (int i = 2; Directory.Exists(Path.Combine(Root, unique)); i++) unique = folder + " (" + i + ")";
             Directory.CreateDirectory(Path.Combine(Root, unique));
             long now = DateTime.UtcNow.Ticks;
-            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current } };
+            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, difficulty = Difficulties.Pack(difficulty), oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current } };
             File.WriteAllText(FileOf(unique), JsonUtility.ToJson(info.Data));
             return info;
         }
@@ -170,11 +182,17 @@ namespace Autonomia
             var at = RocketRide.SavePosition ?? p.transform.position;   // in the air: beside the landing place
             d.x = at.x; d.y = at.y; d.z = at.z;
             d.yaw = p.Yaw;
-            d.health = p.Health.Current; d.hunger = p.Hunger.Current;
+            d.health = p.Health.Current; d.hunger = 20;   // no longer used; an older version of the game reads it
+            d.meals = (Meal[])p.Food.Meals.Clone();
             d.selected = gm.Inventory.Selected; d.dev = p.DevMode;
             d.items = (ItemStack[])gm.Inventory.Slots.Clone();
             d.equip = (ItemStack[])gm.Local.Equip.Clone();
+            d.skills = gm.Local.Skills.Export();
+            d.look = gm.Local.LookPacked;
+            d.playerClass = (int)gm.Local.Class;
             d.edits = gm.World.ExportEdits();
+            d.home = Home.Export();
+            Sleep.Store(d);
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
             d.liquidQueue = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportQueue() : null;

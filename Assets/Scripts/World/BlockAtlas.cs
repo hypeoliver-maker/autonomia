@@ -70,8 +70,8 @@ namespace Autonomia
                     int edge = Mathf.Min(Mathf.Min(x, 15 - x), Mathf.Min(y, 15 - y));
                     if (edge == 0) return SteelDark;
                     if (edge == 1) return (x + y) % 5 == 0 ? SteelLight : Steel;
-                    if (x + y == 13 && x < 8) return new Color(0.76f, 0.9f, 0.93f, 0.55f);
-                    return new Color(0.34f, 0.55f, 0.62f, 0.13f);
+                    if (x + y == 13 && x < 8) return new Color(0.76f, 0.9f, 0.93f, 0.28f);
+                    return new Color(0.40f, 0.60f, 0.66f, 0.035f);   // an open frame: you see straight through the pipe
             }
         }
 
@@ -137,7 +137,7 @@ namespace Autonomia
             public Sheet(int x, int y, int span) { X = x; Y = y; Span = span; }
         }
 
-        public const int Rows = 17;
+        public const int Rows = HomeArt.FirstRow + HomeArt.AtlasRows;   // the last two hold the pictures of the building pieces (Home/HomeArt.cs)
         public static readonly Sheet[] Terrain = Layout();
 
         static Sheet[] Layout()
@@ -157,6 +157,9 @@ namespace Autonomia
                 13, 14, 16, t2, t2 + 1, t2 + 2, t2 + 3, t2 + 4, BlockInfo.BauxiteTile, BlockInfo.SapphireTile, 21 };
             for (int i = 0; i < more.Length; i++)
                 sheets[more[i]] = new Sheet(96 + (i % 11) * 8, 1 + (i / 11) * 8, more[i] == 21 ? 4 : 8);
+            // pine logs sit in the room the log ends leave free
+            sheets[BlockInfo.PineLogTile] = new Sheet(180, 9, 4);
+            sheets[BlockInfo.PineLogTopTile] = new Sheet(176, 13, 4);
             return sheets;
         }
 
@@ -1053,6 +1056,8 @@ namespace Autonomia
             VoltiteArt.PaintInto(pixels, Size);   // tier 3 Voltite crystal (Tier3/VoltiteArt.cs)
             MoonArt.PaintInto(pixels, Size);      // moon ground and the launch platform (Rocket/MoonArt.cs)
             FarmArt.PaintInto(pixels, Size);      // tilled soil and the crop sheets (Farming/FarmArt.cs)
+            PipeArt.PaintInto(pixels, Size);      // valve, sorting, gold and teleport pipes (Machines/PipeArt.cs)
+            ShapeArt.PaintInto(pixels, Size);     // metal, wood and embers for the 3D parts (World/ShapeArt.cs)
             WindChargeArt.PaintInto(pixels);      // windmill, charging tables, advanced quarry (Machines/WindChargeArt.cs)
             // Four horizontal swatches for cast steel, black scale, polished face and copper.
             for (int y=0;y<Size;y++)
@@ -1111,6 +1116,7 @@ namespace Autonomia
                 for (int i = 0; i < times; i++) Unity.Collections.NativeArray<Color32>.Copy(line, 0, data, (y * times + i) * width, width);
             }
             BlockSheets.PaintFull(data, width, size);
+            HomeArt.PaintInto(data, width, size);   // the building pieces (Resources/Home)
             BlockSheets.Close();
             for (int level = 1; level < levels; level++) Smaller(tex.GetPixelData<Color32>(level - 1), tex.GetPixelData<Color32>(level), width >> (level - 1));
             tex.Apply(false, Application.isPlaying);   // the game never reads it back

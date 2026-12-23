@@ -31,6 +31,7 @@ namespace Autonomia
         readonly Vector4[] pos = new Vector4[MaxLights];
         readonly Vector4[] col = new Vector4[MaxLights];
         readonly float[] dist = new float[MaxLights];
+        readonly System.Collections.Generic.List<(Vector3 at, float strength, float d)> glows = new System.Collections.Generic.List<(Vector3, float, float)>();
 
         public static float BurnSeconds(BlockType t) => t == BlockType.Lantern ? LanternSeconds : TorchSeconds;
 
@@ -71,6 +72,7 @@ namespace Autonomia
         {
             UpdateSun();
             var gm = GameManager.Instance;
+            if (gm != null && !gm.InGame && MenuScenes.Running && Camera.main != null) { MenuLights(Camera.main.transform.position); return; }
             if (gm == null || gm.Player == null || gm.Player.CameraPivot == null || !gm.InGame)
             {
                 Shader.SetGlobalFloat("_PtCount", 0f);
@@ -93,7 +95,7 @@ namespace Autonomia
 
             bool hasHelmet = gm.Inventory != null && gm.Inventory.CountOf((ushort)ItemId.LanternHelmet) > 0 ||
                 gm.Local != null && gm.Local.Equip[(int)EquipSlot.Head].id == (ushort)ItemId.LanternHelmet;   // worn on the head works too
-            if (hasHelmet && !gm.Paused && !gm.InventoryOpen && Input.GetKeyDown(KeyCode.H))
+            if (hasHelmet && !gm.Paused && !gm.InventoryOpen && Input.GetKeyDown(Keys.Of(KeyCode.H)))
                 HelmetOn = !HelmetOn;
 
             if (hasHelmet && HelmetOn)
@@ -103,9 +105,22 @@ namespace Autonomia
                 Add(ref n, eye + Vector3.up * 0.25f + gm.Player.CameraPivot.forward * 0.3f, HelmetRadius, HelmetColour * (1.15f * f), 0f);
             }
 
+            // The Miner's own trait: a cool even light round the eyes that only they see (Classes/PlayerClass.cs). Full in caves, less under the open sky.
+            if (Classes.NightEyes)
+                Add(ref n, eye, ClassSettings.SightRadius, ClassSettings.SightColour * Mathf.Lerp(1f, 0.55f, Look.Outdoors), 0f);
+
             // Tier 3: a faint pale light around uncovered Voltite (Tier3/VoltiteGlow.cs, numbers in Tier3/Tier3Settings.cs).
             foreach (var v in VoltiteGlow.Near(gm.World, eye))
                 Add(ref n, v, Tier3Settings.GlowRadius, VoltiteGlow.Colour, (v - eye).sqrMagnitude);
+
+            // Chandeliers, candles, hanging lanterns and hearths (Home/Home.cs): they never burn out.
+            foreach (var p in Home.Lit)
+            {
+                if ((p - eye).sqrMagnitude > 52f * 52f) continue;
+                var (radius, colour, at) = Home.LightOf(Home.Get(p));
+                float ph = p.x * 12.9898f + p.z * 78.233f + p.y * 37.719f;
+                Add(ref n, p + at, radius, colour * (1f + 0.045f * Mathf.Sin(Time.time * 7f + ph) + 0.03f * Mathf.Sin(Time.time * 17f + ph * 1.7f)), (p + at - eye).sqrMagnitude);
+            }
 
             // Goblins sit round these (Combat/Campfire.cs).
             foreach (var f in Campfire.All)
@@ -147,7 +162,25 @@ namespace Autonomia
                 }
             }
 
+            // The glow of fires and ovens at work. Only with room to spare and four at most: a wall of furnaces must never put out a torch.
+            glows.Clear();
+            MachineMotion.Lights(eye, glows);
+            glows.Sort((a, b) => a.d.CompareTo(b.d));
+            for (int i = 0; i < glows.Count && i < 4 && n < MaxLights; i++)
+                Add(ref n, glows[i].at, 4.5f, new Color(1f, 0.50f, 0.20f) * (0.85f * glows[i].strength), glows[i].d);
+
             for (int i = n; i < MaxLights; i++) { pos[i] = Vector4.zero; col[i] = Vector4.zero; }
+            Shader.SetGlobalVectorArray("_PtPos", pos);
+            Shader.SetGlobalVectorArray("_PtCol", col);
+            Shader.SetGlobalFloat("_PtCount", n);
+        }
+
+        /// <summary>Behind the title menu: the lamps of the scene and its campfires.</summary>
+        void MenuLights(Vector3 eye)
+        {
+            int n = 0;
+            foreach (var l in MenuScenes.Lamps) Add(ref n, l.at, l.radius, l.colour, (l.at - eye).sqrMagnitude);
+            foreach (var f in Campfire.All) Add(ref n, f.transform.position + Vector3.up * 0.5f, Campfire.LightRadius, Campfire.LightColour * f.Glow, 1f);
             Shader.SetGlobalVectorArray("_PtPos", pos);
             Shader.SetGlobalVectorArray("_PtCol", col);
             Shader.SetGlobalFloat("_PtCount", n);

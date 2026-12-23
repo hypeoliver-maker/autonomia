@@ -16,13 +16,30 @@ namespace Autonomia
         public string Id = "";            // stable id across sessions (saved), see NetSession.PlayerId
         public string Name = "Player";
 
+        /// <summary>How they look (Appearance.Pack) and what they do (Classes/). Look 0: not chosen yet, a friend who is still at the character screen.</summary>
+        public int LookPacked;
+        public PlayerClass Class;
+        /// <summary>The look to show: the chosen one, or one that always belongs to this player's id (worlds from before there was a choice).</summary>
+        public Appearance Appearance => Appearance.Of(LookPacked, Id);
+        /// <summary>Host: a new friend picks a look and a class first; until then nothing notices or hurts them.</summary>
+        public bool Choosing;
+
         public readonly Inventory Inventory = new Inventory();
         public ItemStack Held;            // the stack on the mouse cursor while a panel is open
+        // Host only. A guest may reconnect with no room for their saved cursor and grid items.
+        internal readonly System.Collections.Generic.List<ItemStack> PendingReturns = new System.Collections.Generic.List<ItemStack>();
         public readonly ItemStack[] Grid2 = new ItemStack[4];   // inventory crafting grid
         public readonly ItemStack[] Grid3 = new ItemStack[9];   // crafting table grid
         public readonly ItemStack[] Grid4 = new ItemStack[16];  // 4x4 crafting table grid (industrial tier 2)
         /// <summary>What is worn, one stack per EquipSlot (head, torso, legs and feet, back pack, wristwatch). See Items/Armor.cs.</summary>
         public readonly ItemStack[] Equip = new ItemStack[Armor.SlotCount];
+
+        /// <summary>Combat, stamina, running, sneaking, mining, harvesting (Skills/Skills.cs). The host's copy counts; a joined game gets it sent.</summary>
+        public readonly SkillSet Skills = new SkillSet();
+        /// <summary>Stamina used since the game started, how much of it the host has turned into experience, and where they stood then.</summary>
+        public float StaminaUsed, StaminaCounted;
+        public Vector3 SkillFeet;
+        public int SentSkills;            // host: the SkillSet.Version this friend last got
 
         public UiScreen Screen;
         public Vector3Int OpenEntity;     // the block entity whose panel is open (Screen == Machine)
@@ -30,7 +47,9 @@ namespace Autonomia
         // Remote players: last reported pose and state (the local player reads these from PlayerController instead).
         public Vector3 Position;
         public float Yaw, Pitch;
-        public bool Crouching, DevMode;
+        public bool Crouching, DevMode, Sprinting;
+        /// <summary>The arm is hitting, digging or using something: the others see it swing.</summary>
+        public bool Swinging;
         /// <summary>The jetpack or hoverpack is thrusting (the local controller, or a friend's pose). Items/Packs.cs burns fuel and power for it.</summary>
         public bool Thrusting;
         /// <summary>In a rocket: 0 no, 1 sitting in a standing one, 2 flying (Rocket/RocketRide.cs).</summary>
@@ -38,9 +57,19 @@ namespace Autonomia
         /// <summary>Host: this friend is on the way in a rocket. They are saved here, beside where it lands.</summary>
         public Vector3? FlightTo;
         public float PackClock, ThrustTime;   // host side: time since the pack was last charged, and thrust time in that window
-        public int Health = PlayerHealth.Max, Hunger = PlayerHunger.Max;
+        public int Health = PlayerHealth.Max;
+        /// <summary>What they have eaten (Items/Meals.cs).</summary>
+        public readonly Meal[] Meals = new Meal[Autonomia.Meals.Slots];
+        /// <summary>Host: ignore what this friend's pose says about food until then (the message that they ate is still on its way).</summary>
+        public float MealsUntil;
+        /// <summary>Host: the fraction of a half-heart their armor left over (Armor.Reduce).</summary>
+        public float ArmorCarry = 0.5f;
         public DrillMode Drill;
         public bool Dead;
+        /// <summary>The bed this player wakes up in after dying, and whether they lie in it now (Home/Sleep.cs).</summary>
+        public bool HasBed, Sleeping;
+        public Vector3Int Bed;
+        public float SleepSince;
 
         // Host side bookkeeping for remote players.
         public int AckSeq;                // the last UI op the host applied for this player
@@ -108,6 +137,13 @@ namespace Autonomia
         public int health, hunger, selected;
         public bool dev;
         public ItemStack[] items;
+        public ItemStack[] pendingReturns; // guest's unreturned cursor and grid stacks (older saves: null)
         public ItemStack[] equip;   // worn gear (older saves: null)
+        public bool hasBed;
+        public int bedX, bedY, bedZ;
+        public float[] skills;      // experience per Skill (older saves: null)
+        public int look, playerClass;   // Appearance.Pack and PlayerClass (older saves: 0, a Survivor whose look follows from the id)
+        public bool choosing;       // left before picking them
+        public Meal[] meals;        // eaten food and seconds left (older saves: null)
     }
 }

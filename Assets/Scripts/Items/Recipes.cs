@@ -54,6 +54,10 @@ namespace Autonomia
             All.Add(new Recipe { Tier = tier, Pattern = pattern, Key = k, Output = output, Count = count });
         }
 
+        internal static void AddShaped(int tier, ushort output, int count, string[] pattern, params object[] key) => Shaped(tier, output, count, pattern, key);
+        internal static void AddShapeless(int tier, ushort output, int count, params ushort[] items) => Shapeless(tier, output, count, items);
+        internal static void AddSmelt(ushort input, ushort output, int count, float heat) => Smelt(input, output, count, 10f, false, heat);
+
         static void Shapeless(int tier, ushort output, int count, params ushort[] items) =>
             All.Add(new Recipe { Tier = tier, Ingredients = items, Output = output, Count = count });
 
@@ -68,11 +72,23 @@ namespace Autonomia
             // The knife (cuts sticks) and the saw (cuts planks) stay in the grid and wear a little each craft.
             Shaped(0, I(ItemId.FlintAxe), 1, new[] { "FF", "FS" }, 'F', I(ItemId.Flint), 'S', I(ItemId.Stick));
             Shapeless(0, I(ItemId.FlintKnifeHead), 1, I(ItemId.Flint), I(ItemId.Flint));
+            // Cooking (Items/Meals.cs): four things at most, so it all fits in the grid of your own inventory.
+            Shapeless(0, I(ItemId.Dough), 1, I(ItemId.Wheat), I(ItemId.Wheat), I(ItemId.Wheat));
+            Shapeless(0, I(ItemId.GardenSalad), 1, I(ItemId.Kale), I(ItemId.Onion), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.ChickenSoup), 1, I(ItemId.CookedChicken), I(ItemId.Onion), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.FishAndGreens), 1, I(ItemId.CookedFish), I(ItemId.Kale), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.HeartyStew), 1, I(ItemId.CookedMeat), I(ItemId.CookedMeat), I(ItemId.Beans), I(ItemId.Onion));
+            Shapeless(0, I(ItemId.HunterSandwich), 1, I(ItemId.Bread), I(ItemId.CookedMeat), I(ItemId.Kale));
             Shapeless(0, I(ItemId.FlintKnifeHead), 1, I(ItemId.FlintKnife), I(ItemId.Flint));
             Shaped(0, I(ItemId.FlintKnife), 1, new[] { "K", "S" }, 'K', I(ItemId.FlintKnifeHead), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.FlintSaw), 1, new[] { "KK", "S." }, 'K', I(ItemId.FlintKnifeHead), 'S', I(ItemId.Stick));
             Shapeless(0, B(BlockType.Planks), 4, I(ItemId.FlintSaw), B(BlockType.Log));
-            Shapeless(0, B(BlockType.Planks), 4, I(ItemId.FlintSaw), B(BlockType.RubberLog));
+            foreach (var saw in new[] { ItemId.IronSaw, ItemId.RubySaw, ItemId.SapphireSaw })   // a better saw wastes less wood
+            {
+                Shapeless(0, B(BlockType.Planks), HomeBlocks.PlanksPerLog(I(saw)), I(saw), B(BlockType.Log));
+                Shapeless(0, HomeBlocks.PlanksOf(1), HomeBlocks.PlanksPerLog(I(saw)), I(saw), B(BlockType.PineLog));
+                Shapeless(0, HomeBlocks.PlanksOf(2), HomeBlocks.PlanksPerLog(I(saw)), I(saw), B(BlockType.RubberLog));
+            }
             Shapeless(0, I(ItemId.Stick), 2, I(ItemId.FlintKnife), B(BlockType.Planks));
             Shaped(0, B(BlockType.CraftingTable), 1, new[] { "PP", "XP" }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
 
@@ -88,10 +104,6 @@ namespace Autonomia
             Shaped(1, I(ItemId.TreeTap), 1, new[] { ".S.", "III", "P.." }, 'S', I(ItemId.Stick), 'I', I(ItemId.IronIngot), 'P', B(BlockType.Planks));
             Shaped(0, B(BlockType.Crate), 1, new[] { "PPP", "PXP", "PPP" }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
             // Wooden building pieces, all cut with the flint saw (X).
-            Shaped(0, B(BlockType.WoodDoor), 2, new[] { "PPX", "PP.", "PP." }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
-            Shaped(0, B(BlockType.WoodFence), 3, new[] { "PSP", "PSP", ".X." }, 'P', B(BlockType.Planks), 'S', I(ItemId.Stick), 'X', I(ItemId.FlintSaw));
-            Shaped(0, B(BlockType.WoodGate), 1, new[] { "SPS", "SPS", ".X." }, 'P', B(BlockType.Planks), 'S', I(ItemId.Stick), 'X', I(ItemId.FlintSaw));
-            Shaped(0, B(BlockType.WoodRoof), 4, new[] { "X.P", ".PP", "PPP" }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
             Shaped(0, I(ItemId.IronPickaxe), 1, new[] { "III", ".S.", ".S." }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.IronSword), 1, new[] { "I", "I", "S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.IronAxe), 1, new[] { "II", "IS", ".S" }, 'I', I(ItemId.IronIngot), 'S', I(ItemId.Stick));
@@ -141,6 +153,13 @@ namespace Autonomia
             Shaped(1, B(BlockType.TransportPipe), 4, new[] { "IGI" }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass));
             // Waterproof pipe (the block is FluidPipe): an item pipe sealed with cactus substance from the desert. Only these carry liquids.
             Shapeless(1, B(BlockType.FluidPipe), 1, B(BlockType.TransportPipe), I(ItemId.CactusSubstance));
+            // The tier 2 pipes (Pipes update, Machines/PipeKinds.cs), after the pipes of BuildCraft.
+            Shapeless(2, B(BlockType.ValvePipe), 1, B(BlockType.TransportPipe), I(ItemId.IronPlate), I(ItemId.IronGear));   // one way, like the iron pipe
+            Shapeless(2, B(BlockType.SortingPipe), 1, B(BlockType.TransportPipe), I(ItemId.Sapphire), I(ItemId.ElectronicCircuit));   // a filter a side, like the diamond pipe
+            Shapeless(2, B(BlockType.GoldPipe), 1, B(BlockType.TransportPipe), I(ItemId.GoldIngot));   // fast, like the gold pipe
+            // The quantum component (found in crashed ships) and two glass on each side make two teleport pipes: two with the same number are joined.
+            Shaped(2, B(BlockType.TeleportPipe), 2, new[] { "GQG", "GTG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'T', B(BlockType.TransportPipe));
+            Shaped(2, B(BlockType.TeleportCable), 2, new[] { "GQG", "GWG" }, 'G', B(BlockType.Glass), 'Q', I(ItemId.QuantumCircuit), 'W', B(BlockType.GoldCable));
             Shaped(1, B(BlockType.FluidTank), 1, new[] { "PGP", "G.G", "PGP" }, 'P', I(ItemId.IronPlate), 'G', B(BlockType.Glass));
 
             Shaped(2, B(BlockType.Quarry), 1, new[] { "PAP", "MDM", "GBG" },
@@ -376,9 +395,12 @@ namespace Autonomia
             Smelt(I(ItemId.RawFish), I(ItemId.CookedFish), heat: 0.3f);
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken), heat: 0.3f);
             Smelt(I(ItemId.RawMeat), I(ItemId.CookedMeat), heat: 0.3f);
+            Smelt(I(ItemId.Dough), I(ItemId.Bread), heat: 0.3f);
             Smelt(B(BlockType.Sand), B(BlockType.Glass), heat: 0.5f);
             Smelt(I(ItemId.RawRubber), I(ItemId.Rubber), heat: 0.3f);
             Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true, heat: 1.5f);
+
+            HomeBlocks.AddRecipes();   // building pieces, furniture and saws (Home/HomeBlocks.cs)
         }
 
         public static SmeltRecipe SmeltFor(ushort input)
@@ -390,12 +412,33 @@ namespace Autonomia
         /// <summary>The recipe made by this grid (size x size, row by row), or null.</summary>
         public static Recipe Match(ItemStack[] grid, int size)
         {
-            foreach (var r in All)
-            {
-                if (size == 2 && !r.FitsInInventory) continue;
-                if (r.Pattern != null ? MatchShaped(r, grid, size) : MatchShapeless(r, grid)) return r;
-            }
+            bool swap = false;
+            foreach (var st in grid) swap |= HomeBlocks.IsPlanks(st.id) || HomeBlocks.IsSaw(st.id);
+            // First exactly what the recipe says, then with any saw for the flint saw, last with any planks for oak planks:
+            // pine planks and an iron saw make the pine thing, not the oak one.
+            for (int loose = 0; loose < (swap ? 3 : 1); loose++)
+                foreach (var r in All)
+                {
+                    if (size == 2 && !r.FitsInInventory) continue;
+                    if (r.Pattern != null ? MatchShaped(r, grid, size, loose) : MatchShapeless(r, grid, loose)) return r;
+                }
             return null;
+        }
+
+        /// <summary>May 'have' stand in for 'need'? Every saw cuts what the flint saw cuts, and where a recipe asks for oak planks any planks will do.</summary>
+        public static bool Suits(ushort need, ushort have) => need == have ||
+            need == I(ItemId.FlintSaw) && HomeBlocks.IsSaw(have) || need == B(BlockType.Planks) && HomeBlocks.IsPlanks(have);
+
+        /// <summary>loose 0: only the thing itself, 1: any saw, 2: any planks as well.</summary>
+        static bool Loosely(ushort need, ushort have, int loose) => loose > 0 && (loose > 1 || need != B(BlockType.Planks)) && Suits(need, have);
+
+        /// <summary>How many of the bag's items suit this ingredient.</summary>
+        public static int CountFor(Inventory bag, ushort need)
+        {
+            if (need != I(ItemId.FlintSaw) && need != B(BlockType.Planks)) return bag.CountOf(need);
+            int n = 0;
+            foreach (var st in bag.Slots) if (!st.IsEmpty && Suits(need, st.id)) n += st.count;
+            return n;
         }
 
         /// <summary>Commit one craft only if all ingredients match and the whole output fits.</summary>
@@ -414,7 +457,7 @@ namespace Autonomia
                 if (grid[i].IsEmpty) continue;
                 if (ItemInfo.IsCraftingTool(grid[i].id))   // flint knife and saw: wear instead of being used up
                 {
-                    if (++grid[i].wear >= ItemInfo.Durability(grid[i].id)) grid[i] = default;
+                    if (!Classes.SparesTool() && ++grid[i].wear >= ItemInfo.Durability(grid[i].id)) grid[i] = default;
                 }
                 else if (--grid[i].count == 0) grid[i] = default;
             }
@@ -481,11 +524,64 @@ namespace Autonomia
             {
                 for (int i = start; i < slots.Length; i++)
                     if (slots[i].id == id && Inventory.Move(ref slots[i], ref destination, 1) == 1) return true;
+                for (int i = start; i < slots.Length; i++)
+                    if (!slots[i].IsEmpty && Suits(id, slots[i].id) && Inventory.Move(ref slots[i], ref destination, 1) == 1) return true;
                 return false;
             }
         }
 
-        static bool MatchShaped(Recipe r, ItemStack[] grid, int size)
+        /// <summary>
+        /// Ctrl+click in the recipe book (Oliver, 22 Dec 2026): puts as much of this recipe's material into the grid as
+        /// there is, the same number in every slot, to mass produce. Returns the number of sets (0: nothing was changed).
+        /// </summary>
+        public static int FillMax(Recipe recipe, ItemStack[] grid, int size, Inventory inventory)
+        {
+            if (!Fill(recipe, grid, size, inventory)) return 0;
+            int sets = 1;
+            while (true)
+            {
+                var bag = new Inventory();
+                inventory.Slots.CopyTo(bag.Slots, 0);
+                var next = (ItemStack[])grid.Clone();
+                bool more = false;
+                for (int i = 0; i < next.Length; i++)
+                {
+                    ushort id = Ingredient(recipe, i, size);
+                    if (id == 0 || ItemInfo.IsCraftingTool(id)) continue;   // a knife or saw stays one: it wears, it is not used up
+                    bool took = false;
+                    for (int k = 0; k < Inventory.Size && !took && next[i].count < ItemInfo.MaxStackOf(id); k++)
+                        if (bag.Slots[k].id == next[i].id) took = Inventory.Move(ref bag.Slots[k], ref next[i], 1) == 1;
+                    if (!took) return sets;
+                    more = true;
+                }
+                if (!more) return sets;
+                next.CopyTo(grid, 0);
+                bag.Slots.CopyTo(inventory.Slots, 0);
+                sets++;
+            }
+        }
+
+        /// <summary>
+        /// Shift+click in the recipe book: one craft straight from the backpack (and the open grid) into the backpack.
+        /// All or nothing: false leaves grid and backpack as they were.
+        /// </summary>
+        public static bool CraftFromInventory(Recipe recipe, ItemStack[] grid, int size, Inventory inventory)
+        {
+            if (grid == null) return false;
+            var bag = new Inventory();
+            inventory.Slots.CopyTo(bag.Slots, 0);
+            var work = (ItemStack[])grid.Clone();
+            if (!Fill(recipe, work, size, bag)) return false;
+            ItemStack result = default;
+            if (!TryCraft(work, size, ref result)) return false;
+            foreach (var st in work) if (!st.IsEmpty && bag.Add(st) != 0) return false;   // the worn tools come back
+            if (bag.Add(result) != 0) return false;
+            System.Array.Clear(grid, 0, grid.Length);
+            bag.Slots.CopyTo(inventory.Slots, 0);
+            return true;
+        }
+
+        static bool MatchShaped(Recipe r, ItemStack[] grid, int size, int loose)
         {
             for (int oy = 0; oy + r.Height <= size; oy++)
             {
@@ -500,7 +596,7 @@ namespace Autonomia
                             int px = x - ox, py = y - oy;
                             char ch = px >= 0 && py >= 0 && px < r.Width && py < r.Height ? r.Pattern[py][px] : '.';
                             if (ch == '.') ok = st.IsEmpty;
-                            else ok = !st.IsEmpty && st.id == r.Key[ch] && UsableTool(st);
+                            else ok = !st.IsEmpty && (st.id == r.Key[ch] || Loosely(r.Key[ch], st.id, loose)) && UsableTool(st);
                         }
                     }
                     if (ok) return true;
@@ -509,13 +605,14 @@ namespace Autonomia
             return false;
         }
 
-        static bool MatchShapeless(Recipe r, ItemStack[] grid)
+        static bool MatchShapeless(Recipe r, ItemStack[] grid, int loose)
         {
             var need = new List<ushort>(r.Ingredients);
             foreach (var st in grid)
             {
                 if (st.IsEmpty) continue;
                 int i = need.IndexOf(st.id);
+                if (i < 0 && loose > 0) i = need.FindIndex(n => Loosely(n, st.id, loose));
                 if (i < 0) return false;
                 if (!UsableTool(st)) return false;
                 need.RemoveAt(i);

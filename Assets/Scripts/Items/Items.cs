@@ -146,6 +146,10 @@ namespace Autonomia
         BeetrootSeeds = 398, KaleSeeds = 399, OnionSeeds = 400, BeanSeeds = 401, WheatSeeds = 402,
         // The overnight pass (22 Dec 2026)
         Motor = 403, Chainsaw = 404,
+        // Cooking (the combat update, 22 Dec 2026): what each does is in Items/Meals.cs
+        Dough = 405, Bread = 406, GardenSalad = 407, ChickenSoup = 408, HeartyStew = 409, FishAndGreens = 410, HunterSandwich = 411,
+        // Hearth and Home (22 Dec 2026). Every building piece has the item id 500 + its number in Home/HomeBlocks.cs (500-1523).
+        IronSaw = 480, SapphireSaw = 481, RubySaw = 482,
         // Gears beyond iron, and the windmill's part (Oliver, 22 Dec 2026). Ids from 440: 405-439 are left to other branches.
         WoodenGear = 440, BronzeGear = 441, GoldGear = 442, SapphireGear = 443,
         WindTurbine = 444,         // goes in a windmill and wears out as it spins (Machines/Windmill.cs)
@@ -163,8 +167,12 @@ namespace Autonomia
         public static string Name(ushort id)
         {
             if (IsBlock(id)) return BlockName((BlockType)id);
+            if (HomeBlocks.OfItem(id) is HomeDef piece) return piece.Name;
             switch ((ItemId)id)
             {
+                case ItemId.IronSaw: return "Iron saw";
+                case ItemId.SapphireSaw: return "Sapphire saw";
+                case ItemId.RubySaw: return "Ruby saw";
                 case ItemId.RecipeBook: return "Recipe book";
                 case ItemId.FlintAxe: return "Flint axe";
                 case ItemId.IronAxe: return "Iron axe";
@@ -185,7 +193,7 @@ namespace Autonomia
                 case ItemId.SapphireGear: return "Sapphire gear";
                 case ItemId.WindTurbine: return "Wind turbine";
                 case ItemId.AdvancedCircuit: return "Advanced electronic circuit";
-                case ItemId.QuantumCircuit: return "Quantum circuit";
+                case ItemId.QuantumCircuit: return "Quantum component";
                 case ItemId.GoblinRelic: return "Goblin war relic";
                 case ItemId.CactusSubstance: return "Cactus substance";
                 case ItemId.BasicDrill: return "Drill";
@@ -209,6 +217,13 @@ namespace Autonomia
                 case ItemId.CookedMeat: return "Cooked meat";
                 case ItemId.QuantumDrill: return "Quantum drill";
                 case ItemId.Motor: return "Motor";
+                case ItemId.Dough: return "Dough";
+                case ItemId.Bread: return "Bread";
+                case ItemId.GardenSalad: return "Garden salad";
+                case ItemId.ChickenSoup: return "Chicken soup";
+                case ItemId.HeartyStew: return "Hearty stew";
+                case ItemId.FishAndGreens: return "Fish and greens";
+                case ItemId.HunterSandwich: return "Hunter's sandwich";
                 case ItemId.Chainsaw: return "Chainsaw";
                 case ItemId.TinWire: return "Tin wire";
                 case ItemId.TinWireCoil: return "Tin wire coil";
@@ -270,6 +285,11 @@ namespace Autonomia
                 case BlockType.Quarry: return "Quarry";
                 case BlockType.ItemPump: return "Item pump";
                 case BlockType.TransportPipe: return "Item pipe";
+                case BlockType.ValvePipe: return "Valve pipe (one way)";
+                case BlockType.SortingPipe: return "Sorting pipe";
+                case BlockType.GoldPipe: return "Gold pipe (fast)";
+                case BlockType.TeleportPipe: return "Teleport pipe";
+                case BlockType.TeleportCable: return "Teleport power cable";
                 case BlockType.FluidPipe: return "Waterproof pipe";
                 case BlockType.FluidTank: return "Tank";
                 case BlockType.FluidPump: return "Fluid pump";
@@ -389,6 +409,13 @@ namespace Autonomia
                 case ItemId.CookedChicken: return new Color(0.70f, 0.42f, 0.18f);
                 case ItemId.RawMeat: return new Color(0.78f, 0.24f, 0.22f);
                 case ItemId.CookedMeat: return new Color(0.45f, 0.24f, 0.12f);
+                case ItemId.Dough: return new Color(0.93f, 0.86f, 0.70f);
+                case ItemId.Bread: return new Color(0.78f, 0.52f, 0.24f);
+                case ItemId.GardenSalad: return new Color(0.35f, 0.62f, 0.22f);
+                case ItemId.ChickenSoup: return new Color(0.90f, 0.70f, 0.28f);
+                case ItemId.HeartyStew: return new Color(0.52f, 0.26f, 0.12f);
+                case ItemId.FishAndGreens: return new Color(0.90f, 0.58f, 0.32f);
+                case ItemId.HunterSandwich: return new Color(0.70f, 0.42f, 0.18f);
                 case ItemId.Cheeseburger: return new Color(0.95f, 0.75f, 0.20f);
                 case ItemId.QuantumDrill: return new Color(0.70f, 0.30f, 0.95f);
                 case ItemId.TinWire: return new Color(0.70f, 0.72f, 0.76f);
@@ -458,6 +485,8 @@ namespace Autonomia
                 case BlockType.Snow: return new Color(0.94f, 0.96f, 1f);
                 case BlockType.Log: return new Color(0.38f, 0.25f, 0.14f);
                 case BlockType.RubberLog: return new Color(0.55f, 0.50f, 0.36f);
+                case BlockType.PineLog: return new Color(0.42f, 0.29f, 0.20f);
+                case BlockType.HomeCube: case BlockType.HomeShape: case BlockType.HomeDecor: return new Color(0.66f, 0.50f, 0.30f);
                 case BlockType.Planks: return new Color(0.66f, 0.50f, 0.30f);
                 case BlockType.CraftingTable: return new Color(0.72f, 0.56f, 0.34f);
                 case BlockType.IronCrate: return Colour((ushort)ItemId.IronPlate);
@@ -475,6 +504,11 @@ namespace Autonomia
                 case BlockType.AdvancedChargingTable: return new Color(0.92f, 0.73f, 0.24f);
                 case BlockType.ItemPump: return new Color(0.35f, 0.42f, 0.44f);
                 case BlockType.TransportPipe: return new Color(0.47f, 0.53f, 0.55f);
+                case BlockType.ValvePipe: return new Color(0.40f, 0.55f, 0.70f);
+                case BlockType.SortingPipe: return new Color(0.35f, 0.78f, 0.82f);
+                case BlockType.GoldPipe: return new Color(0.90f, 0.70f, 0.22f);
+                case BlockType.TeleportPipe: return new Color(0.58f, 0.36f, 0.86f);
+                case BlockType.TeleportCable: return new Color(0.78f, 0.45f, 0.95f);
                 case BlockType.FluidPipe: return new Color(0.62f, 0.42f, 0.24f);
                 case BlockType.FluidTank: return new Color(0.55f, 0.70f, 0.72f);
                 case BlockType.FluidPump: return new Color(0.42f, 0.50f, 0.50f);
@@ -639,6 +673,11 @@ namespace Autonomia
                     case BlockType.GasolineGenerator: return "GG";
                     case BlockType.IndustrialMacerator: return "IM";
                     case BlockType.GoldCable: return "GW";
+                    case BlockType.ValvePipe: return "VP";
+                    case BlockType.SortingPipe: return "SP";
+                    case BlockType.GoldPipe: return "GP";
+                    case BlockType.TeleportPipe: return "TP";
+                    case BlockType.TeleportCable: return "TC";
                     case BlockType.LargeCraftingTable: return "4T";
                     case BlockType.AutoCraftingTable: return "AT";
                     case BlockType.Crank: return "Ck";
@@ -665,7 +704,7 @@ namespace Autonomia
 
         /// <summary>Tools that sit in the crafting grid and wear a little each craft instead of being used up.</summary>
         public static bool IsCraftingTool(ushort id) =>
-            id == (ushort)ItemId.FlintKnife || id == (ushort)ItemId.FlintSaw;
+            id == (ushort)ItemId.FlintKnife || id == (ushort)ItemId.Chisel || HomeBlocks.IsSaw(id);
 
         public static ToolKind Tool(ushort id)
         {
@@ -726,6 +765,9 @@ namespace Autonomia
                 case ItemId.TreeTap: return 40;
                 case ItemId.FlintKnife: return 60;   // crafts (sticks, knife heads) and hits
                 case ItemId.FlintSaw: return 80;     // crafts (planks and wooden things)
+                case ItemId.IronSaw: return 300;
+                case ItemId.RubySaw: return 600;
+                case ItemId.SapphireSaw: return 1200;
                 case ItemId.Hoe: return FarmSettings.HoeDurability;   // blocks of ground it tills
                 case ItemId.WindTurbine: return WindmillSettings.TurbineSeconds;   // seconds of spinning at full output
                 default: return 0;
@@ -734,22 +776,8 @@ namespace Autonomia
 
         // ---- food and fuel ----------------------------------------------------------------------
 
-        /// <summary>Hunger points restored by eating (20 = full bar), or 0 if not food.</summary>
-        public static int Food(ushort id)
-        {
-            switch ((ItemId)id)
-            {
-                case ItemId.Berries: return 2;
-                case ItemId.RawFish: return 2;
-                case ItemId.CookedFish: return 6;
-                case ItemId.RawChicken: return 3;
-                case ItemId.CookedChicken: return 8;
-                case ItemId.RawMeat: return 3;
-                case ItemId.CookedMeat: return 9;
-                case ItemId.Cheeseburger: return 20;
-                default: return Crops.IsProduce(id) ? FarmSettings.Food[(int)Crops.KindOf(id)] : 0;
-            }
-        }
+        /// <summary>How good a food is, or 0 if you can't eat it. What it does: Items/Meals.cs.</summary>
+        public static int Food(ushort id) => Meals.Quality(id);
 
         /// <summary>Heat units a fuel gives a clay kiln (one smelt costs about 1: see SmeltRecipe.Heat). 0 if it doesn't burn.</summary>
         public static float HeatUnits(ushort id)
@@ -760,11 +788,12 @@ namespace Autonomia
                 case (ushort)ItemId.Charcoal: return 8f;
                 case (ushort)ItemId.Stick: return 0.5f;
                 case (ushort)BlockType.Log:
+                case (ushort)BlockType.PineLog:
                 case (ushort)BlockType.RubberLog: return 3f;
                 case (ushort)BlockType.Planks: return 1.5f;
                 case (ushort)BlockType.CraftingTable:
                 case (ushort)BlockType.Crate: return 1.5f;
-                default: return 0f;
+                default: return HomeBlocks.IsPlanks(id) ? 1.5f : 0f;
             }
         }
 
@@ -777,10 +806,16 @@ namespace Autonomia
             if (id == (ushort)ItemId.VoltiteDrill) s += "\nMines hard stone";
             if (id == (ushort)ItemId.ExplosiveCharge) s = "Right click against Voltite to blast it free";
             if (id == (ushort)BlockType.Voltite) s = "Too hard for any tool: free it with an explosive charge";
+            if (HomeBlocks.OfItem(id) is HomeDef piece) s = piece.Tip;
+            if (HomeBlocks.IsSaw(id)) s = HomeBlocks.PlanksPerLog(id) + " planks from a log\nCuts everything made of wood";
+            if (id == (ushort)ItemId.Chisel) s = "Cuts everything made of stone\nRight click a stone block to change it where it stands";
             if (id == (ushort)ItemId.Hoe) s = "Right click grass or dirt to till it";
             if (Crops.IsSeed(id)) s = "Right click tilled soil to plant it\nGrows wild in the " + Crops.WildPlace(Crops.KindOf(id));
             int farm = id - (ushort)BlockType.AutoFarm;
             if (farm >= 0 && farm < 3) s = "Harvests and replants crops " + FarmSettings.Radius[farm] + " blocks around it\nUses " + FarmSettings.Watts[farm].ToString("0") + " W";
+            string food = Meals.Describe(id);
+            if (food != null) s = s == null ? food : s + "\n" + food;
+            if (id == (ushort)ItemId.Dough) s = "Bake it in a kiln or furnace";
             if (id == (ushort)ItemId.WindTurbine) s = "Fit it in a windmill. It wears out as it spins";
             if (id == (ushort)BlockType.Windmill) s = "Up to " + WindmillSettings.PeakW.ToString("0") + " W, best " + WindmillSettings.FullHeight + " blocks above the ground\nNeeds a wind turbine";
             if (Machines.IsChargingTable((BlockType)Mathf.Min(id, 255))) s = "Stand on it or put a tool in it to charge fast\nStores " + Machines.CapacityWh((BlockType)id).ToString("0") + " Wh";
@@ -799,11 +834,12 @@ namespace Autonomia
                 case (ushort)ItemId.Charcoal: return 80f;
                 case (ushort)ItemId.Stick: return 5f;
                 case (ushort)BlockType.Log:
+                case (ushort)BlockType.PineLog:
                 case (ushort)BlockType.RubberLog: return 30f;
                 case (ushort)BlockType.Planks: return 15f;
                 case (ushort)BlockType.CraftingTable:
                 case (ushort)BlockType.Crate: return 15f;
-                default: return 0f;
+                default: return HomeBlocks.IsPlanks(id) ? 15f : 0f;
             }
         }
     }

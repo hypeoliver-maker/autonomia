@@ -59,18 +59,17 @@ namespace Autonomia
             lookYaw = Mathf.Lerp(lookYaw, wantYaw * calm, 1f - Mathf.Exp(-dt * 4f));
             lookPitch = Mathf.Lerp(lookPitch, wantPitch * calm, 1f - Mathf.Exp(-dt * 4f));
 
-            float windup = Mathf.Sin(Mathf.PI * Mathf.Clamp01(attack / .55f));
-            float hit = Mathf.Sin(Mathf.PI * Mathf.Clamp01((attack - .24f) / .72f));
+            float windup = CombatSettings.Raised(attack), hit = CombatSettings.Blow(attack);   // drawn back and held, then the blow
             float beat = phase * 2f * Mathf.PI, breath = Mathf.Sin(clock * (rest > .5f ? 1.3f : 2f));
             float bob = Mathf.Sin(beat * 2f) * weight * (1f - gallop) * .014f + Mathf.Sin(beat) * weight * gallop * .045f + breath * .007f * (1f - weight);
 
             // The body turns about the hind hips: a bear that warns stands up, a gallop rocks, a blow throws it back.
             float sway = Mathf.Sin(clock * 1.9f) * 3f * standing;
-            float pitch = -standing * (bear ? 56f : 0f) + sway + Mathf.Sin(beat + .9f) * weight * gallop * 4.5f - windup * (bear ? 9f : 5f) + hit * 5f - jolt * 9f;
+            float pitch = -standing * (bear ? 56f : 0f) + sway + Mathf.Sin(beat + .9f) * weight * gallop * 4.5f - windup * (bear ? 17f : 5f) + hit * (bear ? 9f : 5f) - jolt * 9f;
             var lean = Quaternion.Euler(pitch + slope, 0f, jolt * 7f);
             Vector3 pivot = new Vector3(0f, hips[2].y, hips[2].z);
             float down = lying * (bear ? 14f : 12.5f) * Unit;
-            Vector3 shift = new Vector3(0f, bob - down + height, hit * (bear ? .16f : .22f));
+            Vector3 shift = new Vector3(0f, bob - down + height, hit * (bear ? .22f : .26f));
             body.localRotation = lean;
             body.localPosition = pivot - lean * pivot + shift;
 
@@ -111,7 +110,12 @@ namespace Autonomia
                     hang = -38f - Mathf.Sin(clock * 3.1f + i * 2.4f) * 13f;
                 }
                 if (front) turn = Quaternion.Slerp(turn, Quaternion.Euler(hang, 0f, 0f), standing);
-                if (bear && i == 1) turn = Quaternion.Euler(-95f * windup - 42f * hit, 0f, 0f) * turn;
+                if (bear && i == 1 && (windup > 0f || hit > 0f))
+                {
+                    // One paw high and out to the side, held there, and then across you.
+                    hip = Vector3.Lerp(hip, pivot + lean * (hips[i] - pivot) + shift, windup);
+                    turn = Quaternion.Euler(-138f * windup - 62f * hit, 0f, 26f * windup - 38f * hit) * turn;
+                }
                 if (!bear && front) turn = Quaternion.Euler(-16f * hit, 0f, 0f) * turn;
                 if (lying > 0f)
                 {
@@ -275,7 +279,7 @@ namespace Autonomia
                     tex.SetPixel(x, y, new Color(Mathf.Min(1f, v + gold), Mathf.Min(1f, v + gold * .45f), v * (bear ? .97f : 1f)));
                 }
             tex.Apply(true, true);
-            return new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = tex };
+            return BoxMesh.Painted(tex);
         }
 
         internal static Material Fur()
@@ -289,7 +293,7 @@ namespace Autonomia
                     tex.SetPixel(x, y, new Color32(value, value, value, 255));
                 }
             tex.Apply(true, true);
-            return new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = tex };
+            return BoxMesh.Painted(tex);
         }
 
         internal static void Box(BoxMesh m, int color, float x, float y, float z, float w, float h, float d)

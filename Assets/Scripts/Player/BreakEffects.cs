@@ -5,10 +5,10 @@ namespace Autonomia
 {
     /// <summary>
     /// What you see while breaking a block (a bit like Minecraft, a bit different):
-    /// - your hand (and what it holds) in the bottom right of the view, swinging while you dig;
     /// - a continuous fracture mask spreading over the target;
     /// - chips of the block flying off while you dig, and a burst of them when it breaks.
-    /// Reads BlockInteraction (BreakProgress, BreakingCell, SwingTimer); changes nothing in the world.
+    /// Your hand and what it holds are in Models/HandView.cs, ToolView.cs and DrillView.cs.
+    /// Reads BlockInteraction (BreakProgress, BreakingCell); changes nothing in the world.
     /// </summary>
     public sealed class BreakEffects : MonoBehaviour
     {
@@ -21,11 +21,6 @@ namespace Autonomia
         Material crackMat;
         Texture2D crackTex;
 
-        Transform hand, heldItem;
-        MeshFilter heldFilter;
-        ushort heldShown = ushort.MaxValue;
-        float digPhase;
-
         sealed class Chip { public Transform T; public Vector3 V; public float Life, Max; }
         readonly List<Chip> chips = new List<Chip>();
         readonly Dictionary<int, Mesh> chipMeshes = new Dictionary<int, Mesh>();
@@ -34,9 +29,6 @@ namespace Autonomia
         Vector3Int lastCell;
         BlockType lastType;
         float lastProgress;
-
-        static readonly Color Skin = new Color(0.86f, 0.66f, 0.50f);
-        static readonly Color Sleeve = new Color(0.25f, 0.42f, 0.62f);
 
         void Start()
         {
@@ -52,27 +44,6 @@ namespace Autonomia
             crack.AddComponent<MeshFilter>().sharedMesh = CrackCube();
             crack.AddComponent<MeshRenderer>().sharedMaterial = crackMat;
             crack.SetActive(false);
-
-            // First-person hand: an arm sticking in from the bottom right, holding the current item.
-            var cam = Camera.main;
-            if (cam != null)
-            {
-                var arm = new BoxMesh();
-                arm.Add(new Vector3(-0.06f, -0.06f, -0.42f), new Vector3(0.06f, 0.06f, 0f), Sleeve);
-                arm.Add(new Vector3(-0.065f, -0.065f, 0f), new Vector3(0.065f, 0.065f, 0.12f), Skin);
-                hand = new GameObject("FirstPersonHand").transform;
-                hand.SetParent(cam.transform, false);
-                hand.localPosition = new Vector3(0.32f, -0.30f, 0.46f);
-                hand.localRotation = Quaternion.Euler(8f, -12f, 0f);
-                hand.gameObject.AddComponent<MeshFilter>().sharedMesh = arm.ToMesh("Hand");
-                hand.gameObject.AddComponent<MeshRenderer>().sharedMaterial = chipMat;
-
-                heldItem = new GameObject("HeldItem").transform;
-                heldItem.SetParent(hand, false);
-                heldItem.localPosition = new Vector3(0f, 0.02f, 0.13f);
-                heldFilter = heldItem.gameObject.AddComponent<MeshFilter>();
-                heldItem.gameObject.AddComponent<MeshRenderer>().sharedMaterial = chipMat;
-            }
         }
 
         // ---- cracks -------------------------------------------------------------------------------
@@ -147,9 +118,10 @@ namespace Autonomia
         void AlignCracks(Vector3Int cell, BlockType type)
         {
             Vector3 scale = Vector3.one, offset = Vector3.zero;
-            if (BlockInfo.IsCable(type))
+            if (HomeBlocks.IsHome(type)) { var o = Home.Outline(cell); scale = o.size; offset = o.min - cell; }
+            else if (BlockInfo.IsCable(type))
             {
-                scale *= type == BlockType.TransportPipe ? .4f : type == BlockType.CopperWire ? .25f : .375f;
+                scale *= BlockInfo.IsItemPipe(type) ? .44f : type == BlockType.CopperWire ? .25f : .375f;
                 offset = (Vector3.one-scale)*.5f;
             }
             else if (BlockInfo.IsPebble(type))
@@ -196,6 +168,7 @@ namespace Autonomia
 
         internal void SpawnChip(Vector3 at, Vector3 vel, BlockType type)
         {
+            if (Random.value > GameSettings.Particles) return;
             var go = new GameObject("Chip");
             go.AddComponent<MeshFilter>().sharedMesh = ChipMesh(type);
             go.AddComponent<MeshRenderer>().sharedMaterial = chipMat;
@@ -251,7 +224,7 @@ namespace Autonomia
             if (playing && progress > 0f && world != null)
             {
                 var type = world.GetBlock(cell.x, cell.y, cell.z);
-                if (!crack.activeSelf || cell != lastCell || type != lastType) AlignCracks(cell,type);
+                if (!crack.activeSelf || cell != lastCell || Home.Like(type, cell) != lastType) AlignCracks(cell,type);
                 crack.SetActive(type != BlockType.Air);
                 crackMat.SetFloat(ProgressId, progress);
                 chipTimer -= dt;
@@ -261,51 +234,15 @@ namespace Autonomia
                     Vector3 centre = cell + Vector3.one * 0.5f;
                     Vector3 toEye = (cam.transform.position - centre).normalized;
                     Vector3 face = centre + toEye * 0.55f;
-                    SpawnChip(face + Random.insideUnitSphere * 0.2f, toEye * 1.5f + Random.insideUnitSphere * 1.5f + Vector3.up * 1.5f, type);
+                    SpawnChip(face + Random.insideUnitSphere * 0.2f, toEye * 1.5f + Random.insideUnitSphere * 1.5f + Vector3.up * 1.5f, Home.Like(type, cell));
                 }
-                lastType = type;
+                lastType = Home.Like(type, cell);
             }
             else crack.SetActive(false);
             lastCell = cell;
             lastProgress = progress;
 
             UpdateChips(world, dt);
-            UpdateHand(playing, progress, dt);
-        }
-
-        void UpdateHand(bool playing, float progress, float dt)
-        {
-            if (hand == null) return;
-            hand.gameObject.SetActive(playing && !DrillView.Showing && !ToolView.Showing);
-            if (!hand.gameObject.activeSelf) return;
-
-            // What's in the hand: a small cube in the item's colour (a tool is drawn longer).
-            ushort held = gm.Inventory.SelectedId;
-            if (held != heldShown)
-            {
-                heldShown = held;
-                if (held == 0 || held == (ushort)ItemId.RecipeBook) heldFilter.sharedMesh = null;
-                else
-                {
-                    var b = new BoxMesh();
-                    var c = ItemInfo.Colour(held);
-                    if (ItemInfo.IsTool(held)) { b.Add(new Vector3(-0.02f, -0.02f, -0.02f), new Vector3(0.02f, 0.02f, 0.26f), new Color(0.45f, 0.32f, 0.18f)); b.Add(new Vector3(-0.06f, -0.03f, 0.2f), new Vector3(0.06f, 0.03f, 0.3f), c); }
-                    else b.Add(new Vector3(-0.08f, -0.08f, -0.02f), new Vector3(0.08f, 0.08f, 0.14f), c);
-                    heldFilter.sharedMesh = b.ToMesh("Held");
-                }
-            }
-
-            // Swing: steady chopping while you hold to break, one swing per click otherwise.
-            float swing = 0f;
-            if (progress > 0f) { digPhase += dt * 11f; swing = Mathf.Abs(Mathf.Sin(digPhase)) * 55f; }
-            else
-            {
-                digPhase = 0f;
-                if (blocks.SwingTimer > 0f) swing = Mathf.Sin((1f - blocks.SwingTimer / 0.25f) * Mathf.PI) * 60f;
-            }
-            float bob = Mathf.Sin(Time.time * 2f) * 0.006f;
-            hand.localPosition = new Vector3(0.32f, -0.30f + bob - swing * 0.0012f, 0.46f + swing * 0.0016f);
-            hand.localRotation = Quaternion.Euler(8f + swing, -12f - swing * 0.25f, 0f);
         }
 
         void OnDestroy()

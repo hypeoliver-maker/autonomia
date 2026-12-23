@@ -13,6 +13,10 @@ namespace Autonomia
         public bool Ignored;
         /// <summary>The item in their hand (0 = nothing): farm animals follow berries.</summary>
         public ushort Held;
+        /// <summary>How well they are hidden by sneaking (0 = not at all).</summary>
+        public float Hidden;
+        /// <summary>Enemies that have not noticed them yet do so at this share of the usual distance (Skills/Skills.cs).</summary>
+        public float SeenFrom => 1f - Hidden;
     }
 
     /// <summary>
@@ -37,18 +41,25 @@ namespace Autonomia
                 Eye = gm.Player.CameraPivot != null ? gm.Player.CameraPivot.position : me + Vector3.up * 1.62f,
                 Ignored = gm.Player.DevMode || gm.Dead,
                 Held = gm.Local.Inventory.SelectedId,
+                Hidden = 1f - Skills.SeenFrom(gm.Local.Skills, gm.Player.Crouching) * Classes.SeenFrom(gm.Local.Class),
             });
             if (NetServer.Instance != null)
                 foreach (var p in NetServer.Instance.Players)
-                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead, Held = p.Inventory.SelectedId });
+                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead || p.Choosing, Held = p.Inventory.SelectedId, Hidden = 1f - Skills.SeenFrom(p.Skills, p.Crouching) * Classes.SeenFrom(p.Class) });
             return list;
         }
 
-        /// <summary>An enemy's hit: damage in half-hearts and a push away from 'from'. False if it didn't land.</summary>
-        public static bool Hit(WorldPlayer who, int points, Vector3 from, float push)
+        /// <summary>An enemy's hit: damage in half-hearts and a push away from 'from'; slow: seconds of slower walking. False if it didn't land.</summary>
+        public static bool Hit(WorldPlayer who, int points, Vector3 from, float push, float slow = 0f)
         {
-            if (who.Remote == null) return GameManager.Instance.Player.Health.Hit(points, from, push);
-            return NetServer.Instance != null && NetServer.Instance.HitPlayer(who.Remote, points, from, push);
+            if (who.Remote == null)
+            {
+                var me = GameManager.Instance.Player;
+                bool landed = me.Health.Hit(points, from, push);
+                if (landed) me.Slow(slow);
+                return landed;
+            }
+            return NetServer.Instance != null && NetServer.Instance.HitPlayer(who.Remote, points, from, push, slow);
         }
 
         /// <summary>How far (flat, ignoring height) the nearest player of the list is from a point.</summary>

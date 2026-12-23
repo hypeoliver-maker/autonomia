@@ -5,10 +5,12 @@ namespace Autonomia
     /// <summary>
     /// First-person walking with simple voxel collision. WASD to walk, mouse to look, Space to jump
     /// (needed to climb the hills), Shift to sprint, hold Left Ctrl to crouch. In dev mode you fly: Space up, Left Ctrl down.
+    /// Crouch and press Space on the ground: a quick dash of one block the way you walk (backwards if you stand still) that
+    /// no enemy can hit (Combat/CombatSettings.cs).
     /// Crouching (Oliver, 20 Dec 2026): lower eyes, slow walk, you do not step off an edge, and no screen opens
     /// (GameManager.OpenScreen): right click with a block in hand places it, even against a kiln or a machine.
     /// </summary>
-    [RequireComponent(typeof(PlayerHealth), typeof(PlayerHunger))]
+    [RequireComponent(typeof(PlayerHealth), typeof(PlayerFood), typeof(PlayerStamina))]
     public sealed class PlayerController : MonoBehaviour
     {
         const float HalfWidth = 0.3f;
@@ -21,8 +23,8 @@ namespace Autonomia
 
         /// <summary>Test hook (FlightTest, MultiplayerTest): keys "pressed" by a script instead of the keyboard. Null in a real game.</summary>
         public static System.Collections.Generic.HashSet<KeyCode> TestHeld, TestDown;
-        static bool Held(KeyCode k) => TestHeld != null ? TestHeld.Contains(k) : Input.GetKey(k);
-        static bool Down(KeyCode k) => TestDown != null ? TestDown.Contains(k) : Input.GetKeyDown(k);
+        static bool Held(KeyCode k) => TestHeld != null ? TestHeld.Contains(k) : Input.GetKey(Keys.Of(k));
+        static bool Down(KeyCode k) => TestDown != null ? TestDown.Contains(k) : Input.GetKeyDown(Keys.Of(k));
 
         public Transform CameraPivot;
         public bool DevMode;
@@ -30,12 +32,21 @@ namespace Autonomia
 
         /// <summary>Left Ctrl held while playing. While crouched no screen opens and right click places the held block.</summary>
         public bool Crouching { get; private set; }
+        /// <summary>Running this frame (Shift and a direction, not crouched, not in dev mode).</summary>
+        public bool Sprinting { get; private set; }
         float eye = EyeHeight;
 
         public PlayerHealth Health { get; private set; }
-        public PlayerHunger Hunger { get; private set; }
+        public PlayerFood Food { get; private set; }
+        public PlayerStamina Stamina { get; private set; }
+        /// <summary>In the safe part of a dash: nothing hits you.</summary>
+        public bool Dodging => Time.time < dashSafeUntil;
+        /// <summary>When the last dash began.</summary>
+        public float DashedAt { get; private set; } = -10f;
+        float dashLeft, dashSafeUntil = -10f;   // blocks still to go
+        Vector3 dashDir;
         public float Yaw { get => yaw; set => yaw = value; }
-        public float Pitch => pitch;   // up/down look, for other players to see (Net/)
+        public float Pitch { get => pitch; internal set => pitch = value; }   // up/down look, for other players to see (Net/)
 
         /// <summary>The jetpack is thrusting or the hoverpack is hovering this frame (the pack burns fuel or power; sent to the host in the pose).</summary>
         public bool Thrusting { get; private set; }
@@ -47,13 +58,16 @@ namespace Autonomia
         bool wasGrounded = true;
         float fallStartY;
 
-        void Awake() { Health = GetComponent<PlayerHealth>(); Hunger = GetComponent<PlayerHunger>(); }
+        void Awake() { Health = GetComponent<PlayerHealth>(); Food = GetComponent<PlayerFood>(); Stamina = GetComponent<PlayerStamina>(); }
 
         public void Teleport(Vector3 p)
         {
             RocketRide.Instance?.Cancel();   // moved away some other way: no longer in the rocket
+            seat = null;
+            Sleep.Interrupted();
             transform.position = p;
             velocity = Vector3.zero;
+            dashLeft = 0f;
             fallStartY = p.y;
             wasGrounded = true;
         }
@@ -67,8 +81,52 @@ namespace Autonomia
             wasGrounded = true; grounded = true;
         }
 
+        Vector3Int? seat;
+        Vector3 stoodAt;
+        /// <summary>On a chair (Home/): you stay there until you walk or jump.</summary>
+        public bool Seated => seat != null;
+
+        public void SitOn(Vector3Int chair)
+        {
+            if (seat == null) stoodAt = transform.position;
+            seat = chair;
+            int rot = HomeBlocks.RotOf(Home.Get(chair));
+            Sit(new Vector3(chair.x + 0.5f, chair.y + 0.02f, chair.z + 0.5f) - (Vector3)Home.Forward(rot) * 0.1f);
+            yaw = rot * 90f + 180f;   // your back to the back of the chair
+        }
+
+        /// <summary>Sitting or lying: only looking round. True while you do.</summary>
+        bool Resting()
+        {
+            bool up = Held(KeyCode.W) || Held(KeyCode.A) || Held(KeyCode.S) || Held(KeyCode.D) || Held(KeyCode.Space);
+            if (Sleep.Lying)
+            {
+                if (up && Time.time - Sleep.Since > 0.5f || Health.Current < restedHealth) Sleep.GetUp();
+                restedHealth = Health.Current;
+                return Sleep.Lying;
+            }
+            restedHealth = 0;
+            if (seat == null) return false;
+            var shape = Home.DefAt(seat.Value)?.Shape;
+            if (!up && (shape == HomeShape.Chair || shape == HomeShape.Armchair)) { Sit(transform.position); return true; }
+            Teleport(stoodAt);
+            return false;
+        }
+        int restedHealth;
+
         /// <summary>A push (from a hit or a blast). Fades out with friction over a moment.</summary>
         public void Knockback(Vector3 v) { push = new Vector3(v.x, 0f, v.z); if (v.y > velocity.y) velocity.y = v.y; }
+
+        /// <summary>A goblin wizard's magic: you walk slower for this long. Another one starts the time again, it never adds up.</summary>
+        public void Slow(float seconds)
+        {
+            if (seconds <= 0f || DevMode) return;
+            slowUntil = Time.time + seconds;
+            SlowView.On(this);
+        }
+        float slowUntil = -10f;
+        public bool Slowed => Time.time < slowUntil;
+        public float SlowLeft => Mathf.Max(0f, slowUntil - Time.time);
 
         Vector3 push;
 
@@ -84,7 +142,7 @@ namespace Autonomia
         {
             var world = VoxelWorld.Instance;
             Crouching = !Frozen && world != null && Held(CrouchKey);
-            Thrusting = false;
+            Thrusting = Sprinting = false;
             if (Frozen || world == null) return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -94,18 +152,22 @@ namespace Autonomia
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             if (CameraPivot != null)
             {
-                eye = Mathf.MoveTowards(eye, Crouching && !DevMode ? CrouchEyeHeight : EyeHeight, 3f * Time.deltaTime);
-                CameraPivot.localPosition = new Vector3(0f, eye, 0f);
+                eye = Mathf.MoveTowards(eye, Sleep.Lying ? 0.28f : seat != null ? 1.2f : Crouching && !DevMode ? CrouchEyeHeight : EyeHeight, (Sleep.Lying || seat != null ? 5f : 3f) * Time.deltaTime);
+                stepped = Mathf.MoveTowards(stepped, 0f, (2.5f + Mathf.Abs(stepped) * 6f) * Time.deltaTime);
+                CameraPivot.localPosition = new Vector3(0f, eye + stepped, 0f);
                 CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
             }
 
             if (RocketRide.Riding) return;   // you only look round; the rocket does the rest
+
+            if (Resting()) return;
 
             float fwd = (Held(KeyCode.W) ? 1f : 0f) - (Held(KeyCode.S) ? 1f : 0f);
             float right = (Held(KeyCode.D) ? 1f : 0f) - (Held(KeyCode.A) ? 1f : 0f);
             Vector3 wish = transform.forward * fwd + transform.right * right;
             if (wish.sqrMagnitude > 1f) wish.Normalize();
             bool sprint = Held(KeyCode.LeftShift) && !(Crouching && !DevMode);
+            Sprinting = sprint && !DevMode && wish != Vector3.zero && Stamina.Sprint(dt);
 
             if (DevMode)
             {
@@ -115,13 +177,22 @@ namespace Autonomia
             }
             else
             {
-                float speed = Crouching ? CrouchSpeed : sprint ? 6.5f : 4.5f;
+                float speed = Crouching ? CrouchSpeed : Sprinting ? 6.5f * Skills.RunSpeed * Classes.RunSpeed : 4.5f;
+                if (Slowed) speed *= WizardBrain.SlowPace;
                 float keepX = velocity.x, keepZ = velocity.z;   // the jetpack keeps its sideways speed
                 var liquid = LiquidAt(world, transform.position);
                 var kind = LiquidSettings.For(liquid);   // Liquids/LiquidSettings.cs: water, oil, lava
                 if (kind != null) speed *= kind.PlayerSpeed;
                 velocity.x = wish.x * speed + push.x;
                 velocity.z = wish.z * speed + push.z;
+                if (Crouching && grounded && liquid == BlockType.Air && Down(KeyCode.Space)) TryDash(wish);
+                if (dashLeft > 0f)
+                {
+                    float step = Mathf.Min(dashLeft, CombatSettings.DashDistance / CombatSettings.DashTime * dt);
+                    dashLeft = liquid != BlockType.Air ? 0f : dashLeft - step;
+                    velocity.x = dashDir.x * step / dt;
+                    velocity.z = dashDir.z * step / dt;
+                }
                 push = Vector3.MoveTowards(push, Vector3.zero, 20f * dt);
                 if (liquid != BlockType.Air)
                 {
@@ -131,10 +202,11 @@ namespace Autonomia
                     if (Held(KeyCode.Space)) velocity.y = liquid == BlockType.Water ? 3.2f : 1.5f; // lava and oil are thick
                     fallStartY = transform.position.y; // water breaks a fall
                 }
+                else if (Climb(fwd)) { }
                 else
                 {
                     velocity.y = Mathf.Max(velocity.y - Moon.GravityAt(transform.position) * dt, -60f);   // the moon pulls far less: jumps go seven blocks up
-                    if (grounded && Held(KeyCode.Space)) velocity.y = 8.6f;
+                    if (grounded && !Crouching && Held(KeyCode.Space)) velocity.y = 8.6f;
                     FlyWithPack(dt, wish, speed, keepX, keepZ);
                 }
                 float burn = kind != null ? kind.PlayerDamagePerSecond : 0f;
@@ -146,10 +218,33 @@ namespace Autonomia
                 }
             }
 
+            canStep = !DevMode && (wasGrounded || climbing);
             edgeGuard = Crouching && !DevMode && grounded && LiquidAt(world, transform.position) == BlockType.Air;
             Move(world, velocity * dt);
             KeepInsideWorld();
             HandleFallDamage();
+        }
+
+        bool climbing;
+        /// <summary>
+        /// On a ladder or ivy (Home/): walk towards the wall to climb, look steeply down while you walk to climb down, Space also climbs, crouch holds
+        /// on, and otherwise you slide down gently. No fall is counted from up there.
+        /// </summary>
+        bool Climb(float fwd)
+        {
+            climbing = false;
+            var p = transform.position;
+            var at = Vector3Int.FloorToInt(p + Vector3.up * 0.1f);
+            if (!Home.Climbable(p + Vector3.up * 0.1f)) { at = Vector3Int.FloorToInt(p + Vector3.up * 0.9f); if (!Home.Climbable(p + Vector3.up * 0.9f)) return false; }
+            bool towards = Vector3.Dot(transform.forward, Home.Forward(HomeBlocks.RotOf(Home.Get(at)))) > 0.25f;
+            float way = Held(KeyCode.Space) ? 1f : fwd > 0f && pitch > 50f ? -1f : fwd > 0f && towards ? 1f : fwd < 0f && !wasGrounded && towards ? -1f : 0f;
+            if (way == 0f && wasGrounded) return false;   // just walking past
+            climbing = true;
+            hovering = false;
+            velocity.y = way != 0f ? way * 3.2f : Crouching ? 0f : Mathf.Max(velocity.y - 20f * Time.deltaTime, -1.5f);
+            if (velocity.y > 3.2f) velocity.y = 3.2f;
+            fallStartY = p.y;
+            return true;
         }
 
         /// <summary>
@@ -185,6 +280,17 @@ namespace Autonomia
                     Thrusting = true;
                 }
             }
+        }
+
+        /// <summary>Crouch + jump: one block the way you are walking, or straight back if you stand still.</summary>
+        void TryDash(Vector3 wish)
+        {
+            if (Time.time - DashedAt < CombatSettings.DashEvery || !Stamina.TrySpend(CombatSettings.DashStamina)) return;
+            dashDir = wish.sqrMagnitude > 0.01f ? wish.normalized : -transform.forward;
+            dashLeft = CombatSettings.DashDistance;
+            DashedAt = Time.time;
+            dashSafeUntil = Time.time + CombatSettings.DashSafe;
+            Sfx.Dash();
         }
 
         void HandleFallDamage()
@@ -237,42 +343,76 @@ namespace Autonomia
 
         bool edgeGuard;
 
+        // What the body touches. Ordinary blocks are whole; stairs, slabs, tables and so on are a few boxes each (Home.Solids).
+        static readonly System.Collections.Generic.List<Bounds> boxes = new System.Collections.Generic.List<Bounds>(), touched = new System.Collections.Generic.List<Bounds>();
+        bool canStep;
+        float stepped;                  // the eyes glide after the body when it steps up
+        const float StepHeight = 0.6f;
+
         /// <summary>Crouched on the ground: something solid is under some part of the feet at p (so you never step off an edge).</summary>
-        static bool HasFloor(VoxelWorld world, Vector3 p)
+        static bool HasFloor(VoxelWorld world, Vector3 p) => Collides(world, p + Vector3.down * 0.05f);
+
+        static bool Overlap(Bounds b, Vector3 p) =>
+            b.min.x < p.x + HalfWidth && b.max.x > p.x - HalfWidth && b.min.z < p.z + HalfWidth && b.max.z > p.z - HalfWidth && b.min.y < p.y + BodyHeight && b.max.y > p.y;
+
+        /// <summary>
+        /// Everything solid the body would be in at p, coming from 'from'. A piece you already stand in (a door that closed on you)
+        /// does not count, or you would never get out.
+        /// </summary>
+        static bool Touch(VoxelWorld world, Vector3 p, Vector3 from)
         {
+            touched.Clear();
             int x0 = Mathf.FloorToInt(p.x - HalfWidth), x1 = Mathf.FloorToInt(p.x + HalfWidth);
+            int y0 = Mathf.FloorToInt(p.y), y1 = Mathf.FloorToInt(p.y + BodyHeight);
             int z0 = Mathf.FloorToInt(p.z - HalfWidth), z1 = Mathf.FloorToInt(p.z + HalfWidth);
-            int y = Mathf.FloorToInt(p.y - 0.05f);
-            for (int z = z0; z <= z1; z++)
-                for (int x = x0; x <= x1; x++)
-                    if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return true;
-            return false;
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        var t = world.GetBlock(x, y, z);
+                        if (!BlockInfo.IsSolid(t)) continue;
+                        if (t != BlockType.HomeShape) { touched.Add(new Bounds(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), Vector3.one)); continue; }
+                        boxes.Clear();
+                        Home.Solids(world, x, y, z, boxes);
+                        foreach (var b in boxes) if (Overlap(b, p) && !Overlap(b, from)) touched.Add(b);
+                    }
+            return touched.Count > 0;
         }
 
-        void MoveX(VoxelWorld world, float dx)
+        /// <summary>Up a stair, slab or other low edge without jumping. True if the body now stands on it at p.</summary>
+        bool StepUp(VoxelWorld world, Vector3 p)
         {
-            if (dx == 0f) return;
-            Vector3 p = transform.position;
-            p.x += dx;
-            if (edgeGuard && !Collides(world, p) && !HasFloor(world, p)) { velocity.x = 0f; return; }   // crouched: stay on the edge
-            if (Collides(world, p))
-            {
-                p.x = dx > 0f ? Mathf.Floor(p.x + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p.x - HalfWidth) + 1f + HalfWidth + Eps;
-                velocity.x = 0f;
-            }
-            transform.position = p;
+            if (!canStep) return false;
+            float top = p.y;
+            foreach (var b in touched) top = Mathf.Max(top, b.max.y);
+            float rise = top + Eps - p.y;
+            if (rise > StepHeight) return false;
+            var up = new Vector3(p.x, p.y + rise, p.z);
+            var here = transform.position;
+            if (Touch(world, here + Vector3.up * rise, here) || Touch(world, up, here)) return false;
+            transform.position = up;
+            stepped -= rise;
+            return true;
         }
 
-        void MoveZ(VoxelWorld world, float dz)
+        void MoveX(VoxelWorld world, float dx) => MoveSide(world, 0, dx);
+        void MoveZ(VoxelWorld world, float dz) => MoveSide(world, 2, dz);
+
+        void MoveSide(VoxelWorld world, int axis, float d)
         {
-            if (dz == 0f) return;
-            Vector3 p = transform.position;
-            p.z += dz;
-            if (edgeGuard && !Collides(world, p) && !HasFloor(world, p)) { velocity.z = 0f; return; }   // crouched: stay on the edge
-            if (Collides(world, p))
+            if (d == 0f) return;
+            Vector3 from = transform.position, p = from;
+            p[axis] += d;
+            bool hit = Touch(world, p, from);
+            if (edgeGuard && !hit && !HasFloor(world, p)) { velocity[axis] = 0f; return; }   // crouched: stay on the edge
+            if (hit)
             {
-                p.z = dz > 0f ? Mathf.Floor(p.z + HalfWidth) - HalfWidth - Eps : Mathf.Floor(p.z - HalfWidth) + 1f + HalfWidth + Eps;
-                velocity.z = 0f;
+                if (StepUp(world, p)) return;
+                Touch(world, p, from);
+                float edge = d > 0f ? float.MaxValue : float.MinValue;
+                foreach (var b in touched) edge = d > 0f ? Mathf.Min(edge, b.min[axis]) : Mathf.Max(edge, b.max[axis]);
+                p[axis] = d > 0f ? edge - HalfWidth - Eps : edge + HalfWidth + Eps;
+                velocity[axis] = 0f;
             }
             transform.position = p;
         }
@@ -280,19 +420,14 @@ namespace Autonomia
         void MoveY(VoxelWorld world, float dy)
         {
             if (dy == 0f) return;
-            Vector3 p = transform.position;
+            Vector3 from = transform.position, p = from;
             p.y += dy;
-            if (Collides(world, p))
+            if (Touch(world, p, from))
             {
-                if (dy > 0f)
-                {
-                    p.y = Mathf.Floor(p.y + BodyHeight) - BodyHeight - Eps;
-                }
-                else
-                {
-                    p.y = Mathf.Floor(p.y) + 1f + Eps;
-                    grounded = true;
-                }
+                float edge = dy > 0f ? float.MaxValue : float.MinValue;
+                foreach (var b in touched) edge = dy > 0f ? Mathf.Min(edge, b.min.y) : Mathf.Max(edge, b.max.y);
+                if (dy > 0f) p.y = edge - BodyHeight - Eps;
+                else { p.y = edge + Eps; grounded = true; }
                 velocity.y = 0f;
             }
             transform.position = p;
@@ -323,16 +458,6 @@ namespace Autonomia
             return result;
         }
 
-        static bool Collides(VoxelWorld world, Vector3 p)
-        {
-            int x0 = Mathf.FloorToInt(p.x - HalfWidth), x1 = Mathf.FloorToInt(p.x + HalfWidth);
-            int y0 = Mathf.FloorToInt(p.y), y1 = Mathf.FloorToInt(p.y + BodyHeight);
-            int z0 = Mathf.FloorToInt(p.z - HalfWidth), z1 = Mathf.FloorToInt(p.z + HalfWidth);
-            for (int y = y0; y <= y1; y++)
-                for (int z = z0; z <= z1; z++)
-                    for (int x = x0; x <= x1; x++)
-                        if (BlockInfo.IsSolid(world.GetBlock(x, y, z))) return true;
-            return false;
-        }
+        static bool Collides(VoxelWorld world, Vector3 p) => Touch(world, p, new Vector3(0f, -1000f, 0f));
     }
 }

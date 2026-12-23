@@ -3,30 +3,36 @@ using UnityEngine;
 
 namespace Autonomia
 {
+    /// <summary>Sent to joined games as a number.</summary>
+    public enum BoltKind : byte { Bolt, Rock, Magic }
+
     /// <summary>
     /// A crossbow bolt from a goblin crossbowman: flies fast with a little drop, so you can see it and
-    /// step aside. Hits the player for 1.5 hearts, or sticks in a block for a few seconds.
+    /// step aside. Hits the player (damage: CombatSettings.Crossbow), or sticks in a block for a few seconds.
     ///
     /// Multiplayer: the host runs the real bolt (flight, collision, damage). Joined games get each bolt near them 20 times
     /// a second, unreliably (NetServer.SendBolts), and draw it between updates (Remote copies). When the host's bolt ends,
     /// its last spot and time are sent a few more times; the copy flies to that spot and vanishes there, so a hit is seen
     /// as a hit and a miss as a miss.
     ///
-    /// Rocks (Throw: the wounded goblin swordsman's) use the same code: slower, a high arc, 1 heart, and they break on
-    /// the first block they hit instead of sticking. Joined games still draw a rock as a bolt (the update has no kind).
+    /// Rocks (Throw: the wounded goblin spearman's) use the same code: slower, a high arc, less damage, and they break on
+    /// the first block they hit instead of sticking.
+    /// The goblin wizard's ball (Cast) too: slow, straight, glowing; it hurts a little and slows whoever it hits.
     /// </summary>
     public sealed class Bolt : MonoBehaviour
     {
-        const int BoltDamage = 3;
         public const float BoltGravity = 4f, RockGravity = 14f;
-        int damage = BoltDamage;
+        int damage;
         float gravity = BoltGravity;
         Vector3 velocity;
         float life = 5f;
         bool stuck;
 
+        /// <summary>What it is, also sent to joined games.</summary>
+        public BoltKind Kind { get; private set; }
         /// <summary>A thrown rock rather than a crossbow bolt.</summary>
-        public bool Rock { get; private set; }
+        public bool Rock => Kind == BoltKind.Rock;
+        float slow, trail;
 
         static Mesh mesh, rockMesh;
         static Material material;
@@ -87,9 +93,10 @@ namespace Autonomia
         }
 
         /// <summary>Shoots a real bolt (single player or host): it hurts whoever it hits.</summary>
-        public static Bolt Fire(Vector3 from, Vector3 velocity)
+        public static Bolt Fire(Vector3 from, Vector3 velocity, int damage)
         {
             var b = Make(from, velocity);
+            b.damage = damage;
             b.NetId = nextId++;
             All.Add(b);
             return b;
@@ -97,6 +104,53 @@ namespace Autonomia
 
         /// <summary>Throws a real rock (single player or host): a grey lump in a high arc that breaks where it lands.</summary>
         public static Bolt Throw(Vector3 from, Vector3 velocity, int damage)
+        {
+            var b = MakeRock(from, velocity);
+            b.damage = damage;
+            b.NetId = nextId++;
+            All.Add(b);
+            return b;
+        }
+
+        /// <summary>Casts a real ball of magic (single player or host): whoever it hits is slowed for 'slow' seconds.</summary>
+        public static Bolt Cast(Vector3 from, Vector3 velocity, int damage, float slow)
+        {
+            var b = MakeBall(from, velocity);
+            b.damage = damage;
+            b.slow = slow;
+            b.NetId = nextId++;
+            All.Add(b);
+            return b;
+        }
+
+        static Mesh ball;
+        static Bolt MakeBall(Vector3 from, Vector3 velocity)
+        {
+            if (ball == null)
+            {
+                var m = new PixelMesh(61);
+                Color pale = new Color(1f, 0.92f, 1f), deep = new Color(0.72f, 0.60f, 0.80f);
+                m.Flat(0f, 0f, 0f, 0.20f, 0.20f, 0.20f, pale);
+                m.Flat(0f, 0f, 0f, 0.30f, 0.13f, 0.13f, deep); m.Flat(0f, 0f, 0f, 0.13f, 0.30f, 0.13f, deep); m.Flat(0f, 0f, 0f, 0.13f, 0.13f, 0.30f, deep);
+                ball = m.ToMesh("Magic");
+            }
+            var b = Make(from, velocity, ball, "Magic");
+            b.GetComponent<MeshRenderer>().sharedMaterial = Spark.Glow(GoblinLook.Magic);
+            b.Kind = BoltKind.Magic;
+            b.gravity = 0f;
+            return b;
+        }
+
+        /// <summary>The ball tumbles and leaves sparks behind.</summary>
+        void Tumble()
+        {
+            transform.rotation = Quaternion.Euler(Time.time * 170f, Time.time * 230f, 0f);
+            if ((trail -= Time.deltaTime) > 0f) return;
+            trail = 0.05f;
+            Spark.At(transform.position + Random.insideUnitSphere * 0.08f, Random.insideUnitSphere * 0.4f, GoblinLook.Magic, 0.12f, 0.45f);
+        }
+
+        static Bolt MakeRock(Vector3 from, Vector3 velocity)
         {
             if (rockMesh == null)
             {
@@ -107,18 +161,15 @@ namespace Autonomia
                 rockMesh = r.ToMesh("Rock");
             }
             var b = Make(from, velocity, rockMesh, "Rock");
-            b.Rock = true;
-            b.damage = damage;
+            b.Kind = BoltKind.Rock;
             b.gravity = RockGravity;
-            b.NetId = nextId++;
-            All.Add(b);
             return b;
         }
 
         /// <summary>A joined game: the copy of host bolt number id.</summary>
-        public static Bolt SpawnRemote(int id, Vector3 at, Vector3 velocity)
+        public static Bolt SpawnRemote(int id, Vector3 at, Vector3 velocity, BoltKind kind = BoltKind.Bolt)
         {
-            var b = Make(at, velocity);
+            var b = kind == BoltKind.Magic ? MakeBall(at, velocity) : kind == BoltKind.Rock ? MakeRock(at, velocity) : Make(at, velocity);
             b.Remote = true;
             b.NetId = id;
             b.path = new Interp();
@@ -156,7 +207,8 @@ namespace Autonomia
             path.Sample(at, out var p, out _);
             var move = p - transform.position;
             transform.SetPositionAndRotation(p, Quaternion.LookRotation(move.sqrMagnitude > 1e-6f ? move : velocity));
-            if (endAt >= 0 && at >= endAt) Destroy(gameObject);
+            if (Kind == BoltKind.Magic) Tumble();
+            if (endAt >= 0 && at >= endAt) { if (Kind == BoltKind.Magic) Spark.Burst(p, GoblinLook.Magic, 12, 2.5f); Destroy(gameObject); }
             if (endAt < 0 && at - path.NewestTime > 0.6) endAt = path.NewestTime;   // the host went quiet about it (lost messages): it ends where it was last seen
         }
 
@@ -180,23 +232,25 @@ namespace Autonomia
                 if (BlockInfo.IsSolid(world.GetBlock(Mathf.FloorToInt(q.x), Mathf.FloorToInt(q.y), Mathf.FloorToInt(q.z))))
                 {
                     transform.position = q;
+                    if (Kind == BoltKind.Magic) Spark.Burst(q - velocity.normalized * 0.2f, GoblinLook.Magic, 12, 2.5f);
                     if (Rock || gravity == 0f) { Destroy(gameObject); return; }   // a rock breaks where it lands
                     stuck = true;
                     velocity = velocity.normalized * 0.001f;   // still points the way it flew
                     life = Mathf.Min(life, 3f);
                     return;
                 }
-                if (HitsPlayer(q)) { transform.position = q; Destroy(gameObject); return; }
+                if (HitsPlayer(q)) { transform.position = q; if (Kind == BoltKind.Magic) Spark.Burst(q, GoblinLook.Magic, 12, 2.5f); Destroy(gameObject); return; }
             }
             transform.position = p + step;
             transform.rotation = Quaternion.LookRotation(velocity);
+            if (Kind == BoltKind.Magic) Tumble();
         }
 
         /// <summary>Did it reach a player (the host's own or a joined friend)? Then it hurts them.</summary>
         bool HitsPlayer(Vector3 q)
         {
             foreach (var who in WorldPlayers.All())
-                if (Inside(q, who.Feet)) { WorldPlayers.Hit(who, damage, q - velocity.normalized, 3f); return true; }
+                if (Inside(q, who.Feet)) { WorldPlayers.Hit(who, damage, q - velocity.normalized, Kind == BoltKind.Magic ? 1f : 3f, slow); return true; }
             return false;
         }
 
