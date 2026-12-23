@@ -58,7 +58,15 @@ namespace Autonomia
             var rng = new System.Random(int.Parse(Arg("-menurandom") ?? "1"));
             int asked = 0, tried = 0; float nearly = -99f;
             float limit = float.Parse(Arg("-menuseconds") ?? "12") * 1000f;
-            while (watch.ElapsedMilliseconds < limit)
+            // "-menuspots x,yaw,z;x,yaw,z": only these, no search.
+            string only = Arg("-menuspots");
+            if (only != null)
+                foreach (var one in only.Split(';'))
+                {
+                    var n = System.Array.ConvertAll(one.Split(','), v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture));
+                    best.Add((-best.Count, new Vector3(n[0], n[1], n[2])));
+                }
+            while (only == null && watch.ElapsedMilliseconds < limit)
             {
                 if (++asked % 400 == 0) yield return null;
                 var spot = new Vector3(rng.Next(400, 8300) + 0.5f, rng.Next(360), rng.Next(400, 8300) + 0.5f);

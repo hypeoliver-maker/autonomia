@@ -158,7 +158,6 @@ namespace Autonomia
             Shader.SetGlobalFloat("_PtCount", n);
         }
 
-        /// <summary>Adds a light, or (when the list is full) replaces the farthest one if this is closer.</summary>
         /// <summary>Behind the title menu: the lamps of the scene and its campfires.</summary>
         void MenuLights(Vector3 eye)
         {
@@ -170,6 +169,7 @@ namespace Autonomia
             Shader.SetGlobalFloat("_PtCount", n);
         }
 
+        /// <summary>Adds a light, or (when the list is full) replaces the farthest one if this is closer.</summary>
         void Add(ref int n, Vector3 where, float radius, Color colour, float sqrDist)
         {
             int slot = n;

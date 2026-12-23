@@ -45,7 +45,7 @@ namespace Autonomia
 
         public static PlayerFigure Create(string name, Transform parent, Appearance look, PlayerClass cls, bool studio = false)
         {
-            var go = new GameObject(name) { layer = parent.gameObject.layer };
+            var go = new GameObject(name) { layer = parent != null ? parent.gameObject.layer : 0 };
             go.transform.SetParent(parent, false);
             var f = go.AddComponent<PlayerFigure>();
             f.studio = studio;

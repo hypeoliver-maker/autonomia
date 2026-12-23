@@ -298,7 +298,7 @@ namespace Autonomia
         WildAnimal actor;
         readonly List<Vector3> hops = new List<Vector3>();
 
-        public BearScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 20f; Time = 0.7315f; TimeSpeed = 0.00022f; CloudsFrom = 300f; CloudSpeed = 2f; Fov = 42f; }
+        public BearScene() { Hint = new Vector3(8107.5f, 319f, 2857.5f); Length = 20f; Time = 0.7425f; TimeSpeed = 0.00016f; CloudsFrom = 300f; CloudSpeed = 2f; Fov = 42f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
@@ -384,7 +384,7 @@ namespace Autonomia
         Vector3 start;
         float heading, camY;
 
-        public ScoutScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 18f; Time = 0.2655f; TimeSpeed = 0.0002f; CloudsFrom = 1500f; CloudSpeed = 2f; Cover = 0.34f; Fov = 44f; }
+        public ScoutScene() { Hint = new Vector3(6886.5f, 168f, 8175.5f); Length = 18f; Time = 0.2610f; TimeSpeed = 0.0002f; CloudsFrom = 1500f; CloudSpeed = 2f; Cover = 0.34f; Fov = 44f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
@@ -500,7 +500,7 @@ namespace Autonomia
         readonly List<Goblin> band = new List<Goblin>();
         static readonly GoblinKind[] Who = { GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Bomber };
 
-        public CampScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 20f; Time = 0.925f; TimeSpeed = 0.0011f; CloudsFrom = 900f; Cover = 0.02f; Dim = 0.78f; Fov = 58f; }
+        public CampScene() { Hint = new Vector3(6035.5f, 279f, 8253.5f); Length = 20f; Time = 0.957f; TimeSpeed = 0.0009f; CloudsFrom = 900f; Cover = 0f; Dim = 0.46f; Fov = 58f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
@@ -533,7 +533,7 @@ namespace Autonomia
             int trees = Trees(w, Eye + Vector3.up * 1.2f, turn, 44f, 14f, 70f), water = 0;
             for (float d = 14f; d < 90f; d += 6f) { var m = Map(w, Eye.x + Way(turn + 10f).x * d, Eye.z + Way(turn + 10f).z * d); if (m.Water > m.Ground) water++; }
             Score = Mathf.Min(trees, 12) + water * 0.8f;
-            Tilt = turn + 160f;    // the moon is behind the camera
+            Tilt = turn + Across(0.60f) - 135f;    // the milky way stands over the camp, the moon is behind the camera
             return trees >= 2;
         }
 
@@ -571,7 +571,7 @@ namespace Autonomia
         float turn, lift;
         Vector3 from;
 
-        public MountainScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 21f; Time = 0.2445f; TimeSpeed = 0.00125f; CloudsFrom = 1250f; CloudSpeed = 14f; Fov = 50f; }
+        public MountainScene() { Hint = new Vector3(6803.5f, 117f, 4794.5f); Length = 21f; Time = 0.2445f; TimeSpeed = 0.00125f; CloudsFrom = 1250f; CloudSpeed = 14f; Fov = 50f; }
 
         static float Rise(VoxelWorld w, Vector3 eye, float yaw, float from, float to)
         {
@@ -639,17 +639,26 @@ namespace Autonomia
             public float Wait, Speed;
         }
 
-        public SpiderScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 19f; Time = 0.5f; Fov = 52f; }
+        public SpiderScene() { Hint = new Vector3(3669.5f, 359f, 2865.5f); Length = 19f; Time = 0.5f; Fov = 52f; }
 
         public override IEnumerable<Vector3> Around(Vector3 from, float step, int most) { foreach (var s in base.Around(from, 14f, most)) if (s.y < 45f) yield return s; }
 
+        public override bool Quick(VoxelWorld w, Vector3 s)
+        {
+            int x = Mathf.FloorToInt(s.x), z = Mathf.FloorToInt(s.z);
+            w.Generator.StoneLayers(x, z, out int hard, out int soft);
+            for (int y = soft - 6; y > hard + 6; y -= 5) if (w.Generator.Caves.RegularCaveExact(x, y, z, hard, soft)) return true;
+            return false;
+        }
+
         public override bool Try(VoxelWorld w, Vector3 s)
         {
-            int bx = Mathf.FloorToInt(s.x), bz = Mathf.FloorToInt(s.z), top = Map(w, s.x, s.z).Ground;
+            int bx = Mathf.FloorToInt(s.x), bz = Mathf.FloorToInt(s.z);
+            w.Generator.StoneLayers(bx, bz, out int hard, out int soft);   // nests are in the caves of the regular stone
             for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) w.GetBlock(bx + x * 10, 10, bz + z * 10);   // loads it
             Score = 0f;
             for (int ox = -8; ox <= 8; ox += 4) for (int oz = -8; oz <= 8; oz += 4)
-                for (int y = top - 30; y > Mathf.Max(top - 190, 60); y--)
+                for (int y = soft; y > hard; y--)
                 {
                     int x = bx + ox, z = bz + oz;
                     if (!SpiderCaves.ValidFloor(w, x, y, z)) continue;
@@ -686,10 +695,12 @@ namespace Autonomia
             family.Clear();
             Cast(SpiderNestView.Create(home));
             SpiderGrid.Flood(w, home, 9, 1400, near, far);
+            near.RemoveAll(n => (n.Point - from).magnitude < 4.2f);   // not into the camera
             var rng = new System.Random(5);
             for (int i = 0; i < 7 && near.Count > 0; i++)
             {
                 var at = near[rng.Next(near.Count)];
+                for (int k = 0; k < 30 && family.Exists(o => (o.Legs.Point - at.Point).magnitude < 2.4f); k++) at = near[rng.Next(near.Count)];
                 var s = new Walker { Speed = 1.1f + (float)rng.NextDouble() * 1.3f, Wait = (float)rng.NextDouble() * 1.5f };
                 s.Body = Cast(WildAnimal.SpawnRemote(0, false, at.Point, i < 5 ? SpiderKind.Hunter : SpiderKind.Weaver));
                 s.Legs.Place(at, SpiderGrid.Dir[(at.Face + 2) % 6]);
