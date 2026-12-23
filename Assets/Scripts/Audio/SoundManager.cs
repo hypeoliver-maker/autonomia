@@ -626,6 +626,9 @@ namespace Autonomia
                 case SfxId.ToolBreak: M?.PlayId(id, 0.9f); break;
             }
         }
+        public static void Dash() => M?.PlayId(SfxId.Whoosh, 0.7f);
+        /// <summary>A heavy weapon coming down.</summary>
+        public static void Swish(Vector3 at) => M?.PlayIdAt(SfxId.Whoosh, at, 0.8f);
         public static void Craft() => M?.PlayId(SfxId.Craft, 0.6f);
         public static void MachineComplete(Vector3Int pos)
         {

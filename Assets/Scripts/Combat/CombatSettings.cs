@@ -1,0 +1,103 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>One enemy's attack: a wind-up you can see, then the blow. Damage in half-hearts, times in seconds.</summary>
+    public sealed class EnemyStrike
+    {
+        /// <summary>From the first sign of the attack to the moment it lands. This is your time to get away.</summary>
+        public float Windup;
+        /// <summary>At least this long from the start of one attack to the start of the next.</summary>
+        public float Every;
+        /// <summary>It begins an attack this close, and the blow lands if you are still within Reach at the end.</summary>
+        public float Start, Reach;
+        public int Damage;
+        public float Push;
+    }
+
+    /// <summary>
+    /// Every number of the combat update (22 Dec 2026) in one place: stamina, the dash, what each weapon costs to swing
+    /// and how each enemy attacks. The stamina rules are Valheim's: it fills faster the emptier it is, and only after a
+    /// moment without using any. Walking, sprinting, jumping and digging are free here.
+    /// The game check "-combattest" fights every enemy in every gear and prints who wins (Combat/CombatTests.cs).
+    /// </summary>
+    public static class CombatSettings
+    {
+        // ---- stamina -------------------------------------------------------------------------------------------------
+        /// <summary>Without food. Food adds to it (Items/Meals.cs).</summary>
+        public static float BaseStamina = 50f;
+        /// <summary>Points a second with a full bar, and how many more with an empty one: 6 + 6 x the empty share.</summary>
+        public static float Regen = 6f, RegenWhenEmpty = 6f;
+        /// <summary>Nothing comes back for this long after an attack or a dash.</summary>
+        public static float RegenDelay = 1f;
+
+        // ---- the dash: crouch + jump ---------------------------------------------------------------------------------
+        public static float DashDistance = 1f, DashTime = 0.15f;
+        public static float DashStamina = 10f;
+        /// <summary>Nothing can hit you for this long from the start of a dash.</summary>
+        public static float DashSafe = 0.3f;
+        public static float DashEvery = 0.5f;
+
+        // ---- your attacks --------------------------------------------------------------------------------------------
+        /// <summary>Stamina of one hit with this in hand. Heavy things cost more.</summary>
+        public static float AttackStamina(ushort held)
+        {
+            switch ((ItemId)held)
+            {
+                case ItemId.FlintKnife: return 6f;
+                case ItemId.FlintAxe: return 12f;
+                case ItemId.IronSword: case ItemId.RubySword: return 12f;
+                case ItemId.IronAxe: case ItemId.RubyAxe: return 14f;
+                case ItemId.IronPickaxe: case ItemId.RubyPickaxe: return 14f;
+                case ItemId.Chainsaw: return 5f;      // the motor does the work
+                case ItemId.QuantumDrill: return 5f;
+                default: return 5f;                   // a fist, or anything that is no weapon
+            }
+        }
+
+        // ---- the enemies ---------------------------------------------------------------------------------------------
+        /// <summary>Spear goblin: quick thrusts, one after another. Each hurts little.</summary>
+        public static readonly EnemyStrike Spear = new EnemyStrike { Windup = 0.35f, Every = 0.8f, Start = 2.4f, Reach = 2.75f, Damage = 6, Push = 4f };
+        /// <summary>Hit in the middle of a thrust, it is thrown back only this share.</summary>
+        public static float SpearFooting = 0.2f;
+        /// <summary>Elite goblin: lifts its sword over its head, waits, and brings it down.</summary>
+        public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 0.8f, Every = 1.7f, Start = 2f, Reach = 2.5f, Damage = 14, Push = 8f };
+        /// <summary>Share of its speed it keeps coming at you with during the wind-up (and Run, for a spider).</summary>
+        public static float SpearPace = 1.25f, SpiderPace = 0.72f;
+        /// <summary>Bow goblin: lifts and aims, then lets go. Every = its reload.</summary>
+        public static readonly EnemyStrike Crossbow = new EnemyStrike { Windup = 0.5f, Every = 2f, Start = 22f, Reach = 22f, Damage = 6, Push = 3f };
+        /// <summary>A wounded spear goblin's rock (its wind-up is in SpearmanBrain).</summary>
+        public static int RockDamage = 3;
+        /// <summary>Spider: hisses, head up and forelegs back, then bites. One bite of a leap, and a web, hurt less.</summary>
+        public static readonly EnemyStrike Spider = new EnemyStrike { Windup = 0.6f, Every = 1.1f, Start = 1.65f, Reach = 1.9f, Damage = 12, Push = 2f };
+        public static int SpiderLeapDamage = 6, WebDamage = 2;
+        /// <summary>A nest takes turns: how many come in at once, and the time between two bites of all of them.</summary>
+        public static int NestBiters = 1;
+        public static float NestBiteGap = 3f;
+        /// <summary>Wolf: a snap, over before you know it.</summary>
+        public static readonly EnemyStrike Wolf = new EnemyStrike { Windup = 0.26f, Every = 1.15f, Start = 1.52f, Reach = 1.9f, Damage = 7, Push = 3f };
+        /// <summary>Bear: lifts one paw, holds it, and swipes.</summary>
+        public static readonly EnemyStrike Bear = new EnemyStrike { Windup = 0.85f, Every = 1.7f, Start = 2.05f, Reach = 2.4f, Damage = 18, Push = 8f };
+        /// <summary>The moon's aliens meet you in the best armor there is: their weapons do this many times a goblin's damage.</summary>
+        public static int AlienDamage = 2;
+
+        public static EnemyStrike Of(GoblinKind kind) => kind == GoblinKind.Elite ? Elite : kind == GoblinKind.Crossbowman ? Crossbow : Spear;
+
+        // ---- how much they take (half-hearts; your weapons: Combat.WeaponDamage) -------------------------------------
+        public static int SpearHealth = 42, BowHealth = 18, BomberHealth = 14, WizardHealth = 14, EliteHealth = 90;
+        public static int BearHealth = 110, WolfHealth = 26, SpiderHealth = 42;
+        /// <summary>How far your hits throw them back: 1 = as before this update.</summary>
+        public static float GoblinFooting = 0.55f, EliteFooting = 0.25f;
+
+        // ---- the animals' attack clock -------------------------------------------------------------------------------
+        // Bears, wolves and spiders count an attack from 0 to 1; the blow lands at Contact in every one of them.
+        public const float Contact = 0.55f;
+        public static float ClockSeconds(EnemyStrike s) => s.Windup / Contact;
+
+        static float Smooth(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
+        /// <summary>The wind-up pose: quickly up, held, and gone as the blow falls.</summary>
+        public static float Raised(float attack) => attack <= 0f ? 0f : Smooth(attack / 0.2f) * (1f - Smooth((attack - 0.46f) / 0.09f));
+        /// <summary>The blow itself: fully out at Contact, then back.</summary>
+        public static float Blow(float attack) => attack <= 0f ? 0f : Smooth((attack - 0.46f) / 0.09f) * (1f - Smooth((attack - 0.62f) / 0.38f));
+    }
+}

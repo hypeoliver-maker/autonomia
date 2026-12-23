@@ -29,8 +29,6 @@ namespace Autonomia
         public static readonly float[] ExtraCropChance = { 0.5f, 0.6f, 0.5f, 0.75f, 0.75f };
         /// <summary>...and 1 seed plus one more with this chance (so a field can grow bigger).</summary>
         public const float ExtraSeedChance = 0.45f;
-        /// <summary>Hunger points of eating one (wheat is not eaten raw).</summary>
-        public static readonly int[] Food = { 3, 2, 2, 3, 0 };
 
         /// <summary>Uses of the hoe before it breaks (one per block of ground).</summary>
         public const int HoeDurability = 120;

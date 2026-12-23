@@ -51,7 +51,7 @@ namespace Autonomia
         public static float PackNotice = 15f, PackGiveUp = 26f;
         public static float PackRing = 4.6f;                      // they spread out round you at this distance first
         public static float PackRingTime = 4f;                    // but never longer than this
-        public static float WolfWalk = 1.55f, WolfRun = 6.1f;
+        public static float WolfWalk = 1.55f, WolfRun = 7.2f;   // you sprint at 6.5: you can't run from a pack
 
         // ---- both ----------------------------------------------------------------------------------------------------
         public static float ChaseSeconds = 16f;   // longest chase without a bite or a blow

@@ -225,7 +225,11 @@ namespace Autonomia
                 }
                 walkPhase += Time.deltaTime * walkSpeed * 9f;
             }
-            else if (timer <= 0f) StartWalk();
+            else
+            {
+                if (Mathf.Abs(transform.position.y - groundY) > 0.01f) SnapToGround();   // it stopped halfway up a step
+                if (timer <= 0f) StartWalk();
+            }
 
             Animate();
         }

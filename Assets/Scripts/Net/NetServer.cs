@@ -86,8 +86,8 @@ namespace Autonomia
             {
                 p.Position = new Vector3(saved.x, saved.y, saved.z);
                 p.Yaw = saved.yaw;
-                p.Health = Mathf.Clamp(saved.health, 1, PlayerHealth.Max);
-                p.Hunger = saved.hunger;
+                p.Health = Mathf.Max(1, saved.health);
+                Meals.Load(p.Meals, saved.meals);
                 p.DevMode = saved.dev;
                 saved.items.CopyTo(p.Inventory.Slots, 0);
                 if (saved.equip != null && saved.equip.Length == Armor.SlotCount) saved.equip.CopyTo(p.Equip, 0);
@@ -135,7 +135,7 @@ namespace Autonomia
             var at = p.FlightTo ?? p.Position;
             if (p.FlightTo == null && p.Ride != 0 && VoxelWorld.Instance != null && Rockets.BaseOf(VoxelWorld.Instance, Vector3Int.FloorToInt(p.Position), out var foot)) at = Rockets.Beside(VoxelWorld.Instance, foot);   // sitting in a rocket
             s.x = at.x; s.y = at.y; s.z = at.z; s.yaw = p.Yaw;
-            s.health = p.Health; s.hunger = p.Hunger; s.dev = p.DevMode;
+            s.health = p.Health; s.hunger = 20; s.meals = (Meal[])p.Meals.Clone(); s.dev = p.DevMode;
             s.selected = p.Inventory.Selected;
             s.items = (ItemStack[])p.Inventory.Slots.Clone();
             s.equip = (ItemStack[])p.Equip.Clone();
@@ -152,7 +152,7 @@ namespace Autonomia
             d.seed = gm.World.Seed;
             d.hasPlayer = true;
             d.x = p.Position.x; d.y = p.Position.y; d.z = p.Position.z; d.yaw = p.Yaw;
-            d.health = p.Health; d.hunger = p.Hunger; d.dev = p.DevMode; d.selected = p.Inventory.Selected;
+            d.health = p.Health; d.hunger = 20; d.meals = (Meal[])p.Meals.Clone(); d.dev = p.DevMode; d.selected = p.Inventory.Selected;
             d.items = (ItemStack[])p.Inventory.Slots.Clone();
             d.equip = (ItemStack[])p.Equip.Clone();
             d.edits = gm.World.ExportEdits();
@@ -205,7 +205,11 @@ namespace Autonomia
             p.Ride = (byte)(flags >> 4 & 3);
             if (p.Dead) p.FlightTo = null;
             p.Health = r.ReadByte();
-            p.Hunger = r.ReadByte();
+            for (int i = 0; i < Meals.Slots; i++)
+            {
+                var m = new Meal { id = r.ReadUInt16(), left = r.ReadUInt16() };
+                if (Time.unscaledTime >= p.MealsUntil) p.Meals[i] = m;   // else: they have not heard yet that they ate
+            }
             p.Inventory.Selected = Mathf.Clamp(r.ReadByte(), 0, Inventory.HotbarSize - 1);
             p.Drill = (DrillMode)Mathf.Clamp(r.ReadByte(), 0, 2);
         }
@@ -315,10 +319,11 @@ namespace Autonomia
             Send(p.ClientId, Msg.Open, w => { w.Write((byte)screen); w.Write(pos); });
         }
 
-        public void SendVitals(PlayerState p, int food, int heal, float exhaust)
+        /// <summary>A friend ate something (the host checked it and takes the item away).</summary>
+        public void SendAte(PlayerState p, ushort food)
         {
-            p.Hunger = Mathf.Min(PlayerHunger.Max, p.Hunger + food);
-            Send(p.ClientId, Msg.Vitals, w => { w.Write(food); w.Write(heal); w.Write(exhaust); });
+            p.MealsUntil = Time.unscaledTime + 1f;
+            Send(p.ClientId, Msg.Vitals, w => w.Write(food));
         }
 
         /// <summary>Host: a drop on the ground next to a friend goes into their inventory. True if any of it was taken.</summary>
@@ -740,7 +745,7 @@ namespace Autonomia
             if (!p.Welcomed || p.Dead || p.DevMode || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
-            points = Armor.Reduce(points, p.Equip);   // their worn armor; the friend's game gets the reduced hit
+            points = Armor.Reduce(points, p.Equip, ref p.ArmorCarry);   // their worn armor; the friend's game gets the reduced hit
             p.Health = Mathf.Max(0, p.Health - points);
             Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); w.Write(slow); });
             return true;

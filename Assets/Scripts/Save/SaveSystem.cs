@@ -17,6 +17,7 @@ namespace Autonomia
         public bool dev;
         public ItemStack[] items;
         public ItemStack[] equip;      // what is worn (head, torso, legs and feet, back pack, wristwatch); null in older saves
+        public Meal[] meals;           // eaten food and seconds left (Items/Meals.cs); null in older saves
         public List<int> sites, defeatedGuards;
         public List<GuardRoster> guardRosters;   // one fixed crew per generated site, including cleared sites
         public List<int> dungeonSites;     // chunks holding a fort, ship crash, mineshaft or hideout (Structures/DungeonSites)
@@ -171,7 +172,8 @@ namespace Autonomia
             var at = RocketRide.SavePosition ?? p.transform.position;   // in the air: beside the landing place
             d.x = at.x; d.y = at.y; d.z = at.z;
             d.yaw = p.Yaw;
-            d.health = p.Health.Current; d.hunger = p.Hunger.Current;
+            d.health = p.Health.Current; d.hunger = 20;   // no longer used; an older version of the game reads it
+            d.meals = (Meal[])p.Food.Meals.Clone();
             d.selected = gm.Inventory.Selected; d.dev = p.DevMode;
             d.items = (ItemStack[])gm.Inventory.Slots.Clone();
             d.equip = (ItemStack[])gm.Local.Equip.Clone();

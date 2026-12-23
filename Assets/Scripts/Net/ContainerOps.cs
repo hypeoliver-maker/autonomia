@@ -189,7 +189,6 @@ namespace Autonomia
                     int crafts = op.Shift ? Recipes.CraftAll(grid, size, bag) : Recipes.TryCraft(grid, size, ref p.Held) ? 1 : 0;
                     if (crafts == 0) return;
                     if (predict || p.IsLocal) Sfx.Craft();
-                    if (!dev) Vitals(p, predict, 0, 0, 0.5f * crafts);
                     break;
                 }
                 case UiOpKind.SortBackpack: bag.SortBackpack(); break;
@@ -256,7 +255,6 @@ namespace Autonomia
                     if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || op.Index * op.Index != grid.Length) return;
                     if (!Recipes.CraftFromInventory(Recipes.All[op.Extra], grid, op.Index, bag)) return;
                     if (predict || p.IsLocal) Sfx.Craft();
-                    if (!dev) Vitals(p, predict, 0, 0, 0.5f);
                     break;
                 }
                 case UiOpKind.SetScreen:
@@ -322,19 +320,6 @@ namespace Autonomia
                 if (s.count > 0) left.Add(s);
                 s = default;
             }
-        }
-
-        static void Vitals(PlayerState p, bool predict, int food, int heal, float exhaust)
-        {
-            if (predict) return;
-            if (p.IsLocal)
-            {
-                var player = GameManager.Instance.Player;
-                if (food > 0) player.Hunger.Restore(food);
-                if (heal > 0) player.Health.Heal(heal);
-                if (exhaust > 0f) player.Hunger.Exhaust(exhaust);
-            }
-            else NetServer.Instance?.SendVitals(p, food, heal, exhaust);
         }
 
         static void Tell(PlayerState p, string text)

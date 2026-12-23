@@ -68,6 +68,13 @@ namespace Autonomia
             // The knife (cuts sticks) and the saw (cuts planks) stay in the grid and wear a little each craft.
             Shaped(0, I(ItemId.FlintAxe), 1, new[] { "FF", "FS" }, 'F', I(ItemId.Flint), 'S', I(ItemId.Stick));
             Shapeless(0, I(ItemId.FlintKnifeHead), 1, I(ItemId.Flint), I(ItemId.Flint));
+            // Cooking (Items/Meals.cs): four things at most, so it all fits in the grid of your own inventory.
+            Shapeless(0, I(ItemId.Dough), 1, I(ItemId.Wheat), I(ItemId.Wheat), I(ItemId.Wheat));
+            Shapeless(0, I(ItemId.GardenSalad), 1, I(ItemId.Kale), I(ItemId.Onion), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.ChickenSoup), 1, I(ItemId.CookedChicken), I(ItemId.Onion), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.FishAndGreens), 1, I(ItemId.CookedFish), I(ItemId.Kale), I(ItemId.Beetroot));
+            Shapeless(0, I(ItemId.HeartyStew), 1, I(ItemId.CookedMeat), I(ItemId.CookedMeat), I(ItemId.Beans), I(ItemId.Onion));
+            Shapeless(0, I(ItemId.HunterSandwich), 1, I(ItemId.Bread), I(ItemId.CookedMeat), I(ItemId.Kale));
             Shapeless(0, I(ItemId.FlintKnifeHead), 1, I(ItemId.FlintKnife), I(ItemId.Flint));
             Shaped(0, I(ItemId.FlintKnife), 1, new[] { "K", "S" }, 'K', I(ItemId.FlintKnifeHead), 'S', I(ItemId.Stick));
             Shaped(0, I(ItemId.FlintSaw), 1, new[] { "KK", "S." }, 'K', I(ItemId.FlintKnifeHead), 'S', I(ItemId.Stick));
@@ -369,6 +376,7 @@ namespace Autonomia
             Smelt(I(ItemId.RawFish), I(ItemId.CookedFish), heat: 0.3f);
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken), heat: 0.3f);
             Smelt(I(ItemId.RawMeat), I(ItemId.CookedMeat), heat: 0.3f);
+            Smelt(I(ItemId.Dough), I(ItemId.Bread), heat: 0.3f);
             Smelt(B(BlockType.Sand), B(BlockType.Glass), heat: 0.5f);
             Smelt(I(ItemId.RawRubber), I(ItemId.Rubber), heat: 0.3f);
             Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true, heat: 1.5f);
