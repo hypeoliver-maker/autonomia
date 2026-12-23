@@ -91,6 +91,18 @@ namespace Autonomia
             float stopped = Vector2.Distance(new Vector2(from.x, from.z), new Vector2(Player.transform.position.x, Player.transform.position.z));
             Check(carried > 1.2f && stopped < 0.3f, "with the jetpack the sideways speed carries on after you let go (momentum); without it you stop at once", carried.ToString("0.0") + " m with, " + stopped.ToString("0.0") + " m without");
 
+            // A hit in the air: the push fades within half a second, jetpack or not. It used to be added again every frame, a hundred blocks far.
+            float[] thrown = new float[2];
+            for (int i = 0; i < 2; i++)
+            {
+                yield return Launch(i == 0 ? jetpack : default);
+                from = Player.transform.position;
+                Player.Knockback(new Vector3(8f, 5f, 0f));
+                yield return new WaitForSeconds(1f);
+                thrown[i] = Vector2.Distance(new Vector2(from.x, from.z), new Vector2(Player.transform.position.x, Player.transform.position.z));
+            }
+            Check(thrown[0] > 0.8f && thrown[0] < 3f && Mathf.Abs(thrown[0] - thrown[1]) < 0.6f, "a hit in the air pushes you as far with a jetpack as without", thrown[0].ToString("0.0") + " m with, " + thrown[1].ToString("0.0") + " m without");
+
             // No fuel: no thrust.
             yield return Launch(new ItemStack { id = (ushort)ItemId.Jetpack, count = 1, wear = 0 });
             y0 = Player.transform.position.y;

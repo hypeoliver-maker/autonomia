@@ -130,6 +130,7 @@ namespace Autonomia
         public float SlowLeft => Mathf.Max(0f, slowUntil - Time.time);
 
         Vector3 push;
+        Vector3 pushed;   // the part of the speed that was a push, last frame: not the player's own momentum
 
         public void SetDevMode(bool on)
         {
@@ -175,17 +176,21 @@ namespace Autonomia
                 float speed = sprint ? 40f : 12f;
                 float up = (Held(KeyCode.Space) ? 1f : 0f) - (Held(KeyCode.LeftControl) ? 1f : 0f);
                 velocity = wish * speed + Vector3.up * (up * speed * 0.7f);
+                pushed = Vector3.zero;
             }
             else
             {
                 float speed = Crouching ? CrouchSpeed : Sprinting ? 6.5f * Skills.RunSpeed * Classes.RunSpeed : 4.5f;
                 if (Slowed) speed *= WizardBrain.SlowPace;
-                float keepX = velocity.x, keepZ = velocity.z;   // the jetpack keeps its sideways speed
+                // The jetpack keeps its own sideways speed. Without the push in it: that is added fresh each frame, and kept as well it
+                // grew every frame, so a hit in the air threw you a hundred blocks away.
+                float keepX = velocity.x == 0f ? 0f : velocity.x - pushed.x, keepZ = velocity.z == 0f ? 0f : velocity.z - pushed.z;
                 var liquid = LiquidAt(world, transform.position);
                 var kind = LiquidSettings.For(liquid);   // Liquids/LiquidSettings.cs: water, oil, lava
                 if (kind != null) speed *= kind.PlayerSpeed;
                 velocity.x = wish.x * speed + push.x;
                 velocity.z = wish.z * speed + push.z;
+                pushed = push;
                 if (Crouching && grounded && liquid == BlockType.Air && Down(KeyCode.Space)) TryDash(wish);
                 if (dashLeft > 0f)
                 {
@@ -193,6 +198,7 @@ namespace Autonomia
                     dashLeft = liquid != BlockType.Air ? 0f : dashLeft - step;
                     velocity.x = dashDir.x * step / dt;
                     velocity.z = dashDir.z * step / dt;
+                    pushed = Vector3.zero;
                 }
                 push = Vector3.MoveTowards(push, Vector3.zero, 20f * dt);
                 if (liquid != BlockType.Air)
@@ -265,6 +271,7 @@ namespace Autonomia
                 float top = speed * PackSettings.JetpackSpeedFactor;
                 velocity.x = Mathf.MoveTowards(keepX, wish.x * top, PackSettings.JetpackAirControl * dt) + push.x;
                 velocity.z = Mathf.MoveTowards(keepZ, wish.z * top, PackSettings.JetpackAirControl * dt) + push.z;
+                pushed = push;
                 if (Held(KeyCode.Space) && Packs.CanFly(local))
                 {
                     velocity.y = Mathf.Min(velocity.y + PackSettings.JetpackThrust * dt, PackSettings.JetpackMaxClimb);
