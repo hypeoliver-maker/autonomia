@@ -9,7 +9,7 @@ namespace Autonomia.EditorTools
 {
     /// <summary>
     /// Looks, classes, difficulty, settings and keys: the rules behind the menu, without a game running.
-    /// Run with the editor closed: -batchmode -nographics -executeMethod Autonomia.EditorTools.MenuTests.Run
+    /// Run with the editor closed: -batchmode -executeMethod Autonomia.EditorTools.MenuTests.Run (not with -nographics: it looks at a drawn picture too)
     /// The same things in a running game: -classtest, and with two players -mptest lookhost and lookclient.
     /// </summary>
     public static class MenuTests
@@ -25,7 +25,7 @@ namespace Autonomia.EditorTools
             {
                 passed = failed = 0;
                 report.Clear();
-                Looks(); ClassScreen(); ClassRules(); DoubleCrafts(); Saves(); Settings(); KeyChoice();
+                Looks(); ClassScreen(); ClassRules(); DoubleCrafts(); Saves(); Settings(); KeyChoice(); FireLight();
                 ok = failed == 0;
                 Debug.Log("[MenuTests] " + passed + " passed, " + failed + " failed\n" + report);
                 Debug.Log(ok ? "[MenuTests] PASSED" : "[MenuTests] FAILED");
@@ -202,6 +202,49 @@ namespace Autonomia.EditorTools
                 object v = field.GetValue(null);
                 foreach (object one in v is Array many ? many.Cast<object>() : new[] { v }) one?.GetType().GetField("read", flags)?.SetValue(one, false);
             }
+        }
+
+        /// <summary>A green goblin by a fire at night stays green (it used to turn almost white).</summary>
+        static void FireLight()
+        {
+            var white = Texture2D.whiteTexture;
+            var green = new Color(0.30f, 0.55f, 0.18f);
+            var painted = BoxMesh.Painted(white);
+            var plain = new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = white };
+            Color far = Lit(painted, green, 30f), near = Lit(painted, green, 1.4f), before = Lit(plain, green, 1.4f), stone = Lit(plain, new Color(0.8f, 0.8f, 0.8f), 1.4f);
+            Check(near.g > far.g * 1.5f, "a fire lights up a goblin at night", far.ToString("0.00") + " to " + near.ToString("0.00"));
+            Check(near.g > near.b * 2f && near.r < 0.5f && near.g > near.r * 0.75f, "and it keeps its own green", near.ToString("0.00"));
+            Check(before.r > near.r * 1.4f, "the old light on plain white was much paler", before.ToString("0.00"));
+            Check(stone.r > 0.35f && stone.r > stone.b, "blocks still take the colour of the fire", stone.ToString("0.00"));
+            UnityEngine.Object.DestroyImmediate(painted); UnityEngine.Object.DestroyImmediate(plain);
+        }
+
+        /// <summary>The colour of a box in deep night, with a fire this far in front of it.</summary>
+        static Color Lit(Material m, Color colour, float away)
+        {
+            var box = new BoxMesh(); box.Add(-Vector3.one * 0.5f, Vector3.one * 0.5f, colour, false);
+            var mesh = box.ToMesh("Lit");
+            var old = RenderTexture.active;
+            var rt = new RenderTexture(16, 16, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            var go = new GameObject("Lit camera"); var cam = go.AddComponent<Camera>();
+            cam.enabled = false; cam.transform.position = new Vector3(0f, 0f, -2f); cam.targetTexture = rt; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.cullingMask = 1 << 30;
+            var thing = new GameObject("Lit box") { layer = 30 };
+            thing.AddComponent<MeshFilter>().sharedMesh = mesh; thing.AddComponent<MeshRenderer>().sharedMaterial = m;
+            bool fog = RenderSettings.fog; RenderSettings.fog = false;
+            Shader.SetGlobalFloat("_NightDim", 1f); Shader.SetGlobalFloat("_Look", 0f); Shader.SetGlobalFloat("_CaveFog", 0f);
+            Shader.SetGlobalVector("_SunDir", new Vector4(0f, -1f, 0f, 0f));
+            var at = new Vector4[16]; var what = new Vector4[16];
+            at[0] = new Vector4(0f, 0f, -0.5f - away, Campfire.LightRadius); what[0] = (Vector4)(Campfire.LightColour * 1.35f);
+            Shader.SetGlobalVectorArray("_PtPos", at); Shader.SetGlobalVectorArray("_PtCol", what); Shader.SetGlobalFloat("_PtCount", 1f);
+            cam.Render();
+            RenderTexture.active = rt;
+            var pic = new Texture2D(16, 16, TextureFormat.RGBA32, false, true); pic.ReadPixels(new Rect(0, 0, 16, 16), 0, 0); pic.Apply();
+            var c = pic.GetPixel(8, 8);
+            RenderTexture.active = old; RenderSettings.fog = fog;
+            Shader.SetGlobalFloat("_NightDim", 0f); Shader.SetGlobalFloat("_PtCount", 0f);
+            foreach (var o in new UnityEngine.Object[] { go, thing, mesh, pic }) UnityEngine.Object.DestroyImmediate(o);
+            rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
+            return c;
         }
 
         static void KeyChoice()
