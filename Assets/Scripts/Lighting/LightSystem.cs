@@ -31,6 +31,7 @@ namespace Autonomia
         readonly Vector4[] pos = new Vector4[MaxLights];
         readonly Vector4[] col = new Vector4[MaxLights];
         readonly float[] dist = new float[MaxLights];
+        readonly System.Collections.Generic.List<(Vector3 at, float strength, float d)> glows = new System.Collections.Generic.List<(Vector3, float, float)>();
 
         public static float BurnSeconds(BlockType t) => t == BlockType.Lantern ? LanternSeconds : TorchSeconds;
 
@@ -151,6 +152,13 @@ namespace Autonomia
                     Add(ref n, centre, radius * Mathf.Lerp(0.6f, 1f, fade), (e.Type == BlockType.Lantern ? LanternColour : TorchColour) * (1.5f * flicker), d);
                 }
             }
+
+            // The glow of fires and ovens at work. Only with room to spare and four at most: a wall of furnaces must never put out a torch.
+            glows.Clear();
+            MachineMotion.Lights(eye, glows);
+            glows.Sort((a, b) => a.d.CompareTo(b.d));
+            for (int i = 0; i < glows.Count && i < 4 && n < MaxLights; i++)
+                Add(ref n, glows[i].at, 4.5f, new Color(1f, 0.50f, 0.20f) * (0.85f * glows[i].strength), glows[i].d);
 
             for (int i = n; i < MaxLights; i++) { pos[i] = Vector4.zero; col[i] = Vector4.zero; }
             Shader.SetGlobalVectorArray("_PtPos", pos);

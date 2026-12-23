@@ -595,6 +595,8 @@ namespace Autonomia
             yield return new WaitForSeconds(0.3f);
             MoveToMachine(inv, (ushort)ItemId.Coal, 1);
             var kiln = Machines.Instance.Get(Kiln);
+            yield return Until(() => MachineMotion.WarmthAt(Kiln) > 0.9f, 8f);
+            Check(kiln.Busy && MachineMotion.WarmthAt(Kiln) > 0.9f, "client sees the fire in the host's kiln");
             yield return Until(() => kiln.Slots[2].id == (ushort)ItemId.Charcoal, 40f);
             Check(kiln.Slots[2].id == (ushort)ItemId.Charcoal, "client sees the host's kiln make charcoal");
             ContainerOps.Run(new UiOp { Kind = UiOpKind.QuickMove, Area = SlotArea.Machine, Index = 2 });
@@ -602,6 +604,9 @@ namespace Autonomia
             Check(inv.CountOf((ushort)ItemId.Charcoal) > 0, "client took the charcoal out");
             gm.SetInventoryOpen(false);
             yield return new WaitForSeconds(0.5f);
+
+            yield return Until(() => MachineMotion.WarmthAt(Kiln) == 0f, 40f);
+            Check(!kiln.Busy && MachineMotion.WarmthAt(Kiln) == 0f, "client sees the kiln's fire go out when the logs are done");
 
             yield return ChargeTest(world, inv);
             yield return ClientFarm(world, inv);

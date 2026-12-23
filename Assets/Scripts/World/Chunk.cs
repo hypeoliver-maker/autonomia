@@ -59,6 +59,10 @@ namespace Autonomia
         }
 
         public GameObject Object;
+        /// <summary>The visible sides of its logs (from the last mesh), and their raised bark while the player is near (VoxelWorld.ShowBark).</summary>
+        internal ChunkMesher.LogFace[] Logs;
+        internal GameObject Bark;
+        internal bool BarkOld;
         public bool HasMesh;
 
         public Chunk(int x, int z)

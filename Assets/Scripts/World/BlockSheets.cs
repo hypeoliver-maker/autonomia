@@ -91,6 +91,11 @@ namespace Autonomia
             foreach (var e in List)
             {
                 if (!Find(all, e, out var under, out var over)) continue;
+                if (BlockAtlas.Terrain[e.tile].Span != 0)   // where the 3D lumps and bark go (BlockRelief.cs)
+                {
+                    if (over != null && e.over != "oilstone") BlockRelief.LearnOre(e.tile, over.Pixels, over.W);
+                    else if (e.tile == 20 || e.tile == 38) BlockRelief.LearnBark(e.tile, under.Pixels, under.W);
+                }
                 var px = new Color32[n * n];
                 Color32 P(int x, int y) => over == null ? under.At(x, y) : Over(under.At(x, y), over.At(x, y));
                 for (int y = 0; y < n; y++)

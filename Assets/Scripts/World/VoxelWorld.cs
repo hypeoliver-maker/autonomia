@@ -383,6 +383,10 @@ namespace Autonomia
         /// <summary>The seed's world generator, for code that needs to ask about terrain (heights, water).</summary>
         public WorldGenerator Generator => generator;
 
+        /// <summary>For the speed check (ShapeShot.cs): the built chunks, and one's mesh made anew without showing it.</summary>
+        internal IEnumerable<Chunk> Built { get { foreach (var c in chunks.Values) if (c.HasMesh && c.Object != null) yield return c; } }
+        internal Mesh MeshOf(Chunk c) => ChunkMesher.Build(c, this, viewLo, viewHi);
+
         /// <summary>Builds (or rebuilds) the mesh for one chunk right now.</summary>
         public Chunk EnsureMesh(int cx, int cz)
         {
@@ -405,7 +409,64 @@ namespace Autonomia
             var mr = c.Object.GetComponent<MeshRenderer>();
             mr.sharedMaterials = materials;
             c.HasMesh = true;
+            c.BarkOld = true;
+            if (c.Bark != null) RaiseBark(c);   // the player is right here: a felled log takes its bark along at once
             return c;
+        }
+
+        // ---- raised bark (ChunkMesherShapes.cs) --------------------------------------------------------------
+        // Only for the chunks round the player, one new chunk a frame: from further away nobody can see it, and a forest is full of logs.
+
+        const int BarkChunks = 1;
+        readonly List<Chunk> barked = new List<Chunk>();
+
+        void RaiseBark(Chunk c)
+        {
+            c.BarkOld = false;
+            var mesh = ChunkMesher.BuildBark(c.Logs);
+            if (c.Bark == null)
+            {
+                c.Bark = new GameObject("Bark");
+                c.Bark.transform.SetParent(c.Object.transform, false);
+                c.Bark.AddComponent<MeshFilter>();
+                var mr = c.Bark.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = materials[0];
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                barked.Add(c);
+            }
+            var mf = c.Bark.GetComponent<MeshFilter>();
+            if (mf.sharedMesh != null) Destroy(mf.sharedMesh);
+            mf.sharedMesh = mesh;
+        }
+
+        static void DropBark(Chunk c)
+        {
+            if (c.Bark == null) return;
+            var mesh = c.Bark.GetComponent<MeshFilter>().sharedMesh;
+            if (Application.isPlaying) { if (mesh != null) Destroy(mesh); Destroy(c.Bark); }
+            else { if (mesh != null) DestroyImmediate(mesh); DestroyImmediate(c.Bark); }
+            c.Bark = null;
+        }
+
+        void ShowBark(int pcx, int pcz)
+        {
+            bool wanted = GameSettings.FancyLook;   // the plain look is for slower computers
+            for (int i = barked.Count - 1; i >= 0; i--)
+            {
+                var c = barked[i];
+                if (c.Bark != null && wanted && Mathf.Max(Mathf.Abs(c.X - pcx), Mathf.Abs(c.Z - pcz)) <= BarkChunks) continue;
+                DropBark(c); c.BarkOld = true;
+                barked.RemoveAt(i);
+            }
+            if (!wanted) return;
+            for (int dz = -BarkChunks; dz <= BarkChunks; dz++)
+                for (int dx = -BarkChunks; dx <= BarkChunks; dx++)
+                {
+                    if (pcx + dx < 0 || pcz + dz < 0 || pcx + dx >= Side || pcz + dz >= Side) continue;
+                    if (!chunks.TryGetValue(Key(pcx + dx, pcz + dz), out var c) || !c.BarkOld || c.Object == null || c.Logs == null) continue;
+                    RaiseBark(c);
+                    return;
+                }
         }
 
         /// <summary>The menu scenes (Menu/MenuScenes.cs): where the next one plays. Its land is built and kept while the viewer is still elsewhere.</summary>
@@ -475,6 +536,7 @@ namespace Autonomia
             }
 
             BuildAhead(r);
+            ShowBark(pcx, pcz);
 
             // Occasionally drop chunks that are well outside the view.
             if (--unloadCountdown <= 0)
@@ -499,6 +561,7 @@ namespace Autonomia
         static void ReleaseObject(Chunk c)
         {
             if (c.Object == null) return;
+            DropBark(c);
             var mf = c.Object.GetComponent<MeshFilter>();
             if (mf != null && mf.sharedMesh != null)
             {

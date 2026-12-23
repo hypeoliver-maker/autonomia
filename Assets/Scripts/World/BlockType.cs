@@ -235,7 +235,9 @@ namespace Autonomia
         public const int MoonTileStart = AutoFarmTileStart + 9;
         /// <summary>Pipes update (Machines/PipeArt.cs): valve, sorting, gold, teleport pipe, teleport power cable.</summary>
         public const int PipeTileStart = MoonTileStart + 4, PipeTiles = 5;
-        public const int TileCount = PipeTileStart + PipeTiles;
+        /// <summary>The materials of the 3D parts of machines, torches and lanterns (World/ShapeArt.cs).</summary>
+        public const int ShapeTile = PipeTileStart + PipeTiles;
+        public const int TileCount = ShapeTile + 1;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
