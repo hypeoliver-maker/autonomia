@@ -204,6 +204,98 @@ namespace Autonomia
             Directory.CreateDirectory(Dir);
             if (Mode == "host") StartCoroutine(RunHost());
             else if (Mode == "client") StartCoroutine(RunClient());
+            else if (Mode == "savehost") StartCoroutine(SaveHost());
+            else if (Mode == "saveclient") StartCoroutine(SaveClient());
+        }
+
+        // -mptest savehost / saveclient: shut down with a guest still crafting, then reopen from disk.
+        IEnumerator SaveHost()
+        {
+            yield return null;
+            if (File.Exists(DoneFile)) File.Delete(DoneFile);
+            var info = SaveSystem.Create(WorldName + "-craft", 4242);
+            gm.OpenWorld(info);
+            gm.SetPaused(true); // "Open to friends" from the pause menu
+            for (int round = 0; round < 2; round++)
+            {
+                NetSession.Instance.Host(false);
+                yield return Until(() => NetServer.Instance?.Players.Any() == true, 45f);
+                var guest = NetServer.Instance?.Players.FirstOrDefault();
+                if (guest == null) { Fail("guest joined round " + round); break; }
+                if (round == 0)
+                {
+                    Check(gm.Paused && Time.timeScale == 1f, "opening a paused world keeps it running for guests");
+                    gm.SetPaused(false);
+                    guest.Inventory.Add(BlockType.Planks, 10);
+                    guest.Inventory.Add(BlockType.Log, 3);
+                    yield return Until(() => guest.Grid2[0].count == 10 && guest.Held.count == 3, 15f);
+                    // Simulate pickups filling the bag while the panel is open.
+                    for (int i = 0; i < Inventory.Size; i++) guest.Inventory.Slots[i] = ItemStack.Of(BlockType.Stone);
+                    gm.SaveNow(false);
+                    Check(!gm.SaveFailed && guest.Grid2[0].count == 10 && guest.Held.count == 3,
+                          "saving leaves the connected guest's grid and cursor alone");
+                    gm.ExitToTitle();
+                    yield return new WaitForSecondsRealtime(3f);
+                    info = SaveSystem.List().First(w => w.Folder == info.Folder);
+                    gm.OpenWorld(info);
+                }
+                else
+                {
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    Check(guest.Inventory.CountOf((ushort)BlockType.Stone) == Inventory.Size, "full bag intact");
+                    guest.Inventory.Slots[0] = guest.Inventory.Slots[1] = default;
+                    yield return Until(() => File.Exists(DoneFile), 20f);
+                    Check(File.Exists(DoneFile) && File.ReadAllText(DoneFile) == "all passed", "guest verified restored stacks");
+                }
+            }
+            gm.ExitToTitle();
+            SaveSystem.Delete(info);
+            Finish();
+        }
+
+        IEnumerator SaveClient()
+        {
+            yield return null;
+            Skills.StaminaUsed(60f); // spent before joining this world
+            for (int round = 0; round < 2; round++)
+            {
+                NetSession.Instance.Join("127.0.0.1");
+                yield return Until(() => gm.InGame || !NetSession.Instance.Busy, 30f);
+                if (!gm.InGame) { Fail("join round " + round); Done(); yield break; }
+                var me = gm.Local;
+                var bag = me.Inventory;
+                if (round == 0)
+                {
+                    yield return Until(() => bag.Slots[0].count == 10, 5f);
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    Check(me.Skills.Export()[(int)Skill.Stamina] == 0f, "no stamina XP from a previous world");
+                    Skills.StaminaUsed(20f);
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    gm.SetInventoryOpen(true);
+                    void Click(SlotArea area, int index, int button = 0) =>
+                        ContainerOps.Run(new UiOp { Kind = UiOpKind.SlotClick, Area = area, Index = index, Button = button });
+                    Click(SlotArea.Bag, 0, 1);
+                    ContainerOps.Run(new UiOp { Kind = UiOpKind.Gather });
+                    yield return Until(() => !NetClient.Instance.Pending, 5f);
+                    Check(me.Held.count == 10 && bag.Slots[0].IsEmpty, "gather includes the first hotbar slot");
+                    if (!bag.Slots[0].IsEmpty) { Click(SlotArea.Bag, 0); Click(SlotArea.Bag, 0); }
+                    Click(SlotArea.Grid2, 0);
+                    Click(SlotArea.Bag, 1);
+                    yield return Until(() => !gm.InGame, 25f);
+                    if (gm.InGame) { Fail("host ended the session"); Done(); yield break; }
+                    yield return new WaitForSecondsRealtime(5f);
+                }
+                else
+                {
+                    yield return Until(() => bag.CountOf((ushort)BlockType.Log) == 3, 6f);
+                    Check(bag.CountOf((ushort)BlockType.Planks) == 10 && bag.CountOf((ushort)BlockType.Log) == 3 &&
+                          bag.CountOf((ushort)BlockType.Stone) == Inventory.Size - 2 && me.Held.IsEmpty && me.Grid2[0].IsEmpty,
+                          "cursor and grid returned exactly once when space became available after restart");
+                    Check(Mathf.Approximately(me.Skills.Export()[(int)Skill.Stamina], 20f * SkillSettings.PerStamina),
+                          "only stamina spent in this world counted, once across rejoin");
+                }
+            }
+            Done();
         }
 
         void Locate()
@@ -1246,7 +1338,10 @@ namespace Autonomia
 
         void Done()
         {
-            File.WriteAllText(DoneFile, failed.Count == 0 ? "all passed" : "failed: " + string.Join(", ", failed));
+            // The host polls for this file every frame. Publish only after closing the writer.
+            string tmp = DoneFile + ".tmp";
+            File.WriteAllText(tmp, failed.Count == 0 ? "all passed" : "failed: " + string.Join(", ", failed));
+            File.Move(tmp, DoneFile);
             if (gm.InGame) gm.ExitToTitle();
             Finish();
         }

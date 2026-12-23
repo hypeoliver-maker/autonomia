@@ -18,6 +18,8 @@ namespace Autonomia
 
         public readonly Inventory Inventory = new Inventory();
         public ItemStack Held;            // the stack on the mouse cursor while a panel is open
+        // Host only. A guest may reconnect with no room for their saved cursor and grid items.
+        internal readonly System.Collections.Generic.List<ItemStack> PendingReturns = new System.Collections.Generic.List<ItemStack>();
         public readonly ItemStack[] Grid2 = new ItemStack[4];   // inventory crafting grid
         public readonly ItemStack[] Grid3 = new ItemStack[9];   // crafting table grid
         public readonly ItemStack[] Grid4 = new ItemStack[16];  // 4x4 crafting table grid (industrial tier 2)
@@ -121,6 +123,7 @@ namespace Autonomia
         public int health, hunger, selected;
         public bool dev;
         public ItemStack[] items;
+        public ItemStack[] pendingReturns; // guest's unreturned cursor and grid stacks (older saves: null)
         public ItemStack[] equip;   // worn gear (older saves: null)
         public float[] skills;      // experience per Skill (older saves: null)
         public Meal[] meals;        // eaten food and seconds left (older saves: null)
