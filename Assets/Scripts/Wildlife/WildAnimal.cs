@@ -395,6 +395,12 @@ namespace Autonomia
                 }
                 else { pace = 0f; steerLeft = 0f; }
             }
+            // Drawing back for the blow it eases away a little, so that you see the paw or the crouch and not just a nose. Still well in reach.
+            if (Attack > 0f && Attack < CombatSettings.Contact && distance < Blow.Reach - .3f)
+            {
+                var back = p - transform.forward * (Mathf.Min(Blow.Reach - .3f - distance, 1.3f * dt));
+                if (!Crowded(p, back) && Step(world, back, -transform.forward, ground, out int under)) { p = back; ground = under; }
+            }
             Progress(p, way != Vector3.zero && Attack <= 0f, travelled, top, dt);
 
             // The ground can change under it (somebody digs or builds).

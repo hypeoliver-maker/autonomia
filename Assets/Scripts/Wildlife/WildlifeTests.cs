@@ -170,7 +170,7 @@ namespace Autonomia
             var attacker = WildAnimal.Spawn(pack, Me + Vector3.forward);
             attacker.transform.rotation = Quaternion.LookRotation(Vector3.back);
             pack.Think(world, WorldPlayers.All(), Time.time);
-            for (int i = 0; i < 24; i++) attacker.Tick(world, 1f / 60f);
+            for (int i = 0; i < Mathf.CeilToInt(CombatSettings.Wolf.Windup * 60f) + 6; i++) attacker.Tick(world, 1f / 60f);
             Check(gm.Player.Health.Current == PlayerHealth.Max - CombatSettings.Wolf.Damage, $"one wolf bite costs {CombatSettings.Wolf.Damage} half-hearts ({gm.Player.Health.Current} left, last hurt {Time.time - gm.Player.Health.LastHurtTime:0.0} s ago)");
             Remove(pack);
             yield return new WaitForSeconds(1f);
