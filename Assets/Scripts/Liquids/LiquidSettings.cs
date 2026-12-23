@@ -47,7 +47,7 @@ namespace Autonomia
         public static readonly LiquidKind Lava = new LiquidKind
         {
             Block = BlockType.Lava, TickDelay = 30, Spread = 4, InfiniteSources = false,
-            Flammable = false, PlayerSpeed = 0.3f, PlayerDamagePerSecond = 2f,
+            Flammable = false, PlayerSpeed = 0.3f, PlayerDamagePerSecond = 6f,   // ten hearts without armor last three seconds (Oliver, 23 Dec 2026)
         };
 
         public static LiquidKind For(BlockType b) =>

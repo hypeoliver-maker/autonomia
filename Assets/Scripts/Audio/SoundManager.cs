@@ -311,7 +311,7 @@ namespace Autonomia
         {
             if (goblin == null || Time.time < nextTaunt || taunt.isPlaying || GameSettings.Volume(SoundGroup.Creatures) <= 0f) return;
             if (voiceChance.NextDouble() > .56) return;
-            var id = goblin.Kind == GoblinKind.Crossbowman ? SfxId.CrossbowSnicker :
+            var id = goblin.Archer ? SfxId.CrossbowSnicker :
                 goblin.Kind == GoblinKind.Warrior ? SfxId.WarriorLaugh : SfxId.GoblinGrowl;
             speaker = goblin;
             nextTaunt = Time.time + 8f;
@@ -550,7 +550,7 @@ namespace Autonomia
             switch (t)   // newer blocks that used to sound like stone
             {
                 case BlockType.DeadTrunk: case BlockType.FallenLogX: case BlockType.FallenLogZ: return SfxMat.Wood;
-                case BlockType.Reeds: case BlockType.Wildflowers: case BlockType.Cactus: return SfxMat.Leaves;
+                case BlockType.Reeds: case BlockType.Wildflowers: case BlockType.Cactus: case BlockType.CaveMushroom: return SfxMat.Leaves;
                 case BlockType.Ice: return SfxMat.Glass;
                 case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: case BlockType.IndustrialBatteryBox: case BlockType.Macerator:
                 case BlockType.IngotSmasher: case BlockType.IndustrialSolarPanel: case BlockType.Beacon: case BlockType.BeaconLit: case BlockType.GroundPump:
@@ -657,7 +657,14 @@ namespace Autonomia
             }
         }
         public static void Dash() => M?.PlayId(SfxId.Whoosh, 0.7f);
-        /// <summary>A heavy weapon coming down.</summary>
+        /// <summary>A blow that hit a raised sword: a short dull clang.</summary>
+        public static void SwordBlock() => M?.PlayId(SfxId.Forge, 0.5f, 1.2f);
+        /// <summary>A blow that a step dodge made miss.</summary>
+        public static void Dodged() => M?.PlayId(SfxId.Forge, 0.35f, 1.9f);
+        public static void Sizzle() => M?.PlayClip(HitSound.Sizzle(), 0.55f, SoundGroup.Player);
+        /// <summary>A goblin draws back for a blow: a short grunt, deep for an elite.</summary>
+        public static void GoblinWindup(Vector3 at, bool elite) => M?.PlayIdAt(SfxId.GoblinGrowl, at, 0.55f, elite ? 0.8f : 1.3f);
+        /// <summary>A weapon coming down.</summary>
         public static void Swish(Vector3 at) => M?.PlayIdAt(SfxId.Whoosh, at, 0.8f);
         public static void Craft() => M?.PlayId(SfxId.Craft, 0.6f);
         /// <summary>A craft came out double (Engineer).</summary>

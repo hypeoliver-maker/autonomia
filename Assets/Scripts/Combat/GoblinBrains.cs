@@ -8,7 +8,7 @@ namespace Autonomia
 // (wind-up, damage, reach) is in CombatSettings.cs.
     //
     // - Spearman (GoblinKind.Warrior): chases and thrusts, quickly, again and again. At low health it backs off and throws rocks.
-    // - Bowman (GoblinKind.Crossbowman): keeps 8-12 blocks away, strafes, backs off when you come close, shoots bolts.
+    // - Bowman (GoblinKind.Bowman, and GoblinKind.Crossbowman, who only hits harder): keeps 8-12 blocks away, strafes, backs off when you come close, shoots bolts.
     // - TNT goblin (GoblinKind.Bomber): stops, gets ready, then charges and lights its fuse next to you.
     // - Elite (GoblinKind.Elite): closes in, circles you (clockwise or anticlockwise), then comes in from a new angle, lifts its sword
 //   over its head and brings it down: slow, but it hurts.
@@ -65,7 +65,7 @@ namespace Autonomia
             switch (kind)
             {
                 case GoblinKind.Warrior: return new SpearmanBrain(SpearmanBrain.Defaults);
-                case GoblinKind.Crossbowman: return new BowmanBrain(BowmanBrain.Defaults);
+                case GoblinKind.Crossbowman: case GoblinKind.Bowman: return new BowmanBrain(BowmanBrain.Defaults);
                 case GoblinKind.Bomber: return new TntBrain(TntBrain.Defaults);
                 case GoblinKind.Wizard: return new WizardBrain(WizardBrain.Defaults);
                 default: return new EliteBrain(EliteBrain.Defaults);
@@ -78,7 +78,7 @@ namespace Autonomia
             switch (kind)
             {
                 case GoblinKind.Warrior: return SpearmanBrain.Defaults.Body;
-                case GoblinKind.Crossbowman: return BowmanBrain.Defaults.Body;
+                case GoblinKind.Crossbowman: case GoblinKind.Bowman: return BowmanBrain.Defaults.Body;
                 case GoblinKind.Bomber: return TntBrain.Defaults.Body;
                 case GoblinKind.Wizard: return WizardBrain.Defaults.Body;
                 default: return EliteBrain.Defaults.Body;
@@ -229,7 +229,7 @@ namespace Autonomia
                 i.Wish = strafe * set.StrafeSpeed + s.Dir * Mathf.Clamp((s.Dist - mid) * 0.15f, -0.3f, 0.3f);
             }
             i.Careful = s.Dist <= set.Far;
-            if (s.Sees && s.Dist >= set.ShootMin && s.Dist <= set.ShootMax) g.Shoot(s, CombatSettings.Crossbow);
+            if (s.Sees && s.Dist >= set.ShootMin && s.Dist <= set.ShootMax) g.Shoot(s, CombatSettings.Of(g.Kind));
             if (g.Striking) i.Wish *= set.AimPace;
         }
 

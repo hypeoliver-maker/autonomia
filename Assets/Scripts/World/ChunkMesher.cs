@@ -676,6 +676,7 @@ namespace Autonomia
                             continue;
                         }
                         if (Crops.IsCrop(type)) { AddCrop(type, x, y, z, tileW, pad); continue; }          // beetroot to wheat (Farming/ChunkMesherCrops.cs)
+                        if (type == BlockType.CaveMushroom) { AddMushrooms(x, y, z, c.X * S + x, c.Z * S + z, tileW, pad); continue; }   // World/MushroomPatches.cs
                         if (type == BlockType.TilledSoil) AddFurrows(c, world, x, y, z, tileW, pad);       // its ridges, on top of the normal cube
                         if (BlockInfo.IsPlant(type)) { AddPlant(type, x, y, z, tileW, pad); continue; }   // tall grass, flowers (ChunkMesherPlants.cs)
                         if (BlockInfo.IsSmallBox(type)) { AddBox(type, x, y, z, 0.32f, 0.3f, 0.32f, 0.68f, 0.72f, 0.68f, tileW, pad); continue; }

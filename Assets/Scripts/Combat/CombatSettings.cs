@@ -16,7 +16,7 @@ namespace Autonomia
     }
 
     /// <summary>
-    /// Every number of the combat update (22 Dec 2026) in one place: stamina, the dash, what each weapon costs to swing
+    /// Every number of the combat update (22 Dec 2026) in one place: stamina, the step dodge, what each weapon costs to swing
     /// and how each enemy attacks. The stamina rules are Valheim's: it fills faster the emptier it is, and only after a
     /// moment without using any. Walking, jumping and digging are free. The stamina skill makes everything here cheaper (Skills/).
     /// The game check "-combattest" fights every enemy in every gear and prints who wins (Combat/CombatTests.cs).
@@ -28,17 +28,24 @@ namespace Autonomia
         public static float BaseStamina = 50f;
         /// <summary>Points a second with a full bar, and how many more with an empty one: 6 + 6 x the empty share.</summary>
         public static float Regen = 6f, RegenWhenEmpty = 6f;
-        /// <summary>Nothing comes back for this long after an attack or a dash.</summary>
+        /// <summary>Nothing comes back for this long after an attack or a dodge.</summary>
         public static float RegenDelay = 1f;
         /// <summary>Points a second while sprinting. Out of breath you walk, and can sprint again once this much is back.</summary>
         public static float SprintStamina = 3f, SprintAgain = 10f;
 
-        // ---- the dash: crouch + jump ---------------------------------------------------------------------------------
-        public static float DashDistance = 1f, DashTime = 0.15f;
-        public static float DashStamina = 10f;
-        /// <summary>Nothing can hit you for this long from the start of a dash.</summary>
-        public static float DashSafe = 0.3f;
-        public static float DashEvery = 0.5f;
+        // ---- a sword held up: right mouse button (Oliver, 23 Dec 2026) ------------------------------------------------
+        /// <summary>Only a sword can block. A block takes this share off every enemy hit, and you walk slower behind it.</summary>
+        public static bool CanBlock(ushort held) => held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword;
+        public static float BlockTakes = 0.25f, BlockPace = 0.6f;
+
+        // ---- the step dodge: block + a direction + jump --------------------------------------------------------------
+        // A little hop of nearly two blocks. Whatever was already swinging at you when you stepped misses, always; and nothing at all
+        // can hit you for a moment. It takes a lot of stamina.
+        public static float DashDistance = 1.75f, DashTime = 0.22f, DashHop = 2.6f;
+        public static float DashStamina = 20f;
+        /// <summary>Nothing can hit you for this long from the start of a dodge.</summary>
+        public static float DashSafe = 0.35f;
+        public static float DashEvery = 0.6f;
 
         // ---- your attacks --------------------------------------------------------------------------------------------
         /// <summary>Stamina of one hit with this in hand. Heavy things cost more.</summary>
@@ -58,34 +65,37 @@ namespace Autonomia
         }
 
         // ---- the enemies ---------------------------------------------------------------------------------------------
-        /// <summary>Spear goblin: quick thrusts, one after another. Each hurts little.</summary>
-        public static readonly EnemyStrike Spear = new EnemyStrike { Windup = 0.35f, Every = 0.8f, Start = 2.4f, Reach = 2.75f, Damage = 6, Push = 4f };
+        // Slow, big blows you can see coming (Oliver, 23 Dec 2026). Each hurts as much more as it comes less often, so a fight costs
+        // you what it did before: damage / Every is the same. No blow kills a healthy player without armor at once.
+        /// <summary>Spear goblin: draws the spear far back, then one long thrust.</summary>
+        public static readonly EnemyStrike Spear = new EnemyStrike { Windup = 0.75f, Every = 1.6f, Start = 2.4f, Reach = 2.75f, Damage = 12, Push = 5f };
         /// <summary>Hit in the middle of a thrust, it is thrown back only this share.</summary>
         public static float SpearFooting = 0.2f;
         /// <summary>Elite goblin: lifts its sword over its head, waits, and brings it down.</summary>
-        public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 0.8f, Every = 1.7f, Start = 2f, Reach = 2.5f, Damage = 14, Push = 8f };
+        public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 1.05f, Every = 2.2f, Start = 2f, Reach = 2.5f, Damage = 18, Push = 8f };
         /// <summary>Share of its speed it keeps coming at you with during the wind-up (and Run, for a spider).</summary>
-        public static float SpearPace = 1.25f, SpiderPace = 0.72f;
-        /// <summary>Bow goblin: lifts and aims, then lets go. Every = its reload.</summary>
-        public static readonly EnemyStrike Crossbow = new EnemyStrike { Windup = 0.5f, Every = 2f, Start = 22f, Reach = 22f, Damage = 6, Push = 3f };
+        public static float SpearPace = 0.8f, SpiderPace = 0.6f;
+        /// <summary>Bow and crossbow goblins: lift and aim, then let go. Every = the reload. The bow is the common one, the crossbow is rare and hurts twice as much.</summary>
+        public static readonly EnemyStrike Bow = new EnemyStrike { Windup = 0.5f, Every = 2f, Start = 22f, Reach = 22f, Damage = 4, Push = 2f };
+        public static readonly EnemyStrike Crossbow = new EnemyStrike { Windup = 0.5f, Every = 2f, Start = 22f, Reach = 22f, Damage = 8, Push = 3f };
         /// <summary>A wounded spear goblin's rock (its wind-up is in SpearmanBrain).</summary>
         public static int RockDamage = 3;
         /// <summary>Spider: hisses, head up and forelegs back, then bites. One bite of a leap, and a web, hurt less.</summary>
-        public static readonly EnemyStrike Spider = new EnemyStrike { Windup = 0.6f, Every = 1.1f, Start = 1.65f, Reach = 1.9f, Damage = 12, Push = 2f };
+        public static readonly EnemyStrike Spider = new EnemyStrike { Windup = 0.85f, Every = 1.5f, Start = 1.65f, Reach = 1.9f, Damage = 16, Push = 3f };
         public static int SpiderLeapDamage = 6, WebDamage = 2;
         /// <summary>The small hunting spider bites and leaps like the big one, for less.</summary>
-        public static int ScoutDamage = 7, ScoutLeapDamage = 3;
+        public static int ScoutDamage = 9, ScoutLeapDamage = 3;
         /// <summary>A nest takes turns: how many come in at once, and the time between two bites of all of them.</summary>
         public static int NestBiters = 1;
-        public static float NestBiteGap = 3f;
-        /// <summary>Wolf: a snap, over before you know it.</summary>
-        public static readonly EnemyStrike Wolf = new EnemyStrike { Windup = 0.26f, Every = 1.15f, Start = 1.52f, Reach = 1.9f, Damage = 7, Push = 3f };
+        public static float NestBiteGap = 4f;
+        /// <summary>Wolf: crouches back with its teeth bare, then snaps.</summary>
+        public static readonly EnemyStrike Wolf = new EnemyStrike { Windup = 0.6f, Every = 1.8f, Start = 1.52f, Reach = 1.9f, Damage = 11, Push = 4f };
         /// <summary>Bear: lifts one paw, holds it, and swipes.</summary>
-        public static readonly EnemyStrike Bear = new EnemyStrike { Windup = 0.85f, Every = 1.7f, Start = 2.05f, Reach = 2.4f, Damage = 18, Push = 8f };
+        public static readonly EnemyStrike Bear = new EnemyStrike { Windup = 1.05f, Every = 1.8f, Start = 2.05f, Reach = 2.4f, Damage = 19, Push = 8f };
         /// <summary>The moon's aliens meet you in the best armor there is: their weapons do this many times a goblin's damage.</summary>
         public static int AlienDamage = 2;
 
-        public static EnemyStrike Of(GoblinKind kind) => kind == GoblinKind.Elite ? Elite : kind == GoblinKind.Crossbowman ? Crossbow : Spear;
+        public static EnemyStrike Of(GoblinKind kind) => kind == GoblinKind.Elite ? Elite : kind == GoblinKind.Crossbowman ? Crossbow : kind == GoblinKind.Bowman ? Bow : Spear;
 
         // ---- how much they take (half-hearts; your weapons: Combat.WeaponDamage) -------------------------------------
         public static int SpearHealth = 42, BowHealth = 18, BomberHealth = 14, WizardHealth = 14, EliteHealth = 90;

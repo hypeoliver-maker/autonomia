@@ -28,6 +28,7 @@ namespace Autonomia
             SlashDown = new ToolView.Pose(new Vector3(-0.02f, -0.30f, 0.54f), new Vector3(-0.80f, 0.12f, 0.58f), new Vector3(-0.38f, -0.80f, 0.35f)),
             BackUp = new ToolView.Pose(new Vector3(0.02f, -0.20f, 0.46f), new Vector3(-0.78f, 0.55f, 0.28f), new Vector3(0.45f, 0.30f, 0.80f)),
             BackDown = new ToolView.Pose(new Vector3(0.36f, -0.26f, 0.54f), new Vector3(0.66f, 0.30f, 0.68f), new Vector3(0.66f, -0.55f, 0.30f)),
+            SwordGuard = new ToolView.Pose(new Vector3(0.17f, -0.25f, 0.46f), new Vector3(-0.66f, 0.74f, 0.10f), new Vector3(-0.15f, -0.25f, 0.95f)),
             KnifeRest = new ToolView.Pose(new Vector3(0.28f, -0.25f, 0.46f), new Vector3(-0.34f, 0.88f, 0.34f), new Vector3(-0.88f, -0.30f, 0.30f)),
             KnifeBack = new ToolView.Pose(new Vector3(0.33f, -0.24f, 0.34f), new Vector3(-0.28f, 0.42f, 0.86f), new Vector3(-0.55f, -0.70f, 0.30f)),
             KnifeOut = new ToolView.Pose(new Vector3(0.11f, -0.17f, 0.66f), new Vector3(-0.20f, 0.16f, 0.97f), new Vector3(-0.60f, -0.78f, 0.00f)),
@@ -41,6 +42,7 @@ namespace Autonomia
 
         float blow = -1f;       // seconds into the blow, -1 = none
         bool backhand;
+        float guard;            // 1 = the sword is up across the view (blocking)
         int handsVersion = -1;
         float equip, bobPhase, speed, lastSwing, dip, dipVel, lastVy;
         Vector2 sway, swayVel;
@@ -193,11 +195,15 @@ namespace Autonomia
             if (blow >= 0f) { blow += dt; if (blow >= length) blow = -1f; }
             if (start && (blow < 0f || blow > length * 0.6f) || digging && blow < 0f)
             {
+                // A swing at nothing makes its sound too; a hit has already made its own (BlockInteraction).
+                if (move != Move.Push && !digging && swing <= 0f) HitSound.Swing(held, 0.5f);
                 backhand = move == Move.Slash && !backhand;
                 blow = 0f;
             }
 
             PoseOf(held, blow < 0f ? -1f : blow / length, !backhand, out var pos, out var rot);
+            guard = Mathf.MoveTowards(guard, player.Blocking && blow < 0f ? 1f : 0f, dt * 9f);
+            if (guard > 0f) { pos = Vector3.Lerp(pos, SwordGuard.Hand, Ease(guard)); rot = Quaternion.Slerp(rot, SwordGuard.Rot, Ease(guard)); }
             float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * (blow < 0f ? 1f : 0.4f) * GameSettings.HandSway;
             bobPhase += speed * 1.45f * dt;
             var bob = new Vector3(Mathf.Sin(bobPhase * 0.5f) * 0.013f * walk, -Mathf.Abs(Mathf.Sin(bobPhase)) * 0.017f * walk, 0f);

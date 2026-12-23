@@ -204,6 +204,7 @@ namespace Autonomia
                 // A bush that is broken is gone for good: only the berries it had are left.
                 case BlockType.BerryBush: drops.Add(ItemStack.Of(ItemId.Berries, 2)); return;
                 case BlockType.BerryBushPicked: return;
+                case BlockType.CaveMushroom: drops.Add(ItemStack.Of(ItemId.CaveMushroom)); return;
                 case BlockType.WoodDoor: case BlockType.WoodDoorTop:
                 case BlockType.WoodDoorOpen: case BlockType.WoodDoorOpenTop: drops.Add(ItemStack.Of(BlockType.WoodDoor)); return;
                 case BlockType.WoodGateOpen: drops.Add(ItemStack.Of(BlockType.WoodGate)); return;

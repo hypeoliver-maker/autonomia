@@ -57,7 +57,7 @@ namespace Autonomia
             var seen = new HashSet<ushort>();
             foreach (BlockType b in Enum.GetValues(typeof(BlockType)))
             {
-                if (b == BlockType.Air || HomeBlocks.IsHome(b) || BlockInfo.IsWoodPiece(b) || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
+                if (b == BlockType.Air || HomeBlocks.IsHome(b) || BlockInfo.IsWoodPiece(b) || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b) || b == BlockType.CaveMushroom) continue;   // crops: the item and its seeds are listed
                 if (seen.Add((ushort)b)) all.Add((ushort)b);
             }
             foreach (var piece in HomeBlocks.All) if (seen.Add(piece.Item)) { all.Add(piece.Item); pieces.Add(piece.Item); }   // building pieces and furniture

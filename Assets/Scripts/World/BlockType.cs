@@ -199,6 +199,7 @@ namespace Autonomia
         HomeShape = 196,         // solid, but not a whole block: stairs, roofs, windows, tables...
         HomeDecor = 197,         // you walk through it: ladders, shelves, pictures, open doors...
         PineLog = 198,           // the trunk of a pine
+        CaveMushroom = 199,      // a clump of mushrooms on a cave floor (World/MushroomPatches.cs)
     }
 
     public static class BlockInfo
@@ -374,6 +375,7 @@ namespace Autonomia
                 case BlockType.TallGrass: return 0;          // grass top
                 case BlockType.Flower: case BlockType.Wildflowers: return BiomeTileStart + 6;
                 case BlockType.Reeds: return 0;
+                case BlockType.CaveMushroom: return CropTileStart + (int)CropKind.Onion;   // a golden skin and a cream stem (Farming/FarmArt.cs)
                 case BlockType.MossyRock: return face == 1 ? 18 : ForestTile + (face == 0 ? 1 : 2);
                 case BlockType.DeadTrunk: return ForestTile + (face < 2 ? 5 : 3);
                 case BlockType.FallenLogX: return ForestTile + (face == 3 ? 5 : 4);
@@ -446,7 +448,7 @@ namespace Autonomia
 
         /// <summary>Tall grass, flowers and crops: drawn as blades and a stem (ChunkMesherPlants.cs, Farming/ChunkMesherCrops.cs), walked through, broken at a touch.</summary>
         public static bool IsPlant(BlockType type) => type == BlockType.TallGrass || type == BlockType.Flower ||
-            type == BlockType.Reeds || type == BlockType.Wildflowers || Crops.IsCrop(type);
+            type == BlockType.Reeds || type == BlockType.Wildflowers || type == BlockType.CaveMushroom || Crops.IsCrop(type);
 
         /// <summary>A berry bush, ripe or picked clean.</summary>
         public static bool IsBerryBush(BlockType type) => type == BlockType.BerryBush || type == BlockType.BerryBushPicked;

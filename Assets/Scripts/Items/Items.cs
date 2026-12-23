@@ -148,6 +148,7 @@ namespace Autonomia
         Motor = 403, Chainsaw = 404,
         // Cooking (the combat update, 22 Dec 2026): what each does is in Items/Meals.cs
         Dough = 405, Bread = 406, GardenSalad = 407, ChickenSoup = 408, HeartyStew = 409, FishAndGreens = 410, HunterSandwich = 411,
+        CaveMushroom = 412, RoastedMushroom = 413,   // from the caves of tier 1 and 2 (World/MushroomPatches.cs); roasted in any furnace
         // Hearth and Home (22 Dec 2026). Every building piece has the item id 500 + its number in Home/HomeBlocks.cs (500-1523).
         IronSaw = 480, SapphireSaw = 481, RubySaw = 482,
         // Gears beyond iron, and the windmill's part (Oliver, 22 Dec 2026). Ids from 440: 405-439 are left to other branches.
@@ -224,6 +225,8 @@ namespace Autonomia
                 case ItemId.HeartyStew: return "Hearty stew";
                 case ItemId.FishAndGreens: return "Fish and greens";
                 case ItemId.HunterSandwich: return "Hunter's sandwich";
+                case ItemId.CaveMushroom: return "Cave mushroom";
+                case ItemId.RoastedMushroom: return "Roasted mushroom";
                 case ItemId.Chainsaw: return "Chainsaw";
                 case ItemId.TinWire: return "Tin wire";
                 case ItemId.TinWireCoil: return "Tin wire coil";
@@ -317,6 +320,7 @@ namespace Autonomia
                 case BlockType.SaplingPine: return "Pine sapling";
                 case BlockType.SaplingRubber: return "Rubber sapling";
                 case BlockType.BerryBushPicked: return "Berry bush (picked)";
+                case BlockType.CaveMushroom: return "Cave mushrooms";
                 case BlockType.LooseStick: return "Stick";
                 case BlockType.WoodDoor: case BlockType.WoodDoorTop: case BlockType.WoodDoorOpen: case BlockType.WoodDoorOpenTop: return "Wooden door";
                 case BlockType.WoodFence: return "Wooden fence";
@@ -416,6 +420,8 @@ namespace Autonomia
                 case ItemId.HeartyStew: return new Color(0.52f, 0.26f, 0.12f);
                 case ItemId.FishAndGreens: return new Color(0.90f, 0.58f, 0.32f);
                 case ItemId.HunterSandwich: return new Color(0.70f, 0.42f, 0.18f);
+                case ItemId.CaveMushroom: return new Color(0.80f, 0.56f, 0.28f);
+                case ItemId.RoastedMushroom: return new Color(0.50f, 0.28f, 0.12f);
                 case ItemId.Cheeseburger: return new Color(0.95f, 0.75f, 0.20f);
                 case ItemId.QuantumDrill: return new Color(0.70f, 0.30f, 0.95f);
                 case ItemId.TinWire: return new Color(0.70f, 0.72f, 0.76f);
@@ -544,6 +550,7 @@ namespace Autonomia
                 case BlockType.SaplingRubber: return new Color(0.62f, 0.66f, 0.34f);
                 case BlockType.BerryBush: return new Color(0.30f, 0.45f, 0.20f);
                 case BlockType.BerryBushPicked: return new Color(0.24f, 0.38f, 0.18f);
+                case BlockType.CaveMushroom: return new Color(0.80f, 0.56f, 0.28f);
                 case BlockType.LooseStick: return new Color(0.55f, 0.40f, 0.22f);
                 case BlockType.Beacon: case BlockType.BeaconLit: return new Color(0.85f, 0.18f, 0.20f);
                 case BlockType.GroundPump: return new Color(0.40f, 0.46f, 0.48f);

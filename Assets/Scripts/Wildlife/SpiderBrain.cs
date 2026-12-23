@@ -333,7 +333,7 @@ namespace Autonomia
                 }
                 else if ((NearestOn(who.Feet, chest) - chest).magnitude < CombatSettings.Spider.Reach)
                 {
-                    WorldPlayers.Hit(who, me.BiteDamage, Body.Point, CombatSettings.Spider.Push);
+                    WorldPlayers.Hit(who, me.BiteDamage, Body.Point, CombatSettings.Spider.Push, 0f, CombatSettings.Spider.Windup);
                     coolOff = now + Random.Range(.3f, .8f);
                 }
                 return;
@@ -360,6 +360,7 @@ namespace Autonomia
             }
             Body.Launch(v);
             pounce = true;
+            leaptAt = now;
             leapAt = now + Random.Range(2.2f, 4.5f);
             route.Clear();
             nextPath = 0f;
@@ -367,6 +368,7 @@ namespace Autonomia
             return true;
         }
 
+        float leaptAt;
         Vector3 TargetFlat => nest.TargetSpeed;
 
         void Pouncing()
@@ -377,7 +379,7 @@ namespace Autonomia
                 var gap = NearestOn(who.Feet, Body.Point) - Body.Point;
                 if (gap.magnitude > .85f) return;
                 pounce = false;
-                if (nest.TakeBite(now)) WorldPlayers.Hit(who, me.LeapDamage, Body.Point, 3f);
+                if (nest.TakeBite(now)) WorldPlayers.Hit(who, me.LeapDamage, Body.Point, 3f, 0f, now - leaptAt);
                 // Lands beside him, not inside him.
                 var off = -gap;
                 off.y = 0f;

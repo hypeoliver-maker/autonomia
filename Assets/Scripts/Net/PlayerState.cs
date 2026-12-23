@@ -48,6 +48,8 @@ namespace Autonomia
         public Vector3 Position;
         public float Yaw, Pitch;
         public bool Crouching, DevMode, Sprinting;
+        /// <summary>Their sword is up (right mouse button held).</summary>
+        public bool Blocking;
         /// <summary>The arm is hitting, digging or using something: the others see it swing.</summary>
         public bool Swinging;
         /// <summary>The jetpack or hoverpack is thrusting (the local controller, or a friend's pose). Items/Packs.cs burns fuel and power for it.</summary>
