@@ -87,6 +87,22 @@ namespace Autonomia
             new Entry(ItemId.ElectronicCircuit, 1, 1, 2),
         };
 
+        /// <summary>The treasure room of a tier 2 maze (GoblinMaze.cs): the best loot under the ground.</summary>
+        public static readonly Entry[] DeepTreasure =
+        {
+            new Entry(ItemId.Ruby,              2, 4, 5),
+            new Entry(ItemId.Sapphire,          1, 3, 4),
+            new Entry(ItemId.GoldIngot,         4, 9, 6),
+            new Entry(ItemId.GoldPlate,         2, 4, 4),
+            new Entry(ItemId.NickelIngot,       4, 9, 5),
+            new Entry(ItemId.RefinedIronIngot,  4, 8, 5),
+            new Entry(ItemId.IndustrialCircuit, 1, 3, 4),
+            new Entry(ItemId.AdvancedCircuit,   1, 3, 4),
+            new Entry(ItemId.Cobaltine,         2, 4, 3),
+            new Entry(ItemId.RubySword,         1, 1, 1),
+            new Entry(ItemId.RelicOfWar,        1, 1, 1),
+        };
+
         /// <summary>Rolls one crate: the 'must' stacks first, then picks from the table up to 'stacks'.</summary>
         public static ItemStack[] Roll(System.Random rng, Entry[] table, int stacks, params ItemStack[] must)
         {

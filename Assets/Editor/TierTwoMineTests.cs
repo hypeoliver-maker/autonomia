@@ -86,10 +86,11 @@ namespace Autonomia.EditorTools
             Check(world.Sites.Encounter(entrance), "entrance encounter");
             var spawned = UnityEngine.Object.FindObjectsByType<Goblin>(FindObjectsSortMode.None);
             Debug.Log($"Mine entrance spawned {spawned.Length} guards");
-            Check(spawned.Length >= 4, "guarded entrance");
+            // A maze behind a walkway near by has guards of its own, with other ids.
+            Check(Array.FindAll(spawned, g => g.GuardId >= 0x30000000).Length >= 4, "guarded entrance");
             foreach (var goblin in spawned)
             {
-                Check(goblin.GuardId >= 0x30000000, "mine guard ID");
+                Check(goblin.SiteGuard && (goblin.GuardId >= 0x30000000 || goblin.GuardId >= 0x10000000 + DungeonSites.MazeKeys * 16), "mine guard ID");
                 UnityEngine.Object.DestroyImmediate(goblin.gameObject);
             }
             Debug.Log("TIER TWO MINE PASSED");

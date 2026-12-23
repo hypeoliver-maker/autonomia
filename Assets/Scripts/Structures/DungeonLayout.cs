@@ -1,41 +1,66 @@
 using System;
+using System.Collections.Generic;
+using UnityEngine;
 
 namespace Autonomia
 {
     /// <summary>
-    /// Which dungeon rules a chunk follows. Since 22 Dec 2026 there are more mines and hideouts and there are wooden walkways in the big caves.
-    /// A world made before that keeps what it had wherever somebody has been (terrain is worked out again every time a world opens, so a new
-    /// rule there would build a mine through a cave you know); the parts nobody has seen follow the new rules. Decided once, then saved.
+    /// Which dungeon rules a chunk follows. Terrain is worked out again every time a world opens, so a new rule in a place somebody knows would
+    /// build a mine through it: every time the rules change, what was seen of an older world by then keeps the old ones, for good.
+    ///  1: the first dungeons.
+    ///  2 (22 Dec 2026): more mines and hideouts, and wooden walkways in the big caves.
+    ///  3 (23 Dec 2026): goblin mazes behind mines and walkways (MazeDungeons.cs); a walkway no longer ends in a short blind tunnel.
+    /// Saved as "3", or "3|chunks that stay at 1|chunks that stay at 1 or 2" (base 64; empty = none, "=" = the same as the one before).
     /// </summary>
     public sealed class DungeonLayout
     {
-        public const string Current = "2";
-        const string Mixed = "1+2:";
+        public const string Current = "3";
+        const string Second = "2", FirstAndSecond = "1+2:", Mixed = "3|";
         const int Side = WorldSettings.ChunksPerSide, S = Chunk.S, Cell = 8, MapSide = WorldSettings.SizeBlocks / Cell;
         /// <summary>Chunks round a place a friend was last seen that count as visited (only the host's map is saved).</summary>
         const int FriendReach = 12;
-        readonly byte[] visited;
+        readonly byte[] first, second;   // chunks that keep the rules of 1; of 1 or 2
 
         public DungeonLayout(SaveData save)
         {
             if (save == null || save.dungeonLayout == Current) return;
-            if (string.IsNullOrEmpty(save.dungeonLayout)) save.dungeonLayout = Mixed + Convert.ToBase64String(Visited(save));
-            if (save.dungeonLayout.StartsWith(Mixed, StringComparison.Ordinal))
-                try { visited = Convert.FromBase64String(save.dungeonLayout.Substring(Mixed.Length)); } catch (FormatException) { }
-            if (visited == null || visited.Length != (Side * Side + 7) / 8)   // unreadable: the old rules everywhere
-            {
-                visited = new byte[(Side * Side + 7) / 8];
-                for (int i = 0; i < visited.Length; i++) visited[i] = 255;
-            }
+            string old = save.dungeonLayout;
+            if (string.IsNullOrEmpty(old)) save.dungeonLayout = Mixed + Convert.ToBase64String(Visited(save)) + "|=";
+            else if (old == Second) save.dungeonLayout = Mixed + "|" + Convert.ToBase64String(Visited(save));
+            else if (old.StartsWith(FirstAndSecond, StringComparison.Ordinal))
+                save.dungeonLayout = Mixed + old.Substring(FirstAndSecond.Length) + "|" + Convert.ToBase64String(Visited(save));
+            var parts = save.dungeonLayout.Split('|');
+            if (parts.Length != 3 || parts[0] != Current) { first = second = Everywhere(); return; }   // unreadable: the old rules everywhere
+            first = Read(parts[1]);
+            second = parts[2] == "=" ? first : Read(parts[2]);
         }
 
-        /// <summary>True where the old, rarer dungeons stay.</summary>
-        public bool IsOld(int cx, int cz)
+        static byte[] Read(string text)
         {
-            if (visited == null || (uint)cx >= Side || (uint)cz >= Side) return false;
-            int i = cx * Side + cz;
-            return (visited[i >> 3] & (1 << (i & 7))) != 0;
+            if (text.Length == 0) return null;
+            try { var mask = Convert.FromBase64String(text); if (mask.Length == (Side * Side + 7) / 8) return mask; } catch (FormatException) { }
+            return Everywhere();
         }
+
+        static byte[] Everywhere()
+        {
+            var all = new byte[(Side * Side + 7) / 8];
+            for (int i = 0; i < all.Length; i++) all[i] = 255;
+            return all;
+        }
+
+        static bool Has(byte[] mask, int cx, int cz)
+        {
+            if (mask == null || (uint)cx >= Side || (uint)cz >= Side) return false;
+            int i = cx * Side + cz;
+            return (mask[i >> 3] & (1 << (i & 7))) != 0;
+        }
+
+        /// <summary>True where the first, rarer dungeons stay.</summary>
+        public bool IsOld(int cx, int cz) => Has(first, cx, cz);
+
+        /// <summary>True where the newest rules hold: mazes, and no blind tunnels.</summary>
+        public bool Mazes(int cx, int cz) => !Has(first, cx, cz) && !Has(second, cx, cz);
 
         static byte[] Visited(SaveData save)
         {

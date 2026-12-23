@@ -42,10 +42,13 @@ namespace Autonomia
         // Shipwrecks and abandoned mines have no guard posts. Existing rosters never grow.
         public static int HutGuards = 2, PrisonGuards = 2, BunkerGuards = 2;
         public static int FortGuards = 8, MineGuards = 6, HideoutGuards = 3;
+        /// <summary>A maze's goblins are counted per chunk of it (SiteGuards numbers 16 to a chunk).</summary>
+        public const int MazeGuardsPerChunk = 16;
         public static int GuardCount(StructureKind kind)
         {
             switch (kind)
             {
+                case StructureKind.GoblinMaze: return MazeGuardsPerChunk;
                 case StructureKind.GoblinHut: return HutGuards;
                 case StructureKind.GoblinPrison: return PrisonGuards;
                 case StructureKind.GoblinBunker: return BunkerGuards;

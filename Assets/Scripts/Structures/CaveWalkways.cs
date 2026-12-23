@@ -31,6 +31,7 @@ namespace Autonomia
             public int BranchAt, BranchRise, BranchLength;   // a second deck to the right
             public int StairAt;                // stairs to the floor on the left
             public uint Hash;
+            public bool Mazes;                 // the newest rules hold all round it (DungeonLayout.Mazes)
             public Vector3Int At(int along, int side, int up) => Start + D * along + R * side + Vector3Int.up * up;
         }
 
@@ -131,13 +132,28 @@ namespace Autonomia
             best.StairAt = -best.Back + 5 + (int)((h >> 12) % (uint)Mathf.Max(1, span - 10));
 
             // The whole thing or nothing: never half a walkway at the edge of the part of an old world somebody has seen.
+            best.Mazes = true;
             foreach (int along in new[] { -best.Back - Alcove - 1, 0, best.Front + Alcove + 1 })
                 foreach (int side in new[] { -LongestArm, 0, LongestArm + 2 })
                 {
                     var v = best.At(along, side, 0);
                     if (layout.IsOld(v.x / S, v.z / S)) return null;
+                    best.Mazes &= layout.Mazes(v.x / S, v.z / S);
                 }
             return best;
+        }
+
+        /// <summary>
+        /// The ends of this region's walkway that stand against a wall: the last block of the deck and the way on into the
+        /// rock. A maze may start there (MazeDungeons.cs). None where the walkway keeps its old blind tunnels.
+        /// </summary>
+        internal void Ends(int rx, int rz, List<(Vector3Int at, Vector3Int way)> into)
+        {
+            Gen();
+            var p = PlanFor(rx, rz);
+            if (p == null || !p.Mazes) return;
+            if (p.Back < LongestArm) into.Add((p.At(-p.Back, 0, 0), -p.D));
+            if (p.Front < LongestArm) into.Add((p.At(p.Front, 0, 0), p.D));
         }
 
         /// <summary>Where the walkways of the regions round a block are (tests and the dev mode dungeon finder).</summary>
@@ -241,8 +257,9 @@ namespace Autonomia
                     InAir(v, BlockType.Planks);
                     if (k % 4 == 0) Post(v + Vector3Int.down);
                 }
-            // Both ends go on a few blocks into the rock, timbered. One of them holds the crate.
-            foreach (int way in new[] { -1, 1 })
+            // Where the older rules hold, both ends go on a few blocks into the rock, timbered, and one of them holds a crate.
+            // Oliver: they "just kind of stop in the wall". Now a tunnel in the wall always leads somewhere (MazeDungeons.cs).
+            if (!p.Mazes) foreach (int way in new[] { -1, 1 })
             {
                 int from = way < 0 ? -p.Back : p.Front;
                 if ((way < 0 ? p.Back : p.Front) >= LongestArm) continue;   // the deck just stops there: no wall
