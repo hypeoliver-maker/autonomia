@@ -49,10 +49,42 @@ namespace Autonomia
             if (rx < 0 || rz < 0 || rx * Region >= Side || rz * Region >= Side) return null;
             int id = (rx * Side + rz) * 2 + (deep ? 1 : 0);
             if (plans.TryGetValue(id, out var p)) return p;
-            if (plans.Count > 40) plans.Clear();
-            Gen();
-            var rng = new System.Random((int)(Noise.Mix(Noise.SubSeed(save.seed, deep ? 9011u : 9012u) ^ Noise.Mix((uint)(rx * 7919 + rz))) & 0x7FFFFFFF));
-            return plans[id] = deep ? BehindWalkway(rx, rz, rng) : BehindMine(rx, rz, rng);
+            while (!Step(id, rx, rz, deep)) { }
+            return plans[id];
+        }
+
+        // Planning one region means making some of its chunks to look at them, far too much for one frame. It is done one chunk at a time, ahead
+        // of the players (Ahead); a region needed at once is simply finished on the spot, with the same result.
+        readonly Dictionary<int, IEnumerator<Plan>> open = new Dictionary<int, IEnumerator<Plan>>();
+
+        bool Step(int id, int rx, int rz, bool deep)
+        {
+            if (!open.TryGetValue(id, out var work))
+            {
+                Gen();
+                var rng = new System.Random((int)(Noise.Mix(Noise.SubSeed(save.seed, deep ? 9011u : 9012u) ^ Noise.Mix((uint)(rx * 7919 + rz))) & 0x7FFFFFFF));
+                open[id] = work = deep ? BehindWalkway(rx, rz, rng) : BehindMine(rx, rz, rng);
+            }
+            if (work.MoveNext() && work.Current == null) return false;
+            var found = work.Current;
+            open.Remove(id);
+            if (plans.Count > 160) plans.Clear();
+            plans[id] = found;
+            return true;
+        }
+
+        /// <summary>Works a little on the nearest region round this chunk that has no plan yet. reach: chunks that are being loaded round it.</summary>
+        public void Ahead(int cx, int cz, int reach)
+        {
+            int around = reach / Region + 1, bestX = 0, bestZ = 0; float best = float.MaxValue; bool deep = false;
+            for (int rx = Mathf.Max(0, cx / Region - around); rx <= Mathf.Min((Side - 1) / Region, cx / Region + around); rx++)
+                for (int rz = Mathf.Max(0, cz / Region - around); rz <= Mathf.Min((Side - 1) / Region, cz / Region + around); rz++)
+                {
+                    float dx = (rx + .5f) * Region - cx, dz = (rz + .5f) * Region - cz, d = dx * dx + dz * dz;
+                    if (d >= best) continue;
+                    for (int t = 0; t < 2; t++) if (!plans.ContainsKey((rx * Side + rz) * 2 + t)) { best = d; bestX = rx; bestZ = rz; deep = t == 1; break; }
+                }
+            if (best < float.MaxValue) Step((bestX * Side + bestZ) * 2 + (deep ? 1 : 0), bestX, bestZ, deep);
         }
 
         /// <summary>The mazes of the regions round a block (tests and the dev mode dungeon finder).</summary>
@@ -69,23 +101,24 @@ namespace Autonomia
 
         // ---- where ----------------------------------------------------------------------------------------------------------
 
-        Plan BehindWalkway(int rx, int rz, System.Random rng)
+        // Both give null after every bit of work, and at last the maze (or simply end).
+        IEnumerator<Plan> BehindWalkway(int rx, int rz, System.Random rng)
         {
             var doors = new List<(Vector3Int at, Vector3Int way)>();
             int per = Region / CaveWalkways.Region;
             for (int a = 0; a < per; a++)
-                for (int b = 0; b < per; b++) ways.Ends(rx * per + a, rz * per + b, doors);
+                for (int b = 0; b < per; b++) { ways.Ends(rx * per + a, rz * per + b, doors); yield return null; }
             Shuffle(doors, rng);
             foreach (var (at, way) in doors)
             {
                 if (at.y - GoblinMaze.Storey - 1 < Caves.LavaLevel + 3) continue;
                 var p = Slide(rx, rz, at, way, true, rng, RockAround);
-                if (p != null) return p;
+                yield return p;
+                if (p != null) yield break;
             }
-            return null;
         }
 
-        Plan BehindMine(int rx, int rz, System.Random rng)
+        IEnumerator<Plan> BehindMine(int rx, int rz, System.Random rng)
         {
             var spots = new List<(int cx, int cz, DungeonPick pick)>();
             for (int cx = rx * Region; cx < (rx + 1) * Region; cx++)
@@ -107,18 +140,19 @@ namespace Autonomia
                 }
                 doors.RemoveAll(d => Slide(rx, rz, d.at, d.way, false, new System.Random(0), (box, plan) => NoOther(box, cx, cz), false) == null);
                 if (doors.Count == 0) continue;
+                yield return null;
                 var c = new Chunk(cx, cz);
                 gen.Fill(c);
+                yield return null;
                 if (!DungeonPlacer.TryStamp(c, bp, out var site)) continue;
                 for (int i = 0; i < doors.Count; i++) doors[i] = (doors[i].at + Vector3Int.up * site.Origin.y, doors[i].way);
                 Shuffle(doors, rng);
                 foreach (var (at, way) in doors)
                 {
                     var p = Slide(rx, rz, at, way, false, rng, (box, plan) => RockAbove(box) && NoOther(box, cx, cz));
-                    if (p != null) return p;
+                    if (p != null) { yield return p; yield break; }
                 }
             }
-            return null;
         }
 
         static void Shuffle<T>(List<T> list, System.Random rng)

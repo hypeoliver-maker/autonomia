@@ -112,15 +112,16 @@ namespace Autonomia.EditorTools
                 foreach (bool deep in new[] { false, true })
                 {
                     var clock = System.Diagnostics.Stopwatch.StartNew();
-                    var found = new List<MazeDungeons.Plan>(); int regions = 0; double worst = 0;
+                    var found = new List<MazeDungeons.Plan>(); int regions = 0; double worst = 0; var each = new List<double>();
                     for (int rx = 20; rx < 30; rx++) for (int rz = 20; rz < 30; rz++)
                     {
                         double t0 = clock.Elapsed.TotalMilliseconds;
                         var p = mazes.PlanFor(rx, rz, deep); regions++;
-                        worst = System.Math.Max(worst, clock.Elapsed.TotalMilliseconds - t0);
+                        each.Add(clock.Elapsed.TotalMilliseconds - t0);
+                        worst = System.Math.Max(worst, each[each.Count - 1]);
                         if (p != null) found.Add(p);
                     }
-                    Check(found.Count >= regions * (deep ? 0.3f : 0.2f), $"seed {seed} tier {(deep ? 2 : 1)}: a maze in {found.Count} of {regions} regions of 160 x 160 blocks; {clock.Elapsed.TotalMilliseconds / regions:0} ms a region, worst {worst:0} ms");
+                    Check(found.Count >= regions * (deep ? 0.3f : 0.2f), $"seed {seed} tier {(deep ? 2 : 1)}: a maze in {found.Count} of {regions} regions of 160 x 160 blocks; {clock.Elapsed.TotalMilliseconds / regions:0} ms a region, worst {worst:0} ms, nine in ten under {each.OrderBy(m => m).ElementAt(regions * 9 / 10):0} ms");
                     int walked = 0, wet = 0, whole = 0, n = 0;
                     foreach (var p in found.Take(5))
                     {

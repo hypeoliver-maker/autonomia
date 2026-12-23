@@ -11,7 +11,7 @@ namespace Autonomia
     {
         const int S = Chunk.S;
         const int Square = 80, Radius = 8, Tall = 12;             // blocks: one patch at most per square and tier; how wide, and how far up and down
-        const float ChanceSoft = 0.6f, ChanceRegular = 0.55f;     // that a square has one (most of them lie in solid rock and are never seen)
+        const float ChanceSoft = 0.6f, ChanceRegular = 0.2f;      // that a square has one (most of them lie in solid rock and are never seen)
         const float Thick = 0.55f;                                // share of the floor with mushrooms on it, in the middle of a patch
 
         static uint Roll(uint seed, int a, int b) => Noise.Mix(seed ^ Noise.Mix((uint)a * 0x9e3779b1u ^ (uint)b * 0x85ebca77u));

@@ -295,8 +295,13 @@ namespace Autonomia
             float into = Time.time;
             while (!Life.IsDead && Time.time - into < 8f) yield return null;
             Check(Life.IsDead && Time.time - into > 2.4f && Time.time - into < 3.6f, $"lava kills ten hearts in {Time.time - into:0.0} s");
-            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y < 2; y++) world.SetBlock(WildlifeArena.X + x, WildlifeArena.Y + y, WildlifeArena.Z + z, BlockType.Air);
-            for (int i = 0; i < 60; i++) yield return null;
+            for (int again = 0; again < 3; again++)   // it has run out over the grass by now: mop up all of it
+            {
+                for (int x = -14; x <= 14; x++) for (int z = -14; z <= 14; z++) for (int y = 0; y < 3; y++)
+                    if (world.GetBlock(WildlifeArena.X + x, WildlifeArena.Y + y, WildlifeArena.Z + z) == BlockType.Lava) world.SetBlock(WildlifeArena.X + x, WildlifeArena.Y + y, WildlifeArena.Z + z, BlockType.Air);
+                for (int i = 0; i < 60; i++) yield return null;
+            }
+            gm.Respawn();
             Fresh();
             for (int i = 0; i < 60; i++) yield return null;
 
@@ -305,7 +310,7 @@ namespace Autonomia
                 int splats = HitSplat.Shown;
                 var hurtOne = Goblin.Spawn(GoblinKind.Elite, At(0, 2.2f));
                 yield return null;
-                hurtOne.Hurt(1, Vector3.zero);
+                hurtOne.Hurt(5, Vector3.zero);
                 Check(HitSplat.Shown == splats + 1 && HitSplat.Flying > 0, "a hit goblin bleeds bits");
                 Clear();
             }

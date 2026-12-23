@@ -54,7 +54,7 @@ namespace Autonomia
             if (rx < 0 || rz < 0 || rx * Region >= Side || rz * Region >= Side) return null;
             int id = rx * Side + rz;
             if (plans.TryGetValue(id, out var p)) return p;
-            if (plans.Count > 64) plans.Clear();
+            if (plans.Count > 600) plans.Clear();   // the mazes ask for a wide ring round every player
             return plans[id] = Make(rx, rz);
         }
 

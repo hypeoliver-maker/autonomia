@@ -570,6 +570,7 @@ namespace Autonomia
             }
 
             BuildAhead(r);
+            if (Time.frameCount % 2 == 0) Sites?.Dungeons.Mazes.Ahead(pcx, pcz, r + 4);
             ShowBark(pcx, pcz);
 
             // Occasionally drop chunks that are well outside the view.

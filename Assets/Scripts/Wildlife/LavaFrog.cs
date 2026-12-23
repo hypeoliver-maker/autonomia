@@ -113,7 +113,9 @@ namespace Autonomia
             m = new PixelMesh(32);
             m.Box(0f, .13f, .40f, 1.02f, .24f, .84f, orange, red);
             m.Box(0f, .11f, .86f, .78f, .18f, .16f, orange);
-            m.Flat(0f, .0f, .44f, .96f, .03f, .84f, glow);          // the pale lip
+            m.Flat(0f, .005f, .40f, .88f, .03f, .76f, mouth);       // the roof of its mouth
+            m.Flat(0f, .0f, .84f, .98f, .05f, .06f, glow);          // the pale lip
+            foreach (int s in new[] { -1, 1 }) m.Flat(s * .49f, .0f, .42f, .06f, .05f, .84f, glow);
             m.Box(0f, .28f, .18f, .74f, .10f, .5f, red, dark);
             m.Flat(-.13f, .205f, .93f, .06f, .04f, .04f, black); m.Flat(.13f, .205f, .93f, .06f, .04f, .04f, black);   // nostrils
             foreach (var (x, z) in new[] { (-.36f, .66f), (.2f, .62f), (-.08f, .74f), (.42f, .5f), (-.44f, .4f), (.05f, .5f) }) m.Flat(x, .265f, z, .08f, .05f, .08f, glow);
@@ -219,7 +221,7 @@ namespace Autonomia
         void Pull(WorldPlayer who, float age)
         {
             var away = who.Feet - transform.position; away.y = 0f;
-            float way = Mathf.Max(0f, away.magnitude - .9f);
+            float way = Mathf.Max(0f, away.magnitude - .4f);
             // A push fades by 20 blocks a second every second (PlayerController), so it carries you v x v / 40 blocks.
             WorldPlayers.Hit(who, TongueDamage, who.Feet + away.normalized * 2f, Mathf.Sqrt(40f * way), 0f, age);
         }
@@ -314,13 +316,13 @@ namespace Autonomia
     }
 
     /// <summary>
-    /// Where the lava frogs live. The world is cut into squares of 60 blocks; about one in five has a frog, always the same ones, if there is
+    /// Where the lava frogs live. The world is cut into squares of 60 blocks; about one in twelve has a frog, always the same ones, if there is
     /// a lava lake with a shore to walk on. It is there when somebody comes near. One that was killed stays away for half an hour.
     /// </summary>
     public sealed class LavaFrogs : MonoBehaviour
     {
         public const int Size = 60;                        // three chunks
-        public const float Chance = 0.22f, Near = 56f, Far = 90f, Unseen = 20f, Back = 1800f;
+        public const float Chance = 0.08f, Near = 56f, Far = 90f, Unseen = 20f, Back = 1800f;
 
         WorldInfo active;
         float next;

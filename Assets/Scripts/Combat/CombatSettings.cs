@@ -72,7 +72,7 @@ namespace Autonomia
         /// <summary>Hit in the middle of a thrust, it is thrown back only this share.</summary>
         public static float SpearFooting = 0.2f;
         /// <summary>Elite goblin: lifts its sword over its head, waits, and brings it down.</summary>
-        public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 1.05f, Every = 2.2f, Start = 2f, Reach = 2.5f, Damage = 18, Push = 8f };
+        public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 1.05f, Every = 1.9f, Start = 2f, Reach = 2.5f, Damage = 16, Push = 8f };
         /// <summary>Share of its speed it keeps coming at you with during the wind-up (and Run, for a spider).</summary>
         public static float SpearPace = 0.8f, SpiderPace = 0.6f;
         /// <summary>Bow and crossbow goblins: lift and aim, then let go. Every = the reload. The bow is the common one, the crossbow is rare and hurts twice as much.</summary>
