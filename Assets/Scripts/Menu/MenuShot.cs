@@ -101,6 +101,7 @@ namespace Autonomia
             if (part != "ui")
                 foreach (var scene in MenuScene.All())
                 {
+                    if (Arg("-menuscene") != null && !scene.GetType().Name.StartsWith(Arg("-menuscene"))) continue;   // only this one
                     yield return MenuScenes.Show(scene);
                     Debug.Log($"[menushot] {scene.GetType().Name} broken={scene.Broken} eye={scene.Eye} score={scene.Score}");
                     if (scene.Broken) continue;

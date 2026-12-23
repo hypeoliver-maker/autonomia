@@ -252,7 +252,7 @@ namespace Autonomia
             Vector3 at = Eye + to * near;
             if (t > Fire && t < Lift + 2.5f) at += Random.insideUnitSphere * 0.035f * power;
             ship.transform.position = at;
-            ship.transform.localScale = Vector3.one * Mathf.Max(near, 0.05f) * Big;
+            ship.transform.localScale = Vector3.one * near * Mathf.Clamp01((1350f - d) / 400f) * Big;   // it shrinks away into the moon
             ship.transform.rotation = Quaternion.FromToRotation(Vector3.up, up);
             RocketView.Burn(ship, power * 1.5f);
 
@@ -264,7 +264,8 @@ namespace Autonomia
 
             if (power <= 0f) return;
             Vector3 tail = at - up * 0.8f * near * Big;
-            for (puff += (t < Lift + 2f ? 85f : 55f) * dt; puff >= 1f; puff -= 1f)
+            float thin = Mathf.Clamp01(near * 4f);     // near the moon only a thread of smoke, soon gone: no dark spot stays on it
+            for (puff += (t < Lift + 2f ? 85f : 55f * thin) * dt; puff >= 1f; puff -= 1f)
             {
                 bool ground = p.y - pad.y < 9f;
                 Vector2 side = Random.insideUnitCircle.normalized * Random.Range(0.5f, 1f);
@@ -282,7 +283,7 @@ namespace Autonomia
                     e.position = tail + (Random.insideUnitSphere * 0.4f - up * Random.value * 1.6f) * near * Big;
                     e.velocity = (-up * 4f + Random.insideUnitSphere * 0.9f) * near * Big;
                     e.startSize = Random.Range(1.0f, 1.9f) * near * Big;
-                    e.startLifetime = Random.Range(7f, 12f);
+                    e.startLifetime = Random.Range(7f, 12f) * Mathf.Lerp(0.15f, 1f, thin);
                 }
                 e.startColor = Color.white;
                 smoke.Emit(e, 1);
@@ -298,7 +299,7 @@ namespace Autonomia
         WildAnimal actor;
         readonly List<Vector3> hops = new List<Vector3>();
 
-        public BearScene() { Hint = new Vector3(8107.5f, 319f, 2857.5f); Length = 20f; Time = 0.7425f; TimeSpeed = 0.00016f; CloudsFrom = 300f; CloudSpeed = 2f; Fov = 42f; }
+        public BearScene() { Hint = new Vector3(8107.5f, 319f, 2857.5f); Length = 20f; Time = 0.7455f; TimeSpeed = 0.00016f; CloudsFrom = 300f; CloudSpeed = 2f; Fov = 42f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
@@ -369,7 +370,7 @@ namespace Autonomia
             if (actor != null) Tell();
             float k = t / Length;
             var from = bear - Way(turn + Across(0.235f)) * 7.2f;
-            Eye = new Vector3(from.x, Eye.y, from.z) + Way(turn + 90f) * Mathf.Lerp(-0.35f, 1.1f, k) + Way(turn) * Mathf.Lerp(0f, 0.5f, k);
+            Eye = new Vector3(from.x, Eye.y, from.z) + Way(turn + 90f) * Mathf.Lerp(-0.35f, 0.4f, k) + Way(turn) * Mathf.Lerp(0f, 0.6f, k);
             View = Quaternion.Euler(-5.5f + Hum(t, 0.10f, 3f) * 0.25f, turn + Hum(t, 0.08f, 9f) * 0.3f, 0f);
         }
     }
@@ -380,11 +381,11 @@ namespace Autonomia
         const float Speed = 2.35f, Side = 6.6f, Track = 50f;
         static readonly GoblinKind[] Who = { GoblinKind.Elite, GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Wizard, GoblinKind.Warrior };
         readonly List<Goblin> team = new List<Goblin>();
-        readonly List<float> ground = new List<float>();
+        readonly List<float> ground = new List<float>(), ledge = new List<float>();
         Vector3 start;
         float heading, camY;
 
-        public ScoutScene() { Hint = new Vector3(6886.5f, 168f, 8175.5f); Length = 18f; Time = 0.2610f; TimeSpeed = 0.0002f; CloudsFrom = 1500f; CloudSpeed = 2f; Cover = 0.34f; Fov = 44f; }
+        public ScoutScene() { Hint = new Vector3(7879.5f, 205f, 8033.5f); Length = 18f; Time = 0.2610f; TimeSpeed = 0.0002f; CloudsFrom = 1500f; CloudSpeed = 2f; Cover = 0.34f; Fov = 44f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
@@ -415,7 +416,7 @@ namespace Autonomia
             start = new Vector3(s.x, 0f, s.z);
             heading = s.y;
             Vector3 way = Way(heading), side = Way(heading + 90f);
-            ground.Clear();
+            ground.Clear(); ledge.Clear();
             float before = 0f, climbs = 0f;
             for (int k = 0; k <= Track + 14; k++)
             {
@@ -427,12 +428,16 @@ namespace Autonomia
                 ground.Add(y);
                 foreach (float o in new[] { -1f, 1f }) if (!Floor(w, p.x + side.x * o, p.z + side.z * o, out float oy) || Mathf.Abs(oy - y) > 1f) return false;
                 // The camera's own way, and what lies between it and them.
-                for (float o = 2f; o <= Side + 1f; o += 1.5f)
+                float top = y;
+                for (float o = 1.5f; o <= Side + 1f; o += 0.5f)
                 {
                     var q = p + side * o;
                     if (!Floor(w, q.x, q.z, out float qy) || qy > y + 1f) return false;
-                    if (!Free(w, new Vector3(q.x, y + 1.2f, q.z)) || !Free(w, new Vector3(q.x, y + 2.1f, q.z))) return false;
+                    for (float h = 1.2f; h < 3.5f; h += 1f) if (!Free(w, new Vector3(q.x, y + h, q.z))) return false;
+                    top = Mathf.Max(top, qy);
+                    if (qy > y) climbs += 0.12f;
                 }
+                ledge.Add(top);
             }
             if (climbs > 12f) return false;
             // Something to look at behind them: a few trees, no wall.
@@ -451,10 +456,14 @@ namespace Autonomia
         }
 
         /// <summary>The height of the path, k blocks along, without the steps.</summary>
-        float Ground(float k)
+        float Ground(float k) => Even(ground, k, 0.5f);
+        /// <summary>How high the camera goes there: over a ledge between it and them.</summary>
+        float Height(float k) => Mathf.Max(Ground(k), Even(ledge, k, 2f) - 0.15f) + 1.35f;
+
+        static float Even(List<float> list, float k, float step)
         {
             float sum = 0f;
-            for (int i = -2; i <= 2; i++) sum += ground[Mathf.Clamp(Mathf.RoundToInt(k + 10f + i * 0.5f), 0, ground.Count - 1)];
+            for (int i = -2; i <= 2; i++) sum += list[Mathf.Clamp(Mathf.RoundToInt(k + 10f + i * step), 0, list.Count - 1)];
             return sum / 5f;
         }
 
@@ -463,7 +472,7 @@ namespace Autonomia
             team.Clear();
             for (int i = 0; i < Who.Length; i++) team.Add(Cast(Goblin.SpawnRemote(Who[i], 0, start)));
             March(0f);
-            camY = Ground(2f) + 1.35f;
+            camY = Height(2f);
         }
 
         void March(float t)
@@ -485,7 +494,7 @@ namespace Autonomia
             March(t);
             // Beside them, a little ahead, slowly falling back; they walk on the left of the picture.
             float k = t * Speed + Mathf.Lerp(3.4f, 1.2f, t / Length);
-            camY = Mathf.Lerp(camY, Ground(k) + 1.35f, 1f - Mathf.Exp(-1.6f * dt));
+            camY = Mathf.Lerp(camY, Height(k + 1f), 1f - Mathf.Exp(-1.6f * dt));
             var p = start + Way(heading) * k + Way(heading + 90f) * Side;
             Eye = new Vector3(p.x, camY + Hum(t, 0.35f, 5f) * 0.04f, p.z);
             View = Quaternion.Euler(-3.5f + Hum(t, 0.2f, 2f) * 0.3f, heading - 90f - 14f + Hum(t, 0.15f, 7f) * 0.4f, 0f);
@@ -636,7 +645,32 @@ namespace Autonomia
             public readonly SpiderMover Legs = new SpiderMover();
             public readonly List<SurfaceNode> Route = new List<SurfaceNode>();
             public int Step;
-            public float Wait, Speed;
+            public float Wait, Speed, Still;
+
+            /// <summary>The way to go now, along the route: as in the game (Wildlife/SpiderBrain.cs), into the wall or over the edge where the route changes to another face.</summary>
+            public Vector3 Go(float dt)
+            {
+                var here = Legs.Node;
+                int before = Step;
+                for (int k = Mathf.Min(Step + 6, Route.Count) - 1; k >= Step; k--) if (Route[k].Same(here)) { Step = k + 1; break; }
+                while (Step < Route.Count - 1 && Route[Step].Face == Legs.Face && (Route[Step].Point - Legs.Point).sqrMagnitude < 0.16f) Step++;
+                Still = Step == before ? Still + dt : 0f;
+                if (Still > 1.6f) { Step = Route.Count; Still = 0f; }      // something is in the way: somewhere else then
+                if (Step >= Route.Count) return Vector3.zero;
+                var next = Route[Step];
+                var way = Vector3.ProjectOnPlane(next.Point - Legs.Point, Legs.Up);
+                if (next.Face != Legs.Face)
+                {
+                    var on = next.Normal;
+                    if (Mathf.Abs(Vector3.Dot(on, Legs.Up)) < 0.5f)
+                    {
+                        if (Vector3.Dot(next.Point - Legs.Point, Legs.Up) > 0f) on = -on;
+                        way = on * 0.7f + Vector3.ProjectOnPlane(way, on);
+                    }
+                }
+                else if (way.sqrMagnitude < 0.0025f) { Step++; return Vector3.zero; }
+                return way.normalized * Speed;
+            }
         }
 
         public SpiderScene() { Hint = new Vector3(3669.5f, 359f, 2865.5f); Length = 19f; Time = 0.5f; Fov = 52f; }
@@ -725,9 +759,9 @@ namespace Autonomia
                 }
                 else
                 {
-                    var to = s.Route[s.Step].Point - s.Legs.Point;
-                    if (to.sqrMagnitude < 0.20f) s.Step++;
-                    wish = to.normalized * s.Speed;
+                    wish = s.Go(dt);
+                    // Not through each other: the one behind turns round.
+                    if (family.Exists(o => o != s && Vector3.Dot(o.Legs.Point - s.Legs.Point, wish) > 0f && (o.Legs.Point - s.Legs.Point).magnitude < 1.7f)) { wish = Vector3.zero; s.Step = s.Route.Count; s.Wait = Random.Range(0.1f, 0.5f); }
                 }
                 s.Legs.Tick(w, wish, Vector3.zero, dt);
                 s.Body.ApplyRemoteSpider(NetClient.HostNow, s.Legs.DrawnPoint, s.Legs.DrawnTurn, 0, 16, 0);
