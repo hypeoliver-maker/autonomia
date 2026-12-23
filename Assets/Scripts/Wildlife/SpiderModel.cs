@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    public enum SpiderKind : byte { None, Hunter, Weaver }
+    /// <summary>Hunter: the big melee spider. Weaver: shoots webs. Scout: the small hunting spider that goes out looking.</summary>
+    public enum SpiderKind : byte { None, Hunter, Weaver, Scout }
 
     /// <summary>
     /// The spider's body and eight legs with real feet. Every foot is planted on the block surface around the spider
@@ -11,7 +12,7 @@ namespace Autonomia
     /// </summary>
     sealed class SpiderModel
     {
-        static readonly Mesh[,] meshes = new Mesh[2,18];   // 0 carapace, 1 abdomen, 2-9 upper legs, 10-17 lower legs
+        static readonly Mesh[,] meshes = new Mesh[3,18];   // by kind: 0 carapace, 1 abdomen, 2-9 upper legs, 10-17 lower legs
 
         struct Leg
         {
@@ -28,17 +29,21 @@ namespace Autonomia
         static Material eyeMaterial, glowMaterial;
         static Mesh eyeMesh, glowMesh;
         GameObject halo;
-        readonly bool web;
+        readonly bool web, scout;
         readonly float size;
         float idle, rear, flinch, air, sway, curl;
         bool placed;
         Vector3 lastAt, speed;
 
-        public SpiderModel(Transform root, bool weaver)
+        /// <summary>How big each kind is drawn and hit (1: the big melee spider).</summary>
+        public static float SizeOf(SpiderKind kind) => kind == SpiderKind.Scout ? .68f : kind == SpiderKind.Weaver ? .89f : 1f;
+
+        public SpiderModel(Transform root, SpiderKind kind)
         {
             this.root = root;
-            web = weaver;
-            size = web ? .89f : 1f;
+            web = kind == SpiderKind.Weaver;
+            scout = kind == SpiderKind.Scout;
+            size = SizeOf(kind);
             idle = Random.value * 10f;
             torso = Part(root, "Carapace", 0);
             abdomen = Part(torso, "Abdomen", 1);
@@ -297,7 +302,7 @@ namespace Autonomia
 
         Transform Part(Transform parent, string name, int index)
         {
-            int row = web ? 1 : 0;
+            int row = web ? 1 : scout ? 2 : 0;
             if (!meshes[row,index]) meshes[row,index] = Build(index, name);
             var go = new GameObject(name);
             go.transform.SetParent(parent,false);
@@ -309,8 +314,9 @@ namespace Autonomia
         Mesh Build(int index, string name)
         {
             var b = new SpiderMesh();
-            int shell = web ? 0x126059 : 0x392e3c, dark = web ? 0x0b3436 : 0x211c28;
-            int edge = web ? 0x369682 : 0x75505a, mark = web ? 0x94dabc : 0xd2523a;
+            // The hunting spider is sandy brown with amber marks: easy to tell from the dark red-marked one.
+            int shell = web ? 0x126059 : scout ? 0x76552f : 0x392e3c, dark = web ? 0x0b3436 : scout ? 0x40301f : 0x211c28;
+            int edge = web ? 0x369682 : scout ? 0xb59255 : 0x75505a, mark = web ? 0x94dabc : scout ? 0xf2b53a : 0xd2523a;
             void Box(int rgb,float x,float y,float z,float w,float h,float d,bool shade=true)
             {
                 var c = new Vector3(x,y,z);

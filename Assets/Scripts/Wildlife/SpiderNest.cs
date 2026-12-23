@@ -6,17 +6,25 @@ namespace Autonomia
     public enum SpiderMood : byte { Calm, Alarm, Swarm }
 
     /// <summary>
-    /// A family of cave spiders and the place where they live. Most of them rest on the floor, walls and ceiling around
-    /// Home; one hunter is out scouting. A scout that sees a player does not fight: it runs home and calls the others.
-    /// Then all of them come at once (Swarm), each its own way: over the floor, along the left or right wall, or over the
-    /// ceiling. Kill the scout before it gets home and nobody is warned. Walking right up to the nest, or hurting a
-    /// resting spider, wakes them too. When they lose the player they go home and later send a new scout.
+    /// A family of cave spiders and the place where they live, up on a wall or the roof. Most of them rest on the walls and
+    /// roof around Home; a small hunting spider (SpiderKind.Scout) is out searching, far from the nest. When it sees a
+    /// player it does not fight: it runs home and calls the others. Then all of them come at once (Swarm), each its own
+    /// way: over the floor, along the left or right wall, or over the ceiling, and they stay after the player for long.
+    /// Kill the hunting spider before it gets home and nobody is warned. Walking right up to the nest, or hurting a resting
+    /// spider, wakes them too, for a shorter while. When they lose the player they go home; later a hunting spider goes
+    /// out again, if the family still has one.
     /// </summary>
     public sealed class SpiderNest
     {
-        public const float LeaveRange = 48f;      // this far from home they give up
-        const float Forget = 9f;                  // seconds without anyone seeing the player
-        const float NewScout = 25f;               // calm this long before the next scout goes out
+        public const float RoamRange = 64f;       // how far from home a hunting spider searches
+        public const float ScoutSight = 20f;      // how far it sees somebody who is not sneaking
+        // This far from home they give up, and after this long without anyone seeing the player.
+        public const float LeaveRange = 48f, HuntLeaveRange = 100f;
+        public const float Forget = 9f, HuntForget = 30f;
+        const float Scent = 10f, HuntScent = 25f; // after the alarm they know where the player is this long
+        const float NewScout = 25f;               // calm this long before the next one goes out
+        /// <summary>A hunting spider found the player: the family stays after them for longer and further.</summary>
+        public bool Hunted { get; private set; }
 
         public readonly SurfaceNode Home;
         public readonly List<WildAnimal> Members = new List<WildAnimal>(8);
@@ -43,16 +51,18 @@ namespace Autonomia
             PickRests(world);
         }
 
-        /// <summary>Makes the spiders: count in all, the last 'weavers' of them web spiders, the first one the scout.</summary>
-        public void Populate(int count, int weavers)
+        /// <summary>Makes the spiders: count in all, the first 'scouts' of them small hunting spiders, the last 'weavers'
+        /// web spiders, the rest the big melee kind. A lone spider (tests) is a big one.</summary>
+        public void Populate(int count, int weavers, int scouts = -1)
         {
+            if (scouts < 0) scouts = count > 1 ? 1 : 0;
             for (int i = 0; i < count; i++)
             {
-                var kind = i >= count - weavers ? SpiderKind.Weaver : SpiderKind.Hunter;
+                var kind = i >= count - weavers ? SpiderKind.Weaver : i < scouts ? SpiderKind.Scout : SpiderKind.Hunter;
                 Members.Add(WildAnimal.SpawnSpider(this, Rest(i), kind));
             }
             calmSince = Time.time;
-            if (count > 1) SendScout();
+            SendScout();
         }
 
         // Spots around home, spread over floor, walls and ceiling and not on top of each other.
@@ -73,7 +83,9 @@ namespace Autonomia
                     int same = 0;
                     foreach (var r in rests) { gap = Mathf.Min(gap, (r.Point - n.Point).sqrMagnitude); if (r.Face == n.Face) same++; }
                     if (gap < 2.2f || !Roomy(world, n)) continue;
-                    float score = 10f - far[i] - same * 3.5f + Random.value * 2f + 20f;
+                    // Walls and roof for preference; the floor only when there is little else.
+                    float like = n.Face == SpiderGrid.Floor ? 0f : 9f;
+                    float score = 10f - far[i] - same * 3.5f + Random.value * 2f + 20f + like;
                     if (score > bestScore) { bestScore = score; best = i; }
                 }
                 if (best < 0) break;
@@ -82,12 +94,12 @@ namespace Autonomia
         }
 
         // The faces beside it are flat too, so the legs have something to stand on.
-        static bool Roomy(VoxelWorld world, SurfaceNode n)
+        internal static bool Roomy(VoxelWorld world, SurfaceNode n, int sides = 3)
         {
             int flat = 0;
             for (int t = 0; t < 6; t++)
                 if (t >> 1 != n.Face >> 1 && SpiderGrid.Stands(world, n.Cell + SpiderGrid.Dir[t], n.Face)) flat++;
-            return flat >= 3 && SpiderGrid.Open(world, n.Cell + SpiderGrid.Dir[n.Face]);
+            return flat >= sides && SpiderGrid.Open(world, n.Cell) && SpiderGrid.Solid(world, n.Cell - SpiderGrid.Dir[n.Face]) && SpiderGrid.Open(world, n.Cell + SpiderGrid.Dir[n.Face]);
         }
 
         public SurfaceNode Rest(int i) => rests[i % rests.Count];
@@ -99,18 +111,17 @@ namespace Autonomia
             if (Scout == a) { Scout = null; calmSince = Time.time; }
         }
 
+        // Only hunting spiders go out. Without one left the family waits at home.
         void SendScout()
         {
-            WildAnimal pick = null;
-            foreach (var a in Members)
-                if (a.Spider == SpiderKind.Hunter || pick == null) { pick = a; if (a.Spider == SpiderKind.Hunter) break; }
+            var pick = Members.Find(a => a.Spider == SpiderKind.Scout);
             if (pick == null) return;
             Scout = pick;
             pick.Brain.GoScouting();
         }
 
         /// <summary>How far a calm spider notices somebody who is not sneaking.</summary>
-        public float NoticeRange(WildAnimal a) => a == Scout ? 15f : 7.5f;
+        public float NoticeRange(WildAnimal a) => a == Scout ? ScoutSight : 7.5f;
 
         /// <summary>Called a few times a second: who sees whom, and what the family does about it.</summary>
         public void Think(VoxelWorld world, List<WorldPlayer> players, float now)
@@ -126,7 +137,8 @@ namespace Autonomia
                 {
                     if (a == null || a.Health <= 0) continue;
                     float range = Mood != SpiderMood.Calm ? 26f : NoticeRange(a) * who.SeenFrom;
-                    float d = (a.transform.position - who.Feet).magnitude;
+                    // To their middle, not their feet: a family up on a high roof must still notice who walks under it.
+                    float d = (a.transform.position - (who.Feet + Vector3.up)).magnitude;
                     // Stay on the same player unless another one is clearly closer.
                     if (d > range || (mine ? d - 5f : d) >= best || !a.CanSee(world, who.Eye)) continue;
                     best = mine ? d - 5f : d;
@@ -161,7 +173,8 @@ namespace Autonomia
             bool allUp = true;
             foreach (var a in Members) if (a.Brain.Waking) allUp = false;
             if (Mood == SpiderMood.Alarm && allUp) Mood = SpiderMood.Swarm;
-            if (!there || now - seenAt > Forget || (LastSeen - Home.Point).sqrMagnitude > LeaveRange * LeaveRange) Calm(now);
+            float leave = Hunted ? HuntLeaveRange : LeaveRange;
+            if (!there || now - seenAt > (Hunted ? HuntForget : Forget) || (LastSeen - Home.Point).sqrMagnitude > leave * leave) Calm(now);
         }
 
         void Notice(WorldPlayer who, float now)
@@ -179,11 +192,13 @@ namespace Autonomia
         {
             if (Mood != SpiderMood.Calm) return;
             Mood = SpiderMood.Alarm;
+            // Did a hunting spider bring the news?
+            Hunted = Scout != null && (Scout.Brain.State == SpiderBrain.Doing.Startled || Scout.Brain.State == SpiderBrain.Doing.RunHome);
             Scout = null;
             Target = who;
             Notice(who, now);
             Sure = true;
-            scentUntil = now + 10f;
+            scentUntil = now + (Hunted ? HuntScent : Scent);
             // One of each way in turn, so every swarm comes from all sides.
             int way = Random.Range(0, 4);
             foreach (var a in Members)
@@ -216,6 +231,7 @@ namespace Autonomia
         {
             Mood = SpiderMood.Calm;
             Sure = false;
+            Hunted = false;
             calmSince = now;
             foreach (var a in Members) a.Brain.GoHome();
         }
@@ -227,17 +243,17 @@ namespace Autonomia
         {
             int ahead = 0;
             foreach (var a in Members)
-                if (a != me && a.Spider == SpiderKind.Hunter && a.Brain.Closing && a.Brain.Score < score) ahead++;
+                if (a != me && a.Spider != SpiderKind.Weaver && a.Brain.Closing && a.Brain.Score < score) ahead++;
             return ahead < CombatSettings.NestBiters;
         }
 
-        /// <summary>This hunter's place in the ring round the player: a compass angle that slowly turns.</summary>
+        /// <summary>This biting spider's place in the ring round the player: a compass angle that slowly turns.</summary>
         public float Slot(WildAnimal me, float now)
         {
             int mine = 0, all = 0;
             foreach (var a in Members)
             {
-                if (a.Spider != SpiderKind.Hunter) continue;
+                if (a.Spider == SpiderKind.Weaver) continue;
                 if (a == me) mine = all;
                 all++;
             }
