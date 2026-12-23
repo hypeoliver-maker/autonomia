@@ -1,0 +1,53 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// The materials the 3D parts of blocks are made of (MachineShapes, ChunkMesherShapes): one atlas tile (BlockInfo.ShapeTile)
+    /// with 4 x 4 small patches of metal, wood, brick and glowing things. Parts have their own colour this way without a new
+    /// texture or material.
+    /// </summary>
+    public static class ShapeArt
+    {
+        public const int Own = -1;   // not a patch: the part shows the block's own picture
+        public const int Steel = 0, Dark = 1, Black = 2, Bronze = 3, Gold = 4, Copper = 5, Wood = 6, WoodDark = 7,
+                         Brick = 8, Red = 9, Teal = 10, Amber = 11, Hot = 12, HotYellow = 13, Coal = 14, Cream = 15;
+
+        static readonly int[] Colours =
+        {
+            0x9aa09c, 0x4b545b, 0x14191d, 0xb27a42, 0xd9ad42, 0xb5653a, 0xa9804f, 0x6b4a30,
+            0x8d4f3a, 0xa8402f, 0x4fa99d, 0xffbe55, 0xf0662a, 0xffd86e, 0x26282c, 0xe2d8b4,
+        };
+
+        const int Patch = BlockAtlas.Size / 4;
+
+        public static void PaintInto(Color32[] pixels, int size)
+        {
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int kind = y / Patch * 4 + x / Patch, px = x % Patch, py = y % Patch, rgb = Colours[kind];
+                    var c = new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
+                    float light = 0.95f + 0.10f * BlockAtlas.Hash(x, y, 1201);
+                    switch (kind)
+                    {
+                        case Wood: case WoodDark: light = 0.86f + 0.24f * BlockAtlas.Hash(x, y / 3, 1202); break;          // grain
+                        case Brick: light = py % 4 == 0 || (px + py / 4 * 3) % 6 == 0 ? 0.70f : 0.90f + 0.22f * BlockAtlas.Hash(px / 3, y / 4, 1203); break;
+                        case Coal: light = 0.65f + 0.95f * BlockAtlas.Hash(x / 2, y / 2, 1204); break;
+                        case Black: light = 0.9f + 0.2f * BlockAtlas.Hash(x, y, 1205); break;
+                        case Amber: case Hot: case HotYellow: light = 0.97f + 0.06f * BlockAtlas.Hash(x, y, 1206); break;
+                        default: light = 0.90f + 0.13f * BlockAtlas.Hash(x / 4, y, 1207) + 0.05f * BlockAtlas.Hash(x, y, 1208); break;   // brushed metal
+                    }
+                    pixels[(y * BlockInfo.TileCount + BlockInfo.ShapeTile) * size + x] =
+                        new Color(Mathf.Clamp01(c.r * light), Mathf.Clamp01(c.g * light), Mathf.Clamp01(c.b * light), 1f);
+                }
+        }
+
+        /// <summary>A place in a patch, as a part of the whole tile (0..1). s and t in pixels: a pixel here is a pixel of the machine pictures.</summary>
+        public static Vector2 Uv(int kind, float s, float t)
+        {
+            const float edge = 0.6f;
+            return new Vector2((kind % 4 * Patch + Mathf.Clamp(s, edge, Patch - edge)) / BlockAtlas.Size, (kind / 4 * Patch + Mathf.Clamp(t, edge, Patch - edge)) / BlockAtlas.Size);
+        }
+    }
+}

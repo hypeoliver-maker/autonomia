@@ -31,6 +31,7 @@ namespace Autonomia
         public bool Running;          // pumps: moved something in the last tick (sound and looks)
         internal bool TreeGone;       // automatic tree tap: no rubber log there when it last looked (not saved)
         public int Hum = -1;          // a joined friend's game: the hum the host says it makes, -1 for none (SoundManager.LoopFor)
+        public bool Busy;             // a joined friend's game: the host says it is at work (Machines.Works)
         internal PumpJob Job;         // item pump: the next item it will send (not saved)
         internal Machines.FarmWork Farm;   // automatic farming block: what it found around it (not saved)
         // Power this tick, written by the grid tick only for the grid monitor and the panels to read (not saved).
@@ -212,6 +213,7 @@ namespace Autonomia
                 AnvilView.Remove(e);
                 CrankView.Remove(e);
             }
+            MachineMotion.ForgetAll();
             ClearTransport();
             RubberUse.Clear();
             entities.Clear();
@@ -261,6 +263,7 @@ namespace Autonomia
                 removed.Quarry?.RemoveRig();
                 AnvilView.Remove(removed);
                 CrankView.Remove(removed);
+                MachineMotion.Forget(removed);
                 RemoveCargoVisual(removed);
             }
             if (IsEntityBlock(after)) Get(p);
@@ -452,6 +455,25 @@ namespace Autonomia
             if (input.count <= 0) input = default;
             if (output.IsEmpty) output = ItemStack.Of(r.Output, r.Count);
             else output.count += r.Count;
+        }
+
+        /// <summary>
+        /// Is this machine doing its work right now, so that its parts move (Machines/MachineMotion.cs)? An electric machine without
+        /// power stands still, and a kiln with heat left but nothing to smelt has no fire. A friend's game goes by what the host says.
+        /// </summary>
+        public static bool Works(BlockEntity e)
+        {
+            if (Net.IsClient) return e.Busy;
+            switch (e.Type)
+            {
+                case BlockType.ClayKiln: return e.Progress > 0f && e.Fuel >= HeatCost(e.Slots[0]);
+                case BlockType.Generator:
+                case BlockType.GasolineGenerator: return e.Fuel > 0f;
+                case BlockType.ElectricFurnace:
+                case BlockType.IndustrialElectricFurnace:
+                case BlockType.IngotSmasher: return e.PowerW > 0f;
+                default: return false;
+            }
         }
 
         /// <summary>Heat units one smelt of this item costs (1 for most things).</summary>
