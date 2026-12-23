@@ -244,6 +244,31 @@ namespace Autonomia
             Check(end > 0f && onHalf > 200, $"animals walk over half blocks at the right height ({onHalf} looks on one)");
             Debug.Log("[CaveTest] note: walked " + string.Join(", ", beasts.Select((b, i) => b.name + " " + moved[i].ToString("0"))));
             foreach (var b in beasts) if (b.t != null) Destroy(b.t.gameObject);
+
+            // A golem frightened over the same field: it runs on the half blocks, not in the air above them.
+            var golem = Golem.Spawn(GolemKind.Stone, C(0, 1, 0), BlockType.Stone);
+            float off = 0f, longest = 0f, ran = 0f; int halves = 0;
+            float until = Time.time + 12f;
+            for (int turn = 0; Time.time < until; )
+            {
+                if (golem.State == GolemState.Hidden || golem.State == GolemState.Settling)
+                {
+                    // From the other side each time, so it crosses back.
+                    gm.Player.Teleport(golem.transform.position + new Vector3(turn++ % 2 == 0 ? 2f : -2f, 1.5f, golem.transform.position.z < Z + 2.5f ? -2f : 2f));
+                    yield return null;
+                    golem.Scare();
+                }
+                yield return null;
+                var p = golem.transform.position;
+                float under = Ground(p);
+                if (under % 1f > .4f) halves++;
+                ran += golem.State == GolemState.Running ? Time.deltaTime : 0f;
+                off = Mathf.Abs(p.y - under) > .1f ? off + Time.deltaTime : 0f;
+                longest = Mathf.Max(longest, off);
+            }
+            Check(ran > 1f && halves > 20 && longest < .5f, $"a golem runs over half blocks at the right height (ran {ran:0.0} s, {halves} looks on one, off the ground {longest:0.00} s at most)");
+            Destroy(golem.gameObject);
+            gm.Player.Teleport(WildlifeArena.At(28, 28) + Vector3.up * .01f);
             gm.Player.Frozen = false;
             yield return null;
         }
