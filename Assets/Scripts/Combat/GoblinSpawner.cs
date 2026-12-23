@@ -243,6 +243,14 @@ namespace Autonomia
                         bool ok = world.Sites?.Guards.BlocksAmbient(home, everyone) != true;
                         foreach (var p in everyone)
                             if (ClearLine(world, p.Eye, home + Vector3.up, 60f) || (p.Feet - home).sqrMagnitude < 18f * 18f) ok = false;   // never pop in where someone looks
+                        // The goblins stand round the fire: nobody may be looking at one of their places either.
+                        for (int i = 0; ok && i < camp.Kinds.Count; i++)
+                        {
+                            if (((dead | away) & 1 << i) != 0) continue;
+                            var spot = CampSpot(world, home, i);
+                            foreach (var p in everyone)
+                                if (ClearLine(world, p.Eye, spot + Vector3.up, 60f) || ClearLine(world, p.Eye, spot + Vector3.up * 1.6f, 60f)) ok = false;
+                        }
                         if (!ok) continue;
                         Settle(world, camp, dead | away);
                         return;
@@ -261,18 +269,7 @@ namespace Autonomia
             for (int i = 0; i < camp.Kinds.Count; i++)
             {
                 if ((missing & 1 << i) != 0) continue;
-                // Spread round the fire on floor it can walk to.
-                var spot = home;
-                for (int t = 0; t < 12; t++)
-                {
-                    float a = (i * 137f + t * 53f) * Mathf.Deg2Rad, r = 1.6f + (t % 4) * 0.6f;
-                    if (!GoblinPath.Ground(world, home + new Vector3(Mathf.Sin(a) * r, 0f, Mathf.Cos(a) * r), 1, out var c)) continue;
-                    var p = GoblinPath.Feet(c);
-                    if (!GoblinPath.Straight(world, home, p)) continue;
-                    spot = p;
-                    break;
-                }
-                var g = Goblin.Spawn(camp.Kinds[i], spot);
+                var g = Goblin.Spawn(camp.Kinds[i], CampSpot(world, home, i));
                 g.GuardId = CampIdBase + key * 8 + i;
                 g.Post = home;
                 g.Leash = 7f;
@@ -280,6 +277,19 @@ namespace Autonomia
                 g.OnDefeat = () => Killed(key, bit);
                 band.Add(g);
             }
+        }
+
+        /// <summary>Where goblin i of a camp turns up: spread round the fire, on floor it can walk to.</summary>
+        static Vector3 CampSpot(VoxelWorld world, Vector3 home, int i)
+        {
+            for (int t = 0; t < 12; t++)
+            {
+                float a = (i * 137f + t * 53f) * Mathf.Deg2Rad, r = 1.6f + (t % 4) * 0.6f;
+                if (!GoblinPath.Ground(world, home + new Vector3(Mathf.Sin(a) * r, 0f, Mathf.Cos(a) * r), 1, out var c)) continue;
+                var p = GoblinPath.Feet(c);
+                if (GoblinPath.Straight(world, home, p)) return p;
+            }
+            return home;
         }
 
         /// <summary>This camp's goblins that are alive somewhere (they may have joined another band).</summary>

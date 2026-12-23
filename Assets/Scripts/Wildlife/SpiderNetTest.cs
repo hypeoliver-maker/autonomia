@@ -240,6 +240,7 @@ namespace Autonomia
                 Watch();
                 bodies = Mathf.Max(bodies, FindObjectsByType<SpiderCorpse>(FindObjectsSortMode.None).Length);
                 if (gm.Dead) break;
+                if (gm.Player.Health.Current < PlayerHealth.Max) gm.Player.Health.SetCurrent(PlayerHealth.Max);   // this checks what is seen, not the balance
                 if (Time.time < nextHit) continue;
                 var eye = gm.Player.transform.position + Vector3.up * 1.62f;
                 // The weakest within reach, as a player would finish one off.

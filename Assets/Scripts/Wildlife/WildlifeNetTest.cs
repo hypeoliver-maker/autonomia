@@ -96,7 +96,7 @@ namespace Autonomia
             yield return new WaitForSeconds(1f);
             bear.Members[0].Hurt(1);
             yield return new WaitForSeconds(1.2f);
-            bear.Members[0].Hurt(100);
+            bear.Members[0].Hurt(bear.Members[0].Health);   // all it has left, however tough bears are
             var pack = Make(false, WildlifeArena.At(0, -6), WildlifeArena.At(2, -6), WildlifeArena.At(-2, -6));
             Make(false, WildlifeArena.At(22, -14));
             yield return Until(() => Has("client-done"), 60f);
@@ -154,6 +154,7 @@ namespace Autonomia
             Check(Beasts.Count(a => !a.Bear) == 4, $"sees the pack and the lone wolf ({Beasts.Count()})");
             var lone = Beasts.Where(a => !a.Bear).OrderByDescending(a => a.transform.position.x).FirstOrDefault();
             yield return While(() => false, 8f);
+            gm.Player.Health.SetCurrent(PlayerHealth.Max);   // a bear leaves you almost dead, and wolves do not run from the dead: this checks what is seen
             full = gm.Player.Health.Current;
             // Walk up to them, wherever they have wandered.
             var wolves = Beasts.Where(a => !a.Bear && a != lone).ToList();
@@ -166,7 +167,7 @@ namespace Autonomia
             SpiderTests.Shot(dir, "client-pack", spot + new Vector3(4f, 3.4f, -4f), spot + Vector3.up * .4f, 60f);
             if (lone != null) spot = lone.transform.position + new Vector3(3f, 0f, -6f);
             spot.y = WildlifeArena.Y;
-            yield return While(() => lone == null || lone.Running, 8f);
+            yield return While(() => { if (!gm.Dead && gm.Player.Health.Current < PlayerHealth.Max) gm.Player.Health.SetCurrent(PlayerHealth.Max); return lone == null || lone.Running; }, 8f);
             Check(lone != null && lone.Running && !lone.Hunting, "sees the lone wolf run away");
             yield return While(() => false, 1.5f);
             recording = false;

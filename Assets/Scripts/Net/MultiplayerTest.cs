@@ -845,6 +845,10 @@ namespace Autonomia
                         world.SetBlock(c.x + dx, c.y - 1, c.z + dz, BlockType.Stone);
                         for (int dy = 0; dy < 4; dy++) world.SetBlock(c.x + dx, c.y + dy, c.z + dz, BlockType.Air);
                     }
+                // No holes right beside it: the chicken runs to the edge, and its meat (and the client after it) fell into a cave.
+                for (int dx = -10; dx <= 10; dx++)
+                    for (int dz = -10; dz <= 10; dz++)
+                        if (!BlockInfo.IsSolid(world.GetBlock(c.x + dx, c.y - 1, c.z + dz))) world.SetBlock(c.x + dx, c.y - 1, c.z + dz, BlockType.Stone);
                 world.EndBatch();
                 testGoblin = Goblin.Spawn(GoblinKind.Warrior, c + new Vector3(5.5f, 0.01f, 0.5f));
                 Chicken.Spawn(c + new Vector3(-2.5f, 0f, 3.5f), 77);
