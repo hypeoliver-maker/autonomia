@@ -174,6 +174,7 @@ namespace Autonomia
 
         internal void SpawnChip(Vector3 at, Vector3 vel, BlockType type)
         {
+            if (Random.value > GameSettings.Particles) return;
             var go = new GameObject("Chip");
             go.AddComponent<MeshFilter>().sharedMesh = ChipMesh(type);
             go.AddComponent<MeshRenderer>().sharedMaterial = chipMat;

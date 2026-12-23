@@ -28,6 +28,7 @@ namespace Autonomia
         public static void Box(Rect r, Color c, float radius)
         {
             if (Event.current.type != EventType.Repaint || r.width <= 0f || r.height <= 0f) return;
+            c.a *= GUI.color.a;   // a screen that fades in or a greyed-out part
             GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, c, 0f, Mathf.Min(radius, Mathf.Min(r.width, r.height) * 0.5f));
         }
 
@@ -35,6 +36,7 @@ namespace Autonomia
         public static void Ring(Rect r, Color c, float width, float radius)
         {
             if (Event.current.type != EventType.Repaint || r.width <= 0f || r.height <= 0f) return;
+            c.a *= GUI.color.a;
             GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, c, width, Mathf.Min(radius, Mathf.Min(r.width, r.height) * 0.5f));
         }
 

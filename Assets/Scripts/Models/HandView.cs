@@ -41,6 +41,7 @@ namespace Autonomia
 
         float blow = -1f;       // seconds into the blow, -1 = none
         bool backhand;
+        int handsVersion = -1;
         float equip, bobPhase, speed, lastSwing, dip, dipVel, lastVy;
         Vector2 sway, swayVel;
         Vector3 lastPos;
@@ -150,6 +151,16 @@ namespace Autonomia
             bool show = playing && !ToolView.IsSwingTool(held) && held != (ushort)ItemId.Chainsaw && !DrillModes.IsDrill(held);
             if (rig.gameObject.activeSelf != show) { rig.gameObject.SetActive(show); arm.gameObject.SetActive(show); }
             if (!show) { equip = 0f; blow = -1f; haveLast = false; lastSwing = 0f; return; }
+            if (handsVersion != HandColours.Version)   // another skin or sleeve: another player's hands
+            {
+                handsVersion = HandColours.Version;
+                var sleeve = arm.GetComponent<MeshFilter>();
+                if (sleeve.sharedMesh != null) Destroy(sleeve.sharedMesh);
+                sleeve.sharedMesh = ToolView.ArmMesh();
+                float was = equip;
+                Rebuild(held);
+                equip = was;
+            }
             if (held != builtFor) Rebuild(held);
             if (dt <= 0f) return;
 
@@ -167,7 +178,7 @@ namespace Autonomia
             float step = Mathf.Min(dt, 0.04f);   // the springs stay calm through a slow frame
             dipVel += (-70f * dip - 9f * dipVel) * step;
             dip = Mathf.Clamp(dip + dipVel * step, -0.10f, 0.10f);
-            swayVel.x -= Input.GetAxisRaw("Mouse X") * 22f; swayVel.y -= Input.GetAxisRaw("Mouse Y") * 22f;
+            swayVel.x -= Input.GetAxisRaw("Mouse X") * 22f * GameSettings.HandSway; swayVel.y -= Input.GetAxisRaw("Mouse Y") * 22f * GameSettings.HandSway;
             swayVel += (-45f * sway - 9f * swayVel) * step;
             sway = Vector2.ClampMagnitude(sway + swayVel * step, 9f);
             equip = Mathf.MoveTowards(equip, 1f, dt / 0.32f);
@@ -187,7 +198,7 @@ namespace Autonomia
             }
 
             PoseOf(held, blow < 0f ? -1f : blow / length, !backhand, out var pos, out var rot);
-            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * (blow < 0f ? 1f : 0.4f);
+            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * (blow < 0f ? 1f : 0.4f) * GameSettings.HandSway;
             bobPhase += speed * 1.45f * dt;
             var bob = new Vector3(Mathf.Sin(bobPhase * 0.5f) * 0.013f * walk, -Mathf.Abs(Mathf.Sin(bobPhase)) * 0.017f * walk, 0f);
             pos += bob + new Vector3(-sway.x * 0.0026f, sway.y * 0.0024f + dip + Mathf.Sin(Time.time * 1.3f) * 0.003f - (1f - lift) * 0.42f, 0f);

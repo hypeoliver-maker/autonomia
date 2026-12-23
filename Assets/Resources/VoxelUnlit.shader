@@ -4,6 +4,7 @@ Shader "Autonomia/VoxelUnlit"
     {
         _MainTex ("Atlas", 2D) = "white" {}
         _Sway ("Plants and leaves move in the wind (the world only)", Float) = 0
+        _Painted ("Its colours are on its corners, not in the picture", Float) = 0
     }
     SubShader
     {
@@ -27,6 +28,7 @@ Shader "Autonomia/VoxelUnlit"
             float4 _MainTex_TexelSize;
             float _NightDim; // global, set by DayNightCycle: 0 = day (also the default), 1 = deep night
             float _Sway;
+            float _Painted;
             float4 _SwayTiles;   // xyz = leaf tiles, w = the flower head
 
             #include "BlockAtlas.cginc"
@@ -85,7 +87,10 @@ Shader "Autonomia/VoxelUnlit"
                     // Torch light adds warm colour on top of the dark: strong at night and in caves, faint in daylight.
                     float dark = saturate(max(1.0 - i.color.a, _NightDim * i.color.a));
                     float3 lit = VoxelPointLight(i.wpos, n);
-                    c.rgb = VoxelApplyPointLight(c.rgb, tex.rgb, lit, lerp(0.10, 0.9, dark));
+                    // A fire brings out the thing's own colour. Models without a picture have it on their corners (_Painted): the
+                    // light would otherwise fall on plain white and turn a green goblin pale. On blocks the corners hold shade only.
+                    float3 own = tex.rgb * lerp(float3(1, 1, 1), i.color.rgb, _Painted);
+                    c.rgb = VoxelApplyPointLight(c.rgb, own, lit, lerp(0.10, 0.9, dark));
                 }
                 UNITY_APPLY_FOG_COLOR(i.fogCoord, c, fixed4(LookFogColour(i.wpos, unity_FogColor.rgb), 1));
                 c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze * (1.0 - _CaveFog)); // the two-layer cave fog takes over from this

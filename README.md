@@ -67,7 +67,17 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 - Enemies: goblins, mostly in caves.
 - The player spawns with a recipe book in hotbar slot 0 showing all crafting recipes (like NEI/JEI in Minecraft).
 
+## Classes and characters
+- The first time you enter a world you make your character (gender, hair, face, beard, eyes, skin; ginger is one of the hair colours) and pick a class. In a friend's world you do the same when you join for the first time. The look can be changed later in the game menu, the class cannot.
+- Survivor: no bonuses, no penalties. Every old world is a Survivor's.
+- Engineer: every craft has a 10% chance to come out double (its special trait; not for recipes you can turn back). Knives and saws last twice as long in recipes, enemies notice it from 20% less far, Sneaking starts at 25. 20% less damage, two hearts fewer.
+- Miner: sees in the dark (special trait). Digs rock 20% faster, Mining starts at 25. 40% less stamina that comes back 35% slower.
+- Brawler: 15% chance to block a hit completely, 30% below half health (special trait). 20% more damage, three hearts more, Combat starts at 25. Food runs out 40% faster, runs 15% slower.
+- Every number is in `Classes/PlayerClass.cs` (`ClassSettings`); the class screen writes its texts from them.
+
 ## Difficulty and timer
+Chosen when a world is made and saved with it. It does not change anything in the game yet.
+
 | Difficulty | Asteroid timer |
 |---|---|
 | Peaceful | No asteroid (sandbox) |

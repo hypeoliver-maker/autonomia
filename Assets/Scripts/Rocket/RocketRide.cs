@@ -97,8 +97,8 @@ namespace Autonomia
                         if (clock > 5f) { phase = Phase.Seated; if (roar != null) roar.Stop(); }
                         break;
                     }
-                    if (keys && (Input.GetKeyDown(KeyCode.LeftShift) || TestLeave)) { TestLeave = false; if (roar != null) roar.Stop(); GetOut(); break; }
-                    if (phase == Phase.Seated && keys && (Input.GetKeyDown(KeyCode.Space) || TestLaunch))
+                    if (keys && (Input.GetKeyDown(Keys.Of(KeyCode.LeftShift)) || TestLeave)) { TestLeave = false; if (roar != null) roar.Stop(); GetOut(); break; }
+                    if (phase == Phase.Seated && keys && (Input.GetKeyDown(Keys.Of(KeyCode.Space)) || TestLaunch))
                     {
                         TestLaunch = false;
                         string why = Rockets.CannotLaunch(world, foot);
@@ -237,7 +237,7 @@ namespace Autonomia
                 pr.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
                 smoke.Play();
             }
-            for (puff += amount * 90f * dt; puff >= 1f; puff -= 1f)
+            for (puff += amount * 90f * dt * GameSettings.Particles; puff >= 1f; puff -= 1f)
             {
                 var side = Random.insideUnitCircle;
                 smoke.Emit(new ParticleSystem.EmitParams

@@ -415,6 +415,34 @@ namespace Autonomia
             return c;
         }
 
+        /// <summary>The menu scenes (Menu/MenuScenes.cs): where the next one plays. Its land is built and kept while the viewer is still elsewhere.</summary>
+        public static Vector3? Ahead;
+        /// <summary>Chunks still missing there (counted once a frame), and how many more than usual are built in a frame.</summary>
+        public static int AheadLeft { get; private set; }
+        public static int Boost;
+        bool aheadTurn;
+
+        bool NearAhead(Chunk c, int reach) =>
+            Ahead.HasValue && Mathf.Max(Mathf.Abs(c.X - Mathf.FloorToInt(Ahead.Value.x) / S), Mathf.Abs(c.Z - Mathf.FloorToInt(Ahead.Value.z) / S)) <= reach;
+
+        void BuildAhead(int r)
+        {
+            AheadLeft = 0;
+            if (!Ahead.HasValue) return;
+            int ax = Mathf.FloorToInt(Ahead.Value.x) / S, az = Mathf.FloorToInt(Ahead.Value.z) / S, bestX = -1, bestZ = -1, bestD = int.MaxValue;
+            for (int dz = -r; dz <= r; dz++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    int d = dx * dx + dz * dz, cx = ax + dx, cz = az + dz;
+                    if (d > r * r || cx < 0 || cz < 0 || cx >= Side || cz >= Side) continue;
+                    if (chunks.TryGetValue(Key(cx, cz), out var c) && c.HasMesh) continue;
+                    AheadLeft++;
+                    if (d < bestD) { bestD = d; bestX = cx; bestZ = cz; }
+                }
+            aheadTurn = !aheadTurn;
+            if (bestX >= 0 && aheadTurn) EnsureMesh(bestX, bestZ);   // every other frame: the scene on the screen must stay smooth
+        }
+
         void Update()
         {
             if (viewer == null || generator == null) return;
@@ -434,7 +462,7 @@ namespace Autonomia
             }
 
             // Mesh the nearest chunks that are still missing, a couple per frame so there are no hitches.
-            for (int built = 0; built < MeshesPerFrame; built++)
+            for (int built = 0; built < MeshesPerFrame + Boost; built++)
             {
                 int bestX = -1, bestZ = -1, bestD = int.MaxValue;
                 for (int dz = -r; dz <= r; dz++)
@@ -453,6 +481,8 @@ namespace Autonomia
                 EnsureMesh(bestX, bestZ);
             }
 
+            BuildAhead(r);
+
             // Occasionally drop chunks that are well outside the view.
             if (--unloadCountdown <= 0)
             {
@@ -461,7 +491,7 @@ namespace Autonomia
                 foreach (var kv in chunks)
                 {
                     var c = kv.Value;
-                    if (Mathf.Max(Mathf.Abs(c.X - pcx), Mathf.Abs(c.Z - pcz)) <= r + 2) continue;
+                    if (Mathf.Max(Mathf.Abs(c.X - pcx), Mathf.Abs(c.Z - pcz)) <= r + 2 || NearAhead(c, r + 2)) continue;
                     // A totem, or a joined friend standing nearby, keeps the data (and so the machines) but not the mesh.
                     if (kept.Contains(kv.Key) || NearRemotePlayer(c.X, c.Z, RemoteRadius + 1)) { ReleaseObject(c); c.HasMesh = false; continue; }
                     ReleaseObject(c);

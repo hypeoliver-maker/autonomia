@@ -32,7 +32,7 @@ namespace Autonomia
             for (int i = 0; i < Meals.Length; i++)
             {
                 if (Meals[i].left <= 0f) continue;
-                Meals[i].left -= dt;
+                Meals[i].left -= dt * Classes.Hunger;   // a Brawler is hungry sooner (Classes/)
                 if (Meals[i].left <= 0f) Meals[i] = default;
             }
         }

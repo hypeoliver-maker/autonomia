@@ -279,7 +279,7 @@ namespace Autonomia
                     tex.SetPixel(x, y, new Color(Mathf.Min(1f, v + gold), Mathf.Min(1f, v + gold * .45f), v * (bear ? .97f : 1f)));
                 }
             tex.Apply(true, true);
-            return new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = tex };
+            return BoxMesh.Painted(tex);
         }
 
         internal static Material Fur()
@@ -293,7 +293,7 @@ namespace Autonomia
                     tex.SetPixel(x, y, new Color32(value, value, value, 255));
                 }
             tex.Apply(true, true);
-            return new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = tex };
+            return BoxMesh.Painted(tex);
         }
 
         internal static void Box(BoxMesh m, int color, float x, float y, float z, float w, float h, float d)

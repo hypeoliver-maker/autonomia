@@ -166,7 +166,7 @@ namespace Autonomia
             for(int i=0;i<4;i++) fx?.SpawnChip(at,Random.insideUnitSphere*1.6f+Vector3.up*2,type);
             Color tint=ItemInfo.Colour((ushort)type);
             tint.a=.32f;
-            for(int i=0;i<7;i++)
+            for(int i=0;i<7;i++) if(Random.value<=GameSettings.Particles)
                 dust.Emit(new ParticleSystem.EmitParams { position=at, velocity=Vector3.up*.6f+Random.insideUnitSphere,
                     startColor=tint, startLifetime=.36f,startSize=Random.Range(.06f,.18f) },1);
         }

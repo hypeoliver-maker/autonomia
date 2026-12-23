@@ -68,11 +68,26 @@ namespace Autonomia
             if (gm == null || !gm.InGame || gm.Player == null) return;
             DrawPack(gm);
             float t = Time.time - gm.Player.Health.LastHurtTime;
+            if (Time.time - gm.Player.Health.LastBlock < 0.8f) { DrawBlock(Time.time - gm.Player.Health.LastBlock); return; }
             if (t > 0.45f) return;
             if (vignette == null) vignette = MakeVignette();
             GUI.color = new Color(1f, 1f, 1f, 1f - t / 0.45f);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), vignette);
             GUI.color = Color.white;
+        }
+
+        static GUIStyle blockStyle;
+        /// <summary>The Brawler blocked a hit (Classes/): a gold word under the crosshair instead of the red flash.</summary>
+        static void DrawBlock(float t)
+        {
+            float s = UiKit.S, k = 1f - Mathf.Clamp01((t - 0.35f) / 0.45f);
+            blockStyle ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            blockStyle.fontSize = Mathf.RoundToInt((22f + 10f * Mathf.Max(0f, 1f - t / 0.12f)) * s);
+            var r = new Rect(Screen.width / 2f - 150f * s, Screen.height / 2f + (34f - 14f * t) * s, 300f * s, 40f * s);
+            blockStyle.normal.textColor = new Color(0f, 0f, 0f, 0.7f * k);
+            GUI.Label(new Rect(r.x + 1.5f * s, r.y + 1.5f * s, r.width, r.height), "Blocked", blockStyle);
+            blockStyle.normal.textColor = Glass.A(Glass.Gold, k);
+            GUI.Label(r, "Blocked", blockStyle);
         }
 
         /// <summary>The worn pack's fuel or power, bottom right (Items/Packs.cs).</summary>

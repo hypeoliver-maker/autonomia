@@ -16,6 +16,14 @@ namespace Autonomia
         public string Id = "";            // stable id across sessions (saved), see NetSession.PlayerId
         public string Name = "Player";
 
+        /// <summary>How they look (Appearance.Pack) and what they do (Classes/). Look 0: not chosen yet, a friend who is still at the character screen.</summary>
+        public int LookPacked;
+        public PlayerClass Class;
+        /// <summary>The look to show: the chosen one, or one that always belongs to this player's id (worlds from before there was a choice).</summary>
+        public Appearance Appearance => Appearance.Of(LookPacked, Id);
+        /// <summary>Host: a new friend picks a look and a class first; until then nothing notices or hurts them.</summary>
+        public bool Choosing;
+
         public readonly Inventory Inventory = new Inventory();
         public ItemStack Held;            // the stack on the mouse cursor while a panel is open
         // Host only. A guest may reconnect with no room for their saved cursor and grid items.
@@ -40,6 +48,8 @@ namespace Autonomia
         public Vector3 Position;
         public float Yaw, Pitch;
         public bool Crouching, DevMode, Sprinting;
+        /// <summary>The arm is hitting, digging or using something: the others see it swing.</summary>
+        public bool Swinging;
         /// <summary>The jetpack or hoverpack is thrusting (the local controller, or a friend's pose). Items/Packs.cs burns fuel and power for it.</summary>
         public bool Thrusting;
         /// <summary>In a rocket: 0 no, 1 sitting in a standing one, 2 flying (Rocket/RocketRide.cs).</summary>
@@ -126,6 +136,8 @@ namespace Autonomia
         public ItemStack[] pendingReturns; // guest's unreturned cursor and grid stacks (older saves: null)
         public ItemStack[] equip;   // worn gear (older saves: null)
         public float[] skills;      // experience per Skill (older saves: null)
+        public int look, playerClass;   // Appearance.Pack and PlayerClass (older saves: 0, a Survivor whose look follows from the id)
+        public bool choosing;       // left before picking them
         public Meal[] meals;        // eaten food and seconds left (older saves: null)
     }
 }
