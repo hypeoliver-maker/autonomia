@@ -177,6 +177,9 @@ namespace Autonomia
         /// <summary>A one-off clip at a place (Ambience: drips, falling stones).</summary>
         public void PlayClipAt(AudioClip clip, Vector3 pos, float volume, float pitch) => Play(clip, pos, volume, pitch, true);
 
+        /// <summary>A one-off clip only you hear, not at a place (Skills/LevelUps.cs).</summary>
+        public void PlayClip(AudioClip clip, float volume) => Play(clip, transform.position, volume, 1f, false);
+
         Vector3 Ear => Camera.main != null ? Camera.main.transform.position : transform.position;
 
         public void PlayMat(SfxMat m, SfxKind k, Vector3 pos, float volume, float pitch = 1f)

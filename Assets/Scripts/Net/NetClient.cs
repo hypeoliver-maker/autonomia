@@ -61,10 +61,11 @@ namespace Autonomia
             Register(m, Msg.Pipes, r => { double t = r.ReadDouble(); SeeHostTime(t); Machines.Instance?.ApplyPipeChanges(t, r); });
             Register(m, Msg.Looks, r => { int n = r.ReadInt32(); Machines.Instance?.ApplyLooks(r, n); });
             Register(m, Msg.Levels, OnLevels);
+            Register(m, Msg.Skills, r => { var x = new float[SkillSet.Count]; for (int i = 0; i < x.Length; i++) x[i] = r.ReadSingle(); GameManager.Instance.Local.Skills.Import(x); });
             Register(m, Msg.Sound, r => Sfx.PlayOwn((SfxId)r.ReadByte()));
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound };
+        static readonly string[] Names = { Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
@@ -124,11 +125,12 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var me = gm.Local;
             w.Write(me.Position); w.Write(me.Yaw); w.Write(me.Pitch);
-            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0) | RocketRide.State << 4));
+            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0) | RocketRide.State << 4 | (me.Sprinting ? 64 : 0)));
             w.Write((byte)Mathf.Clamp(me.Health, 0, 255));
             foreach (var m in me.Meals) { w.Write(m.id); w.Write((ushort)Mathf.CeilToInt(m.left)); }
             w.Write((byte)gm.Local.Inventory.Selected);
             w.Write((byte)DrillModes.Current);
+            w.Write(me.StaminaUsed);
         }
 
         /// <summary>Asks the host to break, use or place at a block (BlockInteraction on a joined game).</summary>

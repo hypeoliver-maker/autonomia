@@ -9,6 +9,7 @@ namespace Autonomia
     /// Built game with -combattest rules: stamina, the dash, every enemy's wind-up, food and saving.
     /// Built game with -combattest duel ENEMY [-gear 0,1] [-fights 20] [-skill 0.6]: a bot fights that enemy again and again
     /// in every gear and prints how often it wins. The bot walks up, hits when it can, and dashes away from a share (skill)
+    /// -skills 100 gives it that level in every skill (else 0; nothing is learned during the test).
     /// of the blows it sees coming, with a human's reaction time. The numbers it tests are in CombatSettings.cs.
     /// </summary>
     public sealed class CombatTests : MonoBehaviour
@@ -56,6 +57,7 @@ namespace Autonomia
             spawner = gm.GetComponent<WildlifeSpawner>();
             hands = FindAnyObjectByType<BlockInteraction>();
             gm.GetComponent<GoblinSpawner>().enabled = false;
+            gm.GetComponent<SkillTicker>().enabled = false;
             gm.GetComponent<WildlifeDirector>().enabled = false;
             WildlifeArena.Build(world, false);
             gm.SetDevMode(false);
@@ -118,6 +120,7 @@ namespace Autonomia
 
         void Fresh()
         {
+            for (int i = 0; i < SkillSet.Count; i++) gm.Local.Skills.SetLevel((Skill)i, int.Parse(Arg("-skills", "0")));
             gm.Player.Food.Clear();
             System.Array.Clear(gm.Local.Equip, 0, gm.Local.Equip.Length);
             Life.Respawn();
@@ -213,7 +216,7 @@ namespace Autonomia
             Clear(); Fresh();
             held.Add(KeyCode.W); held.Add(KeyCode.LeftShift);
             for (int i = 0; i < 90; i++) { if (i == 45) held.Add(KeyCode.Space); yield return null; }
-            Check(Wind.Current == 50f && Me.y > WildlifeArena.Y + .01f | (Me - At(0, 0)).magnitude > 6f, "sprinting and jumping are free");
+            Check(Wind.Current < 47f && Wind.Current > 44f && Me.y > WildlifeArena.Y + .01f | (Me - At(0, 0)).magnitude > 6f, $"sprinting uses a little stamina, jumping none ({50f - Wind.Current:0.0} in 1.5 s)");
             held.Clear();
             for (int i = 0; i < 60; i++) yield return null;
 

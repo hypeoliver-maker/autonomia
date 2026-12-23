@@ -109,6 +109,9 @@ namespace Autonomia
             pick.Brain.GoScouting();
         }
 
+        /// <summary>How far a calm spider notices somebody who is not sneaking.</summary>
+        public float NoticeRange(WildAnimal a) => a == Scout ? 15f : 7.5f;
+
         /// <summary>Called a few times a second: who sees whom, and what the family does about it.</summary>
         public void Think(VoxelWorld world, List<WorldPlayer> players, float now)
         {
@@ -122,7 +125,7 @@ namespace Autonomia
                 foreach (var a in Members)
                 {
                     if (a == null || a.Health <= 0) continue;
-                    float range = Mood != SpiderMood.Calm ? 26f : a == Scout ? 15f : 7.5f;
+                    float range = Mood != SpiderMood.Calm ? 26f : NoticeRange(a) * who.SeenFrom;
                     float d = (a.transform.position - who.Feet).magnitude;
                     // Stay on the same player unless another one is clearly closer.
                     if (d > range || (mine ? d - 5f : d) >= best || !a.CanSee(world, who.Eye)) continue;

@@ -24,13 +24,20 @@ namespace Autonomia
         /// <summary>What is worn, one stack per EquipSlot (head, torso, legs and feet, back pack, wristwatch). See Items/Armor.cs.</summary>
         public readonly ItemStack[] Equip = new ItemStack[Armor.SlotCount];
 
+        /// <summary>Combat, stamina, running, sneaking, mining, harvesting (Skills/Skills.cs). The host's copy counts; a joined game gets it sent.</summary>
+        public readonly SkillSet Skills = new SkillSet();
+        /// <summary>Stamina used since the game started, how much of it the host has turned into experience, and where they stood then.</summary>
+        public float StaminaUsed, StaminaCounted;
+        public Vector3 SkillFeet;
+        public int SentSkills;            // host: the SkillSet.Version this friend last got
+
         public UiScreen Screen;
         public Vector3Int OpenEntity;     // the block entity whose panel is open (Screen == Machine)
 
         // Remote players: last reported pose and state (the local player reads these from PlayerController instead).
         public Vector3 Position;
         public float Yaw, Pitch;
-        public bool Crouching, DevMode;
+        public bool Crouching, DevMode, Sprinting;
         /// <summary>The jetpack or hoverpack is thrusting (the local controller, or a friend's pose). Items/Packs.cs burns fuel and power for it.</summary>
         public bool Thrusting;
         /// <summary>In a rocket: 0 no, 1 sitting in a standing one, 2 flying (Rocket/RocketRide.cs).</summary>
@@ -115,6 +122,7 @@ namespace Autonomia
         public bool dev;
         public ItemStack[] items;
         public ItemStack[] equip;   // worn gear (older saves: null)
+        public float[] skills;      // experience per Skill (older saves: null)
         public Meal[] meals;        // eaten food and seconds left (older saves: null)
     }
 }

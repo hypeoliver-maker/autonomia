@@ -283,8 +283,10 @@ namespace Autonomia
                 Icon(At(r,20,15,34,34),(ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
             else
                 Icon(At(r,20,15,34,34),(ushort)BlockType.Crate);
-            TextToFit(At(r,64,12,width-140,40),name,21,Ink,-1,true);
+            bool hands=activeGrid==grid2 && machine==null;
+            TextToFit(At(r,64,12,width-140-(hands?96:0),40),name,21,Ink,-1,true);
             var toggle=At(r,width-60,13,42,38);
+            if (hands && Button(At(r,width-150,13,82,38),"Skills",SkillsPanel.Open,true,15)) SkillsPanel.Open=!SkillsPanel.Open;
             if (Button(toggle,"",ItemBook.Open)) ItemBook.Toggle();
             Icon(At(toggle,7,5,28,28),(ushort)ItemId.RecipeBook);
             if (toggle.Contains(input.mousePosition)) Hint(ItemBook.Open ? "Hide the recipe book" : "Show the recipe book");
@@ -292,6 +294,7 @@ namespace Autonomia
 
             var top=At(r,20,69,width-40,invY-80);
             if (machine!=null) DrawMachine(gm,top,ref held,s);
+            else if (hands && SkillsPanel.Open) SkillsPanel.Draw(gm,top);   // in place of the character and hand crafting
             else if (activeGrid==grid2) DrawHandAndCharacter(top,ref held,s);
             else DrawCrafting(gm,top,activeGrid,activeGrid==grid4?4:3,ref held,s);
 

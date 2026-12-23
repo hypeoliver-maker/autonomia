@@ -75,6 +75,7 @@ namespace Autonomia
             if (Dev) return;
             var drops = new List<ItemStack>();
             Crops.Drops(crop, drops);
+            Skills.Harvested(crop, drops, 0);
             for (int i = drops.Count - 1; i >= 0; i--)
             {
                 var d = drops[i];

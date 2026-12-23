@@ -18,7 +18,7 @@ namespace Autonomia
     /// <summary>
     /// Every number of the combat update (22 Dec 2026) in one place: stamina, the dash, what each weapon costs to swing
     /// and how each enemy attacks. The stamina rules are Valheim's: it fills faster the emptier it is, and only after a
-    /// moment without using any. Walking, sprinting, jumping and digging are free here.
+    /// moment without using any. Walking, jumping and digging are free. The stamina skill makes everything here cheaper (Skills/).
     /// The game check "-combattest" fights every enemy in every gear and prints who wins (Combat/CombatTests.cs).
     /// </summary>
     public static class CombatSettings
@@ -30,6 +30,8 @@ namespace Autonomia
         public static float Regen = 6f, RegenWhenEmpty = 6f;
         /// <summary>Nothing comes back for this long after an attack or a dash.</summary>
         public static float RegenDelay = 1f;
+        /// <summary>Points a second while sprinting. Out of breath you walk, and can sprint again once this much is back.</summary>
+        public static float SprintStamina = 3f, SprintAgain = 10f;
 
         // ---- the dash: crouch + jump ---------------------------------------------------------------------------------
         public static float DashDistance = 1f, DashTime = 0.15f;

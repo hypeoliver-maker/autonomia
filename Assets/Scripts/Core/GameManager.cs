@@ -119,7 +119,8 @@ namespace Autonomia
             playerObj.AddComponent<BlockInteraction>();
             playerObj.AddComponent<DrillView>();
             playerObj.AddComponent<ToolView>();     // two-handed pickaxe and axes, with a heavy swing
-            playerObj.AddComponent<BreakEffects>();   // first-person hand, cracks and chips while breaking
+            playerObj.AddComponent<HandView>();     // your hand and everything else you hold: swords, the knife, food, blocks
+            playerObj.AddComponent<BreakEffects>();   // cracks and chips while breaking
 
             hud = gameObject.AddComponent<GameHud>();
             gameObject.AddComponent<GoblinSpawner>();   // goblins in caves and on the surface at night (Assets/Scripts/Combat/)
@@ -128,6 +129,9 @@ namespace Autonomia
             gameObject.AddComponent<AnimalSpawner>();   // goats, pigs, deer and foxes (Assets/Scripts/Animals/)
             gameObject.AddComponent<AnimalFarm>();      // your own goats, pigs and chickens: feeding, babies, saving
             gameObject.AddComponent<CombatHud>();
+            gameObject.AddComponent<SkillTicker>();     // experience from running, sneaking and stamina (Assets/Scripts/Skills/)
+            gameObject.AddComponent<LevelUps>();        // the sound and notification every fifth level
+            gameObject.AddComponent<SneakView>();       // the screen while you sneak
             if (UiShot.Requested) gameObject.AddComponent<UiShot>();   // screenshots of every screen (-uishot)
             if (ArmorShot.Requested) gameObject.AddComponent<ArmorShot>();   // screenshots of the character screen (-armorshot)
             if (FlightTest.Requested) gameObject.AddComponent<FlightTest>();   // jetpack and hoverpack check (-flighttest)
@@ -189,6 +193,7 @@ namespace Autonomia
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.Import(d.liquidLevels, d.liquidQueue);
             MapSystem.Instance?.Load(d);
+            Local.Skills.Import(d.skills);
             Inventory.Clear();
             System.Array.Clear(Local.Equip, 0, Local.Equip.Length);   // what is worn comes from the save below
             if (d.hasPlayer && d.items != null && d.items.Length == Inventory.Size)
@@ -394,7 +399,7 @@ namespace Autonomia
 
         void Update()
         {
-            cam.fieldOfView = GameSettings.Fov;
+            cam.fieldOfView = GameSettings.Fov - SneakView.Narrower;
             if (Input.GetKeyDown(KeyCode.F11)) GameSettings.Fullscreen = !GameSettings.Fullscreen;
 
             if (!InGame)
@@ -447,6 +452,7 @@ namespace Autonomia
             Local.Pitch = Player.Pitch;
             Local.Crouching = Player.Crouching;
             Local.DevMode = Player.DevMode;
+            Local.Sprinting = Player.Sprinting;
             Local.Health = Player.Health.Current;
             System.Array.Copy(Player.Food.Meals, Local.Meals, Meals.Slots);
             Local.Drill = DrillModes.Current;

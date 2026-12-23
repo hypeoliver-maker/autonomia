@@ -309,6 +309,9 @@ namespace Autonomia
         /// <summary>Seconds after the blow in which it does nothing else.</summary>
         float RecoverTime => Kind == GoblinKind.Elite ? 0.45f : 0.22f;
         public bool Hunting => hunting;
+        /// <summary>It is after somebody, or looking for them. Until then it notices people this far away.</summary>
+        public bool Aware => hunting || hasQuarry;
+        public float NoticeRange => body.Notice;
         public float Fuse => fuse;
 
         public static Goblin SpawnRemote(GoblinKind kind, int netId, Vector3 feet)
@@ -485,7 +488,8 @@ namespace Autonomia
             Vector3 me = transform.position;
             // Once it has a target it keeps seeing further, so a bowman can back away without losing you.
             bool spotted = !hunting;
-            float range = hunting || hasQuarry ? body.Pursuit : body.Notice;
+            bool aware = Aware;
+            float range = aware ? body.Pursuit : body.Notice;
             var prey = default(WorldPlayer);
             float best = range * range;
             hunting = false;
@@ -493,6 +497,7 @@ namespace Autonomia
             {
                 if (who.Ignored) continue;
                 float sq = (who.Feet - me).sqrMagnitude;
+                if (!aware && sq > range * range * who.SeenFrom * who.SeenFrom) continue;   // sneaking up on it
                 if (sq > best || !CanSee(world, me + Vector3.up * 1.45f, who.Eye)) continue;
                 prey = who; best = sq; hunting = true;
             }
