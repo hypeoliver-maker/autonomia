@@ -227,9 +227,9 @@ namespace Autonomia
                 {
                     var m = new ModelBuilder();
                     if (HeldModels.Build(m, id)) thingMesh = m.ToMesh("Held");
-                    else { block = HeldModels.IsBlockShape(id); pictureMesh = block ? HeldModels.BlockMesh(id) : HeldModels.IconMesh(id); }
+                    else { block = HeldModels.IsBlockShape(id); pictureMesh = HomeBlocks.OfItem(id) != null ? HomeArt.HeldMesh(id) : block ? HeldModels.BlockMesh(id) : HeldModels.IconMesh(id); }
                 }
-                if (pictureMesh != null) pictureLook.sharedMaterial = block ? (blockLook != null ? blockLook : blockLook = HandView.BlockLook()) : (iconLook != null ? iconLook : iconLook = HandView.IconLook());
+                if (pictureMesh != null) pictureLook.sharedMaterial = HomeBlocks.OfItem(id) != null ? HomeArt.ItemMaterial : block ? (blockLook != null ? blockLook : blockLook = HandView.BlockLook()) : (iconLook != null ? iconLook : iconLook = HandView.IconLook());
             }
             thing.sharedMesh = thingMesh;
             thingPicture.sharedMesh = pictureMesh;

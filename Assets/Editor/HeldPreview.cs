@@ -58,7 +58,7 @@ namespace Autonomia.EditorTools
                 var (id, t, back) = what(i);
                 rig.GetComponent<MeshFilter>().sharedMesh = HandView.BuildShape(id, out var mesh, out bool block);
                 picture.GetComponent<MeshFilter>().sharedMesh = mesh;
-                picture.GetComponent<MeshRenderer>().sharedMaterial = block ? blocks : icons;
+                picture.GetComponent<MeshRenderer>().sharedMaterial = HomeBlocks.OfItem(id) != null ? HomeArt.ItemMaterial : block ? blocks : icons;
                 HandView.PoseOf(id, t, back, out var pos, out var rot);
                 rig.localPosition = pos; rig.localRotation = rot;
                 ToolView.PlaceArm(arm, HandView.ShoulderFor(id), pos, ToolView.ForearmRight);

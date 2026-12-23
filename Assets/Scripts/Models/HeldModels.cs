@@ -33,6 +33,9 @@ namespace Autonomia
                 case ItemId.RubySword: RubySword(m); return true;
                 case ItemId.FlintKnife: FlintKnife(m); return true;
                 case ItemId.FlintSaw: FlintSaw(m); return true;
+                case ItemId.IronSaw: Saw(m, Iron, IronDark, IronEdge); return true;
+                case ItemId.SapphireSaw: Saw(m, new Color(0.13f, 0.32f, 0.78f), new Color(0.06f, 0.13f, 0.40f), new Color(0.55f, 0.78f, 1f)); return true;
+                case ItemId.RubySaw: Saw(m, Ruby, RubyDark, RubyEdge); return true;
                 case ItemId.Chisel: Chisel(m); return true;
                 case ItemId.TreeTap: TreeTap(m); return true;
                 case ItemId.Stick: Stick(m); return true;
@@ -185,6 +188,21 @@ namespace Autonomia
                 m.Box(V(0f, y, 0.049f), V(0.007f, 0.021f, 0.021f), Quaternion.Euler(45f, 0f, 0f), FlintEdge);
             }
             foreach (float y in new[] { 0.062f, 0.232f, 0.405f }) m.Box(V(0f, y, 0.008f), V(0.036f, 0.014f, 0.060f), Cord);
+        }
+
+        /// <summary>A carpenter's saw: a wooden grip and a long blade that narrows, its teeth to the front.</summary>
+        static void Saw(ModelBuilder m, Color blade, Color back, Color teeth)
+        {
+            m.Box(V(0f, 0f, 0f), V(0.034f, 0.120f, 0.036f), Wood);
+            m.Box(V(0.009f, 0f, 0f), V(0.018f, 0.121f, 0.037f), WoodDark);
+            foreach (float y in new[] { -0.062f, 0.072f }) m.Box(V(0f, y, 0.020f), V(0.034f, 0.026f, 0.090f), Wood);
+            for (int i = 0; i < 9; i++)
+            {
+                float y = 0.105f + i * 0.044f, deep = 0.108f - i * 0.0065f;
+                m.Box(V(0f, y, -0.018f + deep * 0.5f), V(0.009f, 0.045f, deep), blade);
+                foreach (float t in new[] { -0.011f, 0.011f }) m.Box(V(0f, y + t, -0.018f + deep), V(0.007f, 0.015f, 0.015f), Quaternion.Euler(45f, 0f, 0f), teeth);
+            }
+            m.Box(V(0f, 0.285f, -0.021f), V(0.016f, 0.410f, 0.014f), back);
         }
 
         static void Chisel(ModelBuilder m)

@@ -116,6 +116,35 @@ namespace Autonomia
                 yield return Shot("drill", me + Vector3.up * 1.7f, 60, 8, 0.42f, 2f);
                 gm.Inventory.Selected = 8;
             }
+            if (part == "home")
+            {
+                // The Hearth and Home pieces (Home/HomeShowcase.cs): a house from outside and inside, by day and night, and every material.
+                int hx = Mathf.FloorToInt(me.x) + 14, hz = Mathf.FloorToInt(me.z) + 16;
+                NatureGround.TopSurface(gm.World, hx, hz, out _, out int ground);
+                HomeShowcase.Build(gm.World, new Vector3Int(hx, ground, hz));
+                Vector3 V(float x, float y, float z) => new Vector3(hx + x, ground + y, hz + z);
+                gm.Inventory.Slots[0] = ItemStack.Of(HomeBlocks.ItemOf(HomeBlocks.Fish)); gm.Inventory.Selected = 0;
+                yield return Shot("01-front", V(-1.5f, 3.4f, -11f), 27, 4, 0.40f, 3f);
+                yield return Shot("02-corner", V(17f, 6f, -9.5f), -42, 14, 0.62f, 1f);
+                yield return Shot("03-inside", V(9.2f, 2.2f, 1.3f), -48, 10, 0.42f, 1f);
+                yield return Shot("04-hearth", V(3.4f, 1.8f, 1.6f), 38, 6, 0.42f, 1f);
+                yield return Shot("05-inside-night", V(9.2f, 2.4f, 1.3f), -48, 10, 0.95f, 1f);
+                yield return Shot("06-hearth-night", V(4.4f, 1.8f, 2.2f), 38, 6, 0.95f, 1f);
+                yield return Shot("07-front-night", V(-1.5f, 3f, -11f), 27, 2, 0.92f, 1f);
+                yield return Shot("08-samples", V(22f, 4.6f, -9f), 0, 14, 0.42f, 1f);
+                yield return Shot("09-stones", V(22f, 4.2f, 1.6f), 0, 22, 0.42f, 1f);
+                yield return Shot("10-wall", V(7.6f, 1.7f, 3.4f), -12, -2, 0.42f, 1f);
+                yield return Shot("11-garden", V(8f, 1.7f, -8f), -38, 6, 0.36f, 1f);
+                gm.Inventory.Slots[0] = ItemStack.Of(ItemId.RubySaw); yield return Shot("12-saw", V(1.8f, 1.8f, 2.4f), 200, 8, 0.42f, 1f);
+                gm.Inventory.Slots[0] = ItemStack.Of(HomeBlocks.ItemOf(HomeBlocks.Wood(0, HomeBlocks.Chair))); yield return Shot("13-bed", V(4.6f, 2f, 5.2f), -50, 22, 0.42f, 1f);
+                gm.Inventory.Slots[0] = default;
+            }
+            if (part == "homebook")   // the recipe book: needs a window
+            {
+                gm.SetInventoryOpen(true); ItemBook.ShowTab(7); yield return Shot("20-book", me, 0, 10, 0.42f, 1f);
+                ItemBook.Show(HomeBlocks.ItemOf(HomeBlocks.BedStart)); yield return Shot("21-recipe", me, 0, 10, 0.42f, 1f);
+                gm.SetInventoryOpen(false);
+            }
             if (part == "blocks")
             {
                 // The block pictures (World/BlockSheets.cs): a yard by daylight, then a torchlit room in each layer of rock with its ores.
@@ -182,8 +211,23 @@ namespace Autonomia
             gm.Player.Teleport(where);
             yield return new WaitForSeconds(wait);
             yield return new WaitForEndOfFrame();
-            ScreenCapture.CaptureScreenshot(Path.Combine(Folder, name + ".png"));
+            if (Application.isBatchMode) Drawn(name);   // no window to photograph (then without the hotbar and hearts)
+            else ScreenCapture.CaptureScreenshot(Path.Combine(Folder, name + ".png"));
             yield return null; yield return null;
+        }
+
+        static void Drawn(string name)
+        {
+            var cam = Camera.main;
+            var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
+            var was = cam.targetTexture; var active = RenderTexture.active;
+            cam.targetTexture = rt; cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            cam.targetTexture = was; RenderTexture.active = active;
+            File.WriteAllBytes(Path.Combine(Folder, name + ".png"), tex.EncodeToPNG());
+            Destroy(tex); rt.Release(); Destroy(rt);
         }
 
         IEnumerator Times(string name)

@@ -61,11 +61,12 @@ namespace Autonomia
             Register(m, Msg.Pipes, r => { double t = r.ReadDouble(); SeeHostTime(t); Machines.Instance?.ApplyPipeChanges(t, r); });
             Register(m, Msg.Looks, r => { int n = r.ReadInt32(); Machines.Instance?.ApplyLooks(r, n); });
             Register(m, Msg.Levels, OnLevels);
+            Register(m, Msg.Sleep, r => Sleep.OnMessage(r.ReadBoolean(), r.ReadVector3Int(), r.ReadInt32(), r.ReadInt32()));
             Register(m, Msg.Skills, r => { var x = new float[SkillSet.Count]; for (int i = 0; i < x.Length; i++) x[i] = r.ReadSingle(); GameManager.Instance.Local.Skills.Import(x); });
             Register(m, Msg.Sound, r => Sfx.PlayOwn((SfxId)r.ReadByte()));
         }
 
-        static readonly string[] Names = { Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills };
+        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
@@ -208,8 +209,18 @@ namespace Autonomia
                     int x = r.ReadInt32(), y = r.ReadInt16(), z = r.ReadInt32();
                     var t = (BlockType)r.ReadByte();
                     var was = world.GetBlock(x, y, z);
-                    if (was == t) continue;
-                    world.SetBlock(x, y, z, t);
+                    if (HomeBlocks.IsHome(t))
+                    {
+                        ushort state = r.ReadUInt16();
+                        if (was == t && Home.Get(x, y, z) == state) continue;
+                        world.SetHome(x, y, z, state);
+                        if (HomeBlocks.IsHome(was)) continue;   // turned, opened, lit: HomeLive makes those sounds
+                    }
+                    else
+                    {
+                        if (was == t) continue;
+                        world.SetBlock(x, y, z, t);
+                    }
                     // The host's game makes these sounds itself; here they follow the blocks (a few per message).
                     if (sounds >= 2) continue;
                     if (t == BlockType.TilledSoil) { BlockInteraction.TillEffects(new Vector3Int(x, y, z)); sounds++; continue; }

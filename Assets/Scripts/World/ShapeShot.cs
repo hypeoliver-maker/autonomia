@@ -209,7 +209,7 @@ namespace Autonomia
         {
             Clear(14, 12, 10, BlockType.Grass);
             gm.World.BeginBatch();
-            for (int i = 0; i < 4; i++) { Put(1, i, 6, BlockType.Log); Put(4, i, 6, BlockType.RubberLog); }
+            for (int i = 0; i < 4; i++) { Put(1, i, 6, BlockType.Log); Put(4, i, 6, BlockType.RubberLog); Put(-1, i, 5, BlockType.PineLog); }
             Put(6, 0, 5, BlockType.Log); Put(6, 0, 6, BlockType.CraftingTable); Put(7, 0, 5, BlockType.CraftingTable); Put(9, 0, 5, BlockType.LargeCraftingTable); Put(10, 0, 5, BlockType.AutoCraftingTable);
             Put(3, 0, 4, BlockType.Torch); Put(5, 0, 4, BlockType.Lantern); Put(8, 0, 4, BlockType.Torch); Put(11, 0, 4, BlockType.Lantern);
             gm.World.EndBatch();
