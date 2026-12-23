@@ -709,6 +709,14 @@ namespace Autonomia
 
         static string MobsFile => Path.Combine(Dir, "mobs.txt");
 
+        /// <summary>What lies about and where, for the log.</summary>
+        string AllDrops()
+        {
+            var all = new List<(int id, ItemStack stack, Vector3 pos)>();
+            DroppedItems.Near(gm.Player.transform.position, 60f, all);
+            return string.Join("; ", all.Select(d => $"{(ItemId)d.stack.id} x{d.stack.count} at {d.pos}"));
+        }
+
         /// <summary>
         /// Far from the host: the host builds a small stone yard here with a goblin warrior and a chicken. The goblin must
         /// come after the client (the nearest player), hurt it, and the client kills both through the host; the chicken's
@@ -778,7 +786,7 @@ namespace Autonomia
             while (inv.CountOf((ushort)ItemId.RawChicken) <= meat && Time.realtimeSinceStartup < end)
             {
                 if (DroppedItems.DrawnNear(lastSeen, 2f, out drop)) gm.Player.Teleport(drop + new Vector3(0f, 0.01f, 0f));
-                Debug.Log($"[MPTest] looking for the meat: chicken died near {lastSeen}, nearest drop {(DroppedItems.DrawnNear(lastSeen, 2f, out var dd) ? dd.ToString() : "none")}, standing at {gm.Player.transform.position}, {DroppedItems.Count} drops here");
+                Debug.Log($"[MPTest] looking for the meat: chicken died near {lastSeen}, nearest drop {(DroppedItems.DrawnNear(lastSeen, 2f, out var dd) ? dd.ToString() : "none")}, standing at {gm.Player.transform.position}, {DroppedItems.Count} drops here: {AllDrops()}");
                 yield return new WaitForSeconds(0.5f);
             }
             Check(inv.CountOf((ushort)ItemId.RawChicken) > meat, "client picked up the meat (" + inv.CountOf((ushort)ItemId.RawChicken) + ")");
