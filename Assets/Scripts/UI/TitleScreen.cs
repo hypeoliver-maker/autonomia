@@ -259,9 +259,10 @@ namespace Autonomia
             newSeed = MenuKit.Field(new Rect(x, y + 28f * s, cw, fh), "world seed", newSeed, 24, "Random. A number or a word works too.");
             y += 92f * s;
             MenuKit.Text(new Rect(x, y, cw, 24f * s), "Difficulty", 15f, Glass.Soft);
-            float gap = 10f * s, third = (cw - 2f * gap) / 3f;
-            for (int i = 0; i < 3; i++)
-                if (MenuKit.Button(new Rect(x + i * (third + gap), y + 28f * s, third, fh), Difficulties.Names[i], false, true, (int)difficulty == i)) difficulty = (Difficulty)i;
+            int many = Difficulties.Names.Length;
+            float gap = 8f * s, part = (cw - (many - 1) * gap) / many;
+            for (int i = 0; i < many; i++)
+                if (MenuKit.Button(new Rect(x + i * (part + gap), y + 28f * s, part, fh), Difficulties.Names[i], false, true, (int)difficulty == i)) difficulty = (Difficulty)i;
             MenuKit.Text(new Rect(x, y + 28f * s + fh + 6f * s, cw, 24f * s), Difficulties.Note, 13.5f, Glass.A(Glass.Soft, 0.8f));
 
             y = r.yMax - pad - fh;

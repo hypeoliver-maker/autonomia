@@ -21,6 +21,9 @@ namespace Autonomia
         public static bool Running => me != null && me.on;
         /// <summary>The time the clouds and the wind go by.</summary>
         public static double Clock => me != null ? me.clock : 0;
+        /// <summary>How much of the sky is clouds (Look/Look.cs), and how dark the night is on the land (Weather/WeatherSystem.cs; 1 is the game's own).</summary>
+        public static float Cover => me != null && me.now != null ? me.now.Cover : 0.3f;
+        public static float Dim => me != null && me.now != null ? me.now.Dim : 1f;
         /// <summary>Extra lamps of the scene (Lighting/LightSystem.cs).</summary>
         public static readonly List<(Vector3 at, float radius, Color colour)> Lamps = new List<(Vector3, float, Color)>();
 
@@ -219,5 +222,6 @@ namespace Autonomia
             me.dark = me.lastAlpha = 0f;
         }
         internal static MenuScene Now => me != null ? me.now : null;
+        internal static void PlaceNow() { if (me != null && me.on && me.now != null) me.Place(); }
     }
 }

@@ -172,6 +172,7 @@ namespace Autonomia
             float dim = Mathf.Max(night, cloud * 0.35f * lightLevel);
             dim = Mathf.Lerp(dim, 0f, flash);
             if (Classes.NightEyes && gm.InGame) dim *= 1f - ClassSettings.SightNight;   // the Miner sees at night
+            if (MenuScenes.Running) dim *= MenuScenes.Dim;
             Shader.SetGlobalFloat("_NightDim", dim);
         }
 

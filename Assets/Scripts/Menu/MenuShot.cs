@@ -25,6 +25,7 @@ namespace Autonomia
         /// <summary>With -batchmode (and without -nographics) no window opens: the camera's picture is saved straight to a file. The menus are not on it.</summary>
         void Quiet(string name)
         {
+            MenuScenes.PlaceNow();
             var cam = Camera.main;
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
             var was = cam.targetTexture; var active = RenderTexture.active;
@@ -55,26 +56,26 @@ namespace Autonomia
             var best = new System.Collections.Generic.List<(float score, Vector3 spot)>();
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var rng = new System.Random(int.Parse(Arg("-menurandom") ?? "1"));
-            int asked = 0, tried = 0;
-            float limit = float.Parse(Arg("-menuseconds") ?? "100") * 1000f;
+            int asked = 0, tried = 0; float nearly = -99f;
+            float limit = float.Parse(Arg("-menuseconds") ?? "12") * 1000f;
             while (watch.ElapsedMilliseconds < limit)
             {
                 if (++asked % 400 == 0) yield return null;
                 var spot = new Vector3(rng.Next(400, 8300) + 0.5f, rng.Next(360), rng.Next(400, 8300) + 0.5f);
                 if (!kind.Quick(gm.World, spot)) continue;
                 tried++;
-                if (kind.Try(gm.World, spot)) best.Add((kind.Score, spot));
+                if (kind.Try(gm.World, spot)) best.Add((kind.Score, spot)); else nearly = Mathf.Max(nearly, kind.Score);
                 if (tried % 4 == 0) yield return null;
             }
             best.Sort((a, b) => b.score.CompareTo(a.score));
-            Debug.Log($"[menushot] {kind.GetType().Name}: {asked} spots, {tried} tried, {best.Count} fit");
-            for (int i = 0; i < Mathf.Min(best.Count, 6); i++)
+            Debug.Log($"[menushot] {kind.GetType().Name}: {asked} spots, {tried} tried, {best.Count} fit (best of the others {nearly:0.0})");
+            for (int i = 0; i < Mathf.Min(best.Count, 4); i++)
             {
                 var scene = MenuScene.All()[index];
                 scene.Hint = best[i].spot;
                 yield return MenuScenes.Show(scene);
                 Debug.Log($"[menushot] {i}: ({best[i].spot.x}f, {best[i].spot.y}f, {best[i].spot.z}f) score {best[i].score} broken={scene.Broken}");
-                while (scene.T < scene.Length * 0.45f) yield return null;
+                while (scene.T < scene.Length * (index == 0 ? 0.40f : 0.15f)) yield return null;
                 yield return Shot("find-" + index + "-" + i, 0f);
             }
         }

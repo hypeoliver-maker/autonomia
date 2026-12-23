@@ -13,7 +13,9 @@ namespace Autonomia
         public float Length = 20f, Fov = 50f;
         /// <summary>The time of day it starts at, how much of a day goes by in a second, and where on the horizon the sun and moon come up.</summary>
         public float Time = 0.5f, TimeSpeed, Tilt = 25f, MoonGrow;
-        public float CloudsFrom, CloudSpeed = 1f;
+        public float CloudsFrom, CloudSpeed = 1f, Cover = 0.3f;
+        /// <summary>How dark the night is on the land: 1 as in the game, less for a moonlit one.</summary>
+        public float Dim = 1f;
         public Vector3 Eye;
         public Quaternion View = Quaternion.identity;
         public float T;
@@ -112,7 +114,8 @@ namespace Autonomia
         float puff, height, bow;
         const float Fire = 3.2f, Lift = 5.0f;
 
-        public RocketScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 27f; Time = 0.862f; TimeSpeed = 0.00015f; MoonGrow = 0.55f; CloudsFrom = 900f; Fov = 52f; }
+        const float Big = 1.7f;   // the rocket is a little larger than life here: it is far away
+        public RocketScene() { Hint = new Vector3(550.5f, 99f, 3797.5f); Length = 27f; Time = 0.814f; TimeSpeed = 0.00015f; MoonGrow = 0.42f; CloudsFrom = 900f; Cover = 0.05f; Dim = 0.52f; Fov = 48f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
@@ -249,7 +252,7 @@ namespace Autonomia
             Vector3 at = Eye + to * near;
             if (t > Fire && t < Lift + 2.5f) at += Random.insideUnitSphere * 0.035f * power;
             ship.transform.position = at;
-            ship.transform.localScale = Vector3.one * Mathf.Max(near, 0.05f);
+            ship.transform.localScale = Vector3.one * Mathf.Max(near, 0.05f) * Big;
             ship.transform.rotation = Quaternion.FromToRotation(Vector3.up, up);
             RocketView.Burn(ship, power * 1.5f);
 
@@ -260,7 +263,7 @@ namespace Autonomia
             if (power > 0f && low > 0f) lamps.Add((pad + Vector3.up * Mathf.Clamp(p.y - pad.y + 1f, 2f, 16f), 46f, new Color(1f, 0.56f, 0.22f) * (3.4f * power * low * Random.Range(0.88f, 1.08f))));
 
             if (power <= 0f) return;
-            Vector3 tail = at - up * 0.8f * near;
+            Vector3 tail = at - up * 0.8f * near * Big;
             for (puff += (t < Lift + 2f ? 85f : 55f) * dt; puff >= 1f; puff -= 1f)
             {
                 bool ground = p.y - pad.y < 9f;
@@ -276,9 +279,9 @@ namespace Autonomia
                 }
                 else
                 {
-                    e.position = tail + Random.insideUnitSphere * 0.4f * near - up * Random.value * 1.6f * near;
-                    e.velocity = (-up * 4f + Random.insideUnitSphere * 0.9f) * near;
-                    e.startSize = Random.Range(1.0f, 1.9f) * near;
+                    e.position = tail + (Random.insideUnitSphere * 0.4f - up * Random.value * 1.6f) * near * Big;
+                    e.velocity = (-up * 4f + Random.insideUnitSphere * 0.9f) * near * Big;
+                    e.startSize = Random.Range(1.0f, 1.9f) * near * Big;
                     e.startLifetime = Random.Range(7f, 12f);
                 }
                 e.startColor = Color.white;
@@ -302,8 +305,29 @@ namespace Autonomia
             var c = Map(w, s.x, s.z);
             if (c.Biome != Biome.OakForest && c.Biome != Biome.SpruceForest || c.Water > c.Ground) return false;
             var e = s - Way(s.y + Across(0.235f)) * 7.2f;
-            return Mathf.Abs(Map(w, e.x, e.z).Ground - c.Ground) <= 1;
+            if (Mathf.Abs(Map(w, e.x, e.z).Ground - c.Ground) > 1) return false;
+            // At the edge of the forest: nothing high on the side of the sun, trees on the bear's side.
+            int open = 0, asked = 0, wood = 0;
+            foreach (float share in new[] { 0.80f, 0.66f, 0.95f })
+                for (float d = 12f; d <= 150f; d += 14f)
+                {
+                    var way = Way(s.y + Across(share));
+                    var m = Map(w, e.x + way.x * d, e.z + way.z * d);
+                    if (Mathf.Max(m.Ground, m.Water) > c.Ground + 1.5f + d * 0.03f) return false;
+                    asked++;
+                    if (!Forest(m.Biome)) open++; else if (share == 0.80f && d < 100f && d > 24f) return false;
+                }
+            if (open < asked * 0.8f) return false;
+            foreach (float share in new[] { 0.05f, 0.2f, 0.38f })
+                for (float d = 12f; d <= 44f; d += 8f)
+                {
+                    var way = Way(s.y + Across(share));
+                    if (Forest(Map(w, e.x + way.x * d, e.z + way.z * d).Biome)) wood++;
+                }
+            return wood >= 11;
         }
+
+        static bool Forest(Biome b) => b == Biome.OakForest || b == Biome.SpruceForest;
 
         public override bool Try(VoxelWorld w, Vector3 s)
         {
@@ -321,17 +345,14 @@ namespace Autonomia
             // The sun: at the right, low, with a gap between the trunks to shine through.
             Tilt = turn + Across(0.80f) - 180f;
             var sun = Way(turn + Across(0.80f)) + Vector3.up * 0.115f;
-            float open = 0f;
-            for (float d = 2f; d < 70f; d += 0.8f)
-            {
-                var b = At(w, Eye + sun * d);
-                if (BlockInfo.IsSolid(b) && !NatureGround.IsFoliage(b)) return false;
-                if (BlockInfo.IsSolid(b)) open += 1f;
-            }
-            if (open > 0f) return false;
-            int trees = Trees(w, Eye + Vector3.up, turn, 36f, 9f, 42f);
-            Score = trees - Mathf.Abs(trees - 14) * 0.6f;
-            return trees >= 7;
+            for (float d = 2f; d < 150f; d += d < 60f ? 0.8f : 2f) if (BlockInfo.IsSolid(At(w, Eye + sun * d))) return false;
+            int hidden = 0;
+            foreach (float share in new[] { 0.62f, 0.70f, 0.75f, 0.85f, 0.92f }) foreach (float up in new[] { 0.06f, 0.13f, 0.24f })
+                if (!Clear(w, Eye, Eye + (Way(turn + Across(share)) + Vector3.up * up) * 60f)) hidden++;
+            if (hidden > 4) return false;
+            int trees = Trees(w, Eye + Vector3.up, turn - 18f, 20f, 8f, 42f);
+            Score = 12f - Mathf.Abs(trees - 8) - hidden * 1.5f;
+            return trees >= 4;
         }
 
         public override void Enter(VoxelWorld w)
@@ -363,19 +384,30 @@ namespace Autonomia
         Vector3 start;
         float heading, camY;
 
-        public ScoutScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 18f; Time = 0.300f; TimeSpeed = 0.0002f; CloudsFrom = 1500f; CloudSpeed = 2f; Fov = 44f; }
+        public ScoutScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 18f; Time = 0.2655f; TimeSpeed = 0.0002f; CloudsFrom = 1500f; CloudSpeed = 2f; Cover = 0.34f; Fov = 44f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
             var way = Way(s.y);
+            var side = Way(s.y + 90f);
             int before = Map(w, s.x, s.z).Ground;
-            for (float k = 0; k <= Track; k += 5f)
+            for (float k = -8f; k <= Track + 4f; k += 3f)
             {
                 var c = Map(w, s.x + way.x * k, s.z + way.z * k);
-                if (c.Water > c.Ground || Mathf.Abs(c.Ground - before) > 2 || c.Biome == Biome.Desert) return false;
+                if (c.Water > c.Ground || Mathf.Abs(c.Ground - before) > 1 || c.Biome == Biome.Desert || c.Biome == Biome.OakForest || c.Biome == Biome.SpruceForest) return false;
                 before = c.Ground;
+                var e = Map(w, s.x + way.x * k + side.x * Side, s.z + way.z * k + side.z * Side);
+                if (e.Water > e.Ground || e.Ground > c.Ground || e.Ground < c.Ground - 2) return false;
             }
-            return true;
+            // Behind them the land lies low where the sun comes up, and there is something to see.
+            int wood = 0;
+            for (float k = 0f; k <= Track; k += 12f) for (float d = 12f; d <= 132f; d += 15f)
+            {
+                var m = Map(w, s.x + way.x * k - side.x * d, s.z + way.z * k - side.z * d);
+                if (Mathf.Max(m.Ground, m.Water) > before + 3f + d * 0.04f) return false;
+                if (m.Biome == Biome.OakForest || m.Biome == Biome.SpruceForest) wood++;
+            }
+            return wood >= 4 && wood <= 24;
         }
 
         public override bool Try(VoxelWorld w, Vector3 s)
@@ -414,8 +446,8 @@ namespace Autonomia
                 if (far.Ground > e.y + 9f) return false;
             }
             Score = Mathf.Min(trees, 34) - Mathf.Abs(climbs - 5f);
-            Tilt = heading - 62f;     // the sun is up behind them, a little to the side: long shadows and bright edges
-            return trees >= 10;
+            Tilt = heading - 104f + Across(0.86f);     // the sun comes up behind them, at the right of the picture: long shadows and bright edges
+            return trees >= 6;
         }
 
         /// <summary>The height of the path, k blocks along, without the steps.</summary>
@@ -468,18 +500,21 @@ namespace Autonomia
         readonly List<Goblin> band = new List<Goblin>();
         static readonly GoblinKind[] Who = { GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Bomber };
 
-        public CampScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 20f; Time = 0.925f; TimeSpeed = 0.0011f; CloudsFrom = 900f; Fov = 58f; }
+        public CampScene() { Hint = new Vector3(5000.5f, 0f, 5000.5f); Length = 20f; Time = 0.925f; TimeSpeed = 0.0011f; CloudsFrom = 900f; Cover = 0.02f; Dim = 0.78f; Fov = 58f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
             var c = Map(w, s.x, s.z);
-            if (c.Water > c.Ground || c.Biome == Biome.OakForest || c.Biome == Biome.SpruceForest) return false;
-            for (float a = -40f; a <= 40f; a += 16f) for (float d = 15f; d < 150f; d += 22f)
+            if (c.Water > c.Ground || c.Biome == Biome.OakForest || c.Biome == Biome.SpruceForest || c.Biome == Biome.Desert) return false;
+            for (int x = -3; x <= 3; x += 3) for (int z = -3; z <= 3; z += 3) if (Map(w, s.x + x, s.z + z).Ground != c.Ground) return false;
+            int wood = 0;
+            for (float a = -44f; a <= 44f; a += 11f) for (float d = 15f; d < 150f; d += 15f)
             {
                 var m = Map(w, s.x + Way(s.y + a).x * d, s.z + Way(s.y + a).z * d);
                 if (Mathf.Max(m.Ground, m.Water) > c.Ground + 2 + d * 0.05f) return false;
+                if (d > 25f && d < 100f && (m.Biome == Biome.OakForest || m.Biome == Biome.SpruceForest)) wood++;
             }
-            return true;
+            return wood >= 6;
         }
 
         public override bool Try(VoxelWorld w, Vector3 s)
@@ -499,7 +534,7 @@ namespace Autonomia
             for (float d = 14f; d < 90f; d += 6f) { var m = Map(w, Eye.x + Way(turn + 10f).x * d, Eye.z + Way(turn + 10f).z * d); if (m.Water > m.Ground) water++; }
             Score = Mathf.Min(trees, 12) + water * 0.8f;
             Tilt = turn + 160f;    // the moon is behind the camera
-            return trees >= 3;
+            return trees >= 2;
         }
 
         public override void Enter(VoxelWorld w)
@@ -555,10 +590,10 @@ namespace Autonomia
             var c = Map(w, s.x, s.z);
             if (c.Water > c.Ground) return false;
             var eye = new Vector3(s.x, c.Ground + 7f, s.z);
-            float peak = Rise(w, eye, s.y + Across(0.20f), 45f, 135f);
-            if (peak < 17f || peak > 36f) return false;
-            if (Rise(w, eye, s.y + Across(0.76f), 10f, 150f) > 4f) return false;
-            return Rise(w, eye, s.y, 10f, 40f) < 3f;
+            float peak = Rise(w, eye, s.y + Across(0.22f), 84f, 146f);
+            if (peak < 15f || peak > 30f) return false;                                       // a peak, some way off
+            if (Rise(w, eye, s.y + Across(0.76f), 10f, 150f) > 3.5f || Rise(w, eye, s.y + Across(0.64f), 10f, 150f) > 6f) return false;
+            return Rise(w, eye, s.y + Across(0.22f), 8f, 60f) < 6f && Rise(w, eye, s.y + Across(0.04f), 8f, 60f) < 9f && Rise(w, eye, s.y, 10f, 60f) < 4f;
         }
 
         public override bool Try(VoxelWorld w, Vector3 s)
@@ -571,8 +606,8 @@ namespace Autonomia
             from = Eye;
             int water = 0;
             for (float a = -30f; a <= 30f; a += 10f) for (float d = 10f; d < 80f; d += 6f) { var m = Map(w, Eye.x + Way(turn + a).x * d, Eye.z + Way(turn + a).z * d); if (m.Water > m.Ground) water++; }
-            float peak = Rise(w, Eye, turn + Across(0.20f), 45f, 135f);
-            Score = 20f - Mathf.Abs(peak - 25f) + Mathf.Min(water, 25) * 0.5f + Mathf.Max(0f, 4f - Rise(w, Eye, turn + Across(0.76f), 10f, 150f));
+            float peak = Rise(w, Eye, turn + Across(0.22f), 84f, 146f);
+            Score = 20f - Mathf.Abs(peak - 23f) + Mathf.Min(water, 25) * 0.5f + Mathf.Max(0f, 4f - Rise(w, Eye, turn + Across(0.76f), 10f, 150f));
             Tilt = turn + Across(0.735f);
             return true;
         }
@@ -625,7 +660,7 @@ namespace Autonomia
                     for (int k = 3; k <= 9; k++) if (SpiderGrid.Solid(w, node.Cell + Vector3Int.up * k)) { roof = k; break; }
                     if (walls < 1 || walls > 3 || roof < 4) continue;
                     for (int a = 0; a < 360; a += 20)
-                        foreach (float d in new[] { 7.5f, 6f })
+                        foreach (float d in new[] { 7.5f, 6f, 5f })
                         {
                             var e = node.Point + Way(a) * d;
                             for (float h = 1.1f; h < 3.2f; h += 0.7f)
@@ -640,7 +675,7 @@ namespace Autonomia
                             }
                         }
                 }
-            if (Score < 11f) return false;
+            if (Score < 9f) return false;
             aim = home.Point + Vector3.up * 1.0f;
             Eye = from;
             return true;

@@ -115,6 +115,7 @@ namespace Autonomia
             }
             // Clouds drift the same for everyone: the shared clock again. The drift is wrapped to one picture width.
             float cover = 0.30f + 0.28f * (float)System.Math.Sin(now / 530.0) + 0.14f * (float)System.Math.Sin(now / 171.0 + 2.0);
+            if (MenuScenes.Running) cover = MenuScenes.Cover;
             Shader.SetGlobalVector("_CloudMove", new Vector4(Wrap(now * 0.00110), Wrap(now * 0.00055), Mathf.Clamp01(Mathf.Max(cover, grey * 1.1f)), grey));
 
             sun.enabled = fancy && GameSettings.Shadows != ShadowLevel.Off && strength > 0.02f && Outdoors > 0.01f;

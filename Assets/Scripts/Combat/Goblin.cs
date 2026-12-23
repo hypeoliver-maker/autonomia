@@ -465,6 +465,7 @@ namespace Autonomia
         {
             var gm = GameManager.Instance;
             var world = VoxelWorld.Instance;
+            if (Remote && MenuScenes.Running) { UpdateRemote(); return; }   // on stage behind the title menu
             if (gm == null || world == null || !gm.InGame) return;
             if (Remote) { UpdateRemote(); return; }
             if (gm.Paused && !Net.Online) return;   // a host's pause menu does not stop the friends' world

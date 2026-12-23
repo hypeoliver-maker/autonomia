@@ -227,6 +227,7 @@ namespace Autonomia
 
             CurrentWorld = info;
             Choosing = d.choosing && Net.IsClient;
+            if (Choosing && LookNetTest.PickForMe) ChooseCharacter(Appearance.Default, PlayerClass.Survivor);
             SaveFailed = false;
             InventoryOpen = false;
             SetPaused(false);
@@ -431,7 +432,7 @@ namespace Autonomia
 
         void Update()
         {
-            cam.fieldOfView = GameSettings.Fov - SneakView.Narrower;
+            if (!MenuScenes.Running) cam.fieldOfView = GameSettings.Fov - SneakView.Narrower;
             if (Input.GetKeyDown(Keys.Of(KeyCode.F11))) GameSettings.Fullscreen = !GameSettings.Fullscreen;
 
             if (!InGame) return;

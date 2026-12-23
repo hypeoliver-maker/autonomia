@@ -32,6 +32,9 @@ namespace Autonomia
         public PlayerFigure Figure => figure;
 
         public static readonly System.Collections.Generic.List<RemoteAvatar> All = new System.Collections.Generic.List<RemoteAvatar>();
+        /// <summary>The look and class it is drawn with.</summary>
+        public Appearance Shown { get; private set; }
+        public PlayerClass ShownClass { get; private set; }
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
         /// <summary>0 on foot, 1 sitting in a standing rocket, 2 flying: then they are inside it, and in the air this carries the model.</summary>
@@ -41,7 +44,8 @@ namespace Autonomia
         /// <summary>Who they are and what they hold. swinging: their arm is hitting or using something.</summary>
         public void Show(int look, PlayerClass cls, ushort held, bool swinging)
         {
-            figure.Dress(Appearance.Of(look, playerId), cls);
+            Shown = Appearance.Of(look, playerId); ShownClass = cls;
+            figure.Dress(Shown, cls);
             figure.Wear(Equip);
             figure.Hold(held);
             if (swinging && !figure.Swinging) figure.Swing();
