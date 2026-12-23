@@ -72,6 +72,7 @@ namespace Autonomia
             edits.Clear();
             kept.Clear();
             Rockets.Clear();
+            Home.Clear();
             Sites = save == null ? null : new WorldSites(save);
             Seed = seed;
             Mining.Seed = seed;
@@ -279,6 +280,7 @@ namespace Autonomia
             if (c.Blocks[idx] == (byte)type) return true;
             var before = (BlockType)c.Blocks[idx];
             c.Blocks[idx] = (byte)type;
+            ushort oldPiece = HomeBlocks.IsHome(before) && !HomeBlocks.IsHome(type) ? Home.Set(x, y, z, 0) : (ushort)0;
             if (type == BlockType.Rocket) Rockets.Add(new Vector3Int(x, y, z));
             else if (before == BlockType.Rocket) Rockets.Remove(new Vector3Int(x, y, z));
             BlockSet?.Invoke(x, y, z, type);   // before the knock-on changes below, so friends get them in the same order
@@ -304,8 +306,26 @@ namespace Autonomia
             if (lz == S - 1) TouchNeighbour(cx, cz + 1, y, type);
             Autonomia.Rockets.OnBlockChanged(this, new Vector3Int(x, y, z), before, type);
             RoofSpikes.OnBlockChanged(this, x, y, z, before, type);   // a spike comes off with the rock it hangs from
+            // A door or bed goes as a whole.
+            if (oldPiece != 0 && Home.OtherHalf(new Vector3Int(x, y, z), oldPiece) is Vector3Int other && Home.DefAt(other) == HomeBlocks.Def(oldPiece) &&
+                Home.OtherHalf(other, Home.Get(other)) == new Vector3Int(x, y, z)) SetBlock(other.x, other.y, other.z, BlockType.Air);
             return true;
         }
+
+        /// <summary>Puts down a building piece or piece of furniture, or changes the one that stands there (Home/HomeBlocks.cs explains the state).</summary>
+        public bool SetHome(int x, int y, int z, ushort state)
+        {
+            if (y < 0 || y >= Chunk.H || x < 0 || z < 0 || x >= WorldSettings.SizeBlocks || z >= WorldSettings.SizeBlocks) return false;
+            var type = HomeBlocks.TypeOf(state);
+            if (type == BlockType.Air) return false;
+            bool same = GetBlock(x, y, z) == type;
+            if (Home.Set(x, y, z, state) == state && same) return true;
+            if (!same) return SetBlock(x, y, z, type);
+            BlockSet?.Invoke(x, y, z, type);
+            MarkChanged(x, y, z);
+            return true;
+        }
+        public bool SetHome(Vector3Int p, ushort state) => SetHome(p.x, p.y, p.z, state);
 
         /// <summary>The foot blocks of the rockets standing in loaded chunks (Rocket/RocketView.cs draws them).</summary>
         public readonly HashSet<Vector3Int> Rockets = new HashSet<Vector3Int>();

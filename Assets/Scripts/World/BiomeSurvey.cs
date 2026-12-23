@@ -158,7 +158,7 @@ namespace Autonomia
                             for (int y = c.GroundAt(x, z) - 3; y < Chunk.H - 1; y++)
                             {
                                 var bt = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
-                                if (bt == BlockType.Log || bt == BlockType.RubberLog || BlockInfo.IsLeaves(bt)) { ok = false; break; }
+                                if (BlockInfo.IsLog(bt) || BlockInfo.IsLeaves(bt)) { ok = false; break; }
                                 // cobaltine never on show (strip mining only; tin may be in caves since the balance pass)
                                 if (BlockInfo.BaseOre(bt) == BlockType.CobaltineOre && BlockInfo.IsOre(bt)
                                     && (c.Blocks[Chunk.Index(x, y + 1, z)] == 0 || c.Blocks[Chunk.Index(x, y - 1, z)] == 0)) { ok = false; break; }

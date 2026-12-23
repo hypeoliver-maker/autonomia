@@ -376,6 +376,7 @@ namespace Autonomia
                 if (b != BlockType.Air) ids.Add((ushort)b);
             foreach (ItemId i in Enum.GetValues(typeof(ItemId)))
                 if (i != ItemId.None) ids.Add((ushort)i);
+            foreach (var piece in HomeBlocks.All) ids.Add(piece.Item);
 
             int rows = (ids.Count + Cols - 1) / Cols;
             int w = Cols * Cell, h = rows * Cell;
@@ -393,6 +394,7 @@ namespace Autonomia
                 ushort id = ids[n];
                 int ox = (n % Cols) * Cell, oy = (n / Cols) * Cell;
                 coords[id] = new Rect(ox / (float)w, oy / (float)h, Cell / (float)w, Cell / (float)h);
+                if (HomeBlocks.OfItem(id) != null) { HomeArt.DrawIcon(id, px, w, ox, oy, Cell, Outline); continue; }
                 if (parts.Draw(id, px, w, ox, oy)) continue;
                 if (ItemLook(id, out var look) || NamedLook(id, out look)) DrawItem(px, w, ox, oy, id, look);
                 else if (ItemInfo.IsBlock(id)) DrawCube(px, w, ox, oy, (BlockType)id, blockPx, blockW);

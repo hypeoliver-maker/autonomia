@@ -665,6 +665,7 @@ namespace Autonomia
                             continue;
                         }
                         if (BlockInfo.IsPebble(type)) { AddPebble(type, x, y, z, tileW, pad); continue; }
+                        if (HomeBlocks.IsHome(type)) { AddHome(c, world, x, y, z, viewLo, viewHi); continue; }   // building pieces and furniture (Home/ChunkMesherHome.cs)
                         if (BlockInfo.IsWoodPiece(type)) { AddWoodPiece(c, world, type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsBerryBush(type)) { AddBerryBush(type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsCable(type)) { AddCable(c, world, type, x, y, z, tileW, pad); continue; }

@@ -372,10 +372,12 @@ namespace Autonomia
             bool inWater = world.GetBlock(bx, footY, bz) == BlockType.Water;
             int underY = Mathf.FloorToInt(p.y - 0.05f);
             BlockType below = world.GetBlock(bx, underY, bz);
+            bool onPiece = below == BlockType.HomeShape;   // stairs, slabs: their top is not at the top of the cell
+            below = Home.Like(below, new Vector3Int(bx, underY, bz));
             // MoveY rests the player 0.001 blocks above the surface. The block
             // lookup alone can report ground up to 0.05 blocks before contact.
-            bool onGround = BlockInfo.IsSolid(below) && Mathf.Abs(p.y - (underY + HalfBlocks.Fill(below))) < .002f;
-            bool halfStep = onGround && d.y > 0f && d.y < HalfBlocks.Height + .01f;   // walked up a half block: a stride, not a jump
+            bool onGround = BlockInfo.IsSolid(below) && (Mathf.Abs(p.y - (underY + HalfBlocks.Fill(below))) < .002f || onPiece && Mathf.Abs(p.y * 8f - Mathf.Round(p.y * 8f)) < .02f);
+            bool halfStep = onGround && d.y > 0f && d.y < HalfBlocks.Height + .01f;   // walked up a half block, a stair or a slab: a stride, not a jump
 
             if (inWater && !wasWater)
             {
@@ -568,6 +570,7 @@ namespace Autonomia
                 case BlockType.Glass: return SfxMat.Glass;
                 case BlockType.Water: return SfxMat.Water;
                 case BlockType.Log:
+                case BlockType.PineLog:
                 case BlockType.RubberLog:
                 case BlockType.Planks:
                 case BlockType.CraftingTable:
@@ -614,9 +617,9 @@ namespace Autonomia
 
         static SoundManager M => SoundManager.Instance;
 
-        public static void Mining(BlockType t, Vector3Int cell, float progress) => M?.Mining(t, cell, progress);
-        public static void Break(BlockType t, Vector3 pos) => M?.PlayMat(MaterialOf(t), SfxKind.Break, pos, 1f);
-        public static void Place(BlockType t, Vector3 pos) => M?.PlayMat(MaterialOf(t), SfxKind.Place, pos, 0.85f, 0.92f);
+        public static void Mining(BlockType t, Vector3Int cell, float progress) => M?.Mining(Home.Like(t, cell), cell, progress);
+        public static void Break(BlockType t, Vector3 pos) => M?.PlayMat(MaterialOf(Home.Like(t, Vector3Int.FloorToInt(pos))), SfxKind.Break, pos, 1f);
+        public static void Place(BlockType t, Vector3 pos) => M?.PlayMat(MaterialOf(Home.Like(t, Vector3Int.FloorToInt(pos))), SfxKind.Place, pos, 0.85f, 0.92f);
         public static void TreeFall(Vector3 pos) => M?.PlayIdAt(SfxId.TreeFall, pos, 1f);
         public static void Forge(Vector3 pos, bool finished) =>
             M?.PlayIdAt(SfxId.Forge,pos,finished ? .86f : .72f,finished ? 1.03f : .95f);

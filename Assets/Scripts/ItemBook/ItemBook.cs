@@ -30,11 +30,12 @@ namespace Autonomia
         /// <summary>A recipe is on screen where the inventory normally is.</summary>
         public static bool Viewing { get; private set; }
 
-        static readonly string[] TabNames = { "Everything", "Blocks", "Machines", "Materials", "Tools", "Armor and gear", "Food" };
+        static readonly string[] TabNames = { "Everything", "Blocks", "Machines", "Materials", "Tools", "Armor and gear", "Food", "Building" };
         static ushort TabIcon(int i) => i == 1 ? (ushort)BlockType.Stone : i == 2 ? (ushort)BlockType.Generator : i == 3 ? (ushort)ItemId.IronIngot :
-            i == 4 ? (ushort)ItemId.BasicDrill : i == 5 ? (ushort)ItemId.IronChestplate : (ushort)ItemId.Cheeseburger;
+            i == 4 ? (ushort)ItemId.BasicDrill : i == 5 ? (ushort)ItemId.IronChestplate : i == 6 ? (ushort)ItemId.Cheeseburger : HomeBlocks.ItemOf(HomeBlocks.TimberStart);
 
         static List<ushort> all;
+        static readonly List<ushort> pieces = new List<ushort>();
         static readonly List<ushort> shown = new List<ushort>();
         static string shownSearch;
         static int shownTab = -1, shownStock;
@@ -56,9 +57,10 @@ namespace Autonomia
             var seen = new HashSet<ushort>();
             foreach (BlockType b in Enum.GetValues(typeof(BlockType)))
             {
-                if (b == BlockType.Air || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
+                if (b == BlockType.Air || HomeBlocks.IsHome(b) || BlockInfo.IsWoodPiece(b) || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
                 if (seen.Add((ushort)b)) all.Add((ushort)b);
             }
+            foreach (var piece in HomeBlocks.All) if (seen.Add(piece.Item)) { all.Add(piece.Item); pieces.Add(piece.Item); }   // building pieces and furniture
             foreach (ItemId i in Enum.GetValues(typeof(ItemId)))
             {
                 if (i == ItemId.RecipeBook || i == ItemId.None || i == ItemId.OilCanister) continue;   // the canister is retired (Items.cs)
@@ -175,6 +177,9 @@ namespace Autonomia
         /// <summary>Shows how an item is made (the screenshot check).</summary>
         public static void Show(ushort id) => Inspect(id,false);
 
+        /// <summary>Opens one of the lists (the screenshot check).</summary>
+        public static void ShowTab(int t) { open=true; tab=t; }
+
         /// <summary>The book item was used: show the list and the recipe side.</summary>
         public static void ShowBook() { open=true; Viewing=true; }
 
@@ -235,8 +240,8 @@ namespace Autonomia
 
         static int Available(Inventory bag,ItemStack[] grid,ushort id)
         {
-            int n=bag.CountOf(id);
-            if (grid!=null) foreach(var st in grid) if(st.id==id) n+=st.count;
+            int n=Recipes.CountFor(bag,id);
+            if (grid!=null) foreach(var st in grid) if(!st.IsEmpty && Recipes.Suits(id,st.id)) n+=st.count;
             return n;
         }
 
@@ -319,6 +324,7 @@ namespace Autonomia
 
         static bool InTab(ushort id, int t)
         {
+            if (HomeBlocks.OfItem(id) != null) return t == 0 || t == 7;   // building pieces have a tab of their own
             bool block=ItemInfo.IsBlock(id), gear=Armor.IsEquipment(id), tool=!block && (ItemInfo.IsTool(id) || ItemInfo.IsPoweredTool(id));
             switch (t)
             {
@@ -328,6 +334,7 @@ namespace Autonomia
                 case 4: return tool && !gear;
                 case 5: return gear;
                 case 6: return !block && ItemInfo.Food(id) > 0;
+                case 7: return false;
                 default: return true;
             }
         }
@@ -349,7 +356,7 @@ namespace Autonomia
             shownTab = tab; shownSearch = search; shownMakeable = makeableOnly; shownStock = stock;
             shown.Clear();
             string q = search.Trim().ToLowerInvariant();
-            foreach (var id in all)
+            foreach (var id in tab == 7 ? pieces : all)   // building pieces keep their own order: by wood, by stone, roofs, furniture
                 if (InTab(id, tab) && (q.Length == 0 || ItemInfo.Name(id).ToLowerInvariant().Contains(q)) &&
                     (!makeableOnly || Makeable(id,gm.Inventory,grid)>0)) shown.Add(id);
         }
@@ -384,9 +391,9 @@ namespace Autonomia
             string hover=null;
             for (int i=0;i<TabNames.Length;i++)
             {
-                var tr=At(r,14+i*42,58,40,36);
+                var tr=At(r,14+i*36.8f,58,35,36);
                 if (Button(tr,i==0?"All":"",tab==i,true,13)) tab=i;
-                if (i>0) Icon(At(tr,8,6,24,24),TabIcon(i));
+                if (i>0) Icon(At(tr,5.5f,6,24,24),TabIcon(i));
                 if (tab==i) Glass.Ring(tr,Glass.Gold,2*s,9*s);
                 if (tr.Contains(Event.current.mousePosition)) hover=TabNames[i];
             }

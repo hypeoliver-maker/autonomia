@@ -32,6 +32,8 @@ namespace Autonomia
         public static bool IsFence(VoxelWorld world, int x, int y, int z)
         {
             var b = world.GetBlock(x, y, z);
+            if (b == BlockType.HomeShape && Home.DefAt(new Vector3Int(x, y, z)) is HomeDef piece)
+                return piece.Shape == HomeShape.Fence || piece.Shape == HomeShape.Gate || piece.Shape == HomeShape.Wall || piece.Shape == HomeShape.Door || piece.Shape == HomeShape.Screen || piece.Shape == HomeShape.Window;
             return BlockInfo.IsWoodPiece(b) && !BlockInfo.IsOpenWoodPiece(b);
         }
 
@@ -58,7 +60,7 @@ namespace Autonomia
                     var above = (BlockType)chunk.Blocks[Chunk.Index(lx, by + 1, lz)];
                     if (above != BlockType.Air && !IsFoliage(above)) return false;
                 }
-                if (b == BlockType.Log) return false;
+                if (b == BlockType.Log || b == BlockType.PineLog) return false;
                 surface = b;
                 y = by + 1;   // of the cell above it: a half block's own top is half a block lower
                 return true;

@@ -118,7 +118,8 @@ namespace Autonomia
         void AlignCracks(Vector3Int cell, BlockType type)
         {
             Vector3 scale = Vector3.one, offset = Vector3.zero;
-            if (BlockInfo.IsCable(type))
+            if (HomeBlocks.IsHome(type)) { var o = Home.Outline(cell); scale = o.size; offset = o.min - cell; }
+            else if (BlockInfo.IsCable(type))
             {
                 scale *= BlockInfo.IsItemPipe(type) ? .44f : type == BlockType.CopperWire ? .25f : .375f;
                 offset = (Vector3.one-scale)*.5f;
@@ -230,7 +231,7 @@ namespace Autonomia
             if (playing && progress > 0f && world != null)
             {
                 var type = world.GetBlock(cell.x, cell.y, cell.z);
-                if (!crack.activeSelf || cell != lastCell || type != lastType) AlignCracks(cell,type);
+                if (!crack.activeSelf || cell != lastCell || Home.Like(type, cell) != lastType) AlignCracks(cell,type);
                 crack.SetActive(type != BlockType.Air);
                 crackMat.SetFloat(ProgressId, progress);
                 chipTimer -= dt;
@@ -240,9 +241,9 @@ namespace Autonomia
                     Vector3 centre = cell + Vector3.one * 0.5f;
                     Vector3 toEye = (cam.transform.position - centre).normalized;
                     Vector3 face = centre + toEye * 0.55f;
-                    SpawnChip(face + Random.insideUnitSphere * 0.2f, toEye * 1.5f + Random.insideUnitSphere * 1.5f + Vector3.up * 1.5f, type);
+                    SpawnChip(face + Random.insideUnitSphere * 0.2f, toEye * 1.5f + Random.insideUnitSphere * 1.5f + Vector3.up * 1.5f, Home.Like(type, cell));
                 }
-                lastType = type;
+                lastType = Home.Like(type, cell);
             }
             else crack.SetActive(false);
             lastCell = cell;

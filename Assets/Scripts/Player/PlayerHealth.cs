@@ -90,7 +90,7 @@ namespace Autonomia
             if (Current >= cap) { Current = cap; return; }   // the food wore off: the extra hearts go with it
             sinceDamage += Time.deltaTime;
             if (sinceDamage < 8f) return;          // slow healing after a calm moment; food does most of it
-            regenTimer += Time.deltaTime;
+            regenTimer += Time.deltaTime * (Home.Cosy(transform.position) ? 2.5f : 1f);   // a lit hearth does you good
             if (regenTimer >= 4f)
             {
                 regenTimer = 0f;

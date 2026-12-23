@@ -101,14 +101,14 @@ namespace Autonomia
             yield return new WaitForSeconds(.5f);
             PlayerController.TestHeld = new HashSet<KeyCode> { KeyCode.W };
             PlayerController.TestDown = new HashSet<KeyCode>();
-            float top = 0f, jump = 0f, was = me.transform.position.y, eye = me.CameraPivot.position.y, end = Time.time + 6f;
-            while (Time.time < end && me.transform.position.z < Z + 13f)
+            float top = 0f, jump = 0f, was = me.transform.position.y, eye = me.CameraPivot.position.y, took = 0f;
+            while (took < 6f && me.transform.position.z < Z + 13f)
             {
                 yield return null;
+                took += Mathf.Min(Time.deltaTime, .05f);   // as the player counts it: on a busy computer the walk is slower than the clock
                 top = Mathf.Max(top, me.transform.position.y - Y);
                 jump = Mathf.Max(jump, Mathf.Abs(me.CameraPivot.position.y - eye) / Mathf.Max(Time.deltaTime, .001f)); eye = me.CameraPivot.position.y;
             }
-            float took = 6f - (end - Time.time);
             Check(Mathf.Abs(top - 2f) < .05f && me.transform.position.z >= Z + 13f, $"you walk up and down half blocks without jumping (top {top:0.00}, {took:0.0} s)");
             Check(jump < 9f, $"and the view glides ({jump:0.0} blocks a second at most)");
             yield return new WaitForSeconds(1f);

@@ -204,7 +204,7 @@ namespace Autonomia
                 ordinaryCount++;
             }
 
-            bool cube = IsCube(st.id);
+            bool piece = HomeBlocks.OfItem(st.id) != null, cube = piece || IsCube(st.id);
             var d = new Drop
             {
                 stack = st, fromCrate = fromCrate,
@@ -217,7 +217,7 @@ namespace Autonomia
             d.go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             d.filter = d.go.AddComponent<MeshFilter>();
             var mr = d.go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = cube ? BlockMaterial() : ItemMaterial();
+            mr.sharedMaterial = piece ? HomeArt.ItemMaterial : cube ? BlockMaterial() : ItemMaterial();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             drops.Add(d);
@@ -433,8 +433,25 @@ namespace Autonomia
         {
             int key = id * LightLevels + light;
             if (meshes.TryGetValue(key, out var m)) return m;
-            m = IsCube(id) ? CubeMesh((BlockType)id, light) : SpriteMesh(id, light);
+            m = HomeBlocks.OfItem(id) != null ? HomeModel(id, light) : IsCube(id) ? CubeMesh((BlockType)id, light) : SpriteMesh(id, light);
             meshes[key] = m;
+            return m;
+        }
+
+        /// <summary>A building piece or piece of furniture drops as a small copy of itself.</summary>
+        static Mesh HomeModel(ushort id, int light)
+        {
+            var from = HomeArt.Model(id);
+            var v = from.vertices; var c = from.colors32;
+            var tint = Lit(1f, light);
+            for (int i = 0; i < v.Length; i++)
+            {
+                v[i] *= CubeHalf * 2.6f;
+                if (c[i].a != 0) c[i] = new Color32((byte)(c[i].r * tint.r / 255), (byte)(c[i].g * tint.g / 255), (byte)(c[i].b * tint.b / 255), tint.a);
+            }
+            var m = new Mesh { name = from.name };
+            m.vertices = v; m.uv = from.uv; m.colors32 = c; m.triangles = from.triangles;
+            m.RecalculateBounds();
             return m;
         }
 

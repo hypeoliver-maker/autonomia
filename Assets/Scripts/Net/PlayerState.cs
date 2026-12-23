@@ -66,6 +66,10 @@ namespace Autonomia
         public float ArmorCarry = 0.5f;
         public DrillMode Drill;
         public bool Dead;
+        /// <summary>The bed this player wakes up in after dying, and whether they lie in it now (Home/Sleep.cs).</summary>
+        public bool HasBed, Sleeping;
+        public Vector3Int Bed;
+        public float SleepSince;
 
         // Host side bookkeeping for remote players.
         public int AckSeq;                // the last UI op the host applied for this player
@@ -135,6 +139,8 @@ namespace Autonomia
         public ItemStack[] items;
         public ItemStack[] pendingReturns; // guest's unreturned cursor and grid stacks (older saves: null)
         public ItemStack[] equip;   // worn gear (older saves: null)
+        public bool hasBed;
+        public int bedX, bedY, bedZ;
         public float[] skills;      // experience per Skill (older saves: null)
         public int look, playerClass;   // Appearance.Pack and PlayerClass (older saves: 0, a Survivor whose look follows from the id)
         public bool choosing;       // left before picking them

@@ -112,6 +112,15 @@ namespace Autonomia
             foreach (var v in VoltiteGlow.Near(gm.World, eye))
                 Add(ref n, v, Tier3Settings.GlowRadius, VoltiteGlow.Colour, (v - eye).sqrMagnitude);
 
+            // Chandeliers, candles, hanging lanterns and hearths (Home/Home.cs): they never burn out.
+            foreach (var p in Home.Lit)
+            {
+                if ((p - eye).sqrMagnitude > 52f * 52f) continue;
+                var (radius, colour, at) = Home.LightOf(Home.Get(p));
+                float ph = p.x * 12.9898f + p.z * 78.233f + p.y * 37.719f;
+                Add(ref n, p + at, radius, colour * (1f + 0.045f * Mathf.Sin(Time.time * 7f + ph) + 0.03f * Mathf.Sin(Time.time * 17f + ph * 1.7f)), (p + at - eye).sqrMagnitude);
+            }
+
             // Goblins sit round these (Combat/Campfire.cs).
             foreach (var f in Campfire.All)
             {

@@ -24,7 +24,7 @@ namespace Autonomia
 
         // Scenery uses ordinary tools and yields existing materials, never directional log items.
         static BlockType MaterialOf(BlockType b) => b == BlockType.MossyRock ? BlockType.SoftStone :
-            b == BlockType.DeadTrunk || b == BlockType.FallenLogX || b == BlockType.FallenLogZ ? BlockType.Log :
+            b == BlockType.DeadTrunk || b == BlockType.FallenLogX || b == BlockType.FallenLogZ ? BlockType.Log : HomeBlocks.IsHome(b) ? BlockType.Planks :   // whoever knows the place asks Home.Like first
             HalfBlocks.IsHalf(b) ? HalfBlocks.FullOf(b) : b;
 
         public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
@@ -189,6 +189,7 @@ namespace Autonomia
         {
             if (b == BlockType.Reeds) return;
             if (HalfBlocks.IsHalf(b)) { drops.Add(ItemStack.Of(b == BlockType.GrassHalf ? BlockType.DirtHalf : b)); return; }
+            if (HomeBlocks.IsHome(b)) { Home.Drops(new UnityEngine.Vector3Int(x, y, z), drops); return; }
             b = MaterialOf(b);
             int yield = OreYield(b);
             b = BlockInfo.Tier1Of(BlockInfo.BaseOre(b));   // tier 2 coal, iron, copper, tin and ruby drop what the tier 1 ore drops

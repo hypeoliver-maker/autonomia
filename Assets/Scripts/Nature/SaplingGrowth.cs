@@ -68,7 +68,7 @@ namespace Autonomia
 
             bool rubber = sapling == BlockType.SaplingRubber;
             var species = sapling == BlockType.SaplingPine ? TreeSpecies.Pine : TreeSpecies.Oak;
-            var logType = rubber ? BlockType.RubberLog : BlockType.Log;
+            var logType = rubber ? BlockType.RubberLog : sapling == BlockType.SaplingPine ? BlockType.PineLog : BlockType.Log;
             int seed = unchecked((int)Noise.Mix((uint)world.Seed ^ (uint)(pos.x * 73856093) ^ (uint)(pos.y * 19349663) ^ (uint)(pos.z * 83492791)));
             var tree = TreeBlueprint.Generate(species, seed);
 
