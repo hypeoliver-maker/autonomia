@@ -160,7 +160,7 @@ namespace Autonomia
                 { Set(Doing.Rest); walking = false; until = now + Random.Range(3f, 10f); }
                 return;
             }
-            if (now < until) return;
+            if (now < until || rest.Same(nest.Home)) return;     // the one on the nest keeps watch there
             // Now and then a spider moves to another spot in the nest.
             var spot = nest.AnyRest();
             foreach (var a in nest.Members)

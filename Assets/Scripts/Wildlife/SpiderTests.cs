@@ -71,7 +71,10 @@ namespace Autonomia
             gm.ExitToTitle();
             yield return null;
             yield return null;
-            Check(WildAnimal.All.Count == 0 && SpiderNestView.All.Count == 0, "leaving the world removes spiders and nests");
+            string over = "";
+            foreach (var a in WildAnimal.All) over += $" {(a == null ? "gone" : a.name + " " + a.Spider + " at " + a.transform.position + (a.Brain != null ? " with a brain" : ""))};";
+            foreach (var v in SpiderNestView.All) over += $" nest at {v.Home.Cell} ({v.Pieces} pieces);";
+            Check(over == "", "leaving the world removes spiders and nests" + (over == "" ? "" : ":" + over));
             SaveSystem.Delete(info);
             Debug.Log($"[Spider] FINISHED passed={passed} failures={failed}");
             Application.Quit(failed == 0 ? 0 : 1);

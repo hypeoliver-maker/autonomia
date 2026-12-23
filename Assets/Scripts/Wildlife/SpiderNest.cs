@@ -51,14 +51,15 @@ namespace Autonomia
             PickRests(world);
         }
 
-        /// <summary>Makes the spiders: count in all, the first 'scouts' of them small hunting spiders, the last 'weavers'
-        /// web spiders, the rest the big melee kind. A lone spider (tests) is a big one.</summary>
+        /// <summary>Makes the spiders: count in all, the last 'weavers' of them web spiders, the 'scouts' before those
+        /// small hunting spiders, the rest the big melee kind. A lone spider (tests) is a big one. The first sits on the
+        /// nest itself and stays there, so walking up to the nest always finds somebody home.</summary>
         public void Populate(int count, int weavers, int scouts = -1)
         {
             if (scouts < 0) scouts = count > 1 ? 1 : 0;
             for (int i = 0; i < count; i++)
             {
-                var kind = i >= count - weavers ? SpiderKind.Weaver : i < scouts ? SpiderKind.Scout : SpiderKind.Hunter;
+                var kind = i >= count - weavers ? SpiderKind.Weaver : i >= count - weavers - scouts ? SpiderKind.Scout : SpiderKind.Hunter;
                 Members.Add(WildAnimal.SpawnSpider(this, Rest(i), kind));
             }
             calmSince = Time.time;
