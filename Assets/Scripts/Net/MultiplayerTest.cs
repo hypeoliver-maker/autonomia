@@ -32,7 +32,7 @@ namespace Autonomia
             get
             {
                 var args = System.Environment.GetCommandLineArgs();
-                for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-mpslot" && int.TryParse(args[i + 1], out int n)) return Mathf.Clamp(n, 0, 9);
+                for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-mpslot" && int.TryParse(args[i + 1], out int n)) return Mathf.Clamp(n, 0, 99);
                 return 0;
             }
         }
@@ -343,6 +343,7 @@ namespace Autonomia
             HostFarm(world);
             world.EndBatch();
             gm.Player.Teleport(S + new Vector3(0.5f, 0.01f, 0.5f));
+            _ = ItemIcons.Atlas;   // painted here, as the hotbar does on a screen: the first item in a hand froze the host for most of a second, and it missed the beacon
 
             NetSession.Instance.Host(false);
             yield return Until(() => Net.IsHost, 10f);
@@ -686,7 +687,7 @@ namespace Autonomia
             if (!DroppedItems.DrawnNear(at, 2.5f, out pos)) { Fail("a drop appeared " + label); yield break; }
             float start = Time.realtimeSinceStartup, lastMove = start;
             int frames = 0, moves = 0, movingFrames = 0, lastMoveFrame = -1;
-            float maxStep = 0f;
+            float maxStep = 0f, maxSpeed = 0f;
             Vector3 last = pos;
             while (Time.realtimeSinceStartup - start < 1.5f)
             {
@@ -694,17 +695,18 @@ namespace Autonomia
                 if (!DroppedItems.DrawnNear(at, 2.5f, out pos)) break;
                 frames++;
                 float step = (pos - last).magnitude;
-                if (step > 0.0005f) { moves++; lastMove = Time.realtimeSinceStartup; lastMoveFrame = frames; maxStep = Mathf.Max(maxStep, step); }
+                if (step > 0.0005f) { moves++; lastMove = Time.realtimeSinceStartup; lastMoveFrame = frames; maxStep = Mathf.Max(maxStep, step); maxSpeed = Mathf.Max(maxSpeed, step / Mathf.Max(Time.unscaledDeltaTime, 1f / 60f)); }
                 last = pos;
             }
             movingFrames = lastMoveFrame + 1;
-            LastDrop = (moves, maxStep, lastMove - start, movingFrames > 0 ? moves / (float)movingFrames : 0f);
-            Debug.Log($"[MPTest] DROP {label}: {frames} frames, the drawn position changed in {moves} of them ({LastDrop.share:P0} of the frames while it fell), biggest jump {maxStep:0.000} m, moving for {lastMove - start:0.00} s, drawn {DroppedItems.Lead:0.000} s after the last update");
+            LastDrop = (moves, maxSpeed, movingFrames, movingFrames > 0 ? moves / (float)movingFrames : 0f);
+            Debug.Log($"[MPTest] DROP {label}: {frames} frames, the drawn position changed in {moves} of them ({LastDrop.share:P0} of the frames while it fell), biggest jump {maxStep:0.000} m, top speed {maxSpeed:0.0} m/s, moving for {lastMove - start:0.00} s, drawn {DroppedItems.Lead:0.000} s after the last update");
         }
 
-        (int moves, float maxStep, float fall, float share) LastDrop;
+        (int moves, float maxSpeed, int frames, float share) LastDrop;
         // No big jump, and drawn somewhere new on most frames (a slow game) or on very many (a fast one). Before the fix: 1 or 2 jumps of 0.3 to 0.6 m.
-        bool Smooth => LastDrop.maxStep < 0.25f && LastDrop.moves >= 4 && (LastDrop.share > 0.6f || LastDrop.moves >= 100);
+        // By speed, not by the size of a step: with ten games on one computer a frame is long, and so is an honest step in it.
+        bool Smooth => LastDrop.maxSpeed < 15f && LastDrop.moves >= Mathf.Min(4, LastDrop.frames - 1) && LastDrop.moves >= 2 && (LastDrop.share > 0.6f || LastDrop.moves >= 100);
 
 
         static string MobsFile => Path.Combine(Dir, "mobs.txt");
@@ -770,7 +772,7 @@ namespace Autonomia
             while ((chicken = C()) != null && Time.realtimeSinceStartup < end)
             {
                 lastSeen = chicken.transform.position;
-                gm.Player.Teleport(lastSeen + new Vector3(1.2f, 0.01f, 0f));
+                gm.Player.Teleport(Beside(world, lastSeen));
                 yield return new WaitForSeconds(0.2f);
                 if ((chicken = C()) == null) break;
                 NetClient.SendAct(ActKind.HitMob, new Vector3Int(chicken.NetId, 1, 0), Vector3Int.zero, false);
@@ -801,7 +803,7 @@ namespace Autonomia
             end = Time.realtimeSinceStartup + 12f;
             while (goatId != 0 && Same() != null && Time.realtimeSinceStartup < end)
             {
-                gm.Player.Teleport(Same().transform.position + new Vector3(1.2f, 0.01f, 0f));
+                gm.Player.Teleport(Beside(world, Same().transform.position));
                 yield return new WaitForSeconds(0.2f);
                 NetClient.SendAct(ActKind.HitMob, new Vector3Int(goatId, 3, 0), Vector3Int.zero, false);
                 yield return new WaitForSeconds(0.4f);
@@ -821,7 +823,7 @@ namespace Autonomia
             {
                 var pig = Animal.All.FirstOrDefault(x => x != null && x.NetId == id);
                 if (pig == null) continue;
-                gm.Player.Teleport(pig.transform.position + new Vector3(1.2f, 0.01f, 0f));
+                gm.Player.Teleport(Beside(world, pig.transform.position));
                 yield return new WaitForSeconds(0.3f);
                 NetClient.SendAct(ActKind.FeedMob, new Vector3Int(pig.NetId, 0, 0), Vector3Int.zero, false);
                 yield return new WaitForSeconds(0.3f);
@@ -832,6 +834,18 @@ namespace Autonomia
             Check(berries >= 2 && inv.CountOf((ushort)ItemId.Berries) == berries - 2, $"feeding took two berries ({berries} -> {inv.CountOf((ushort)ItemId.Berries)})");
             Check(NetStats.CountOf(Msg.Sound) >= soundsBefore + 2, $"client hears its own feeding ({NetStats.CountOf(Msg.Sound) - soundsBefore} sounds)");
             Select(inv, (ushort)ItemId.IronSword);
+        }
+
+        /// <summary>A step beside an animal, on the side with ground to stand on: one that ran to the edge of a cave took the client down with it.</summary>
+        static Vector3 Beside(VoxelWorld world, Vector3 at)
+        {
+            foreach (var side in new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back })
+            {
+                var p = at + side * 1.2f + Vector3.up * 0.01f;
+                int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
+                if (BlockInfo.IsSolid(world.GetBlock(x, y - 1, z)) && !BlockInfo.IsSolid(world.GetBlock(x, y, z)) && !BlockInfo.IsSolid(world.GetBlock(x, y + 1, z))) return p;
+            }
+            return at + Vector3.up * 0.01f;
         }
 
         Vector3 hostYard;
@@ -900,15 +914,18 @@ namespace Autonomia
         IEnumerator BoltTest()
         {
             gm.Player.Teleport(arenaCentre + new Vector3(0.5f, 0.01f, 0.5f));
+            if (!gm.Dead) gm.Player.Health.SetCurrent(PlayerHealth.Max);   // healed after the goblin: this checks what is seen, not the balance
             yield return new WaitForSeconds(1.5f);
             var start = gm.Player.transform.position;
             Check(!gm.Dead, "client is alive when the bolts fly");   // a dead friend can't be hit or open anything
             File.WriteAllText(BoltsFile, "go");
             var seen = new Dictionary<int, (float closest, Vector3 last, float gone)>();
+            var frame = new Dictionary<int, float>();   // how long the frame was in which it vanished
             var hurt = new List<float>();
             int hp = gm.Player.Health.Current;
             float end = Time.realtimeSinceStartup + 7f;
             Vector3 from = arenaCentre + BoltFrom;
+            float before = 0f;
             while (Time.realtimeSinceStartup < end)
             {
                 var feet = gm.Player.transform.position;
@@ -922,9 +939,10 @@ namespace Autonomia
                     seen[b.NetId] = (Mathf.Min(s.closest, BodyDistance(p, feet)), p, -1f);
                 }
                 foreach (var id in new List<int>(seen.Keys))
-                    if (!live.Contains(id) && seen[id].gone < 0f) seen[id] = (seen[id].closest, seen[id].last, Time.realtimeSinceStartup);
+                    if (!live.Contains(id) && seen[id].gone < 0f) { seen[id] = (seen[id].closest, seen[id].last, Time.realtimeSinceStartup); frame[id] = Mathf.Max(Time.unscaledDeltaTime, before); }
                 if (gm.Player.Health.Current < hp) hurt.Add(Time.realtimeSinceStartup);
                 hp = gm.Player.Health.Current;
+                before = Time.unscaledDeltaTime;
                 yield return null;
             }
             var ids = new List<int>(seen.Keys);
@@ -936,7 +954,10 @@ namespace Autonomia
             Debug.Log($"[MPTest] BOLT aimed at the client: closest {hit.closest:0.00} m, last drawn {hit.last}, gone after {(hit.gone > 0 ? "yes" : "no")}; hurt {hurt.Count}x" +
                       (hurt.Count > 0 && hit.gone > 0 ? $", hurt {(hurt[0] - hit.gone) * 1000f:0} ms after it vanished" : ""));
             Debug.Log($"[MPTest] BOLT aimed beside the client: closest {miss.closest:0.00} m");
-            Check(hit.closest < 0.3f && hit.gone > 0f && hurt.Count >= 1 && Mathf.Abs(hurt[0] - hit.gone) < 0.15f,
+            // The spot where it ends is in the body, but it is gone before that frame is on the screen: the last one seen is up to a frame of flight (24 m/s) short.
+            float flight = 24f * Mathf.Min(frame.TryGetValue(ids[0], out float f) ? f : 0f, 0.1f);
+            Debug.Log($"[MPTest] BOLT vanished in a frame of {flight / 24f * 1000f:0} ms, {flight:0.00} m of flight");
+            Check(hit.closest < 0.3f + flight && hit.gone > 0f && hurt.Count >= 1 && Mathf.Abs(hurt[0] - hit.gone) < 0.15f,
                 "the bolt that hit the client is seen reaching it, vanishing there as the hit lands");
             Check(miss.closest > 1.5f && hurt.Count == 1, "the bolt that missed is seen missing, and does no harm");
         }

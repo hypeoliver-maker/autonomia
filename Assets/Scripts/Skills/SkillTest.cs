@@ -182,6 +182,7 @@ namespace Autonomia
             gm.Player.Stamina.TrySpend(40f);
             yield return new WaitForSeconds(0.7f);
             Check(Mathf.Abs(skills.Export()[(int)Skill.Stamina] - 40f * SkillSettings.PerStamina) < 0.05f, "using stamina teaches stamina");
+            Time.captureDeltaTime = 1f / 60f;   // even steps again: on a busy computer one long frame hid the first second of walking
             gm.Player.Stamina.Refill(); while (gm.Player.Stamina.Sprint(0.02f)) { }
             gm.Player.Teleport(o + new Vector3(-1.5f, 0.01f, 0.5f));
             PlayerController.TestHeld.Add(KeyCode.W); PlayerController.TestHeld.Add(KeyCode.LeftShift);
@@ -192,6 +193,7 @@ namespace Autonomia
             Check(walked < 4.8f && walked > 2.5f && !gm.Player.Sprinting, $"out of breath you walk ({walked:0.0} m/s)");
             yield return new WaitForSeconds(2.2f);
             Check(gm.Player.Sprinting, "and sprint again after a rest");
+            Time.captureDeltaTime = 0f;
             PlayerController.TestHeld.Clear();
 
             // ---- sneaking ----
