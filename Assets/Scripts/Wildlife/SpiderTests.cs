@@ -20,7 +20,7 @@ namespace Autonomia
         }
 
         int failed, passed;
-        string shots, part = "";         // -spiderpart body, look, nest, scout, caves or hunt: only that part (they can run side by side)
+        string shots, part = "";         // -spiderpart body, look, nest, scout, breaking, roof, memory, far, caves or hunt: only that part (they can run side by side)
         GameManager gm;
         VoxelWorld world;
         WildlifeSpawner spawner;
@@ -56,6 +56,10 @@ namespace Autonomia
 
             bool Want(string p) => part == "" || part == p;
             if (part != "caves" && part != "hunt") Cave(world);
+            if (Want("breaking")) yield return Breaking();
+            if (Want("roof")) yield return RoofNest();
+            if (Want("memory")) yield return Memory();
+            if (Want("far")) yield return FarHunt();
             if (Want("body")) { yield return Physics(); yield return Fuzz(); }
             if (Want("look")) yield return Model();
             if (Want("nest")) yield return NestLife();
@@ -67,7 +71,10 @@ namespace Autonomia
             gm.ExitToTitle();
             yield return null;
             yield return null;
-            Check(WildAnimal.All.Count == 0 && SpiderNestView.All.Count == 0, "leaving the world removes spiders and nests");
+            string over = "";
+            foreach (var a in WildAnimal.All) over += $" {(a == null ? "gone" : a.name + " " + a.Spider + " at " + a.transform.position + (a.Brain != null ? " with a brain" : ""))};";
+            foreach (var v in SpiderNestView.All) over += $" nest at {v.Home.Cell} ({v.Pieces} pieces);";
+            Check(over == "", "leaving the world removes spiders and nests" + (over == "" ? "" : ":" + over));
             SaveSystem.Delete(info);
             Debug.Log($"[Spider] FINISHED passed={passed} failures={failed}");
             Application.Quit(failed == 0 ? 0 : 1);
@@ -254,7 +261,7 @@ namespace Autonomia
             Check(off < seen / 50, $"feet stay out of the rock while climbing ({off} of {seen})");
             if (shots != null)
             {
-                foreach (var kind in new[] { SpiderKind.Hunter, SpiderKind.Weaver })
+                foreach (var kind in new[] { SpiderKind.Hunter, SpiderKind.Scout, SpiderKind.Weaver })
                 {
                     var spot = new SurfaceNode(new Vector3Int(X0 + 9, Y0, Z0 + 11), SpiderGrid.Floor);
                     var s = WildAnimal.SpawnSpider(nest, spot, kind);
@@ -325,7 +332,9 @@ namespace Autonomia
             foreach (var a in n.Members) stuck += a.Brain.Stuck;
             Check(n.Mood == SpiderMood.Calm && strayed < 13f, $"the others rest at home (at most {strayed:0.0} blocks away)");
             Check(faces.Count >= 3, $"they rest on floor, walls and ceiling ({faces.Count} different faces)");
-            Check(n.Scout != null && scoutFar > 9f, $"one scout walks about outside (up to {scoutFar:0.0} blocks away)");
+            Check(n.Scout != null && n.Scout.Spider == SpiderKind.Scout && scoutFar > 22f, $"the hunting spider searches far from the nest (up to {scoutFar:0.0} blocks away)");
+            Check(n.Scout != null && n.Scout.Full == CombatSettings.ScoutHealth && n.Scout.BiteDamage < CombatSettings.Spider.Damage && n.Scout.LeapDamage < CombatSettings.SpiderLeapDamage,
+                "the hunting spider has less health and less bite");
             Check(stuck <= 2, $"nobody gets stuck on patrol ({stuck})");
             Check(n.View.Built, "the nest has its webs and eggs");
 
@@ -349,6 +358,7 @@ namespace Autonomia
             Check(startled >= 0 && home > startled, $"the scout sees the player, starts ({startled:0.0} s) and runs ({home:0.0} s)");
             Check(closest > 8f && gm.Player.Health.Current == PlayerHealth.Max, $"it does not attack (never closer than {closest:0.0})");
             Check(n.Mood == SpiderMood.Alarm && back < 4f, $"at home after {raised:0.0} s it wakes the nest ({back:0.0} blocks from the middle)");
+            Check(n.Hunted, "the family knows the hunting spider found them");
 
             // The swarm.
             var ways = new HashSet<SpiderWay>();
@@ -471,6 +481,191 @@ namespace Autonomia
             return w > 0f ? sum / w : feet + Vector3.forward;
         }
 
+        // ---- webs and eggs ---------------------------------------------------------------------------------------------------
+
+        IEnumerator Breaking()
+        {
+            gm.Player.DevMode = true;
+            gm.Player.Teleport(Start1);
+            var n = Found(3, 0);
+            float wait = Time.time;
+            while (!n.View.Built && Time.time - wait < 5f) yield return null;
+            var v = n.View;
+            int webs = v.Count(SpiderNestView.Part.Web), eggs = v.Count(SpiderNestView.Part.Eggs), all = v.Pieces;
+            Check(webs > 3 && eggs > 1, $"the nest has {webs} webs, {eggs} egg clusters, {all} pieces in all");
+            // A left click on a piece, the player standing beside it.
+            var list = v.List();
+            int target = -1;
+            for (int i = 0; i < list.Length && target < 0; i++) if (list[i].node.Cell.y <= Y0 + 2) target = i;
+            Check(target >= 0, "a piece low enough to reach");
+            if (target >= 0)
+            {
+                var (key, node, centre) = list[target];
+                var stand = new Vector3(Mathf.Clamp(centre.x, X0 + .5f, X1 + .5f), Y0 + .01f, Mathf.Clamp(centre.z - 1.6f, Z0 + .5f, Z1 + .5f));
+                gm.Player.Frozen = true;
+                gm.Player.Teleport(stand);
+                for (int i = 0; i < 30; i++) yield return null;
+                var click = gm.Player.GetComponent<BlockInteraction>();
+                bool hit = click.StrikeNestForTest(centre);
+                Check(hit && v.Pieces == all - 1, $"a click breaks a piece ({all} -> {v.Pieces})");
+                gm.Player.Frozen = false;
+            }
+
+            // The rock a piece hangs from is mined away.
+            list = v.List();
+            var on = list[list.Length - 1].node;
+            var rock = on.Cell - SpiderGrid.Dir[on.Face];
+            int before = v.Pieces;
+            var was = world.GetBlock(rock.x, rock.y, rock.z);
+            world.SetBlock(rock.x, rock.y, rock.z, BlockType.Air);
+            yield return new WaitForSeconds(.5f);
+            Check(v.Pieces < before, $"mining the rock behind takes its webs with it ({before} -> {v.Pieces})");
+            world.SetBlock(rock.x, rock.y, rock.z, was);
+
+            // Gone for good while the world is open: the same family place, seen again.
+            int left = v.Pieces;
+            var home = n.Home;
+            Close(n);
+            yield return null;
+            var again = SpiderNestView.Create(home);
+            wait = Time.time;
+            while (!again.Built && Time.time - wait < 5f) yield return null;
+            Check(again.Pieces == left, $"what was broken stays broken ({again.Pieces} pieces, {left} before)");
+            SpiderNestView.Forget();
+            again.gameObject.SetActive(false);
+            Destroy(again.gameObject);
+            gm.Player.DevMode = false;
+            yield return null;
+        }
+
+        IEnumerator RoofNest()
+        {
+            gm.Player.DevMode = true;
+            gm.Player.Teleport(Start1);
+            var floor = new Vector3Int(X0 + 10, Y0, Z0 + 44);
+            var home = SpiderCaves.Perch(world, floor, out _);
+            Check(home.Face == SpiderGrid.Ceiling, $"a nest goes up on the roof where it can (face {home.Face} at {home.Cell})");
+            var n = spawner.Found(world, home, new Vector3Int(-9, -9, -9), 7, 2);
+            float wait = Time.time;
+            while (!n.View.Built && Time.time - wait < 5f) yield return null;
+            Check(n.View.Pieces > 8 && n.View.CountOnFloor <= n.View.Pieces / 6, $"its webs and eggs are up there ({n.View.Pieces} pieces, {n.View.CountOnFloor} on the floor)");
+            int up = 0, rest = 0;
+            for (int i = 0; i < 60 * 8; i++) yield return null;
+            foreach (var a in n.Members) if (a != n.Scout) { rest++; if (a.Brain.Body.Face != SpiderGrid.Floor) up++; }
+            Check(rest == 6 && up >= 5, $"the family rests on roof and walls ({up} of {rest} off the floor)");
+            if (shots != null) Shot("roof-nest", new Vector3(floor.x + 6f, Y0 + 2f, floor.z - 7f), home.Point + Vector3.down, 70f);
+            // Walking under it wakes it.
+            gm.Player.DevMode = false;
+            gm.Player.Teleport(floor + new Vector3(.5f, .01f, .5f));
+            wait = Time.time;
+            while (n.Mood == SpiderMood.Calm && Time.time - wait < 4f) yield return null;
+            Check(n.Mood != SpiderMood.Calm, "walking under a roof nest wakes it");
+            gm.Player.Health.SetCurrent(PlayerHealth.Max);
+            gm.Player.DevMode = true;
+            Close(n);
+            yield return null;
+        }
+
+        /// <summary>How long they stay after a player who hides: long when a hunting spider brought the news.</summary>
+        IEnumerator Memory()
+        {
+            // A closed room of rock outside the cave, where no spider can see in.
+            var room = new Vector3Int(X0 + 8, Y1 + 8, Z0 + 30);
+            gm.Player.DevMode = true;
+            world.BeginBatch();
+            for (int x = -2; x <= 2; x++)
+                for (int y = -2; y <= 3; y++)
+                    for (int z = -2; z <= 2; z++)
+                        world.SetBlock(room.x + x, room.y + y, room.z + z, Mathf.Abs(x) <= 1 && Mathf.Abs(z) <= 1 && y >= 0 && y <= 1 ? BlockType.Air : BlockType.Stone);
+            world.EndBatch();
+            var lasted = new float[2];
+            for (int hunted = 0; hunted < 2; hunted++)
+            {
+                gm.Player.DevMode = true;
+                gm.Player.Teleport(Start1);
+                var n = Found(5, 1);
+                if (hunted == 1)
+                {
+                    var scout = n.Scout;
+                    SpiderGrid.Nearest(world, new Vector3(X0 + 10.5f, Y0 + .1f, Z0 + 13.5f), 1, out var post);
+                    scout.Brain.Body.Place(post, Vector3.back);
+                    scout.Brain.GoScouting();
+                    gm.Player.DevMode = false;
+                    float wait = Time.time;
+                    while (n.Mood == SpiderMood.Calm && Time.time - wait < 20f) { gm.Player.Health.SetCurrent(PlayerHealth.Max); yield return null; }
+                }
+                else
+                {
+                    gm.Player.DevMode = false;
+                    foreach (var who in WorldPlayers.All()) n.Raise(who, Time.time);
+                }
+                Check(n.Mood != SpiderMood.Calm && n.Hunted == (hunted == 1), $"woken {(hunted == 1 ? "by the hunting spider" : "without it")} (hunted {n.Hunted})");
+                gm.Player.Frozen = true;
+                gm.Player.Teleport(room + new Vector3(.5f, .01f, .5f));
+                float t0 = Time.time;
+                while (n.Mood != SpiderMood.Calm && Time.time - t0 < 90f) { gm.Player.Health.SetCurrent(PlayerHealth.Max); yield return null; }
+                lasted[hunted] = Time.time - t0;
+                gm.Player.Frozen = false;
+                gm.Player.DevMode = true;
+                Close(n);
+                yield return null;
+            }
+            Check(lasted[0] > 12f && lasted[0] < 30f && lasted[1] > 45f && lasted[1] < 75f,
+                $"after the player hides they keep looking {lasted[0]:0} s, but {lasted[1]:0} s when the hunting spider found them");
+            gm.Player.DevMode = false;
+        }
+
+        /// <summary>A long bent tunnel: nest at one end, somebody waiting 50 blocks away (70 to walk) round the corner.
+        /// The hunting spider has to get there by itself, find them, run all the way home and bring the family.</summary>
+        IEnumerator FarHunt()
+        {
+            var o = new Vector3Int(X0 + 60, Y0, Z0);
+            gm.Player.DevMode = true;
+            gm.Player.Teleport(o + new Vector3(2.5f, .01f, 2.5f));
+            yield return new WaitForSeconds(3f);
+            world.BeginBatch();
+            for (int x = -2; x <= 36; x++)
+                for (int z = -2; z <= 46; z++)
+                    for (int y = -2; y <= 6; y++)
+                    {
+                        bool inside = y >= 0 && y <= 4 && (x >= 0 && x <= 4 && z >= 0 && z <= 44 || x >= 0 && x <= 34 && z >= 40 && z <= 44);
+                        world.SetBlock(o.x + x, o.y + y, o.z + z, inside ? BlockType.Air : BlockType.Stone);
+                    }
+            world.EndBatch();
+            var home = SpiderCaves.Perch(world, o + new Vector3Int(2, 0, 3), out _);
+            var stand = o + new Vector3(32.5f, .01f, 42.5f);
+            gm.Player.Frozen = true;
+            for (int go = 1; go <= 2; go++)
+            {
+                gm.Player.DevMode = true;
+                gm.Player.Teleport(stand);
+                var n = spawner.Found(world, home, new Vector3Int(-9, -9, -9), 7, 1);
+                var scout = n.Scout;
+                yield return null;
+                gm.Player.DevMode = false;
+                float t0 = Time.time, found = -1f, far = 0f;
+                while (n.Mood == SpiderMood.Calm && Time.time - t0 < 200f)
+                {
+                    gm.Player.Health.SetCurrent(PlayerHealth.Max);
+                    if (found < 0 && scout.Brain.State == SpiderBrain.Doing.Startled) { found = Time.time - t0; far = (scout.transform.position - n.Home.Point).magnitude; }
+                    yield return null;
+                }
+                float told = Time.time - t0, back = (scout.transform.position - n.Home.Point).magnitude;
+                Check(found >= 0 && far > 30f, $"run {go}: it finds them by itself after {found:0} s, {far:0} blocks from the nest");
+                Check(n.Mood != SpiderMood.Calm && n.Hunted && back < 6f, $"run {go}: and runs all the way home with the news ({told - found:0} s, {back:0.0} blocks from the middle)");
+                t0 = Time.time;
+                int health = PlayerHealth.Max;
+                while (health == PlayerHealth.Max && n.Mood != SpiderMood.Calm && Time.time - t0 < 40f) { health = gm.Player.Health.Current; yield return null; }
+                Check(health < PlayerHealth.Max, $"run {go}: the family comes the whole way ({Time.time - t0:0} s to the first bite)");
+                gm.Player.DevMode = true;
+                gm.Player.Health.SetCurrent(PlayerHealth.Max);
+                Close(n);
+                yield return null;
+            }
+            gm.Player.Frozen = false;
+            gm.Player.DevMode = false;
+        }
+
         IEnumerator ScoutKilled()
         {
             gm.Player.Teleport(Start1);
@@ -500,7 +695,7 @@ namespace Autonomia
         IEnumerator RealCaves()
         {
             // Stand in natural caves in the regular stone and wait for the spawner itself to found nests there.
-            int visited = 0, withNest = 0, fights = 0, badSpot = 0;
+            int visited = 0, withNest = 0, fights = 0, badSpot = 0, onRoof = 0, onWall = 0, pieces = 0;
             for (int i = 0; i < 400 && visited < 6; i++)
             {
                 int x = 3000 + i * 197 % 4000, z = 3000 + i * 331 % 4000;
@@ -528,7 +723,11 @@ namespace Autonomia
                 float d = (n.Home.Point - gm.Player.transform.position).magnitude;
                 var faces = new HashSet<int>();
                 foreach (var a in n.Members) { faces.Add(a.Brain.Body.Face); if (!Sound(world, a.Brain.Body)) badSpot++; }
-                Note($"cave at {c}: nest at {n.Home.Cell}, {d:0} blocks away, {n.Members.Count} spiders on {faces.Count} faces");
+                if (n.Home.Face == SpiderGrid.Ceiling) onRoof++; else if (n.Home.Face != SpiderGrid.Floor) onWall++;
+                float built = Time.time;
+                while (!n.View.Built && Time.time - built < 5f) yield return null;
+                pieces += n.View.Pieces;
+                Note($"cave at {c}: nest at {n.Home.Cell} face {n.Home.Face}, {d:0} blocks away, {n.Members.Count} spiders on {faces.Count} faces, {n.View.Pieces} pieces, {n.View.CountOnFloor} on the floor");
                 if (fights >= 3) continue;
                 fights++;
                 // Go and stand 16 blocks or so from the nest, and let a member see the player.
@@ -556,6 +755,8 @@ namespace Autonomia
             }
             Check(visited > 0 && withNest >= visited / 2, $"nests turn up in natural caves ({withNest} of {visited})");
             Check(badSpot == 0, "no spider starts inside rock");
+            Check(withNest > 0 && onRoof + onWall >= withNest - withNest / 4, $"natural nests are up on roofs ({onRoof}) and walls ({onWall}) of {withNest}");
+            Check(withNest > 0 && pieces / withNest > 6, $"natural nests have webs and eggs ({pieces / Mathf.Max(1, withNest)} pieces each)");
             gm.Player.DevMode = false;
         }
 

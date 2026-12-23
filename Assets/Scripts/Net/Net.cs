@@ -26,7 +26,7 @@ namespace Autonomia
         public const int MaxPlayers = 4;
         // The automatic two-game check (-mptest) uses its own port, so it never meets a real game open on the same computer.
         public static ushort DefaultPort => MultiplayerTest.Mode != null ? (ushort)(7787 + MultiplayerTest.Slot) : (ushort)7777;
-        public const string Version = "mp49";  // host and client must match (change when the protocol or the world generation changes). mp49: roof spikes, pillars, half blocks and pebbles in the caves. mp48: Hearth and Home: building pieces, saws, beds. mp45: looks and classes. mp44: skills, sprinting costs stamina. mp41: the combat update: wind-up attacks, the dash, food instead of hunger. mp33: pipes update (valve, sorting, gold and teleport pipes, item pump without power, wire loss). mp32: shift and ctrl crafting from the recipe book. mp31: the goblin wizard, its ball and shields. mp27: bears and wolves warn, rest, flinch and fall. mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
+        public const string Version = "mp54";  // host and client must match (change when the protocol or the world generation changes). mp54: roof spikes, pillars, half blocks and pebbles in the caves (mp53 is the windmill branch, mp49 was never published). mp52: breakable spider nests on walls and roofs, hunting spiders (mp50 was never published). mp51: machines tell friends that they are at work, for their moving parts. mp48: Hearth and Home: building pieces, saws, beds. mp45: looks and classes. mp44: skills, sprinting costs stamina. mp41: the combat update: wind-up attacks, the dash, food instead of hunger. mp33: pipes update (valve, sorting, gold and teleport pipes, item pump without power, wire loss). mp32: shift and ctrl crafting from the recipe book. mp31: the goblin wizard, its ball and shields. mp27: bears and wolves warn, rest, flinch and fall. mp26: rocket and moon. mp25: tier names and recipes, chainsaw, dungeons. mp24: armor, worn gear and back packs. mp23: the wild update = the live game (mp14) with rubber (17), animals (19), goblin groups (20) and farming (22)
     }
 
     /// <summary>How many messages of each kind arrived and how big they were (debugging, tests).</summary>
@@ -82,6 +82,7 @@ namespace Autonomia
         public const string Sleep = "s.sleep";     // you lie in this bed, or you are up again (Home/Sleep.cs)
         public const string Skills = "s.skills";   // your skills' experience, when it changed
         public const string Levels = "s.levels";   // how high flowing liquid stands, in the chunks near you
+        public const string Webs = "s.webs";       // spider nests near you: which webs, eggs and threads are broken
     }
 
     public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7, FeedMob = 8, RocketLaunch = 9, RocketLanded = 10, WakeUp = 12 }

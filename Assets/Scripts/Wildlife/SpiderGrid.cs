@@ -24,6 +24,8 @@ namespace Autonomia
         public bool Shy;                       // keeps clear of ShyOf (the scout running home past you)
         public Vector3 ShyOf;
         public static SpiderTaste Even(int seed) => new SpiderTaste { Floor = 1f, Wall = 1f, Ceiling = 1f, Seed = seed };
+        /// <summary>When nothing is wrong a spider keeps to the walls and the roof.</summary>
+        public static SpiderTaste Home(int seed) => new SpiderTaste { Floor = 2.4f, Wall = 1f, Ceiling = 1.05f, Seed = seed };
     }
 
     /// <summary>
@@ -46,6 +48,14 @@ namespace Autonomia
         public static bool Solid(VoxelWorld w, Vector3Int c) => w.TryGetBlock(c.x, c.y, c.z, out var b) && BlockInfo.IsSolid(b);
         public static bool Open(VoxelWorld w, Vector3Int c) =>
             w.TryGetBlock(c.x, c.y, c.z, out var b) && !BlockInfo.IsSolid(b) && !BlockInfo.IsLiquid(b) && b != BlockType.Fire;
+        /// <summary>Room for the things of a nest on this face: no roof spike in the cell, and a rock that comes all the way up to it (a half block only does from below).</summary>
+        public static bool Bare(VoxelWorld w, Vector3Int c, int face)
+        {
+            var rock = c - Dir[face];
+            return w.TryGetBlock(c.x, c.y, c.z, out var b) && b != BlockType.RoofSpike &&
+                (face == Ceiling || w.TryGetBlock(rock.x, rock.y, rock.z, out var r) && !HalfBlocks.IsHalf(r));
+        }
+
         public static bool Stands(VoxelWorld w, Vector3Int c, int face) => Open(w, c) && Solid(w, c - Dir[face]);
 
         /// <summary>The face one step from here in tangent direction t: along the flat, up a wall, or round an edge.</summary>

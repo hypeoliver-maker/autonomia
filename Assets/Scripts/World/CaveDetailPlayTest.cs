@@ -75,6 +75,7 @@ namespace Autonomia
             yield return Hands();
             yield return Drops();
             yield return Others();
+            yield return Nest();
 
             // Saving: what was placed is still there.
             Set(C(20, 0, 20), BlockType.HardStoneHalf); Set(C(20, 4, 20), BlockType.Stone); Set(C(20, 3, 20), BlockType.RoofSpike);
@@ -245,6 +246,42 @@ namespace Autonomia
             foreach (var b in beasts) if (b.t != null) Destroy(b.t.gameObject);
             gm.Player.Frozen = false;
             yield return null;
+        }
+
+        // A spider nest on a roof with spikes, and one on a floor with half blocks: nothing hangs through a spike or over a half block.
+        IEnumerator Nest()
+        {
+            world.BeginBatch();
+            for (int x = 14; x <= 26; x++) for (int z = -26; z <= -14; z++)
+            {
+                Set(C(x, 6, z), BlockType.Stone);
+                if ((x + z) % 3 == 0) Set(C(x, 5, z), BlockType.RoofSpike);
+                if ((x + 2 * z) % 4 == 0) Set(C(x, 0, z), BlockType.StoneHalf);
+            }
+            for (int x = 14; x <= 26; x++) for (int y = 0; y < 6; y++) Set(C(x, y, -27), y == 0 ? BlockType.StoneHalf : BlockType.Stone);
+            world.EndBatch();
+            var middle = C(20, 0, -20);
+            Vector3Int roof = middle + Vector3Int.up * 5, floor = middle;
+            while (Get(roof) != BlockType.Air) roof.x++;
+            while (Get(floor) != BlockType.Air) floor.x++;
+            foreach (var home in new[] { new SurfaceNode(roof, SpiderGrid.Ceiling), new SurfaceNode(floor, SpiderGrid.Floor) })
+            {
+                var v = SpiderNestView.Create(home);
+                yield return Until(() => v.Built, 5f);
+                int wrong = v.List().Count(p => Get(p.node.Cell) == BlockType.RoofSpike || p.node.Face != SpiderGrid.Ceiling && HalfBlocks.IsHalf(Get(p.node.Cell - SpiderGrid.Dir[p.node.Face])));
+                Check(v.Pieces > (home.Face == SpiderGrid.Ceiling ? 8 : 2) && wrong == 0, $"webs and eggs keep clear of spikes and half blocks ({v.Pieces} pieces, {wrong} wrong)");
+                if (home.Face == SpiderGrid.Ceiling)
+                {
+                    var under = v.List().First(p => p.node.Face == SpiderGrid.Ceiling);
+                    Set(under.node.Cell, BlockType.RoofSpike);
+                    yield return new WaitForSeconds(.6f);
+                    Check(v.List().All(p => p.key != under.key), "a spike put where a web hangs takes its place");
+                }
+                Destroy(v.gameObject);
+                yield return null;
+            }
+            var perch = SpiderCaves.Perch(world, floor, out _);
+            Check(Get(perch.Cell) != BlockType.RoofSpike && perch.Face != SpiderGrid.Floor, $"a nest finds a free place between the spikes (face {perch.Face})");
         }
 
         // ---- two games ----

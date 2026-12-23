@@ -69,10 +69,11 @@ namespace Autonomia
         /// <summary>How far under the ground (as generated) the open space at (nx, ny, nz) is.</summary>
         static int DepthAt(Chunk c, int nx, int ny, int nz) => c.GroundAt(Mathf.Clamp(nx, -1, S), Mathf.Clamp(nz, -1, S)) - ny;
 
-        static Color32 FaceColour(Chunk c, BlockType type, int f, int x, int y, int z, int ny, int depth)
+        static Color32 FaceColour(Chunk c, BlockType type, int f, int x, int y, int z, int ny, int depth) => Tint(c, type, Shade[f], x, y, z, ny, depth);
+
+        static Color32 Tint(Chunk c, BlockType type, float shade, int x, int y, int z, int ny, int depth)
         {
             if (BlockInfo.Glows(type)) return new Color32(255, 255, 255, 0);
-            float shade = Shade[f];
             // Rich ore (one block in some veins): a warm golden glint that stays bright even in a dark cave.
             bool rich = BlockInfo.IsRichOre(type);
             if (depth < 1)
@@ -146,6 +147,9 @@ namespace Autonomia
         }
 
         /// <summary>Builds the mesh with only the surface (no caves). Used when nobody is looking.</summary>
+        /// <summary>Everything flat, as it was before the 3D details: only for the speed check (ShapeShot.cs), which compares the two.</summary>
+        internal static bool Flat;
+
         public static Mesh Build(Chunk c, VoxelWorld world) => Build(c, world, Chunk.H, Chunk.H);
 
         /// <summary>
@@ -626,7 +630,7 @@ namespace Autonomia
             int minSurface = int.MaxValue;
             foreach (short gy in c.Ground) if (gy < minSurface) minSurface = gy;
 
-            Verts.Clear(); Uvs.Clear(); Colors.Clear(); Tris.Clear(); WaterTris.Clear();
+            Verts.Clear(); Uvs.Clear(); Colors.Clear(); Tris.Clear(); WaterTris.Clear(); Logs.Clear();
             const float pad = 0.01f; // less than half a texel on the detailed 32 px panels
             float tileW = 1f / BlockInfo.TileCount;
 
@@ -669,8 +673,10 @@ namespace Autonomia
                         if (BlockInfo.IsWoodPiece(type)) { AddWoodPiece(c, world, type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsBerryBush(type)) { AddBerryBush(type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsCable(type)) { AddCable(c, world, type, x, y, z, tileW, pad); continue; }
-                        if (type == BlockType.Torch) { AddBox(type, x, y, z, 0.43f, 0f, 0.43f, 0.57f, 0.62f, 0.57f, tileW, pad); continue; }
-                        if (type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
+                        if (type == BlockType.Torch && !Flat) { AddTorch(c, x, y, z, tileW); continue; }
+                        if (type == BlockType.Lantern && !Flat) { AddLantern(c, x, y, z, tileW); continue; }
+                        if (Flat && type == BlockType.Torch) { AddBox(type, x, y, z, 0.43f, 0f, 0.43f, 0.57f, 0.62f, 0.57f, tileW, pad); continue; }
+                        if (Flat && type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
                         if (BlockInfo.IsBeacon(type)) { AddBox(type, x, y, z, 0.36f, 0f, 0.36f, 0.64f, 0.45f, 0.64f, tileW, pad); continue; }
                         if (type == BlockType.TreeTapBlock) { AddTap(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.AutoTreeTap) { AddAutoTap(c, world, type, x, y, z, tileW, pad); continue; }
@@ -717,20 +723,21 @@ namespace Autonomia
                             if (half && f == 0) hide = false;                 // its top is in the open, half a block down
                             if (hide) continue;
 
-                            if (f >= 2 && front == -2) front = Machines.FrontFace(type, wx, y, wz);
+                            if (front == -2 && (f >= 2 || f == 0 && MachineShapes.Shaped(type))) front = Machines.FrontFace(type, wx, y, wz);
                             int tile = BlockInfo.Tile(type, f < 2 ? f : front >= 0 ? (f == front ? 2 : 3) : f < 4 ? 3 : 2);
                             if (type == BlockType.MossyRock && f >= 2 && Neighbour(c, world, x, y+1, z) == type)
                                 tile = BlockInfo.ForestTile + 6; // no moss band between stacked stones
                             if (type == BlockType.Grass && !half && f >= 2 && HalfBlocks.IsHalf(Neighbour(c, world, x, y + 1, z)))
                                 tile = BlockInfo.Tile(BlockType.Dirt, 2);   // one band of grass for the two of them, on the half block
                             var sheet = BlockAtlas.Terrain[tile];
-                            int row = 0;
+                            int row = 0, ownTile = tile, column = 0, line = 0;   // ownTile, column, line: the block's place on its sheet, for its 3D details
                             float inset = pad;
                             if (sheet.Span != 0)
                             {
                                 // Follow the winding of QuadUv, including reversed walls and ceilings.
                                 int u = f == 0 || f == 5 ? wx : f == 4 ? -wx - 1 : f == 3 ? -wz - 1 : wz;
                                 int v = f == 0 ? wz : f == 1 ? wx : y;
+                                column = u; line = v;
                                 tile = sheet.X + (u & (sheet.Span - 1));
                                 row = sheet.Y + (v & (sheet.Span - 1));
                                 inset = .002f; // Leave nearly the full texel width on both sides of each join.
@@ -740,7 +747,15 @@ namespace Autonomia
                             int ny = half && f == 0 ? y : y + Dir[f, 1];
                             int depth = DepthAt(c, x + Dir[f, 0], ny, z + Dir[f, 2]);
                             if (depth >= 3 && (ny < viewLo || ny > viewHi)) continue; // a cave face out of view
+                            if (f != 1 && !Flat && MachineShapes.Shaped(type) && AddShapedFace(c, type, f, front, n, x, y, z, depth, tile, tileW)) continue;   // machines and tables (MachineShapes.cs)
                             var col = FaceColour(c, type, f, x, y, z, ny, depth);
+                            if (Flat) { }
+                            else if (BlockInfo.IsOre(type) && !BlockInfo.IsLiquid(n))   // nothing pokes through the surface of water
+                            {
+                                if (type == BlockType.Voltite) AddCrystals(f, x, y, z, tile, tileW);
+                                else if (sheet.Span != 0) AddNuggets(c, type, f, x, y, z, depth, ownTile, column, line, tileW);
+                            }
+                            else if (f >= 2 && BlockInfo.IsLog(type) && sheet.Span != 0) NoteLog(x, y, z, f, ownTile, column, line, col);
                             int edges = f == 0 && BlockInfo.IsOpaque(type) && !BlockInfo.Glows(type)
                                 ? FloorEdges(c, world, x, ny, z) : 0;
                             // The sides of a half: the lower half of the stone, which runs on from the block below, but the upper half of the grass picture.
@@ -814,6 +829,7 @@ namespace Autonomia
                 }
             }
 
+            c.Logs = Logs.Count > 0 ? Logs.ToArray() : null;
             var mesh = new Mesh { name = $"Chunk {c.X},{c.Z}", indexFormat = IndexFormat.UInt32 };
             mesh.SetVertices(Verts);
             // All model helpers still supply local V in row zero.

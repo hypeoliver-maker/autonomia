@@ -16,7 +16,9 @@ namespace Autonomia
         static readonly Dictionary<Vector3Int, float> wiped = new Dictionary<Vector3Int, float>();
         static readonly Dictionary<Vector3Int, SurfaceNode?> known = new Dictionary<Vector3Int, SurfaceNode?>();
 
-        public static void Forget() { wiped.Clear(); known.Clear(); }
+        public static void Forget() { wiped.Clear(); known.Clear(); SpiderNestView.Forget(); }
+        /// <summary>A family is moving into this region: if an earlier one died here, its broken webs are spun again.</summary>
+        public static void Settle(Vector3Int region, SurfaceNode home) { if (wiped.Remove(region)) SpiderNestView.Renew(home.Cell); }
         public static void Wiped(Vector3Int region) => wiped[region] = Time.time;
 
         public static Vector3Int RegionOf(Vector3 p) =>
@@ -48,7 +50,7 @@ namespace Autonomia
                 float d = (point - near).magnitude;
                 if (d >= best || WorldPlayers.Nearest(players, point) < Near || !SpiderGrid.Stands(world, spot.Value.Cell, spot.Value.Face)) continue;
                 bool open = false;
-                foreach (var who in players) if (Sees(world, who.Eye, point + Vector3.up)) { open = true; break; }
+                foreach (var who in players) if (Sees(world, who.Eye, point + spot.Value.Normal * .8f)) { open = true; break; }
                 if (open) continue;
                 best = d;
                 home = spot.Value;
@@ -69,7 +71,7 @@ namespace Autonomia
             return true;
         }
 
-        // The cosiest of a few places in this stretch of cave: flat ground with walls and a roof close by.
+        // The cosiest of a few places in this stretch of cave: up on the roof or a wall, over flat ground.
         static SurfaceNode? Look(VoxelWorld world, Vector3Int r)
         {
             var rng = new System.Random(world.Seed * 486187739 ^ r.x * 73856093 ^ r.y * 19349663 ^ r.z * 83492791);
@@ -90,11 +92,45 @@ namespace Autonomia
                     for (int s = 2; s <= 9; s++)
                         if (SpiderGrid.Solid(world, new Vector3Int(x, y + 1, z) + d * s)) { score += 10 - s; break; }
                 }
+                // A roof it can live on beats a wall, and either beats the floor.
+                var perch = Perch(world, new Vector3Int(x, y, z), out float height);
+                score += height;
                 if (score <= bestScore) continue;
                 bestScore = score;
-                best = new SurfaceNode(new Vector3Int(x, y, z), SpiderGrid.Floor);
+                best = perch;
             }
             return best;
+        }
+
+        /// <summary>A home face above this floor cell: the roof (3 to 8 blocks up), else a wall 1 to 3 blocks up, else the
+        /// floor itself. Not so high that nobody could reach the webs from a little pile of blocks. 'worth' is far above any
+        /// cosiness score, so of all the places looked at, any roof beats any wall and any wall beats any floor.</summary>
+        public static SurfaceNode Perch(VoxelWorld world, Vector3Int floor, out float worth)
+        {
+            for (int k = 1; k <= 8; k++)
+            {
+                var up = floor + Vector3Int.up * k;
+                if (!SpiderGrid.Solid(world, up)) continue;
+                var roof = new SurfaceNode(up + Vector3Int.down, SpiderGrid.Ceiling);
+                if (k >= 3 && SpiderNest.Roomy(world, roof, 2)) { worth = 200f; return roof; }
+                break;
+            }
+            for (int h = 3; h >= 1; h--)
+                for (int d = 0; d < 6; d++)
+                {
+                    if (d >> 1 == 1) continue;       // up and down
+                    var cell = floor + Vector3Int.up * h;
+                    for (int s = 0; s < 8 && SpiderGrid.Open(world, cell); s++, cell += SpiderGrid.Dir[d])
+                    {
+                        if (!SpiderGrid.Solid(world, cell + SpiderGrid.Dir[d])) continue;
+                        // Roomy wants flat rock round it and a step of air before it.
+                        var wall = new SurfaceNode(cell, d ^ 1);
+                        if (SpiderNest.Roomy(world, wall, 2)) { worth = 100f; return wall; }
+                        break;
+                    }
+                }
+            worth = 0f;
+            return new SurfaceNode(floor, SpiderGrid.Floor);
         }
 
         static bool Sees(VoxelWorld world, Vector3 eye, Vector3 at)
