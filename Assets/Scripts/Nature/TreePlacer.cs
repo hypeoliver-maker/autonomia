@@ -174,7 +174,7 @@ namespace Autonomia
                     var tree = TreeBlueprint.Generate(species, unchecked((int)(h >> 4)));
                     // Rubber trees only in their groves (place a tree tap on them for raw rubber).
                     bool rubber = grove;
-                    Place(c, tree, ax, ground + 1, az, rubber ? BlockType.RubberLog : BlockType.Log);
+                    Place(c, tree, ax, ground + 1, az, rubber ? BlockType.RubberLog : pine ? BlockType.PineLog : BlockType.Log);
                 }
             }
         }

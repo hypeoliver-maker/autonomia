@@ -87,7 +87,7 @@ namespace Autonomia
             if (id != 0 && !HeldModels.Build(m, id))
             {
                 block = HeldModels.IsBlockShape(id);
-                picture = block ? HeldModels.BlockMesh(id) : HeldModels.IconMesh(id);
+                picture = HomeBlocks.OfItem(id) != null ? HomeArt.HeldMesh(id) : block ? HeldModels.BlockMesh(id) : HeldModels.IconMesh(id);
             }
             return m.ToMesh("Held " + id);
         }
@@ -137,7 +137,7 @@ namespace Autonomia
             if (pictureShape.sharedMesh != null) Destroy(pictureShape.sharedMesh);
             shape.sharedMesh = BuildShape(id, out var mesh, out bool block);
             pictureShape.sharedMesh = mesh;
-            if (mesh != null) pictureLook.sharedMaterial = block ? blockLook ??= BlockLook() : iconLook ??= IconLook();
+            if (mesh != null) pictureLook.sharedMaterial = HomeBlocks.OfItem(id) != null ? HomeArt.ItemMaterial : block ? blockLook ??= BlockLook() : iconLook ??= IconLook();
             picture.gameObject.SetActive(mesh != null);
             equip = 0f; blow = -1f; backhand = false;
         }
