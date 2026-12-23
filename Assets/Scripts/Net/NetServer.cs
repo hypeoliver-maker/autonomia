@@ -94,6 +94,11 @@ namespace Autonomia
                 Meals.Load(p.Meals, saved.meals);
                 p.DevMode = saved.dev;
                 saved.items.CopyTo(p.Inventory.Slots, 0);
+                if (saved.pendingReturns != null)
+                {
+                    p.PendingReturns.AddRange(saved.pendingReturns);
+                    RestorePending(p);
+                }
                 if (saved.equip != null && saved.equip.Length == Armor.SlotCount) saved.equip.CopyTo(p.Equip, 0);
                 p.Skills.Import(saved.skills);
                 p.Inventory.Selected = Mathf.Clamp(saved.selected, 0, Inventory.HotbarSize - 1);
@@ -120,8 +125,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             if (gm != null && gm.CurrentWorld != null)
             {
-                // Whatever was on their cursor or in a crafting grid goes back into their inventory first.
-                ContainerOps.Apply(p, new UiOp { Kind = UiOpKind.ReturnItems }, false);
+                // Save even overflow with its owner instead of dropping it into a world they just left.
                 Store(gm.CurrentWorld.Data, p);
                 gm.ShowToast(p.Name + " left");
             }
@@ -144,9 +148,29 @@ namespace Autonomia
             s.health = p.Health; s.hunger = 20; s.meals = (Meal[])p.Meals.Clone(); s.dev = p.DevMode;
             s.selected = p.Inventory.Selected;
             s.items = (ItemStack[])p.Inventory.Slots.Clone();
+            // Snapshot only. Saving mid-craft must not move anything on the connected player's screen.
+            var pending = new List<ItemStack>(p.PendingReturns);
+            if (!p.Held.IsEmpty) pending.Add(p.Held);
+            foreach (var stack in p.Grid2) if (!stack.IsEmpty) pending.Add(stack);
+            foreach (var stack in p.Grid3) if (!stack.IsEmpty) pending.Add(stack);
+            foreach (var stack in p.Grid4) if (!stack.IsEmpty) pending.Add(stack);
+            s.pendingReturns = pending.ToArray();
             s.equip = (ItemStack[])p.Equip.Clone();
             s.skills = p.Skills.Export();
             s.look = p.LookPacked; s.playerClass = (int)p.Class; s.choosing = p.Choosing;
+        }
+
+        static void RestorePending(PlayerState p)
+        {
+            var pending = p.PendingReturns;
+            int remaining = 0;
+            for (int i = 0; i < pending.Count; i++)
+            {
+                var stack = pending[i];
+                stack.count = p.Inventory.Add(stack);
+                if (stack.count > 0) pending[remaining++] = stack;
+            }
+            pending.RemoveRange(remaining, pending.Count - remaining);
         }
 
         /// <summary>Saving while friends are connected: their current state goes into the save too.</summary>
@@ -405,6 +429,8 @@ namespace Autonomia
                         Send(p.ClientId, Msg.Skills, w => { foreach (float x in p.Skills.Export()) w.Write(x); });
                     }
                 entityTimer = 0.2f;   // open machine panels: furnace progress, crate contents changed by pipes
+                foreach (var p in players.Values)
+                    if (p.Welcomed && p.Screen == UiScreen.None && p.PendingReturns.Count > 0) RestorePending(p);
                 var seen = new HashSet<Vector3Int>();
                 foreach (var p in players.Values)
                     if (p.Welcomed && p.Screen == UiScreen.Machine && seen.Add(p.OpenEntity)) SendEntity(p.OpenEntity, false);

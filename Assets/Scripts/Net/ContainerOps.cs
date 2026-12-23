@@ -139,7 +139,7 @@ namespace Autonomia
                     else if (Valid(arr, op.Index)) bag.QuickMove(arr, op.Index, machine);
                     break;
                 case UiOpKind.Gather:
-                    Gather(bag.Slots, 1, ref p.Held);
+                    Gather(bag.Slots, 0, ref p.Held);
                     Gather(ActiveGrid(p), 0, ref p.Held);
                     Gather(machine?.Slots, machine != null && Machines.IsAutoFarm(machine.Type) ? Machines.SeedSlots : 0, ref p.Held);
                     break;
