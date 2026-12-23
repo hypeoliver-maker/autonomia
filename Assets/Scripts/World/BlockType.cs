@@ -243,7 +243,9 @@ namespace Autonomia
         public const int PipeTileStart = MoonTileStart + 4, PipeTiles = 5;
         /// <summary>The bark and the end of a pine log (Resources/Blocks/pinelog).</summary>
         public const int PineLogTile = PipeTileStart + PipeTiles, PineLogTopTile = PineLogTile + 1;
-        public const int TileCount = PineLogTile + 2;
+        /// <summary>The materials of the 3D parts of machines, torches and lanterns (World/ShapeArt.cs).</summary>
+        public const int ShapeTile = PineLogTile + 2;
+        public const int TileCount = ShapeTile + 1;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,

@@ -5,7 +5,8 @@ namespace Autonomia
 {
     public sealed class WildlifeSpawner : MonoBehaviour
     {
-        const float NestDespawn = 84f;
+        const float NestDespawn = 120f;          // past the hunting spider's range and the chase (SpiderNest)
+        const float NestSpacing = 84f;           // nests this close to a player count towards NestsEach
         const int NestsEach = 2;                 // spider nests around one player
         public readonly List<SpiderNest> Nests = new List<SpiderNest>();
         readonly List<WildlifeGroup> groups = new List<WildlifeGroup>();
@@ -99,8 +100,17 @@ namespace Autonomia
                 bool away = WorldPlayers.Nearest(players, home) > NestDespawn || !world.IsStreamed((int)home.x / Chunk.S, (int)home.z / Chunk.S);
                 for (int j = n.Members.Count - 1; j >= 0; j--)
                 {
-                    var p = n.Members[j].transform.position;
-                    if (away || !world.IsStreamed((int)p.x / Chunk.S, (int)p.z / Chunk.S)) Remove(n.Members[j]);
+                    var a = n.Members[j];
+                    var p = a.transform.position;
+                    bool gone = !world.IsStreamed((int)p.x / Chunk.S, (int)p.z / Chunk.S);
+                    // A hunting spider out past the edge of the loaded world has simply gone home.
+                    if (!away && gone && a == n.Scout && n.Mood == SpiderMood.Calm)
+                    {
+                        a.Brain.Body.Place(n.Home, Vector3.forward);
+                        a.transform.position = a.Brain.Body.DrawnPoint;
+                        a.Brain.GoScouting();
+                    }
+                    else if (away || gone) Remove(a);
                 }
                 if (away) { Close(n); Nests.RemoveAt(i); }
                 else if (n.Members.Count > 0) n.Think(world, players, Time.time);
@@ -109,10 +119,11 @@ namespace Autonomia
         }
 
         /// <summary>Founds a nest here (the spawner, and tests).</summary>
-        public SpiderNest Found(VoxelWorld world, SurfaceNode home, Vector3Int region, int spiders, int weavers)
+        public SpiderNest Found(VoxelWorld world, SurfaceNode home, Vector3Int region, int spiders, int weavers, int scouts = -1)
         {
+            SpiderCaves.Settle(region, home);
             var n = new SpiderNest(world, home, region) { View = SpiderNestView.Create(home) };
-            n.Populate(spiders, weavers);
+            n.Populate(spiders, weavers, scouts);
             Nests.Add(n);
             return n;
         }
@@ -156,9 +167,10 @@ namespace Autonomia
             if (cell.y >= world.Generator.Height(cell.x, cell.z) - 4 ||
                 world.Generator.StoneAt(cell.x, cell.y, cell.z) != BlockType.Stone) return;
             int near = 0;
-            foreach (var n in Nests) if ((n.Home.Point - player).sqrMagnitude < NestDespawn * NestDespawn) near++;
+            foreach (var n in Nests) if ((n.Home.Point - player).sqrMagnitude < NestSpacing * NestSpacing) near++;
             if (near < NestsEach && SpiderCaves.FindNest(world, players, player, r => Nests.Exists(n => n.Region == r), out var home, out var region))
-                Found(world, home, region, Random.Range(5, 8), Random.Range(1, 3));
+                // Two small hunting spiders on top of the fighters and web shooters.
+                Found(world, home, region, Random.Range(7, 10), Random.Range(1, 3), 2);
         }
 
         internal static bool FindSpot(VoxelWorld world, int x, int z, bool bear, out Vector3 feet)

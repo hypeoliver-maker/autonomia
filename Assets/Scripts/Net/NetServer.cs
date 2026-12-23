@@ -445,7 +445,7 @@ namespace Autonomia
             if ((dropTimer -= dt) <= 0f) { dropTimer = 0.05f; SendDrops(); }
             if ((mobTimer -= dt) <= 0f) { mobTimer = 0.05f; SendMobs(); SendBolts(); }
             if ((pipeTimer -= dt) <= 0f) { pipeTimer = 0.1f; SendPipes(); }
-            if ((lookTimer -= dt) <= 0f) { lookTimer = 0.25f; SendLooks(); }
+            if ((lookTimer -= dt) <= 0f) { lookTimer = 0.25f; SendLooks(); SendWebs(); }
 
             foreach (var kv in avatars)
                 if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) Follow(kv.Value, p);
@@ -605,13 +605,13 @@ namespace Autonomia
                             w.Write(nest.NetId);
                             w.Write(MobNest);
                             w.Write(t.position); w.Write(0f);
-                            w.Write((byte)0); w.Write((byte)0); w.Write((byte)0);
+                            w.Write((byte)nest.Home.Face); w.Write((byte)0); w.Write((byte)0);   // a floor, wall or roof
                         }
                         else if (m is WildAnimal spider && spider.Spider != SpiderKind.None)
                         {
                             if (spider.NetId == 0) spider.NetId = nextMobId++;
                             w.Write(spider.NetId);
-                            w.Write(spider.Spider == SpiderKind.Weaver ? MobWeaver : MobHunter);
+                            w.Write(spider.Spider == SpiderKind.Weaver ? MobWeaver : spider.Spider == SpiderKind.Scout ? MobScout : MobHunter);
                             w.Write(t.position); w.Write(NetIO.PackTurn(t.rotation));   // in place of the yaw: it may hang from a roof
                             w.Write((byte)((spider.Running ? 1 : 0) | (spider.Flying ? 2 : 0) | (spider.Rearing ? 4 : 0)));
                             w.Write((byte)spider.Health);
@@ -664,8 +664,29 @@ namespace Autonomia
         public const byte MobChicken = 10;   // lower values reserved for goblins
         public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14, MobNest = 15, MobFire = 16, MobFish = 17;
         public const byte MobAnimal = 20;    // 20 and up: Animal, plus its AnimalKind
-        public const byte MobWoodGolem = 18, MobStoneGolem = 19;   // below MobAnimal: Golems/
+        public const byte MobWoodGolem = 200, MobStoneGolem = 201;   // far above the animals: Golems/
         public const MobEv WebShot = (MobEv)4, SpiderVoice = (MobEv)5;
+        public const byte MobScout = 18;     // the small hunting spider
+
+        /// <summary>What is broken in each spider nest near a friend. State, not news: someone who comes later gets it too.</summary>
+        void SendWebs()
+        {
+            foreach (var nest in SpiderNestView.All)
+            {
+                var home = nest.Home.Cell;
+                if (nest.NetId == 0 || !SpiderNestView.BrokenAt(home, out var keys)) continue;
+                foreach (var p in players.Values)
+                {
+                    if (!p.Welcomed || (p.Position - nest.transform.position).sqrMagnitude > (MobRange + 16f) * (MobRange + 16f)) continue;
+                    Send(p.ClientId, Msg.Webs, w =>
+                    {
+                        w.Write(home.x); w.Write(home.y); w.Write(home.z);
+                        w.Write((ushort)keys.Count);
+                        foreach (var k in keys) w.Write(k);
+                    });
+                }
+            }
+        }
 
 
 

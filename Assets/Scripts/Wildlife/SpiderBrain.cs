@@ -62,7 +62,18 @@ namespace Autonomia
             sorry = 0;
         }
 
-        public void GoScouting() { now = Time.time; Set(Doing.Scout); until = now + Random.Range(.5f, 2f); walking = false; }
+        public void GoScouting() { now = Time.time; Set(Doing.Scout); until = now + Random.Range(.5f, 2f); walking = false; trail.Clear(); trail.Add(nest.Home.Point); }
+
+        // The way it went out, a mark every few blocks, with the loops cut off: the way home however far it has got.
+        readonly List<Vector3> trail = new List<Vector3>();
+        void Breadcrumb()
+        {
+            var p = Body.Point;
+            for (int i = 0; i < trail.Count; i++)
+                if ((trail[i] - p).sqrMagnitude < 16f) { trail.RemoveRange(i + 1, trail.Count - i - 1); return; }
+            trail.Add(p);
+        }
+        float fleeBest, fleeAt;
         public void GoHome() { now = Time.time; Set(Doing.GoHome); }
 
         /// <summary>The scout sees a player: a start, then home.</summary>
@@ -116,7 +127,7 @@ namespace Autonomia
                     case Doing.Scout: Scouting(world); break;
                     case Doing.Startled:
                         look = nest.LastSeen - Body.Point;
-                        if (now > until) Set(Doing.RunHome);
+                        if (now > until) { Set(Doing.RunHome); fleeBest = float.MaxValue; fleeAt = now; }
                         break;
                     case Doing.RunHome: Fleeing(world); break;
                     case Doing.Waking:
@@ -125,7 +136,10 @@ namespace Autonomia
                         break;
                     case Doing.Hunt: Hunting(world, dt); break;
                     case Doing.GoHome:
-                        if (Travel(world, rest.Point, Calm * 2f, 3000, SpiderTaste.Even(seed))) { Set(Doing.Rest); until = now + Random.Range(2f, 8f); }
+                        if (!Travel(world, rest.Point, Calm * 2f, 6000, SpiderTaste.Home(seed))) break;
+                        // A long way back from a hunt takes more than one route.
+                        if ((Body.Point - rest.Point).sqrMagnitude < 64f || now - stateAt > 60f) { Set(Doing.Rest); until = now + Random.Range(2f, 8f); }
+                        else nextPath = Mathf.Min(nextPath, now + .5f);
                         break;
                 }
                 KeepApart();
@@ -142,11 +156,11 @@ namespace Autonomia
         {
             if (walking)
             {
-                if (Travel(world, goal, Calm * .8f, 500, SpiderTaste.Even(seed)) || now - stateAt > 9f)
+                if (Travel(world, goal, Calm * .8f, 500, SpiderTaste.Home(seed)) || now - stateAt > 9f)
                 { Set(Doing.Rest); walking = false; until = now + Random.Range(3f, 10f); }
                 return;
             }
-            if (now < until) return;
+            if (now < until || rest.Same(nest.Home)) return;     // the one on the nest keeps watch there
             // Now and then a spider moves to another spot in the nest.
             var spot = nest.AnyRest();
             foreach (var a in nest.Members)
@@ -159,28 +173,33 @@ namespace Autonomia
 
         void Scouting(VoxelWorld world)
         {
+            Breadcrumb();
             if (walking)
             {
-                if (Travel(world, goal, Calm * 1.35f, 2200, SpiderTaste.Even(seed)) || now - stateAt > 20f)
-                { Set(Doing.Scout); walking = false; until = now + Random.Range(.8f, 2.6f); circle = Random.value < .5f ? -1 : 1; }
+                if (Travel(world, goal, Calm * 1.7f, 3000, SpiderTaste.Home(seed)) || now - stateAt > 22f)
+                { Set(Doing.Scout); walking = false; until = now + Random.Range(.5f, 1.6f); circle = Random.value < .5f ? -1 : 1; }
                 return;
             }
             // Looks round before it goes on.
             look = Quaternion.AngleAxis(circle * 50f * Time.deltaTime, Body.Up) * Body.Forward;
             if (now < until) return;
-            // A new spot 8 to 20 blocks from home, more often than not on the side where a player is.
+            // On from where it is, further and further out (RoamRange from home at most), more often than not towards a player.
             float best = float.MaxValue;
             bool found = false;
-            for (int i = 0; i < 6; i++)
+            var players = WorldPlayers.All();
+            for (int i = 0; i < 8; i++)
             {
-                var way = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(8f, 20f);
-                way.y = Random.Range(-4f, 4f);
-                if (!SpiderGrid.Nearest(world, nest.Home.Point + way, 2, out var spot)) continue;
-                float score = Random.Range(0f, 14f) + WorldPlayers.Nearest(WorldPlayers.All(), spot.Point) * .5f;
+                var way = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(10f, 22f);
+                way.y = Random.Range(-5f, 8f);
+                if (!SpiderGrid.Nearest(world, Body.Point + way, 2, out var spot)) continue;
+                float gone = (spot.Point - nest.Home.Point).magnitude;
+                if (gone > SpiderNest.RoamRange || !world.IsStreamed(spot.Cell.x / Chunk.S, spot.Cell.z / Chunk.S)) continue;
+                float score = Random.Range(0f, 14f) + Mathf.Min(WorldPlayers.Nearest(players, spot.Point), 90f) * .5f
+                    - gone * .2f + (spot.Face == SpiderGrid.Floor ? 4f : 0f);
                 if (score >= best) continue;
                 best = score; goal = spot.Point; found = true;
             }
-            if (!found) { until = now + 1f; return; }
+            if (!found) goal = nest.Home.Point;      // at the very end of its range: back in
             Set(Doing.Scout);
             walking = true;
         }
@@ -190,9 +209,16 @@ namespace Autonomia
             var t = SpiderTaste.Even(seed);
             t.Shy = true;
             t.ShyOf = nest.LastSeen;
-            bool home = Travel(world, nest.Home.Point, Flee, 3000, t) || (Body.Point - nest.Home.Point).sqrMagnitude < 9f;
-            // Cut off from home for good: it shouts from where it is.
-            if (home || now - stateAt > 14f) { me.Cry(SpiderCry.Screech); nest.Raise(nest.Target, now); }
+            var home = nest.Home.Point;
+            float left = (Body.Point - home).magnitude;
+            if (left < fleeBest - 2f) { fleeBest = left; fleeAt = now; }
+            // Home, or cut off from it for good: it shouts from where it is.
+            if (left < 3f || now - fleeAt > 12f || now - stateAt > 45f) { me.Cry(SpiderCry.Screech); nest.Raise(nest.Target, now); return; }
+            // Back the way it came: the mark nearest home that is close enough to find a way to.
+            int mark = trail.FindIndex(p => (p - Body.Point).sqrMagnitude < 28f * 28f);
+            if (mark > 0 && (trail[mark] - Body.Point).sqrMagnitude < 9f) { trail.RemoveRange(mark, trail.Count - mark); nextPath = 0f; return; }
+            var to = mark > 0 ? trail[mark] : home;
+            if (Travel(world, to, Flee, 6000, t)) nextPath = Mathf.Min(nextPath, now + .3f);
         }
 
         // ---- the hunt ------------------------------------------------------------------------------------------------
@@ -269,7 +295,9 @@ namespace Autonomia
             var to = nest.Sure ? feet : feet + Quaternion.Euler(0, seed % 360 + Mathf.Floor(now * .6f) * 97f, 0) * Vector3.forward * 4f;
             if ((to - goal).sqrMagnitude > 4f && now > nextPath - .3f) nextPath = 0f;
             goal = to;
-            Travel(world, to, weaver ? Run * .88f : Run, 2400, HuntTaste(feet), Way == SpiderWay.Ceiling && !weaver && sorry == 0);
+            // From the far end of the hunting spider's range the search has to look further.
+            int most = (to - Body.Point).sqrMagnitude > 24f * 24f ? 8000 : 2400;
+            Travel(world, to, weaver ? Run * .88f : Run, most, HuntTaste(feet), Way == SpiderWay.Ceiling && !weaver && sorry == 0);
         }
 
         SpiderTaste HuntTaste(Vector3 feet)
@@ -305,7 +333,7 @@ namespace Autonomia
                 }
                 else if ((NearestOn(who.Feet, chest) - chest).magnitude < CombatSettings.Spider.Reach)
                 {
-                    WorldPlayers.Hit(who, CombatSettings.Spider.Damage, Body.Point, CombatSettings.Spider.Push);
+                    WorldPlayers.Hit(who, me.BiteDamage, Body.Point, CombatSettings.Spider.Push);
                     coolOff = now + Random.Range(.3f, .8f);
                 }
                 return;
@@ -349,7 +377,7 @@ namespace Autonomia
                 var gap = NearestOn(who.Feet, Body.Point) - Body.Point;
                 if (gap.magnitude > .85f) return;
                 pounce = false;
-                if (nest.TakeBite(now)) WorldPlayers.Hit(who, CombatSettings.SpiderLeapDamage, Body.Point, 3f);
+                if (nest.TakeBite(now)) WorldPlayers.Hit(who, me.LeapDamage, Body.Point, 3f);
                 // Lands beside him, not inside him.
                 var off = -gap;
                 off.y = 0f;

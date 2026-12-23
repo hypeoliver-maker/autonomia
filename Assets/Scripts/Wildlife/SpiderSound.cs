@@ -76,11 +76,11 @@ namespace Autonomia
         Quaternion from, to;
         bool down;
 
-        public static void Drop(Vector3 at, Quaternion turn, bool weaver, Vector3 push)
+        public static void Drop(Vector3 at, Quaternion turn, SpiderKind kind, Vector3 push)
         {
             var c = new GameObject("Dead spider").AddComponent<SpiderCorpse>();
             c.transform.SetPositionAndRotation(at + turn * Vector3.up * .3f, turn);
-            c.model = new SpiderModel(c.transform, weaver);
+            c.model = new SpiderModel(c.transform, kind);
             c.speed = push + Vector3.up * 2f;
             c.from = turn;
             var flat = Vector3.ProjectOnPlane(turn * Vector3.forward, Vector3.up);

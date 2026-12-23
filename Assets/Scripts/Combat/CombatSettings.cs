@@ -73,6 +73,8 @@ namespace Autonomia
         /// <summary>Spider: hisses, head up and forelegs back, then bites. One bite of a leap, and a web, hurt less.</summary>
         public static readonly EnemyStrike Spider = new EnemyStrike { Windup = 0.6f, Every = 1.1f, Start = 1.65f, Reach = 1.9f, Damage = 12, Push = 2f };
         public static int SpiderLeapDamage = 6, WebDamage = 2;
+        /// <summary>The small hunting spider bites and leaps like the big one, for less.</summary>
+        public static int ScoutDamage = 7, ScoutLeapDamage = 3;
         /// <summary>A nest takes turns: how many come in at once, and the time between two bites of all of them.</summary>
         public static int NestBiters = 1;
         public static float NestBiteGap = 3f;
@@ -87,7 +89,7 @@ namespace Autonomia
 
         // ---- how much they take (half-hearts; your weapons: Combat.WeaponDamage) -------------------------------------
         public static int SpearHealth = 42, BowHealth = 18, BomberHealth = 14, WizardHealth = 14, EliteHealth = 90;
-        public static int BearHealth = 110, WolfHealth = 26, SpiderHealth = 42;
+        public static int BearHealth = 110, WolfHealth = 26, SpiderHealth = 42, ScoutHealth = 22;
         /// <summary>How far your hits throw them back: 1 = as before this update.</summary>
         public static float GoblinFooting = 0.55f, EliteFooting = 0.25f;
 

@@ -4,17 +4,35 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// What a spider nest looks like: webs across the corners of the cave, silk hanging from the roof and pale egg sacs.
-    /// It is worked out from the blocks around the nest and the home cell alone, so the host and every joined game see
-    /// the same one; only the home cell travels over the network. It is scenery: nothing bumps into it.
+    /// What a spider nest looks like: webs across the corners of the cave, silk hanging from the roof and pale egg sacs,
+    /// mostly up on the walls and the roof. It is worked out from the blocks around the nest and the home face alone, so
+    /// the host and every joined game see the same one. Nothing bumps into it, but every web, egg cluster and thread is a
+    /// piece of its own that a player can break (left click); the block it hangs from going away breaks it too. What is
+    /// broken is remembered by the home cell for as long as the world is open, and the host tells every joined game.
     /// </summary>
     public sealed class SpiderNestView : MonoBehaviour
     {
+        public enum Part : byte { Web, Eggs, Thread }
+
+        sealed class Piece
+        {
+            public int Key;                // which block face it hangs on, relative to home
+            public Part Kind;
+            public SurfaceNode Node;
+            public int Wall = -1;          // webs: the other face of the corner
+            public GameObject Go;
+            public Bounds Box;             // world, what a click can hit
+        }
+
         public static readonly List<SpiderNestView> All = new List<SpiderNestView>();
+        static readonly Dictionary<Vector3Int, HashSet<int>> broken = new Dictionary<Vector3Int, HashSet<int>>();
+
         public int NetId;
         public SurfaceNode Home { get; private set; }
         public bool Built { get; private set; }
-        float retry;
+        public int Pieces => pieces.Count;
+        readonly List<Piece> pieces = new List<Piece>();
+        float retry, check;
 
         public static SpiderNestView Create(SurfaceNode home, int id = 0)
         {
@@ -25,11 +43,11 @@ namespace Autonomia
             return v;
         }
 
-        /// <summary>On a joined game: the host sends the middle of the home face; which face it is, the blocks tell.</summary>
-        public static SpiderNestView CreateRemote(int id, Vector3 point)
+        /// <summary>On a joined game: the host sends the middle of the home face and which face it is.</summary>
+        public static SpiderNestView CreateRemote(int id, Vector3 point, int face)
         {
-            // Nests are always founded on a floor (SpiderCaves), so the home cell sits on top of this point.
-            return Create(new SurfaceNode(SpiderGrid.CellOf(point + Vector3.up * .5f), SpiderGrid.Floor), id);
+            face = Mathf.Clamp(face, 0, 5);
+            return Create(new SurfaceNode(SpiderGrid.CellOf(point + (Vector3)SpiderGrid.Dir[face] * .5f), face), id);
         }
 
         void OnEnable() => All.Add(this);
@@ -37,17 +55,105 @@ namespace Autonomia
 
         void Update()
         {
-            if (Built || Time.time < retry) return;
-            retry = Time.time + .5f;
             var world = VoxelWorld.Instance;
-            // Wait until the cave round it is there.
-            for (int x = -8; x <= 8; x += 8)
-                for (int z = -8; z <= 8; z += 8)
-                    if (world == null || !world.TryGetBlock(Home.Cell.x + x, Home.Cell.y, Home.Cell.z + z, out _)) return;
-            Build(world);
+            if (!Built)
+            {
+                if (Time.time < retry) return;
+                retry = Time.time + .5f;
+                // Wait until the cave round it is there.
+                for (int x = -8; x <= 8; x += 8)
+                    for (int z = -8; z <= 8; z += 8)
+                        if (world == null || !world.TryGetBlock(Home.Cell.x + x, Home.Cell.y, Home.Cell.z + z, out _)) return;
+                Build(world);
+                return;
+            }
+            if (world == null || Time.time < check) return;
+            check = Time.time + .25f;
+            broken.TryGetValue(Home.Cell, out var gone);
+            for (int i = pieces.Count - 1; i >= 0; i--)
+            {
+                var p = pieces[i];
+                if (gone != null && gone.Contains(p.Key)) Remove(i);
+                else if (!Holds(world, p)) { Mark(Home.Cell, p.Key); Remove(i); }
+            }
         }
 
+        // ---- breaking --------------------------------------------------------------------------------------------------
+
+        /// <summary>The piece the ray meets first, within 'most' blocks.</summary>
+        public static SpiderNestView Aim(Vector3 origin, Vector3 dir, float most, out int key)
+        {
+            SpiderNestView best = null;
+            key = 0;
+            var ray = new Ray(origin, dir.normalized);
+            foreach (var v in All)
+            {
+                if ((v.Home.Point - origin).sqrMagnitude > 900f) continue;
+                foreach (var p in v.pieces)
+                {
+                    if (!p.Box.IntersectRay(ray, out float t) || t > most) continue;
+                    best = v; most = t; key = p.Key;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Breaks one piece here (the game that owns the world also tells the others).</summary>
+        public void Break(int key)
+        {
+            int i = pieces.FindIndex(p => p.Key == key);
+            if (i < 0) return;
+            Mark(Home.Cell, key);
+            Remove(i);
+        }
+
+        /// <summary>Where a piece is (the host checks that a friend can reach it).</summary>
+        public bool TryPiece(int key, out Vector3 centre)
+        {
+            var p = pieces.Find(x => x.Key == key);
+            centre = p != null ? p.Box.center : default;
+            return p != null;
+        }
+
+        public static void Mark(Vector3Int home, int key)
+        {
+            if (!broken.TryGetValue(home, out var set)) broken[home] = set = new HashSet<int>();
+            set.Add(key);
+        }
+
+        public static bool BrokenAt(Vector3Int home, out HashSet<int> keys) => broken.TryGetValue(home, out keys);
+        /// <summary>A new family moved in: the webs are whole again.</summary>
+        public static void Renew(Vector3Int home) => broken.Remove(home);
+        public static void Forget() => broken.Clear();
+
+        void Remove(int i)
+        {
+            var p = pieces[i];
+            pieces.RemoveAt(i);
+            if (p.Go == null) return;
+            Sfx.Break(BlockType.Leaves, p.Box.center);
+            Destroy(p.Go.GetComponent<MeshFilter>().sharedMesh);
+            Destroy(p.Go);
+        }
+
+        // The face it hangs on (and a web's other wall) is still there, and nothing was built where it is.
+        static bool Holds(VoxelWorld world, Piece p)
+        {
+            var c = p.Node.Cell;
+            if (!world.TryGetBlock(c.x, c.y, c.z, out _)) return true;      // unloaded: no news is good news
+            if (!SpiderGrid.Stands(world, c, p.Node.Face)) return false;
+            return p.Wall < 0 || SpiderGrid.Solid(world, c - SpiderGrid.Dir[p.Wall]);
+        }
+
+        // ---- building ----------------------------------------------------------------------------------------------------
+
         const int Silk = 0xccd4d1, Dim = 0x99a3a6, Egg = 0xdbd1b3, EggDark = 0x9e8f73;
+
+        int KeyOf(SurfaceNode n)
+        {
+            var d = n.Cell - Home.Cell + new Vector3Int(16, 16, 16);
+            return d.x | d.y << 5 | d.z << 10 | n.Face << 15;
+        }
 
         void Build(VoxelWorld world)
         {
@@ -56,35 +162,63 @@ namespace Autonomia
             var far = new List<int>();
             SpiderGrid.Flood(world, Home, 8, 900, near, far);
             var rng = new System.Random(Home.Cell.x * 73856093 ^ Home.Cell.y * 19349663 ^ Home.Cell.z * 83492791);
-            var b = new SpiderMesh();
-            var verts = new List<Vector3>();
+            broken.TryGetValue(Home.Cell, out var gone);
             int webs = 0, eggs = 0, threads = 0;
             for (int i = 0; i < near.Count; i++)
             {
                 var n = near[i];
+                bool floor = n.Face == SpiderGrid.Floor;
                 double dice = rng.NextDouble();
-                if (webs < 20 && dice < .30)
+                // Its own dice: the same nest looks the same whatever has been broken in it.
+                var own = new System.Random(rng.Next());
+                var b = new SpiderMesh();
+                int wall = -1;
+                Part kind;
+                // Eggs at the heart of the nest; down on the floor only where there was nowhere better for the nest itself.
+                if (eggs < 9 && (!floor || Home.Face == SpiderGrid.Floor) && far[i] < 5 && (i == 0 || dice > (far[i] <= 2 ? .6 : .85))) { Eggs(b, n, own); kind = Part.Eggs; eggs++; }
+                else if (webs < 20 && dice < (floor ? .07 : .36))
                 {
                     // An inner corner: this face and another one on the same cell.
-                    for (int t = 0; t < 6; t++)
-                        if (t >> 1 != n.Face >> 1 && SpiderGrid.Solid(world, n.Cell - SpiderGrid.Dir[t]))
-                        { Web(b, n, t, .55f + (float)rng.NextDouble() * .4f, rng); webs++; break; }
+                    for (int t = 0; t < 6 && wall < 0; t++)
+                        if (t >> 1 != n.Face >> 1 && SpiderGrid.Solid(world, n.Cell - SpiderGrid.Dir[t])) wall = t;
+                    if (wall < 0) continue;
+                    Web(b, n, wall, .55f + (float)own.NextDouble() * .4f, own);
+                    kind = Part.Web; webs++;
                 }
-                else if (eggs < 9 && n.Face != SpiderGrid.Ceiling && far[i] > 0 && far[i] < 6 && dice > .88) { Eggs(b, n, rng); eggs++; }
-                else if (threads < 12 && n.Face == SpiderGrid.Ceiling && dice > .7) { Thread(b, world, n, rng); threads++; }
+                else if (threads < 12 && n.Face == SpiderGrid.Ceiling && dice > .65) { Thread(b, world, n, own); kind = Part.Thread; threads++; }
+                else continue;
+                int key = KeyOf(n);
+                if (gone != null && gone.Contains(key)) continue;
+                Add(b, n, key, kind, wall);
             }
-            if (webs + eggs + threads == 0) return;
-            var mesh = b.ToMesh("Spider nest", 92);
-            // Big world numbers blur mesh corners: the mesh is built around the home point.
-            gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-            gameObject.AddComponent<MeshRenderer>().sharedMaterial = SpiderMesh.Material;
+        }
+
+        void Add(SpiderMesh b, SurfaceNode n, int key, Part kind, int wall)
+        {
+            var go = new GameObject(kind.ToString());
+            go.transform.SetParent(transform, false);
+            // Big world numbers blur mesh corners: every mesh is built around the home point.
+            var mesh = b.ToMesh("Spider " + kind, 92);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = SpiderMesh.Material;
+            var box = mesh.bounds;
+            box.center += Home.Point;
+            // A strand is very thin: give the click a little room.
+            box.extents = Vector3.Max(box.extents, Vector3.one * .14f);
+            pieces.Add(new Piece { Key = key, Kind = kind, Node = n, Wall = wall, Go = go, Box = box });
         }
 
         void OnDestroy()
         {
-            var f = GetComponent<MeshFilter>();
-            if (f != null) Destroy(f.sharedMesh);
+            foreach (var p in pieces)
+                if (p.Go != null) Destroy(p.Go.GetComponent<MeshFilter>().sharedMesh);
         }
+
+        // ---- tests ----------------------------------------------------------------------------------------------------
+
+        internal int Count(Part kind) => pieces.FindAll(p => p.Kind == kind).Count;
+        internal int CountOnFloor => pieces.FindAll(p => p.Node.Face == SpiderGrid.Floor).Count;
+        internal (int key, SurfaceNode node, Vector3 centre)[] List() => pieces.ConvertAll(p => (p.Key, p.Node, p.Box.center)).ToArray();
 
         Vector3 Local(Vector3 world) => world - Home.Point;
 

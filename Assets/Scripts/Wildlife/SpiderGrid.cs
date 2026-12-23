@@ -24,6 +24,8 @@ namespace Autonomia
         public bool Shy;                       // keeps clear of ShyOf (the scout running home past you)
         public Vector3 ShyOf;
         public static SpiderTaste Even(int seed) => new SpiderTaste { Floor = 1f, Wall = 1f, Ceiling = 1f, Seed = seed };
+        /// <summary>When nothing is wrong a spider keeps to the walls and the roof.</summary>
+        public static SpiderTaste Home(int seed) => new SpiderTaste { Floor = 2.4f, Wall = 1f, Ceiling = 1.05f, Seed = seed };
     }
 
     /// <summary>

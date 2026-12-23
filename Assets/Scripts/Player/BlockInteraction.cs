@@ -175,7 +175,7 @@ namespace Autonomia
                             if (!p.PebbleClick) Place(world, cell, before, false);
                             break;
                         case ActKind.HitMob:
-                            if (cell.x > 0) RemoteHitMob(p, cell.x, cell.y);
+                            if (cell.x > 0) RemoteHitMob(p, cell.x, cell.y, cell.z);
                             break;
                         case ActKind.FeedMob:
                             var eater = AnimalFarm.Living().Find(x => x.NetId == cell.x);
@@ -252,7 +252,7 @@ namespace Autonomia
             bool hitBlock = Raycast(world, origin, dir, Reach, out var cell, out var before);
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
-            if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist))) { ResetBreak(); return; }
+            if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist) || TryHitNest(origin, dir, blockDist))) { ResetBreak(); return; }
             if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
 
             if (!hitBlock)
@@ -650,6 +650,14 @@ namespace Autonomia
             return TryHitCreature(eye, (at - eye).normalized, Reach);
         }
 
+        /// <summary>Tests: the same for a web or egg sac.</summary>
+        internal bool StrikeNestForTest(Vector3 at)
+        {
+            if (hitCooldown > 0f) return false;
+            Vector3 eye = player.CameraPivot.position;
+            return TryHitNest(eye, (at - eye).normalized, Reach);
+        }
+
         /// <summary>Every hit on a creature costs stamina, more with a heavy weapon (Combat/CombatSettings.cs). Too tired: no hit.</summary>
         bool CanStrike()
         {
@@ -699,7 +707,7 @@ namespace Autonomia
             {
                 hitCooldown = Combat.AttackCooldown;
                 SwingTimer = 0.25f;
-                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(golem.NetId, 4, 0), Vector3Int.zero, false);
+                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(golem.NetId, 5, 0), Vector3Int.zero, false);
                 else golem.Scare();
                 return true;
             }
@@ -779,6 +787,18 @@ namespace Autonomia
             return true;
         }
 
+        /// <summary>A web, an egg sac or a thread of a spider nest (Wildlife/SpiderNestView.cs). Any item breaks it.</summary>
+        bool TryHitNest(Vector3 origin, Vector3 dir, float maxDist)
+        {
+            var nest = SpiderNestView.Aim(origin, dir, Mathf.Min(maxDist, Reach), out int key);
+            if (nest == null) return false;
+            hitCooldown = 0.25f;
+            SwingTimer = 0.25f;
+            if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(nest.NetId, 4, key), Vector3Int.zero, false);
+            nest.Break(key);      // at once, also on a joined game
+            return true;
+        }
+
         const float FeedReach = 4.5f;
 
         /// <summary>Right click on a goat, pig or chicken with berries in hand (Animals/AnimalFarm.cs).</summary>
@@ -817,12 +837,18 @@ namespace Autonomia
                 DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, c.transform.position + Vector3.up * 0.3f);
         }
 
-        /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2), goats, pigs, deer and foxes (3) and golems (4).</summary>
-        void RemoteHitMob(PlayerState p, int id, int kind)
+        /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2), goats, pigs, deer and foxes (3), the
+        /// pieces of a spider nest (4, with which piece) and golems (5).</summary>
+        void RemoteHitMob(PlayerState p, int id, int kind, int piece)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
             const float Slack = 2.5f;
-            if (kind == 0)
+            if (kind == 4)
+            {
+                var nest = SpiderNestView.All.Find(x => x != null && x.NetId == id);
+                if (nest != null && nest.TryPiece(piece, out var at) && Vector3.Distance(p.Eye, at) <= Reach + Slack) nest.Break(piece);
+            }
+            else if (kind == 0)
             {
                 var g = Goblin.All.Find(x => x != null && x.NetId == id);
                 if (g != null && Vector3.Distance(p.Eye, g.transform.position + Vector3.up * 0.9f) <= Combat.AttackReach + Slack) StrikeGoblin(g, p.Look);
@@ -838,7 +864,7 @@ namespace Autonomia
                 var a = Animal.All.Find(x => x != null && x.NetId == id && x.Health > 0);
                 if (a != null && Vector3.Distance(p.Eye, a.transform.position + Vector3.up * 0.6f) <= Combat.AttackReach + Slack) StrikeBeast(a);
             }
-            else if (kind == 4)
+            else if (kind == 5)
             {
                 var g = Golem.All.Find(x => x != null && x.NetId == id);
                 if (g != null && Vector3.Distance(p.Eye, g.transform.position + Vector3.up * 0.5f) <= Combat.AttackReach + Slack) g.Scare();

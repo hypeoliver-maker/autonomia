@@ -17,6 +17,8 @@ namespace Autonomia
         public PondFish Fish { get; private set; }
         public SpiderKind Spider { get; private set; }
         bool Weaver => Spider == SpiderKind.Weaver;
+        internal int BiteDamage => Spider == SpiderKind.Scout ? CombatSettings.ScoutDamage : CombatSettings.Spider.Damage;
+        internal int LeapDamage => Spider == SpiderKind.Scout ? CombatSettings.ScoutLeapDamage : CombatSettings.SpiderLeapDamage;
         /// <summary>How it attacks (Combat/CombatSettings.cs). A web spider shoots instead: see SpiderBrain.</summary>
         EnemyStrike Blow => Spider != SpiderKind.None ? CombatSettings.Spider : Bear ? CombatSettings.Bear : CombatSettings.Wolf;
         /// <summary>Seconds until its blow lands, or -1 (tests).</summary>
@@ -57,7 +59,7 @@ namespace Autonomia
         public bool Aware => group != null ? group.Alert : nest != null && nest.Mood != SpiderMood.Calm;
         public float NoticeRange => group != null ? group.NoticeRange : nest != null ? nest.NoticeRange(this) : 0f;
         /// <summary>Its health when nothing has hit it.</summary>
-        public int Full => Spider != SpiderKind.None ? CombatSettings.SpiderHealth : Bear ? CombatSettings.BearHealth : CombatSettings.WolfHealth;
+        public int Full => Spider == SpiderKind.Scout ? CombatSettings.ScoutHealth : Spider != SpiderKind.None ? CombatSettings.SpiderHealth : Bear ? CombatSettings.BearHealth : CombatSettings.WolfHealth;
         internal void SetPlace(Vector3 at) { place = at; Arrived = false; Stuck = 0f; }
         internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, Full);
 
@@ -87,11 +89,11 @@ namespace Autonomia
 
         internal static WildAnimal NewSpider(SpiderKind kind, Vector3 at, Quaternion turn)
         {
-            var a = new GameObject(kind == SpiderKind.Weaver ? "Web spider" : "Hunting spider").AddComponent<WildAnimal>();
+            var a = new GameObject(kind == SpiderKind.Weaver ? "Web spider" : kind == SpiderKind.Scout ? "Hunting spider" : "Cave spider").AddComponent<WildAnimal>();
             a.transform.SetPositionAndRotation(at, turn);
             a.Spider = kind;
             a.Health = a.Full;
-            a.spiderModel = new SpiderModel(a.transform, a.Weaver);
+            a.spiderModel = new SpiderModel(a.transform, kind);
             return a;
         }
 
@@ -183,7 +185,7 @@ namespace Autonomia
                 return;
             }
             var push = Brain != null && Brain.Body.Air ? Brain.Body.Velocity * .5f : transform.up * 1.5f;
-            SpiderCorpse.Drop(transform.position, transform.rotation, Weaver, push);
+            SpiderCorpse.Drop(transform.position, transform.rotation, Spider, push);
         }
 
         void Update()
@@ -257,8 +259,10 @@ namespace Autonomia
             if (Fish != null) return Combat.RayBox(p,d,new Vector3(-.2f,-.2f,-.46f),new Vector3(.2f,.2f,.46f));
             if (spiderModel != null)
             {
-                float front = Combat.RayBox(p,d,new Vector3(-.3f,.14f,-.2f),new Vector3(.3f,.68f,.69f));
-                float rear = Combat.RayBox(p,d,new Vector3(-.4f,.18f,-.97f),new Vector3(.4f,Weaver ? 1.16f : .83f,-.1f));
+                // The little one gets a slightly roomier box than it looks: it is hard enough to hit.
+                float k = Spider == SpiderKind.Scout ? .78f : 1f;
+                float front = Combat.RayBox(p,d,new Vector3(-.3f,.14f,-.2f) * k,new Vector3(.3f,.68f,.69f) * k);
+                float rear = Combat.RayBox(p,d,new Vector3(-.4f,.18f,-.97f) * k,new Vector3(.4f,Weaver ? 1.16f : .83f,-.1f) * k);
                 return front < 0 ? rear : rear < 0 ? front : Mathf.Min(front,rear);
             }
             float body = Combat.RayBox(p, d, Bear ? new Vector3(-.6f,0,-.96f) : new Vector3(-.26f,0,-.55f),
@@ -270,7 +274,7 @@ namespace Autonomia
 
         public bool CanSee(VoxelWorld world, Vector3 eye)
         {
-            var start = spiderModel != null ? transform.position + transform.up * .46f : transform.position + Vector3.up * (Fish != null ? 0f : Bear ? 1.3f : .96f);
+            var start = spiderModel != null ? transform.position + transform.up * (.46f * SpiderModel.SizeOf(Spider)) : transform.position + Vector3.up * (Fish != null ? 0f : Bear ? 1.3f : .96f);
             Vector3 delta = eye - start;
             int steps = Mathf.CeilToInt(delta.magnitude / .35f);
             for (int i = 1; i < steps; i++)

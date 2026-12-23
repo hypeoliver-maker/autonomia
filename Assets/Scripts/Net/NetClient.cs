@@ -55,6 +55,7 @@ namespace Autonomia
             Register(m, Msg.DropMoves, OnDropMoves);
             Register(m, Msg.Mobs, OnMobs);
             Register(m, Msg.MobEvent, OnMobEvent);
+            Register(m, Msg.Webs, OnWebs);
             Register(m, Msg.MachineComplete, r => Sfx.MachineCompleteAt(r.ReadVector3()));
             Register(m, Msg.Hurt, OnHurt);
             Register(m, Msg.Bolts, OnBolts);
@@ -66,7 +67,7 @@ namespace Autonomia
             Register(m, Msg.Sound, r => Sfx.PlayOwn((SfxId)r.ReadByte()));
         }
 
-        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills };
+        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills, Msg.Webs };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
@@ -404,7 +405,7 @@ namespace Autonomia
                 int id = r.ReadInt32();
                 byte kind = r.ReadByte();
                 var pos = r.ReadVector3();
-                bool spider = kind == NetServer.MobHunter || kind == NetServer.MobWeaver;
+                bool spider = kind == NetServer.MobHunter || kind == NetServer.MobWeaver || kind == NetServer.MobScout;
                 float yaw = 0f;
                 var turn = Quaternion.identity;
                 if (spider) turn = NetIO.UnpackTurn(r.ReadUInt32()); else yaw = r.ReadSingle();
@@ -415,16 +416,16 @@ namespace Autonomia
                 if (m == null && mobsDead.TryGetValue(id, out float died) && Time.realtimeSinceStartup - died < 3f) continue;
                 if (m == null)
                 {
-                    if (kind >= NetServer.MobAnimal)
-                        m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
-                    else if (kind == NetServer.MobWoodGolem || kind == NetServer.MobStoneGolem)
+                    if (kind == NetServer.MobWoodGolem || kind == NetServer.MobStoneGolem)   // first: their numbers are above the animals'
                         m = Golem.SpawnRemote(id, kind == NetServer.MobWoodGolem ? GolemKind.Wood : GolemKind.Stone, pos, (BlockType)health);
-                    else if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos);
+                    else if (kind >= NetServer.MobAnimal)
+                        m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
+                    else if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos, flags);
                     else if (kind == NetServer.MobFire) m = Campfire.Create(pos, id);
                     else if (kind == NetServer.MobBear || kind == NetServer.MobWolf || kind == NetServer.MobFish || spider)
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
-                            kind == NetServer.MobWeaver ? SpiderKind.Weaver : SpiderKind.None, kind == NetServer.MobFish);
+                            kind == NetServer.MobWeaver ? SpiderKind.Weaver : kind == NetServer.MobScout ? SpiderKind.Scout : SpiderKind.None, kind == NetServer.MobFish);
                     else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Wizard), id, pos);
                     mobs[id] = m;
                 }
@@ -451,6 +452,12 @@ namespace Autonomia
             foreach (var id in mobsSeen) mobMisses.Remove(id);
         }
 
+        void OnWebs(BinaryReader r)
+        {
+            var home = new Vector3Int(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+            for (int n = r.ReadUInt16(); n > 0; n--) SpiderNestView.Mark(home, r.ReadInt32());
+        }
+
         readonly Dictionary<int, float> mobsDead = new Dictionary<int, float>();
 
         void RemoveMob(int id)
@@ -465,6 +472,7 @@ namespace Autonomia
             foreach (var m in mobs.Values) if (m != null) UnityEngine.Object.Destroy(m.gameObject);
             mobs.Clear();
             mobsDead.Clear();
+            SpiderNestView.Forget();
         }
 
         void OnMobEvent(BinaryReader r)
