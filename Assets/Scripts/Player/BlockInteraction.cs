@@ -102,10 +102,21 @@ namespace Autonomia
         static bool Hits(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float maxDist, ref Vector3Int before)
         {
             var t = world.GetBlock(cell.x, cell.y, cell.z);
-            if (t != BlockType.HomeShape && t != BlockType.HomeDecor) return BlockInfo.IsTargetable(t);
+            if (t != BlockType.HomeShape && t != BlockType.HomeDecor) return Aimable(world, cell, origin, dir, maxDist);
             if (!Home.RayHits(cell, origin, dir, maxDist, out _, out var face)) return false;
             before = cell + face;
             return true;
+        }
+
+        /// <summary>
+        /// Can the ray aim at the block in this cell? A thin block (wire, pipe, cable) is only aimed at where it really is
+        /// (its core and arms, Machines/ThinShape.cs), so the ray goes on past it to the block behind.
+        /// </summary>
+        static bool Aimable(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float maxDist)
+        {
+            var type = world.GetBlock(cell.x, cell.y, cell.z);
+            if (!BlockInfo.IsTargetable(type)) return false;
+            return !ThinShape.IsThin(type) || ThinShape.Hit(world, cell, type, origin, dir.normalized, maxDist, out _);
         }
 
         void ToolBroke(ushort held)
@@ -230,7 +241,7 @@ namespace Autonomia
             var world = VoxelWorld.Instance;
             if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); HideModeHighlights(); ResetBreak(); return; }
 
-            if (Input.GetKeyDown(KeyCode.R) && DrillModes.IsDrill(gm.Inventory.SelectedId))
+            if (Input.GetKeyDown(Keys.Of(KeyCode.R)) && DrillModes.IsDrill(gm.Inventory.SelectedId))
             {
                 DrillModes.Cycle();
                 Sfx.Click();
@@ -257,9 +268,25 @@ namespace Autonomia
                 return;
             }
             highlight.SetActive(true);
-            var outline = HomeBlocks.IsHome(world.GetBlock(cell.x, cell.y, cell.z)) ? Home.Outline(cell) : new Bounds(cell + Vector3.one * 0.5f, Vector3.one);
-            highlight.transform.position = outline.min;
-            highlight.transform.localScale = outline.size;
+            var aimed = world.GetBlock(cell.x, cell.y, cell.z);
+            if (ThinShape.IsThin(aimed))
+            {
+                // The outline hugs the pipe or wire (its core and arms), not the whole block.
+                var box = ThinShape.BoundsOf(world, cell, aimed);
+                highlight.transform.position = box.min - Vector3.one * 0.004f;
+                highlight.transform.localScale = box.size + Vector3.one * 0.008f;
+            }
+            else if (HomeBlocks.IsHome(aimed))
+            {
+                var box = Home.Outline(cell);
+                highlight.transform.position = box.min;
+                highlight.transform.localScale = box.size;
+            }
+            else
+            {
+                highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
+                highlight.transform.localScale = Vector3.one;
+            }
             breakNormal = before - cell;
             UpdateModeHighlights(world, cell);
             if (gm.Inventory.SelectedBlock == BlockType.Quarry)
@@ -363,6 +390,7 @@ namespace Autonomia
                 }
                 // The wide modes take longer: there is more rock to chew through.
                 if (drill && fellLogs == null && !Dev) breakNeeded *= DrillModes.TimeFactor(DrillModes.Current);
+                if (!Dev) breakNeeded /= Classes.DigSpeed(type);
             }
             if (float.IsInfinity(breakNeeded)) { BreakProgress = 0f; return; }
 
@@ -403,6 +431,7 @@ namespace Autonomia
             // Crates spill from OnBlockChanged only after the world has actually removed them.
             if (controller == null && !Crates.IsCrate(type) && Machines.IsEntityBlock(type) && Machines.Instance != null)
                 drops.AddRange(Machines.Instance.TakeContents(cell));
+            bool natural = !world.HasEdit(cell);   // nobody placed it
             if (!world.SetBlock(cell.x, cell.y, cell.z, BlockType.Air)) return;
             // A crank comes off with the grinder it sits on.
             if (type == BlockType.Grinder && world.GetBlock(cell.x, cell.y + 1, cell.z) == BlockType.Crank &&
@@ -420,7 +449,10 @@ namespace Autonomia
                 if (Dev) DroppedItems.SpawnAll(drops,cell + Vector3.one * .5f);
             }
             Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
+            int first = drops.Count;
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
+            Skills.Mined(type, natural, drops, first);
+            Skills.Harvested(type, drops, first);
             if (BlockInfo.IsRichOre(type) && !Dev) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
             if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(like, held);
@@ -453,8 +485,11 @@ namespace Autonomia
                     var t = world.GetBlock(c.x, c.y, c.z);
                     if (!DrillCanTake(Home.Like(t, c), held)) continue;
                     if (!Dev && perBlock > 0f && gm.Inventory.Slots[sel].ChargeWh < perBlock) break;   // out of power
+                    bool natural = !world.HasEdit(c);
                     if (!world.SetBlock(c.x, c.y, c.z, BlockType.Air)) continue;
+                    int first = drops.Count;
                     Mining.Drops(t, c.x, c.y, c.z, drops);
+                    Skills.Mined(t, natural, drops, first, true);
                     if (!Dev && perBlock > 0f) gm.Inventory.Slots[sel].ChargeWh -= perBlock;
                     if (mined < 2) Sfx.Break(t, c + new Vector3(0.5f, 0.5f, 0.5f));
                     mined++;
@@ -607,6 +642,22 @@ namespace Autonomia
             SwingTimer = 0.25f;
         }
 
+        /// <summary>Tests: a left click aimed at this point. True if there was something to hit there and the arm was ready.</summary>
+        internal bool StrikeForTest(Vector3 at)
+        {
+            if (hitCooldown > 0f) return false;
+            Vector3 eye = player.CameraPivot.position;
+            return TryHitCreature(eye, (at - eye).normalized, Reach);
+        }
+
+        /// <summary>Every hit on a creature costs stamina, more with a heavy weapon (Combat/CombatSettings.cs). Too tired: no hit.</summary>
+        bool CanStrike()
+        {
+            if (player.Stamina.TrySpend(CombatSettings.AttackStamina(gm.Inventory.SelectedId))) return true;
+            hitCooldown = 0.15f;
+            return false;
+        }
+
         /// <summary>Resolve the nearest goblin or wild animal in melee range.</summary>
         bool TryHitCreature(Vector3 origin, Vector3 dir, float maxDist)
         {
@@ -638,6 +689,7 @@ namespace Autonomia
                 beast = a; bestT = t;
             }
             if (best == null && animal == null && beast == null) return false;
+            if (!CanStrike()) return true;
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
             if (beast != null)
@@ -659,21 +711,21 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             Vector3 knock = new Vector3(dir.x, 0f, dir.z).normalized * 7f + Vector3.up * 4f;
-            g.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), knock);
+            g.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), true), knock);
             WearWeapon(held);
         }
 
         void StrikeAnimal(WildAnimal animal)
         {
             ushort held = gm.Inventory.SelectedId;
-            animal.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev));
+            animal.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), animal.Fish == null));
             WearWeapon(held);
         }
 
         void StrikeBeast(Animal a)
         {
             ushort held = gm.Inventory.SelectedId;
-            if (a.Hurt(Combat.DamageOf(gm.Inventory.SelectedStack, Dev)) && !Dev)
+            if (a.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), false)) && !Dev)
                 DropAt(new List<ItemStack> { a.Drop() }, a.transform.position + Vector3.up * 0.4f);
             WearWeapon(held);
         }
@@ -704,6 +756,7 @@ namespace Autonomia
                 best = c; bestT = t;
             }
             if (best == null) return false;
+            if (!CanStrike()) return true;
             hitCooldown = 0.35f;
             SwingTimer = 0.25f;
             if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(best.NetId, 1, 0), Vector3Int.zero, false);
@@ -932,7 +985,7 @@ namespace Autonomia
                 var tap = Machines.Instance.Get(cell);
                 int n = tap == null || tap.Slots[0].IsEmpty ? 0 : tap.Slots[0].count;
                 if (n == 0) return true;
-                if (!Dev) Give(new List<ItemStack> { tap.Slots[0] });
+                if (!Dev) { var sap = tap.Slots[0]; sap.count = Skills.Tapped(n); Give(new List<ItemStack> { sap }); }
                 tap.Slots[0] = default;
                 Machines.Instance.RegisterCollect(cell);
                 SwingTimer = 0.25f;
@@ -947,7 +1000,7 @@ namespace Autonomia
             {
                 var n = Machines.Instance.NetworkAt(cell);
                 Message(n == null ? "Wire: not connected to any machine"
-                    : $"Wire: connected, carries up to {n.CapacityW:0} W. A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
+                    : $"Wire: carries up to {n.CapacityW:0} W, loses {Machines.WireLossPerBlock(type) * 100f:0.##}% per block ({(1f - n.Transmittance) * 100f:0.#}% on this grid). A grid monitor on it shows the grid's power");   // the grid numbers live on the grid monitor
                 return true;
             }
             bool autoTap = held == (ushort)BlockType.AutoTreeTap;   // Machines/RubberLine.cs
@@ -1021,28 +1074,20 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             if (held == (ushort)ItemId.RecipeBook) { gm.OpenScreen(UiScreen.RecipeBook, null); return true; }
-            int food = ItemInfo.Food(held);
-            if (food > 0)
+            if (!Meals.IsFood(held)) return false;
+            var eaten = gm.ActingRemote ? gm.Acting.Meals : player.Food.Meals;
+            if (!Meals.CanEat(eaten, held, out string why)) { Message(why); return true; }
+            Meals.Eat(eaten, held);
+            // A friend eats: the host takes the food from their inventory, their own game does the rest.
+            if (gm.ActingRemote) NetServer.Instance?.SendAte(gm.Acting, held);
+            else
             {
-                bool burger = held == (ushort)ItemId.Cheeseburger;
-                if (gm.ActingRemote)
-                {
-                    // A friend eats: the host takes the food from their inventory, their own game fills the bars.
-                    if (gm.Acting.Hunger >= PlayerHunger.Max && !burger) return true;
-                    NetServer.Instance?.SendVitals(gm.Acting, food, burger ? PlayerHealth.Max : 0, 0f);
-                    if (!Dev) gm.Inventory.TakeSelected();
-                    return true;
-                }
-                var hunger = player.Hunger;
-                if (hunger.Current >= PlayerHunger.Max && !burger) return true;
-                hunger.Restore(food);
                 Sfx.Eat();
-                if (burger) player.Health.Heal(PlayerHealth.Max);   // the dev cheeseburger fills both bars
-                if (!Dev) gm.Inventory.TakeSelected();
+                if (held == (ushort)ItemId.Cheeseburger) player.Health.Heal(999);
                 SwingTimer = 0.25f;
-                return true;
             }
-            return false;
+            if (!Dev) gm.Inventory.TakeSelected();
+            return true;
         }
 
         LineRenderer surveyLine;
@@ -1152,7 +1197,9 @@ namespace Autonomia
             try
             {
                 if (!world.SetBlock(at.x, at.y, at.z, type)) return;
-                if (turned) Machines.Instance.SetFacing(at, Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
+                if (turned) Machines.Instance.SetFacing(at, type == BlockType.ValvePipe || type == BlockType.ItemPump ?
+                    Machines.PlaceFacing(type, at, hit, LookDir) :   // the way items flow (Machines/PipeKinds.cs)
+                    Machines.TowardViewer(Quaternion.Euler(0, Yaw, 0) * Vector3.forward));
             }
             finally { if (turned) world.EndBatch(); }
             if (survey != null) Machines.Instance.Get(at).Quarry = survey;

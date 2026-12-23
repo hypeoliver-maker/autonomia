@@ -5,10 +5,12 @@ namespace Autonomia
     /// <summary>
     /// First-person walking with simple voxel collision. WASD to walk, mouse to look, Space to jump
     /// (needed to climb the hills), Shift to sprint, hold Left Ctrl to crouch. In dev mode you fly: Space up, Left Ctrl down.
+    /// Crouch and press Space on the ground: a quick dash of one block the way you walk (backwards if you stand still) that
+    /// no enemy can hit (Combat/CombatSettings.cs).
     /// Crouching (Oliver, 20 Dec 2026): lower eyes, slow walk, you do not step off an edge, and no screen opens
     /// (GameManager.OpenScreen): right click with a block in hand places it, even against a kiln or a machine.
     /// </summary>
-    [RequireComponent(typeof(PlayerHealth), typeof(PlayerHunger))]
+    [RequireComponent(typeof(PlayerHealth), typeof(PlayerFood), typeof(PlayerStamina))]
     public sealed class PlayerController : MonoBehaviour
     {
         const float HalfWidth = 0.3f;
@@ -21,8 +23,8 @@ namespace Autonomia
 
         /// <summary>Test hook (FlightTest, MultiplayerTest): keys "pressed" by a script instead of the keyboard. Null in a real game.</summary>
         public static System.Collections.Generic.HashSet<KeyCode> TestHeld, TestDown;
-        static bool Held(KeyCode k) => TestHeld != null ? TestHeld.Contains(k) : Input.GetKey(k);
-        static bool Down(KeyCode k) => TestDown != null ? TestDown.Contains(k) : Input.GetKeyDown(k);
+        static bool Held(KeyCode k) => TestHeld != null ? TestHeld.Contains(k) : Input.GetKey(Keys.Of(k));
+        static bool Down(KeyCode k) => TestDown != null ? TestDown.Contains(k) : Input.GetKeyDown(Keys.Of(k));
 
         public Transform CameraPivot;
         public bool DevMode;
@@ -30,12 +32,21 @@ namespace Autonomia
 
         /// <summary>Left Ctrl held while playing. While crouched no screen opens and right click places the held block.</summary>
         public bool Crouching { get; private set; }
+        /// <summary>Running this frame (Shift and a direction, not crouched, not in dev mode).</summary>
+        public bool Sprinting { get; private set; }
         float eye = EyeHeight;
 
         public PlayerHealth Health { get; private set; }
-        public PlayerHunger Hunger { get; private set; }
+        public PlayerFood Food { get; private set; }
+        public PlayerStamina Stamina { get; private set; }
+        /// <summary>In the safe part of a dash: nothing hits you.</summary>
+        public bool Dodging => Time.time < dashSafeUntil;
+        /// <summary>When the last dash began.</summary>
+        public float DashedAt { get; private set; } = -10f;
+        float dashLeft, dashSafeUntil = -10f;   // blocks still to go
+        Vector3 dashDir;
         public float Yaw { get => yaw; set => yaw = value; }
-        public float Pitch => pitch;   // up/down look, for other players to see (Net/)
+        public float Pitch { get => pitch; internal set => pitch = value; }   // up/down look, for other players to see (Net/)
 
         /// <summary>The jetpack is thrusting or the hoverpack is hovering this frame (the pack burns fuel or power; sent to the host in the pose).</summary>
         public bool Thrusting { get; private set; }
@@ -47,7 +58,7 @@ namespace Autonomia
         bool wasGrounded = true;
         float fallStartY;
 
-        void Awake() { Health = GetComponent<PlayerHealth>(); Hunger = GetComponent<PlayerHunger>(); }
+        void Awake() { Health = GetComponent<PlayerHealth>(); Food = GetComponent<PlayerFood>(); Stamina = GetComponent<PlayerStamina>(); }
 
         public void Teleport(Vector3 p)
         {
@@ -56,6 +67,7 @@ namespace Autonomia
             Sleep.Interrupted();
             transform.position = p;
             velocity = Vector3.zero;
+            dashLeft = 0f;
             fallStartY = p.y;
             wasGrounded = true;
         }
@@ -130,7 +142,7 @@ namespace Autonomia
         {
             var world = VoxelWorld.Instance;
             Crouching = !Frozen && world != null && Held(CrouchKey);
-            Thrusting = false;
+            Thrusting = Sprinting = false;
             if (Frozen || world == null) return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -155,6 +167,7 @@ namespace Autonomia
             Vector3 wish = transform.forward * fwd + transform.right * right;
             if (wish.sqrMagnitude > 1f) wish.Normalize();
             bool sprint = Held(KeyCode.LeftShift) && !(Crouching && !DevMode);
+            Sprinting = sprint && !DevMode && wish != Vector3.zero && Stamina.Sprint(dt);
 
             if (DevMode)
             {
@@ -164,7 +177,7 @@ namespace Autonomia
             }
             else
             {
-                float speed = Crouching ? CrouchSpeed : sprint ? 6.5f : 4.5f;
+                float speed = Crouching ? CrouchSpeed : Sprinting ? 6.5f * Skills.RunSpeed * Classes.RunSpeed : 4.5f;
                 if (Slowed) speed *= WizardBrain.SlowPace;
                 float keepX = velocity.x, keepZ = velocity.z;   // the jetpack keeps its sideways speed
                 var liquid = LiquidAt(world, transform.position);
@@ -172,6 +185,14 @@ namespace Autonomia
                 if (kind != null) speed *= kind.PlayerSpeed;
                 velocity.x = wish.x * speed + push.x;
                 velocity.z = wish.z * speed + push.z;
+                if (Crouching && grounded && liquid == BlockType.Air && Down(KeyCode.Space)) TryDash(wish);
+                if (dashLeft > 0f)
+                {
+                    float step = Mathf.Min(dashLeft, CombatSettings.DashDistance / CombatSettings.DashTime * dt);
+                    dashLeft = liquid != BlockType.Air ? 0f : dashLeft - step;
+                    velocity.x = dashDir.x * step / dt;
+                    velocity.z = dashDir.z * step / dt;
+                }
                 push = Vector3.MoveTowards(push, Vector3.zero, 20f * dt);
                 if (liquid != BlockType.Air)
                 {
@@ -185,7 +206,7 @@ namespace Autonomia
                 else
                 {
                     velocity.y = Mathf.Max(velocity.y - Moon.GravityAt(transform.position) * dt, -60f);   // the moon pulls far less: jumps go seven blocks up
-                    if (grounded && Held(KeyCode.Space)) velocity.y = 8.6f;
+                    if (grounded && !Crouching && Held(KeyCode.Space)) velocity.y = 8.6f;
                     FlyWithPack(dt, wish, speed, keepX, keepZ);
                 }
                 float burn = kind != null ? kind.PlayerDamagePerSecond : 0f;
@@ -259,6 +280,17 @@ namespace Autonomia
                     Thrusting = true;
                 }
             }
+        }
+
+        /// <summary>Crouch + jump: one block the way you are walking, or straight back if you stand still.</summary>
+        void TryDash(Vector3 wish)
+        {
+            if (Time.time - DashedAt < CombatSettings.DashEvery || !Stamina.TrySpend(CombatSettings.DashStamina)) return;
+            dashDir = wish.sqrMagnitude > 0.01f ? wish.normalized : -transform.forward;
+            dashLeft = CombatSettings.DashDistance;
+            DashedAt = Time.time;
+            dashSafeUntil = Time.time + CombatSettings.DashSafe;
+            Sfx.Dash();
         }
 
         void HandleFallDamage()

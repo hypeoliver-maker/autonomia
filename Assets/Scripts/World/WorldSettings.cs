@@ -19,6 +19,6 @@ namespace Autonomia
         public const int Height = 640;
 
         /// <summary>How many chunks around the player are meshed and visible.</summary>
-        public const int RenderDistanceChunks = 8;
+        public static int RenderDistanceChunks => GameSettings.ViewChunks;
     }
 }

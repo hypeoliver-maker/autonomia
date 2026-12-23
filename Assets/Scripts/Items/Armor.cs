@@ -98,6 +98,19 @@ namespace Autonomia
             return Mathf.Max(Mathf.Max(0, ArmorSettings.MinDamage), left);
         }
 
+        /// <summary>
+        /// The same for a player who keeps being hit: the fraction that rounding would lose is carried to the next hit, so 12 %
+        /// iron armor also helps against small hits. A carry of 0.5 (a new player) rounds the first hit as above.
+        /// </summary>
+        public static int Reduce(int points, ItemStack[] equip, ref float carry)
+        {
+            if (points <= 0) return points;
+            float exact = points * (100 - ReductionPercent(equip)) / 100f + carry;
+            int left = Mathf.Max(Mathf.Max(0, ArmorSettings.MinDamage), Mathf.FloorToInt(exact + 0.0001f));
+            carry = Mathf.Clamp(exact - left, 0f, 0.9999f);
+            return left;
+        }
+
         public static ushort[] Ids(ItemStack[] equip)
         {
             var ids = new ushort[SlotCount];

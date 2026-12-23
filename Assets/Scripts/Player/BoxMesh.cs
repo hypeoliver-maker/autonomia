@@ -61,7 +61,15 @@ namespace Autonomia
             var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             tex.SetPixel(0, 0, Color.white);
             tex.Apply();
-            return new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = tex };
+            return Painted(tex);
+        }
+
+        /// <summary>The voxel shader for models whose colours are on their corners, with a white or grey picture over them: a fire or torch then lights up those colours.</summary>
+        public static Material Painted(Texture tex)
+        {
+            var m = new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = tex };
+            m.SetFloat("_Painted", 1f);
+            return m;
         }
     }
 }

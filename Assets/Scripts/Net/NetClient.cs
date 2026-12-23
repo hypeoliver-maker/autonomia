@@ -62,10 +62,11 @@ namespace Autonomia
             Register(m, Msg.Looks, r => { int n = r.ReadInt32(); Machines.Instance?.ApplyLooks(r, n); });
             Register(m, Msg.Levels, OnLevels);
             Register(m, Msg.Sleep, r => Sleep.OnMessage(r.ReadBoolean(), r.ReadVector3Int(), r.ReadInt32(), r.ReadInt32()));
+            Register(m, Msg.Skills, r => { var x = new float[SkillSet.Count]; for (int i = 0; i < x.Length; i++) x[i] = r.ReadSingle(); GameManager.Instance.Local.Skills.Import(x); });
             Register(m, Msg.Sound, r => Sfx.PlayOwn((SfxId)r.ReadByte()));
         }
 
-        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound };
+        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
@@ -125,11 +126,12 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var me = gm.Local;
             w.Write(me.Position); w.Write(me.Yaw); w.Write(me.Pitch);
-            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0) | RocketRide.State << 4));
+            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0) | RocketRide.State << 4 | (me.Sprinting ? 64 : 0) | (me.Swinging ? 128 : 0)));
             w.Write((byte)Mathf.Clamp(me.Health, 0, 255));
-            w.Write((byte)Mathf.Clamp(me.Hunger, 0, 255));
+            foreach (var m in me.Meals) { w.Write(m.id); w.Write((ushort)Mathf.CeilToInt(m.left)); }
             w.Write((byte)gm.Local.Inventory.Selected);
             w.Write((byte)DrillModes.Current);
+            w.Write(me.StaminaUsed);
         }
 
         /// <summary>Asks the host to break, use or place at a block (BlockInteraction on a joined game).</summary>
@@ -143,6 +145,9 @@ namespace Autonomia
             gm.Local.Pitch = gm.Player.Pitch;
             Send(Msg.Act, w => { w.Write((byte)kind); w.Write(cell); w.Write(before); w.Write(crouchPlace); WritePose(w); });
         }
+
+        /// <summary>Tells the host who we are in this world.</summary>
+        public static void SendWho(int look, PlayerClass cls) => Send(Msg.Who, w => { w.Write(look); w.Write((byte)cls); });
 
         /// <summary>Sends a panel operation (already done on the local copy by ContainerOps.Run).</summary>
         public static void SendUi(UiOp op)
@@ -273,12 +278,16 @@ namespace Autonomia
                 byte flags = r.ReadByte();
                 var worn = new ushort[Armor.SlotCount];
                 for (int e = 0; e < worn.Length; e++) worn[e] = r.ReadUInt16();
+                int look = r.ReadInt32();
+                var cls = Classes.From(r.ReadByte());
+                ushort held = r.ReadUInt16();
                 if (key == nm.LocalClientId) continue;
                 seenThisPose.Add(key);
                 if (!avatars.TryGetValue(key, out var a) || a == null) avatars[key] = a = RemoteAvatar.Create(name, id);
                 a.Set(pos, yaw, pitch, (flags & 1) != 0, (flags & 4) != 0);
                 a.Equip = worn;
                 a.Ride = (byte)(flags >> 4 & 3);
+                a.Show(look, cls, held, (flags & 128) != 0);
             }
             List<ulong> gone = null;
             foreach (var k in avatars.Keys) if (!seenThisPose.Contains(k)) (gone ??= new List<ulong>()).Add(k);
@@ -301,11 +310,10 @@ namespace Autonomia
         void OnVitals(BinaryReader r)
         {
             var player = GameManager.Instance.Player;
-            int food = r.ReadInt32(), heal = r.ReadInt32();
-            float exhaust = r.ReadSingle();
-            if (food > 0) { player.Hunger.Restore(food); Sfx.Eat(); }
-            if (heal > 0) player.Health.Heal(heal);
-            if (exhaust > 0f) player.Hunger.Exhaust(exhaust);
+            // The host took the food from our inventory: it works from here on.
+            ushort food = r.ReadUInt16();
+            if (player.Food.Eat(food)) Sfx.Eat();
+            if (food == (ushort)ItemId.Cheeseburger) player.Health.Heal(999);
         }
 
         void OnClock(BinaryReader r)
@@ -518,7 +526,8 @@ namespace Autonomia
                 var h = hurts[i];
                 if (RenderTime < h.t && Time.realtimeSinceStartup < h.wait) continue;   // never later than half a second
                 var me = GameManager.Instance.Player;
-                if (me != null && me.Health.Hit(h.points, h.from, h.push, true)) me.Slow(h.slow);
+                if (me != null && h.points == 0) { if (!me.Dodging) me.Health.Blocked(); }   // the host: our class blocked it
+                else if (me != null && me.Health.Hit(h.points, h.from, h.push, true)) me.Slow(h.slow);
                 hurts.RemoveAt(i--);
             }
         }

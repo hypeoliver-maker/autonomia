@@ -27,6 +27,7 @@ namespace Autonomia
         public bool full;          // false: only the block's own power (selfW), for the other machines' panels
         public bool connected;     // the monitor shares its network with at least one other machine
         public float supplyW, demandW, deliveredW, storedWh, storageWh, capacityW;
+        public float lossW, lossPercent;   // power lost in the wires: watts now, and the share of what is made (Machines/WireLoss.cs)
         public float selfW, selfWantW;   // that block's own PowerW, PowerWantW
         public List<GridEntry> producers = new List<GridEntry>(), storage = new List<GridEntry>(), consumers = new List<GridEntry>();
 
@@ -43,7 +44,7 @@ namespace Autonomia
         public static bool IsProducer(BlockType t) => IsGenerator(t) || IsSolar(t);
 
         public static bool IsConsumer(BlockType t) =>
-            t == BlockType.ElectricFurnace || t == BlockType.Macerator || t == BlockType.IngotSmasher || t == BlockType.ItemPump ||
+            t == BlockType.ElectricFurnace || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
             t == BlockType.FluidPump || t == BlockType.GroundPump || t == BlockType.Quarry ||
             t == BlockType.IndustrialElectricFurnace || t == BlockType.IndustrialMacerator || t == BlockType.Refinery ||
             t == BlockType.RubberExtractor || IsAutoFarm(t);
@@ -59,6 +60,7 @@ namespace Autonomia
             if (n == null) return r;
             r.supplyW = n.SupplyW; r.demandW = n.DemandW; r.deliveredW = n.DeliveredW;
             r.storedWh = n.StoredWh; r.storageWh = n.StorageWh; r.capacityW = n.CapacityW;
+            r.lossW = n.LossW; r.lossPercent = (1f - n.Transmittance) * 100f;
             foreach (var m in n.Members) if (m != e) { r.connected = true; break; }
             if (!full) return r;
             foreach (var m in n.Members)

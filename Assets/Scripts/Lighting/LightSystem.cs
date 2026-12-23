@@ -71,6 +71,7 @@ namespace Autonomia
         {
             UpdateSun();
             var gm = GameManager.Instance;
+            if (gm != null && !gm.InGame && MenuScenes.Running && Camera.main != null) { MenuLights(Camera.main.transform.position); return; }
             if (gm == null || gm.Player == null || gm.Player.CameraPivot == null || !gm.InGame)
             {
                 Shader.SetGlobalFloat("_PtCount", 0f);
@@ -93,7 +94,7 @@ namespace Autonomia
 
             bool hasHelmet = gm.Inventory != null && gm.Inventory.CountOf((ushort)ItemId.LanternHelmet) > 0 ||
                 gm.Local != null && gm.Local.Equip[(int)EquipSlot.Head].id == (ushort)ItemId.LanternHelmet;   // worn on the head works too
-            if (hasHelmet && !gm.Paused && !gm.InventoryOpen && Input.GetKeyDown(KeyCode.H))
+            if (hasHelmet && !gm.Paused && !gm.InventoryOpen && Input.GetKeyDown(Keys.Of(KeyCode.H)))
                 HelmetOn = !HelmetOn;
 
             if (hasHelmet && HelmetOn)
@@ -102,6 +103,10 @@ namespace Autonomia
                 float f = 1f + 0.03f * Mathf.Sin(Time.time * 17f);
                 Add(ref n, eye + Vector3.up * 0.25f + gm.Player.CameraPivot.forward * 0.3f, HelmetRadius, HelmetColour * (1.15f * f), 0f);
             }
+
+            // The Miner's own trait: a cool even light round the eyes that only they see (Classes/PlayerClass.cs). Full in caves, less under the open sky.
+            if (Classes.NightEyes)
+                Add(ref n, eye, ClassSettings.SightRadius, ClassSettings.SightColour * Mathf.Lerp(1f, 0.55f, Look.Outdoors), 0f);
 
             // Tier 3: a faint pale light around uncovered Voltite (Tier3/VoltiteGlow.cs, numbers in Tier3/Tier3Settings.cs).
             foreach (var v in VoltiteGlow.Near(gm.World, eye))
@@ -157,6 +162,17 @@ namespace Autonomia
             }
 
             for (int i = n; i < MaxLights; i++) { pos[i] = Vector4.zero; col[i] = Vector4.zero; }
+            Shader.SetGlobalVectorArray("_PtPos", pos);
+            Shader.SetGlobalVectorArray("_PtCol", col);
+            Shader.SetGlobalFloat("_PtCount", n);
+        }
+
+        /// <summary>Behind the title menu: the lamps of the scene and its campfires.</summary>
+        void MenuLights(Vector3 eye)
+        {
+            int n = 0;
+            foreach (var l in MenuScenes.Lamps) Add(ref n, l.at, l.radius, l.colour, (l.at - eye).sqrMagnitude);
+            foreach (var f in Campfire.All) Add(ref n, f.transform.position + Vector3.up * 0.5f, Campfire.LightRadius, Campfire.LightColour * f.Glow, 1f);
             Shader.SetGlobalVectorArray("_PtPos", pos);
             Shader.SetGlobalVectorArray("_PtCol", col);
             Shader.SetGlobalFloat("_PtCount", n);

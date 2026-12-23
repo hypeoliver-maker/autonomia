@@ -14,7 +14,7 @@ namespace Autonomia
         {
             this.root = root;
             phase = Random.value*6f;
-            if (scales == null) scales = new Material(Resources.Load<Shader>("VoxelUnlit")) { mainTexture = Texture2D.whiteTexture };
+            if (scales == null) scales = BoxMesh.Painted(Texture2D.whiteTexture);
             if (bodyMesh == null) Build();
             Part(root,bodyMesh);
             tail = Part(root,tailMesh);

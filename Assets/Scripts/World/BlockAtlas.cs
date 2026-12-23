@@ -70,8 +70,8 @@ namespace Autonomia
                     int edge = Mathf.Min(Mathf.Min(x, 15 - x), Mathf.Min(y, 15 - y));
                     if (edge == 0) return SteelDark;
                     if (edge == 1) return (x + y) % 5 == 0 ? SteelLight : Steel;
-                    if (x + y == 13 && x < 8) return new Color(0.76f, 0.9f, 0.93f, 0.55f);
-                    return new Color(0.34f, 0.55f, 0.62f, 0.13f);
+                    if (x + y == 13 && x < 8) return new Color(0.76f, 0.9f, 0.93f, 0.28f);
+                    return new Color(0.40f, 0.60f, 0.66f, 0.035f);   // an open frame: you see straight through the pipe
             }
         }
 
@@ -1056,6 +1056,7 @@ namespace Autonomia
             VoltiteArt.PaintInto(pixels, Size);   // tier 3 Voltite crystal (Tier3/VoltiteArt.cs)
             MoonArt.PaintInto(pixels, Size);      // moon ground and the launch platform (Rocket/MoonArt.cs)
             FarmArt.PaintInto(pixels, Size);      // tilled soil and the crop sheets (Farming/FarmArt.cs)
+            PipeArt.PaintInto(pixels, Size);      // valve, sorting, gold and teleport pipes (Machines/PipeArt.cs)
             // Four horizontal swatches for cast steel, black scale, polished face and copper.
             for (int y=0;y<Size;y++)
             for (int x=0;x<Size;x++)

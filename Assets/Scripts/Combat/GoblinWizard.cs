@@ -13,7 +13,7 @@ namespace Autonomia
         [System.Serializable]
         public sealed class Settings
         {
-            public GoblinBody Body = new GoblinBody { MaxHealth = 14, Speed = 2.6f, Notice = 13f, Pursuit = 20f };
+            public GoblinBody Body = new GoblinBody { Speed = 2.6f, Notice = 13f, Pursuit = 20f };
             /// <summary>Backs off inside TooClose, walks closer past Far, strafes in between (Settle: see BowmanBrain).</summary>
             public float TooClose = 7f, Near = 9f, Far = 13f, Settle = 1.5f;
             public float BackOffSpeed = 1.15f, StrafeSpeed = 0.5f;

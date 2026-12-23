@@ -41,6 +41,7 @@ namespace Autonomia
             var m = nm.CustomMessagingManager;
             m.RegisterNamedMessageHandler(Msg.Pose, (s, r) => Receive(s, r, OnPose, false));
             m.RegisterNamedMessageHandler(Msg.Act, (s, r) => Receive(s, r, OnAct, true));
+            m.RegisterNamedMessageHandler(Msg.Who, (s, r) => Receive(s, r, OnWho, true));
             m.RegisterNamedMessageHandler(Msg.Ui, (s, r) => Receive(s, r, OnUi, true));
             nm.OnClientConnectedCallback += OnConnected;
             VoxelWorld.BlockSet += OnBlockSet;
@@ -57,7 +58,7 @@ namespace Autonomia
             {
                 nm.OnClientConnectedCallback -= OnConnected;
                 var m = nm.CustomMessagingManager;
-                if (m != null) { m.UnregisterNamedMessageHandler(Msg.Pose); m.UnregisterNamedMessageHandler(Msg.Act); m.UnregisterNamedMessageHandler(Msg.Ui); }
+                if (m != null) { m.UnregisterNamedMessageHandler(Msg.Pose); m.UnregisterNamedMessageHandler(Msg.Act); m.UnregisterNamedMessageHandler(Msg.Who); m.UnregisterNamedMessageHandler(Msg.Ui); }
             }
             foreach (var a in avatars.Values) if (a != null) UnityEngine.Object.Destroy(a.gameObject);
             avatars.Clear();
@@ -87,17 +88,27 @@ namespace Autonomia
                 p.Position = new Vector3(saved.x, saved.y, saved.z);
                 p.Yaw = saved.yaw;
                 p.HasBed = saved.hasBed; p.Bed = new Vector3Int(saved.bedX, saved.bedY, saved.bedZ);
-                p.Health = Mathf.Clamp(saved.health, 1, PlayerHealth.Max);
-                p.Hunger = saved.hunger;
+                p.LookPacked = saved.look;
+                p.Class = Classes.From(saved.playerClass);
+                p.Choosing = saved.choosing;
+                p.Health = Mathf.Max(1, saved.health);
+                Meals.Load(p.Meals, saved.meals);
                 p.DevMode = saved.dev;
                 saved.items.CopyTo(p.Inventory.Slots, 0);
+                if (saved.pendingReturns != null)
+                {
+                    p.PendingReturns.AddRange(saved.pendingReturns);
+                    RestorePending(p);
+                }
                 if (saved.equip != null && saved.equip.Length == Armor.SlotCount) saved.equip.CopyTo(p.Equip, 0);
+                p.Skills.Import(saved.skills);
                 p.Inventory.Selected = Mathf.Clamp(saved.selected, 0, Inventory.HotbarSize - 1);
             }
             else
             {
                 p.Position = gm.World.SpawnPoint();
                 p.Inventory.GiveStarterItems();
+                p.Choosing = true;   // their first visit: they pick a look and a class before anything can happen to them
             }
             players[client] = p;
             Welcome(gm, p);
@@ -115,8 +126,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             if (gm != null && gm.CurrentWorld != null)
             {
-                // Whatever was on their cursor or in a crafting grid goes back into their inventory first.
-                ContainerOps.Apply(p, new UiOp { Kind = UiOpKind.ReturnItems }, false);
+                // Save even overflow with its owner instead of dropping it into a world they just left.
                 Store(gm.CurrentWorld.Data, p);
                 gm.ShowToast(p.Name + " left");
             }
@@ -136,11 +146,33 @@ namespace Autonomia
             var at = p.FlightTo ?? p.Position;
             if (p.FlightTo == null && p.Ride != 0 && VoxelWorld.Instance != null && Rockets.BaseOf(VoxelWorld.Instance, Vector3Int.FloorToInt(p.Position), out var foot)) at = Rockets.Beside(VoxelWorld.Instance, foot);   // sitting in a rocket
             s.x = at.x; s.y = at.y; s.z = at.z; s.yaw = p.Yaw;
-            s.health = p.Health; s.hunger = p.Hunger; s.dev = p.DevMode;
+            s.health = p.Health; s.hunger = 20; s.meals = (Meal[])p.Meals.Clone(); s.dev = p.DevMode;
             s.selected = p.Inventory.Selected;
             s.items = (ItemStack[])p.Inventory.Slots.Clone();
+            // Snapshot only. Saving mid-craft must not move anything on the connected player's screen.
+            var pending = new List<ItemStack>(p.PendingReturns);
+            if (!p.Held.IsEmpty) pending.Add(p.Held);
+            foreach (var stack in p.Grid2) if (!stack.IsEmpty) pending.Add(stack);
+            foreach (var stack in p.Grid3) if (!stack.IsEmpty) pending.Add(stack);
+            foreach (var stack in p.Grid4) if (!stack.IsEmpty) pending.Add(stack);
+            s.pendingReturns = pending.ToArray();
             s.equip = (ItemStack[])p.Equip.Clone();
             s.hasBed = p.HasBed; s.bedX = p.Bed.x; s.bedY = p.Bed.y; s.bedZ = p.Bed.z;
+            s.skills = p.Skills.Export();
+            s.look = p.LookPacked; s.playerClass = (int)p.Class; s.choosing = p.Choosing;
+        }
+
+        static void RestorePending(PlayerState p)
+        {
+            var pending = p.PendingReturns;
+            int remaining = 0;
+            for (int i = 0; i < pending.Count; i++)
+            {
+                var stack = pending[i];
+                stack.count = p.Inventory.Add(stack);
+                if (stack.count > 0) pending[remaining++] = stack;
+            }
+            pending.RemoveRange(remaining, pending.Count - remaining);
         }
 
         /// <summary>Saving while friends are connected: their current state goes into the save too.</summary>
@@ -154,9 +186,12 @@ namespace Autonomia
             d.seed = gm.World.Seed;
             d.hasPlayer = true;
             d.x = p.Position.x; d.y = p.Position.y; d.z = p.Position.z; d.yaw = p.Yaw;
-            d.health = p.Health; d.hunger = p.Hunger; d.dev = p.DevMode; d.selected = p.Inventory.Selected;
+            d.health = p.Health; d.hunger = 20; d.meals = (Meal[])p.Meals.Clone(); d.dev = p.DevMode; d.selected = p.Inventory.Selected;
             d.items = (ItemStack[])p.Inventory.Slots.Clone();
             d.equip = (ItemStack[])p.Equip.Clone();
+            d.skills = p.Skills.Export();
+            d.look = p.LookPacked; d.playerClass = (int)p.Class; d.choosing = p.Choosing;
+            p.SentSkills = p.Skills.Version;
             d.edits = gm.World.ExportEdits();
             d.home = Home.Export();
             d.hasBed = p.HasBed; d.bedX = p.Bed.x; d.bedY = p.Bed.y; d.bedZ = p.Bed.z;
@@ -207,17 +242,39 @@ namespace Autonomia
             p.DevMode = (flags & 2) != 0;
             p.Dead = (flags & 4) != 0;
             p.Ride = (byte)(flags >> 4 & 3);
+            p.Sprinting = (flags & 64) != 0;
+            p.Swinging = (flags & 128) != 0;
             if (p.Dead) p.FlightTo = null;
             p.Health = r.ReadByte();
-            p.Hunger = r.ReadByte();
+            for (int i = 0; i < Meals.Slots; i++)
+            {
+                var m = new Meal { id = r.ReadUInt16(), left = r.ReadUInt16() };
+                if (Time.unscaledTime >= p.MealsUntil) p.Meals[i] = m;   // else: they have not heard yet that they ate
+            }
             p.Inventory.Selected = Mathf.Clamp(r.ReadByte(), 0, Inventory.HotbarSize - 1);
             p.Drill = (DrillMode)Mathf.Clamp(r.ReadByte(), 0, 2);
+            p.StaminaUsed = r.ReadSingle();
         }
 
         void OnPose(ulong sender, byte[] data)
         {
             if (!Find(sender, out var p)) return;
             using (var r = Open(data)) ReadPose(r, p);
+        }
+
+        /// <summary>A friend chose their look and class (the class counts only on their first visit), or only another look later.</summary>
+        void OnWho(ulong sender, byte[] data)
+        {
+            if (!Find(sender, out var p)) return;
+            int look; PlayerClass cls;
+            using (var r = Open(data)) { look = r.ReadInt32(); cls = Classes.From(r.ReadByte()); }
+            if (Appearance.TryUnpack(look, out var clean)) p.LookPacked = clean.Pack();
+            if (!p.Choosing) return;
+            p.Choosing = false;
+            p.Class = cls;
+            p.Health = PlayerHealth.Max + Classes.Health(cls);
+            Classes.GiveHeadStart(cls, p.Skills);
+            Debug.Log($"[Net] {p.Name} is a {Classes.Info(cls).Name}");
         }
 
         void OnAct(ulong sender, byte[] data)
@@ -319,10 +376,11 @@ namespace Autonomia
             Send(p.ClientId, Msg.Open, w => { w.Write((byte)screen); w.Write(pos); });
         }
 
-        public void SendVitals(PlayerState p, int food, int heal, float exhaust)
+        /// <summary>A friend ate something (the host checked it and takes the item away).</summary>
+        public void SendAte(PlayerState p, ushort food)
         {
-            p.Hunger = Mathf.Min(PlayerHunger.Max, p.Hunger + food);
-            Send(p.ClientId, Msg.Vitals, w => { w.Write(food); w.Write(heal); w.Write(exhaust); });
+            p.MealsUntil = Time.unscaledTime + 1f;
+            Send(p.ClientId, Msg.Vitals, w => w.Write(food));
         }
 
         /// <summary>Host: a drop on the ground next to a friend goes into their inventory. True if any of it was taken.</summary>
@@ -368,7 +426,15 @@ namespace Autonomia
 
             if ((entityTimer -= dt) <= 0f)
             {
+                foreach (var p in players.Values)
+                    if (p.Welcomed && p.Skills.Version != p.SentSkills)
+                    {
+                        p.SentSkills = p.Skills.Version;
+                        Send(p.ClientId, Msg.Skills, w => { foreach (float x in p.Skills.Export()) w.Write(x); });
+                    }
                 entityTimer = 0.2f;   // open machine panels: furnace progress, crate contents changed by pipes
+                foreach (var p in players.Values)
+                    if (p.Welcomed && p.Screen == UiScreen.None && p.PendingReturns.Count > 0) RestorePending(p);
                 var seen = new HashSet<Vector3Int>();
                 foreach (var p in players.Values)
                     if (p.Welcomed && p.Screen == UiScreen.Machine && seen.Add(p.OpenEntity)) SendEntity(p.OpenEntity, false);
@@ -382,7 +448,17 @@ namespace Autonomia
             if ((lookTimer -= dt) <= 0f) { lookTimer = 0.25f; SendLooks(); }
 
             foreach (var kv in avatars)
-                if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) { kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead); kv.Value.Ride = p.Ride; }
+                if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) Follow(kv.Value, p);
+        }
+
+        static void Follow(RemoteAvatar a, PlayerState p)
+        {
+            if (a.gameObject.activeSelf == p.Choosing) a.gameObject.SetActive(!p.Choosing);   // nobody there yet
+            if (p.Choosing) return;
+            a.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
+            a.Ride = p.Ride;
+            for (int i = 0; i < a.Equip.Length; i++) a.Equip[i] = p.Equip[i].IsEmpty ? (ushort)0 : p.Equip[i].id;
+            a.Show(p.LookPacked, p.Class, p.Inventory.SelectedId, p.Swinging);
         }
 
         /// <summary>The host's clock, sent with everything that moves so a friend's game can draw it smoothly (Interp).</summary>
@@ -741,10 +817,15 @@ namespace Autonomia
         /// </summary>
         public bool HitPlayer(PlayerState p, int points, Vector3 from, float push, float slow = 0f)
         {
-            if (!p.Welcomed || p.Dead || p.DevMode || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
+            if (!p.Welcomed || p.Dead || p.DevMode || p.Choosing || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
-            points = Armor.Reduce(points, p.Equip);   // their worn armor; the friend's game gets the reduced hit
+            if (Classes.Blocks(p.Class, p.Health, PlayerHealth.Max + Classes.Health(p.Class) + Meals.Health(p.Meals)))   // their class blocked it: 0 points tells them so
+            {
+                Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(0); w.Write(from); w.Write(0f); w.Write(0f); });
+                return false;
+            }
+            points = Armor.Reduce(points, p.Equip, ref p.ArmorCarry);   // their worn armor; the friend's game gets the reduced hit
             p.Health = Mathf.Max(0, p.Health - points);
             Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); w.Write(slow); });
             return true;
@@ -798,10 +879,12 @@ namespace Autonomia
                 Send(to.ClientId, Msg.Poses, w =>
                 {
                     w.Write(Now);             // the host's clock: keeps the friend's estimate of it fresh (NetClient.SeeHostTime)
-                    w.Write(players.Count);   // the host plus every other friend
+                    int seen = 1;   // the host plus every other friend who is really there
+                    foreach (var o in players.Values) if (o != to && o.Welcomed && !o.Choosing) seen++;
+                    w.Write(seen);
                     WritePose(w, NetworkManager.ServerClientId, NetSession.PlayerName, NetSession.PlayerId, host);
                     foreach (var o in players.Values)
-                        if (o != to && o.Welcomed) WritePose(w, o.ClientId, o.Name, o.Id, o);
+                        if (o != to && o.Welcomed && !o.Choosing) WritePose(w, o.ClientId, o.Name, o.Id, o);
                 }, NetworkDelivery.UnreliableSequenced);
             }
         }
@@ -810,8 +893,9 @@ namespace Autonomia
         {
             w.Write(key); w.Write(name ?? ""); w.Write(id ?? "");
             w.Write(p.Position); w.Write(p.Yaw); w.Write(p.Pitch);
-            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0) | p.Ride << 4));
-            foreach (var worn in Armor.Ids(p.Equip)) w.Write(worn);   // what they wear: every game shows it on the character screen
+            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0) | p.Ride << 4 | (p.Swinging ? 128 : 0)));
+            foreach (var worn in Armor.Ids(p.Equip)) w.Write(worn);   // what they wear: every game shows it on their figure
+            w.Write(p.LookPacked); w.Write((byte)p.Class); w.Write(p.Inventory.SelectedId);
         }
 
         /// <summary>Tells a friend's game that they lie in this bed, or are up again, and how many of us sleep.</summary>

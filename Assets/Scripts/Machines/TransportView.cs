@@ -51,7 +51,9 @@ namespace Autonomia
                 if (mv.Count >= MaxDrawnItems * 4) break;
                 int seg = Mathf.Min(it.Seg, it.Path.Length - 2);
                 float t = Mathf.Min(1f, it.T + sinceTick * PipeSpeed);   // smooth between the 10 Hz ticks
-                var pos = Vector3.Lerp(it.Path[seg], it.Path[seg + 1], t) + Vector3.one * 0.5f;
+                var a = it.Path[seg];
+                if ((it.Path[seg + 1] - a).sqrMagnitude > 1) a = it.Path[seg + 1];   // joined by a teleport pipe: it is already there
+                var pos = Vector3.Lerp(a, it.Path[seg + 1], t) + Vector3.one * 0.5f;
                 if ((pos - at).sqrMagnitude > ItemViewRange * ItemViewRange) continue;
                 if (!ItemIcons.TryGet(it.Stack.id, out var uv)) continue;
                 int start = mv.Count;

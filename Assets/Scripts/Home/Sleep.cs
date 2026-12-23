@@ -155,8 +155,8 @@ namespace Autonomia
                 }
                 else
                 {
-                    NetServer.Instance.SendSleep(p, false, 0, 0);
-                    if (rested) { NetServer.Instance.SendVitals(p, 0, 8, 0f); NetServer.Instance.SendToast(p, "Good morning!"); }
+                    NetServer.Instance.SendSleep(p, false, rested ? 8 : 0, 0);   // their own game heals them
+                    if (rested) NetServer.Instance.SendToast(p, "Good morning!");
                 }
             }
         }
@@ -206,7 +206,7 @@ namespace Autonomia
             me.HasBed = true; me.Bed = bed;
             if (start) LieDown(bed);
             else if (all > 0) { Asleep = asleep; Everyone = all; }
-            else StandUp();
+            else { StandUp(); if (asleep > 0) GameManager.Instance.Player.Health.Heal(asleep); }   // up again; after a whole night 'asleep' is the health it gives
         }
     }
 }

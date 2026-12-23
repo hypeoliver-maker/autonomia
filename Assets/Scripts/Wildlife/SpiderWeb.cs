@@ -67,7 +67,7 @@ namespace Autonomia
                 {
                     Vector3 delta = transform.position-who.Feet;
                     if (who.Ignored || delta.y < 0 || delta.y > 1.85f || delta.x*delta.x+delta.z*delta.z > .23f) continue;
-                    WorldPlayers.Hit(who,2,transform.position-transform.forward,0f);
+                    WorldPlayers.Hit(who,CombatSettings.WebDamage,transform.position-transform.forward,0f);
                     Destroy(gameObject);
                     return;
                 }

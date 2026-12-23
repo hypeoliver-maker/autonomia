@@ -13,6 +13,10 @@ namespace Autonomia
         public bool Ignored;
         /// <summary>The item in their hand (0 = nothing): farm animals follow berries.</summary>
         public ushort Held;
+        /// <summary>How well they are hidden by sneaking (0 = not at all).</summary>
+        public float Hidden;
+        /// <summary>Enemies that have not noticed them yet do so at this share of the usual distance (Skills/Skills.cs).</summary>
+        public float SeenFrom => 1f - Hidden;
     }
 
     /// <summary>
@@ -37,10 +41,11 @@ namespace Autonomia
                 Eye = gm.Player.CameraPivot != null ? gm.Player.CameraPivot.position : me + Vector3.up * 1.62f,
                 Ignored = gm.Player.DevMode || gm.Dead,
                 Held = gm.Local.Inventory.SelectedId,
+                Hidden = 1f - Skills.SeenFrom(gm.Local.Skills, gm.Player.Crouching) * Classes.SeenFrom(gm.Local.Class),
             });
             if (NetServer.Instance != null)
                 foreach (var p in NetServer.Instance.Players)
-                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead, Held = p.Inventory.SelectedId });
+                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead || p.Choosing, Held = p.Inventory.SelectedId, Hidden = 1f - Skills.SeenFrom(p.Skills, p.Crouching) * Classes.SeenFrom(p.Class) });
             return list;
         }
 

@@ -17,7 +17,11 @@ namespace Autonomia
         public PondFish Fish { get; private set; }
         public SpiderKind Spider { get; private set; }
         bool Weaver => Spider == SpiderKind.Weaver;
-        int MeleeDamage => Bear ? 8 : 4;   // bears and wolves; a spider bites through its Brain
+        /// <summary>How it attacks (Combat/CombatSettings.cs). A web spider shoots instead: see SpiderBrain.</summary>
+        EnemyStrike Blow => Spider != SpiderKind.None ? CombatSettings.Spider : Bear ? CombatSettings.Bear : CombatSettings.Wolf;
+        /// <summary>Seconds until its blow lands, or -1 (tests).</summary>
+        internal float ContactIn => Attack > 0f && Attack < CombatSettings.Contact ? (CombatSettings.Contact - Attack) * AttackSeconds : -1f;
+        float AttackSeconds => Weaver ? SpiderBrain.WebSeconds : CombatSettings.ClockSeconds(Blow);
         /// <summary>What a spider thinks and how it climbs, on the game that owns it (null for bears, wolves and copies).</summary>
         public SpiderBrain Brain { get; private set; }
         /// <summary>Spiders: in mid leap, and the threat pose. Sent to joined games.</summary>
@@ -33,7 +37,8 @@ namespace Autonomia
         Vector3 checkedAt;
         int ground;
         bool growled, hunted;
-        float voiceLeft, shownAttack;
+        float voiceLeft;
+        double attackBegan = -1;                 // copies: the host time its attack began (-1: none)
 
         /// <summary>For the picture and the sounds, in every game: warning, lying down, after somebody.</summary>
         public bool Warning { get; private set; }
@@ -48,8 +53,13 @@ namespace Autonomia
         /// <summary>Pack: which side of the player is its own, in degrees.</summary>
         internal float Side;
         internal WildlifeGroup Group => group;
+        /// <summary>It is busy with somebody. Until then it notices people this far away.</summary>
+        public bool Aware => group != null ? group.Alert : nest != null && nest.Mood != SpiderMood.Calm;
+        public float NoticeRange => group != null ? group.NoticeRange : nest != null ? nest.NoticeRange(this) : 0f;
+        /// <summary>Its health when nothing has hit it.</summary>
+        public int Full => Spider != SpiderKind.None ? CombatSettings.SpiderHealth : Bear ? CombatSettings.BearHealth : CombatSettings.WolfHealth;
         internal void SetPlace(Vector3 at) { place = at; Arrived = false; Stuck = 0f; }
-        internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, Bear ? 60 : 16);
+        internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, Full);
 
         public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet, bool fish = false)
         {
@@ -57,7 +67,7 @@ namespace Autonomia
             a.group = group;
             group.Members.Add(a);
             a.Bear = group.Bear;
-            a.Health = a.Bear ? 60 : 16;
+            a.Health = a.Full;
             a.ground = Mathf.RoundToInt(feet.y);
             a.transform.SetPositionAndRotation(feet, Quaternion.Euler(0, Random.Range(0f,360f), 0));
             if (fish) { a.Health = 4; a.Fish = new PondFish(a.transform); }
@@ -79,8 +89,8 @@ namespace Autonomia
         {
             var a = new GameObject(kind == SpiderKind.Weaver ? "Web spider" : "Hunting spider").AddComponent<WildAnimal>();
             a.transform.SetPositionAndRotation(at, turn);
-            a.Health = 16;
             a.Spider = kind;
+            a.Health = a.Full;
             a.spiderModel = new SpiderModel(a.transform, a.Weaver);
             return a;
         }
@@ -101,12 +111,31 @@ namespace Autonomia
             return a;
         }
 
+        /// <summary>An actor behind the title menu takes its pose at once.</summary>
+        internal void Settle(float dt) => model?.Pose(0f, false, 0f, Warning, Resting, false, dt);
+
         public void ApplyRemote(double time, Vector3 feet, float yaw, byte flags, byte health, byte attack)
         {
             path.Add(time, feet, yaw);
             Show(flags);
             Health = health;
-            Attack = attack / 255f;
+            HearAttack(time, attack / 255f);
+        }
+
+        // Copies draw the attack at the moment it belongs to (RenderTime), as the hit itself is, so you can judge your dash.
+        void HearAttack(double time, float attack)
+        {
+            Attack = attack;
+            if (attack > 0f) attackBegan = time - attack * AttackSeconds;
+        }
+
+        float ShownAttack
+        {
+            get
+            {
+                float at = attackBegan < 0 ? 0f : (float)((NetClient.RenderTime - attackBegan) / AttackSeconds);
+                return at > 0f && at < 1f ? at : 0f;
+            }
         }
 
         void Show(int flags)
@@ -126,7 +155,7 @@ namespace Autonomia
             Rearing = (flags & 4) != 0;
             if (health < Health) spiderModel.Flinch();
             Health = health;
-            Attack = attack / 255f;
+            HearAttack(time, attack / 255f);
         }
 
         /// <summary>A spider's voice, heard in every game near it.</summary>
@@ -171,7 +200,7 @@ namespace Autonomia
                 sampled = at;
                 behind *= Mathf.Exp(-14f * dt);
                 transform.SetPositionAndRotation(at + behind, turn);
-                spiderModel.Pose(VoxelWorld.Instance, Attack, Rearing, Flying, false, Time.deltaTime);
+                spiderModel.Pose(VoxelWorld.Instance, ShownAttack, Rearing, Flying, false, Time.deltaTime);
                 return;
             }
             path.Sample(NetClient.RenderTime, out var feet, out float yaw);
@@ -180,9 +209,7 @@ namespace Autonomia
             float turned = Mathf.DeltaAngle(transform.eulerAngles.y, yaw);
             transform.SetPositionAndRotation(feet, Quaternion.Euler(0, yaw, 0));
             if (Fish != null) { Fish.Pose(Time.deltaTime); return; }
-            // The bite comes 20 times a second: run on smoothly in between.
-            shownAttack = Attack <= 0f ? 0f : Mathf.Max(shownAttack, Mathf.MoveTowards(shownAttack, Attack, Time.deltaTime * 4f));
-            Show(VoxelWorld.Instance, delta.magnitude, turned, shownAttack, Time.deltaTime);
+            Show(VoxelWorld.Instance, delta.magnitude, turned, ShownAttack, Time.deltaTime);
         }
 
         public void Hurt(int damage)
@@ -273,7 +300,7 @@ namespace Autonomia
         // ---- bears and wolves ----------------------------------------------------------------------------------------
 
         const float MaxRise = 1.35f;
-        float Reach => Bear ? 2.05f : 1.52f;
+        float Reach => Blow.Start;
         float Girth => Bear ? .8f : .48f;
 
         void Beast(VoxelWorld world, float dt)
@@ -328,6 +355,7 @@ namespace Autonomia
 
             Vector3 way = wish == Vector3.zero ? Vector3.zero : Steer(world, p, wish, dt);
             if (way != Vector3.zero) face = way;
+            if (Bear && Attack > .36f && Attack < .62f) face = Vector3.zero;   // the paw is coming down: it no longer turns after you
 
             // Turn with a soft start and stop.
             float before = transform.eulerAngles.y, yaw = before;
@@ -342,7 +370,7 @@ namespace Autonomia
             float along = way == Vector3.zero ? 0f : Mathf.Clamp01((Vector3.Dot(transform.forward, way) - .45f) / .4f);
             float top = run ? (Bear ? WildlifeSettings.BearRun : WildlifeSettings.WolfRun) : (Bear ? WildlifeSettings.BearWalk : WildlifeSettings.WolfWalk);
             if (backOff > 0f && run) top *= .55f;
-            pace = Mathf.MoveTowards(pace, Attack > 0f ? 0f : top * along, dt * (run ? 22f : 5f));
+            pace = Mathf.MoveTowards(pace, (Attack > 0f && Bear ? .3f : 1f) * top * along, dt * (run ? 22f : 5f));
             float travelled = 0f;
             if (pace > .02f)
             {
@@ -391,16 +419,16 @@ namespace Autonomia
             if (Attack > 0)
             {
                 float old = Attack;
-                Attack += dt / (Bear ? .62f : .36f);
-                if (old < .55f && Attack >= .55f && engage && facing)
+                Attack += dt / AttackSeconds;
+                if (old < CombatSettings.Contact && Attack >= CombatSettings.Contact && facing)
                 {
                     // Recheck at contact so a last-moment dodge or disconnect is respected.
                     foreach (var who in WorldPlayers.All())
                     {
                         if (who.Remote != group.Target.Remote || who.Ignored) continue;
                         var delta = who.Feet - p;
-                        if (Mathf.Abs(delta.y) < MaxRise && delta.x*delta.x + delta.z*delta.z < Reach*Reach && CanSee(world, who.Eye) &&
-                            WorldPlayers.Hit(who, MeleeDamage, p, Bear ? 7f : 3f)) group.Contact(Time.time);
+                        if (Mathf.Abs(delta.y) < MaxRise && delta.x*delta.x + delta.z*delta.z < Blow.Reach*Blow.Reach && CanSee(world, who.Eye) &&
+                            WorldPlayers.Hit(who, Blow.Damage, p, Blow.Push)) group.Contact(Time.time);
                         break;
                     }
                 }
@@ -413,7 +441,8 @@ namespace Autonomia
             else if (engage && facing && cooldown <= 0 && CanSee(world, group.Target.Eye))
             {
                 Attack = .001f;
-                cooldown = Bear ? 1.5f : 1.15f;
+                cooldown = Blow.Every;
+                if (Bear) WildSound.Play(WildCry.BearGrowl, transform.position + Vector3.up);
             }
         }
 

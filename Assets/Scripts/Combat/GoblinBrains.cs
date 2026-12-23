@@ -3,13 +3,15 @@ using UnityEngine;
 namespace Autonomia
 {
     // How each goblin kind fights (goblin AI phase 1a). Goblin.cs keeps the body: seeing, walking, block collision,
-    // swinging, shooting, exploding. A brain only decides, each frame, which way to walk and when to use an attack.
-    // Every number a brain uses is in its settings class below, so a kind can be tuned without touching the logic.
+    // striking, shooting, exploding. A brain only decides, each frame, which way to walk and when to use an attack.
+    // Every number a brain uses is in its settings class below, so a kind can be tuned without touching the logic; its attack
+// (wind-up, damage, reach) is in CombatSettings.cs.
     //
-    // - Swordsman (GoblinKind.Warrior): chases and swings. At low health it backs off and throws rocks.
+    // - Spearman (GoblinKind.Warrior): chases and thrusts, quickly, again and again. At low health it backs off and throws rocks.
     // - Bowman (GoblinKind.Crossbowman): keeps 8-12 blocks away, strafes, backs off when you come close, shoots bolts.
     // - TNT goblin (GoblinKind.Bomber): stops, gets ready, then charges and lights its fuse next to you.
-    // - Elite (GoblinKind.Elite): closes in, circles you (clockwise or anticlockwise), then lunges from a new angle.
+    // - Elite (GoblinKind.Elite): closes in, circles you (clockwise or anticlockwise), then comes in from a new angle, lifts its sword
+//   over its head and brings it down: slow, but it hurts.
     // - Wizard (GoblinKind.Wizard): keeps its distance, shields the others, slows you. In GoblinWizard.cs.
     //
     // How goblins live and hunt together is in GoblinBand.cs; it bends a brain's step a little (Goblin.Step).
@@ -62,7 +64,7 @@ namespace Autonomia
         {
             switch (kind)
             {
-                case GoblinKind.Warrior: return new SwordsmanBrain(SwordsmanBrain.Defaults);
+                case GoblinKind.Warrior: return new SpearmanBrain(SpearmanBrain.Defaults);
                 case GoblinKind.Crossbowman: return new BowmanBrain(BowmanBrain.Defaults);
                 case GoblinKind.Bomber: return new TntBrain(TntBrain.Defaults);
                 case GoblinKind.Wizard: return new WizardBrain(WizardBrain.Defaults);
@@ -70,12 +72,12 @@ namespace Autonomia
             }
         }
 
-        /// <summary>Speed, health and how far it sees: the same for every brain.</summary>
+        /// <summary>Speed and how far it sees: the same for every brain.</summary>
         public static GoblinBody Body(GoblinKind kind)
         {
             switch (kind)
             {
-                case GoblinKind.Warrior: return SwordsmanBrain.Defaults.Body;
+                case GoblinKind.Warrior: return SpearmanBrain.Defaults.Body;
                 case GoblinKind.Crossbowman: return BowmanBrain.Defaults.Body;
                 case GoblinKind.Bomber: return TntBrain.Defaults.Body;
                 case GoblinKind.Wizard: return WizardBrain.Defaults.Body;
@@ -89,23 +91,22 @@ namespace Autonomia
     [System.Serializable]
     public sealed class GoblinBody
     {
-        public int MaxHealth = 20;          // half-hearts
         public float Speed = 3.1f;          // blocks a second at Wish length 1
         public float Notice = 10f;          // sees you this far away when calm
         public float Pursuit = 16f;         // keeps hunting you this far once it has seen you
         public float Memory = 3f;           // seconds it goes on to where it last saw you
     }
 
-    // ---- 1. Swordsman ------------------------------------------------------------------------------
+    // ---- 1. Spearman -------------------------------------------------------------------------------
 
-    public sealed class SwordsmanBrain : GoblinBrain
+    public sealed class SpearmanBrain : GoblinBrain
     {
         [System.Serializable]
         public sealed class Settings
         {
-            public GoblinBody Body = new GoblinBody { MaxHealth = 20, Speed = 3.1f, Notice = 10f, Pursuit = 16f };
-            public float StopAt = 1.3f, Reach = 1.8f, SwingCooldown = 1f;
-            public int SwingDamage = 4;
+            public GoblinBody Body = new GoblinBody { Speed = 3.1f, Notice = 10f, Pursuit = 16f };
+            public float StopAt = 1.8f;
+            public EnemyStrike Strike => CombatSettings.Spear;
             /// <summary>Health share at or below which it stops fighting up close.</summary>
             public float LowHealth = 0.35f;
             /// <summary>Wounded: backs off inside this distance, walks closer past KeepFar, strafes in between. Once it has
@@ -116,7 +117,6 @@ namespace Autonomia
             /// <summary>Arm up before the rock leaves: the warning.</summary>
             public float ThrowWindup = 0.6f;
             public float RockSpeed = 10f;
-            public int RockDamage = 2;
         }
         public static readonly Settings Defaults = new Settings();
 
@@ -124,7 +124,7 @@ namespace Autonomia
         float throwTimer, windup = -1f, strafeTimer, strafeSide = 1f;
         const int Hold = 0, BackOff = 1, CloseIn = 2;
         int move;
-        public SwordsmanBrain(Settings s) { set = s; }
+        public SpearmanBrain(Settings s) { set = s; }
 
         public bool Wounded(in GoblinSense s) => s.Health <= set.LowHealth;
 
@@ -134,7 +134,8 @@ namespace Autonomia
             {
                 State = s.Dist > set.StopAt ? "chase" : "fight";
                 if (s.Dist > set.StopAt) i.Wish = s.Dir;
-                g.Melee(s, set.SwingDamage, set.Reach, set.SwingCooldown);
+                if (g.Striking) i.Wish = s.Dist > 1.2f ? s.Dir * (g.WindingUp ? CombatSettings.SpearPace : 0.5f) : Vector3.zero;   // presses on while it draws back
+                g.Strike(s, set.Strike);
                 return;
             }
 
@@ -151,8 +152,8 @@ namespace Autonomia
             else if (move == CloseIn) i.Wish = s.Dir * 0.6f;
             else { i.Wish = s.Side * (0.45f * strafeSide); i.Careful = true; }
 
-            // Cornered (you caught up): it still swings back.
-            if (s.Dist < set.StopAt + 0.3f) g.Melee(s, set.SwingDamage, set.Reach, set.SwingCooldown);
+            // Cornered (you caught up): it still thrusts back.
+            if (s.Dist < set.StopAt) g.Strike(s, set.Strike);
 
             if (windup >= 0f)
             {
@@ -162,7 +163,7 @@ namespace Autonomia
                 g.Windup = windup;
                 if (windup < 0f)
                 {
-                    if (s.Sees && s.Dist <= set.ThrowMax + 2f) g.ThrowRock(s, set.RockSpeed, set.RockDamage);
+                    if (s.Sees && s.Dist <= set.ThrowMax + 2f) g.ThrowRock(s, set.RockSpeed, CombatSettings.RockDamage);
                     throwTimer = Range(set.ThrowCooldownMin, set.ThrowCooldownMax);
                 }
                 return;
@@ -185,13 +186,15 @@ namespace Autonomia
         [System.Serializable]
         public sealed class Settings
         {
-            public GoblinBody Body = new GoblinBody { MaxHealth = 14, Speed = 2.7f, Notice = 13f, Pursuit = 20f };
+            public GoblinBody Body = new GoblinBody { Speed = 2.7f, Notice = 13f, Pursuit = 20f };
             /// <summary>Backs off inside TooClose, keeps between Near and Far, walks closer past Far. Once it has started
             /// backing off or closing in it carries on for Settle blocks more, so it doesn't switch every step.</summary>
             public float TooClose = 6f, Near = 8f, Far = 12f, Settle = 1.5f;
             public float BackOffSpeed = 1.15f, StrafeSpeed = 0.7f;
             public float StrafeMin = 0.9f, StrafeMax = 2.4f;
-            public float ShootMin = 2f, ShootMax = 22f, Reload = 2.4f;
+            public float ShootMin = 2f, ShootMax = 22f;
+            /// <summary>Walks this much slower while it aims.</summary>
+            public float AimPace = 0.35f;
         }
         public static readonly Settings Defaults = new Settings();
 
@@ -226,7 +229,8 @@ namespace Autonomia
                 i.Wish = strafe * set.StrafeSpeed + s.Dir * Mathf.Clamp((s.Dist - mid) * 0.15f, -0.3f, 0.3f);
             }
             i.Careful = s.Dist <= set.Far;
-            if (s.Sees && s.Dist >= set.ShootMin && s.Dist <= set.ShootMax) g.Shoot(s, set.Reload);
+            if (s.Sees && s.Dist >= set.ShootMin && s.Dist <= set.ShootMax) g.Shoot(s, CombatSettings.Crossbow);
+            if (g.Striking) i.Wish *= set.AimPace;
         }
 
         /// <summary>Its sidestep ran into something: go the other way.</summary>
@@ -240,7 +244,7 @@ namespace Autonomia
         [System.Serializable]
         public sealed class Settings
         {
-            public GoblinBody Body = new GoblinBody { MaxHealth = 10, Speed = 2.6f, Notice = 10f, Pursuit = 16f };
+            public GoblinBody Body = new GoblinBody { Speed = 2.6f, Notice = 10f, Pursuit = 16f };
             /// <summary>Stops and stares when it first sees you.</summary>
             public float Hesitate = 0.5f;
             /// <summary>Crouches and flashes: the warning before the run.</summary>
@@ -322,17 +326,18 @@ namespace Autonomia
         [System.Serializable]
         public sealed class Settings
         {
-            public GoblinBody Body = new GoblinBody { MaxHealth = 30, Speed = 3.5f, Notice = 12f, Pursuit = 18f };
-            public float Reach = 1.9f, SwingCooldown = 0.9f;
-            public int SwingDamage = 5;
+            public GoblinBody Body = new GoblinBody { Speed = 3.5f, Notice = 12f, Pursuit = 18f };
+            public EnemyStrike Strike => CombatSettings.Elite;
+            /// <summary>Share of its speed while the sword is over its head: it keeps coming, but you can walk away from it.</summary>
+            public float StrikePace = 1.1f;
             /// <summary>Starts circling from this close; circles at Radius.</summary>
             public float CircleFrom = 4.6f, Radius = 3f;
             /// <summary>How long and how far round it circles before it lunges (degrees).</summary>
-            public float CircleMin = 1f, CircleMax = 2.4f, SweepMin = 60f, SweepMax = 150f;
+            public float CircleMin = 0.6f, CircleMax = 1.5f, SweepMin = 60f, SweepMax = 150f;
             /// <summary>Share of approaches where it lunges straight away instead of circling first.</summary>
-            public float DirectChance = 0.3f;
+            public float DirectChance = 0.45f;
             public float LungeSpeed = 1.35f, LungeTime = 1.3f;
-            public float BackOff = 0.5f;
+            public float BackOff = 0.35f;
             /// <summary>Further than this, it stops circling and closes in again.</summary>
             public float Lost = 7f;
         }
@@ -385,15 +390,21 @@ namespace Autonomia
                     swept += Mathf.Abs(Mathf.DeltaAngle(lastAngle, a));
                     lastAngle = a;
                     if (s.Dist > set.Lost) State = "approach";
-                    else if (s.Dist <= set.Reach && g.Melee(s, set.SwingDamage, set.Reach, set.SwingCooldown)) { State = "backoff"; timer = set.BackOff; }
+                    else if (g.Strike(s, set.Strike)) State = "strike";
                     else if (timer <= 0f || swept >= sweepGoal) { State = "lunge"; timer = set.LungeTime; }
                     break;
                 }
 
                 case "lunge":
                     i.Wish = s.Dir * set.LungeSpeed;
-                    if (g.Melee(s, set.SwingDamage, set.Reach, set.SwingCooldown) || timer <= 0f) { State = "backoff"; timer = set.BackOff; }
-                    else if (s.Dist <= set.Reach - 0.6f) i.Wish = Vector3.zero;   // in reach, waiting for its swing
+                    if (g.Strike(s, set.Strike)) State = "strike";
+                    else if (timer <= 0f) { State = "backoff"; timer = set.BackOff; }
+                    else if (s.Dist <= set.Strike.Start - 0.6f) i.Wish = Vector3.zero;   // in reach, waiting for its next blow
+                    break;
+
+                case "strike":   // sword up, sword down, and only then away again
+                    if (!g.Striking) { State = "backoff"; timer = set.BackOff; }
+                    else if (g.WindingUp && s.Dist > 1.3f) i.Wish = s.Dir * set.StrikePace;
                     break;
 
                 default: // backoff: steps out and to the side after a strike, then circles again
@@ -403,6 +414,9 @@ namespace Autonomia
                     break;
             }
         }
+
+        /// <summary>Hit while it circles: enough of that, it comes at you.</summary>
+        public override void OnHurt(Goblin g) { if (State == "circle" || State == "backoff" && timer < set.BackOff * 0.5f) { State = "lunge"; timer = set.LungeTime; } }
 
         /// <summary>Its circle ran into a wall: go round the other way.</summary>
         public override void OnStuck(Goblin g) { if (State == "circle") side = -side; }

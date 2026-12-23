@@ -19,14 +19,14 @@ namespace Autonomia
 
         public static void Play(WildCry cry, Vector3 at)
         {
-            if (GameSettings.SfxVolume <= 0f) return;
+            if (GameSettings.Volume(SoundGroup.Creatures) <= 0f) return;
             int i = (int)cry;
             if (clips[i] == null) clips[i] = Make(i);
             var go = new GameObject("Animal voice");
             go.transform.position = at;
             var s = go.AddComponent<AudioSource>();
             s.clip = clips[i];
-            s.volume = GameSettings.SfxVolume * Loud[i];
+            s.volume = GameSettings.Volume(SoundGroup.Creatures) * Loud[i];
             s.pitch = Random.Range(.92f, 1.08f);
             s.spatialBlend = 1f;
             s.rolloffMode = AudioRolloffMode.Linear;

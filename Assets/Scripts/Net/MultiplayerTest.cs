@@ -204,6 +204,98 @@ namespace Autonomia
             Directory.CreateDirectory(Dir);
             if (Mode == "host") StartCoroutine(RunHost());
             else if (Mode == "client") StartCoroutine(RunClient());
+            else if (Mode == "savehost") StartCoroutine(SaveHost());
+            else if (Mode == "saveclient") StartCoroutine(SaveClient());
+        }
+
+        // -mptest savehost / saveclient: shut down with a guest still crafting, then reopen from disk.
+        IEnumerator SaveHost()
+        {
+            yield return null;
+            if (File.Exists(DoneFile)) File.Delete(DoneFile);
+            var info = SaveSystem.Create(WorldName + "-craft", 4242);
+            gm.OpenWorld(info);
+            gm.SetPaused(true); // "Open to friends" from the pause menu
+            for (int round = 0; round < 2; round++)
+            {
+                NetSession.Instance.Host(false);
+                yield return Until(() => NetServer.Instance?.Players.Any() == true, 45f);
+                var guest = NetServer.Instance?.Players.FirstOrDefault();
+                if (guest == null) { Fail("guest joined round " + round); break; }
+                if (round == 0)
+                {
+                    Check(gm.Paused && Time.timeScale == 1f, "opening a paused world keeps it running for guests");
+                    gm.SetPaused(false);
+                    guest.Inventory.Add(BlockType.Planks, 10);
+                    guest.Inventory.Add(BlockType.Log, 3);
+                    yield return Until(() => guest.Grid2[0].count == 10 && guest.Held.count == 3, 15f);
+                    // Simulate pickups filling the bag while the panel is open.
+                    for (int i = 0; i < Inventory.Size; i++) guest.Inventory.Slots[i] = ItemStack.Of(BlockType.Stone);
+                    gm.SaveNow(false);
+                    Check(!gm.SaveFailed && guest.Grid2[0].count == 10 && guest.Held.count == 3,
+                          "saving leaves the connected guest's grid and cursor alone");
+                    gm.ExitToTitle();
+                    yield return new WaitForSecondsRealtime(3f);
+                    info = SaveSystem.List().First(w => w.Folder == info.Folder);
+                    gm.OpenWorld(info);
+                }
+                else
+                {
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    Check(guest.Inventory.CountOf((ushort)BlockType.Stone) == Inventory.Size, "full bag intact");
+                    guest.Inventory.Slots[0] = guest.Inventory.Slots[1] = default;
+                    yield return Until(() => File.Exists(DoneFile), 20f);
+                    Check(File.Exists(DoneFile) && File.ReadAllText(DoneFile) == "all passed", "guest verified restored stacks");
+                }
+            }
+            gm.ExitToTitle();
+            SaveSystem.Delete(info);
+            Finish();
+        }
+
+        IEnumerator SaveClient()
+        {
+            yield return null;
+            Skills.StaminaUsed(60f); // spent before joining this world
+            for (int round = 0; round < 2; round++)
+            {
+                NetSession.Instance.Join("127.0.0.1");
+                yield return Until(() => gm.InGame || !NetSession.Instance.Busy, 30f);
+                if (!gm.InGame) { Fail("join round " + round); Done(); yield break; }
+                var me = gm.Local;
+                var bag = me.Inventory;
+                if (round == 0)
+                {
+                    yield return Until(() => bag.Slots[0].count == 10, 5f);
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    Check(me.Skills.Export()[(int)Skill.Stamina] == 0f, "no stamina XP from a previous world");
+                    Skills.StaminaUsed(20f);
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    gm.SetInventoryOpen(true);
+                    void Click(SlotArea area, int index, int button = 0) =>
+                        ContainerOps.Run(new UiOp { Kind = UiOpKind.SlotClick, Area = area, Index = index, Button = button });
+                    Click(SlotArea.Bag, 0, 1);
+                    ContainerOps.Run(new UiOp { Kind = UiOpKind.Gather });
+                    yield return Until(() => !NetClient.Instance.Pending, 5f);
+                    Check(me.Held.count == 10 && bag.Slots[0].IsEmpty, "gather includes the first hotbar slot");
+                    if (!bag.Slots[0].IsEmpty) { Click(SlotArea.Bag, 0); Click(SlotArea.Bag, 0); }
+                    Click(SlotArea.Grid2, 0);
+                    Click(SlotArea.Bag, 1);
+                    yield return Until(() => !gm.InGame, 25f);
+                    if (gm.InGame) { Fail("host ended the session"); Done(); yield break; }
+                    yield return new WaitForSecondsRealtime(5f);
+                }
+                else
+                {
+                    yield return Until(() => bag.CountOf((ushort)BlockType.Log) == 3, 6f);
+                    Check(bag.CountOf((ushort)BlockType.Planks) == 10 && bag.CountOf((ushort)BlockType.Log) == 3 &&
+                          bag.CountOf((ushort)BlockType.Stone) == Inventory.Size - 2 && me.Held.IsEmpty && me.Grid2[0].IsEmpty,
+                          "cursor and grid returned exactly once when space became available after restart");
+                    Check(Mathf.Approximately(me.Skills.Export()[(int)Skill.Stamina], 20f * SkillSettings.PerStamina),
+                          "only stamina spent in this world counted, once across rejoin");
+                }
+            }
+            Done();
         }
 
         void Locate()
@@ -263,6 +355,7 @@ namespace Autonomia
             if (friend == null) { Fail("a client joined"); Finish(); yield break; }
             Pass("a client joined: " + friend.Name);
             friend.Inventory.Add(BlockType.Planks, 10);   // the test kit (sent to the client by the normal inventory sync)
+            friend.Skills.SetLevel(Skill.Running, 40);   // the client must hear of it (Skills/Skills.cs)
             friend.Inventory.Add(BlockType.Log, 2);
             friend.Inventory.Add(ItemId.Coal, 2);
             friend.Inventory.Add(BlockType.Beacon, 2);
@@ -412,7 +505,7 @@ namespace Autonomia
                     var near = WildAnimal.All.Where(a => a != null).Select(a => ("beast " + a.name, a.transform.position))
                         .Concat(Goblin.All.Where(g => g != null).Select(g => ("goblin", g.transform.position)))
                         .Where(m => Vector3.Distance(m.Item2, at) < 12f).Select(m => $"{m.Item1} {Vector3.Distance(m.Item2, at):0.0}");
-                    Debug.Log($"[MPTest] health {hp} -> {now} at {at}, hunger {gm.Player.Hunger.Current}, near: {string.Join(", ", near)}");
+                    Debug.Log($"[MPTest] health {hp} -> {now} at {at}, near: {string.Join(", ", near)}");
                     hp = now;
                 }
                 yield return null;
@@ -450,6 +543,8 @@ namespace Autonomia
             var inv = gm.Local.Inventory;
             yield return Until(() => inv.CountOf((ushort)BlockType.Planks) == 10, 10f);
             Check(inv.CountOf((ushort)BlockType.Planks) == 10, "client got items from the host");
+            yield return Until(() => gm.Local.Skills.Level(Skill.Running) >= 40, 5f);
+            Check(gm.Local.Skills.Level(Skill.Running) >= 40, "client's skills come from the host (running " + gm.Local.Skills.Level(Skill.Running) + ")");
 
             yield return ClientArmor(inv);
 
@@ -844,11 +939,11 @@ namespace Autonomia
             Debug.Log($"[MPTest] bolts: friend at {p.Position}, health {p.Health}, dead {p.Dead}, dev {p.DevMode}");
             Vector3 aim = p.Position + Vector3.up * 1.1f - from;
             aim += Vector3.up * aim.magnitude * 0.04f;
-            Bolt.Fire(from, aim.normalized * 24f);
+            Bolt.Fire(from, aim.normalized * 24f, 5);
             yield return new WaitForSeconds(1.5f);
             Vector3 beside = p.Position + new Vector3(0f, 1.1f, 2.5f) - from;
             beside += Vector3.up * beside.magnitude * 0.04f;
-            Bolt.Fire(from, beside.normalized * 24f);
+            Bolt.Fire(from, beside.normalized * 24f, 5);
             Pass("host fired a bolt at the client and one beside it");
         }
 
@@ -885,7 +980,8 @@ namespace Autonomia
             float end = Time.realtimeSinceStartup + 20f;
             while (Time.realtimeSinceStartup < end && !(itemsMove && fluid && crank && anvil && rig && quarryWorks && hum))
             {
-                var burner = m.Get(c + ItemGen);
+                // The item pump needs no power since the pipes update, so its generator idles: the pump itself is what hums.
+                var burner = m.Get(c + ItemPump);
                 if (burner != null && SoundManager.LoopFor(burner) >= 0) hum = true;
                 if (m.FirstPipeItem(out var pos))
                 {
@@ -913,7 +1009,7 @@ namespace Autonomia
             }
             Check(itemsMove, "client sees items moving through the host's pipes" + (items ? "" : " (none seen)"));
             Check(fluid, "client sees the fluid pump run and water in its pipes and tank");
-            Check(hum, "client hears the generator hum");
+            Check(hum, "client hears the item pump hum");
             Check(crank, "client sees the crank turning");
             Check(anvil, "client sees the anvil being struck (" + (AnvilView.Shown - strikesBefore) + " strikes)");
             Check(rig, "client sees the quarry rig");
@@ -1242,7 +1338,10 @@ namespace Autonomia
 
         void Done()
         {
-            File.WriteAllText(DoneFile, failed.Count == 0 ? "all passed" : "failed: " + string.Join(", ", failed));
+            // The host polls for this file every frame. Publish only after closing the writer.
+            string tmp = DoneFile + ".tmp";
+            File.WriteAllText(tmp, failed.Count == 0 ? "all passed" : "failed: " + string.Join(", ", failed));
+            File.Move(tmp, DoneFile);
             if (gm.InGame) gm.ExitToTitle();
             Finish();
         }

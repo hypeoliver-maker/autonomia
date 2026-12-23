@@ -157,6 +157,18 @@ namespace Autonomia
             return mesh;
         }
 
+        /// <summary>The piece as a small model standing on your fist. The caller owns it (HandView throws it away again).</summary>
+        public static Mesh HeldMesh(ushort item)
+        {
+            var mesh = Object.Instantiate(Model(item));
+            var v = mesh.vertices;
+            var turn = Quaternion.Euler(0f, 205f, 0f);
+            for (int i = 0; i < v.Length; i++) v[i] = turn * v[i] * 0.22f + new Vector3(0f, 0.14f, 0.02f);
+            mesh.vertices = v;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         static HomeMesh Drawn(ushort item)
         {
             var m = new HomeMesh();

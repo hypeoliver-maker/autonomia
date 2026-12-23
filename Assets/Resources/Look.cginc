@@ -25,8 +25,10 @@ float WindGust(float3 w)
 }
 
 // How far something of height h (0 = foot) is pushed at a world position.
+float _StandStill;   // 1 = nothing moves in the wind (Settings)
 float3 WindBend(float3 w, float h, float jitter)
 {
+    if (_StandStill > 0.5) return float3(0, 0, 0);
     float gust = WindGust(w);
     float s = _Wind.z;
     float lean = s * (0.10 + 0.95 * gust * gust);
@@ -65,9 +67,10 @@ float CloudShape(float2 p)
 }
 
 // Clouds as a layer with thickness: walk up through it. Returns premultiplied colour and cover.
+float _CloudsOff;    // 1 = no clouds, 0.5 = simple ones (Settings, Menu/VideoSettings.cs)
 float4 SkyClouds(float3 d, int steps, float dither)
 {
-    if (d.y < 0.015 || _MoonWorld > 0.5) return float4(0, 0, 0, 0);
+    if (d.y < 0.015 || _MoonWorld > 0.5 || _CloudsOff > 0.9) return float4(0, 0, 0, 0);
     float need = lerp(0.67, 0.36, _CloudMove.z);
     float2 slope = d.xz / (d.y + 0.10);
     float2 toSun = _SunDir.xz * 0.22;

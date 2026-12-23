@@ -87,7 +87,7 @@ namespace Autonomia
             float strong = Mathf.InverseLerp(0.12f, 0.95f, Wind.Strength);
             float want = open * strong * (0.45f + 0.75f * gust * gust);
             WindVolume = Mathf.MoveTowards(WindVolume, Mathf.Clamp01(want), dt * 0.7f);
-            float sfx = GameSettings.SfxVolume;
+            float sfx = GameSettings.Volume(SoundGroup.Weather);
             Level(wind, WindVolume * WindLevel * sfx);
             wind.pitch = 0.86f + 0.30f * strong + 0.10f * gust;
             Level(rustle, grassy ? WindVolume * RustleLevel * sfx * (0.4f + 0.6f * gust) : Mathf.MoveTowards(rustle.volume, 0f, dt * 0.2f));

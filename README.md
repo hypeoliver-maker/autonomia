@@ -58,13 +58,26 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 - Power is generator, solar and battery. No windmills.
 
 ## Survival
-- Food (not 100% decided, for now): kill chickens for meat; find crops in the wild, plant their seeds, later grow grain for flour and bread. Simple growing system.
-- Farming: five crops grow wild in small, rare patches, each in its own biome: beetroot (hills), kale (spruce forest), onion (mountains), beans (oak forest), wheat (plains). Right click picks one and gives its seeds. Till grass or dirt with a hoe, plant the seeds; every crop has three stages and takes 4 to 6 minutes. No water needed. Wheat cannot be eaten raw and has no use yet (flour and bread come later).
+- Food (Valheim and Vintage Story style): there is no hunger bar and you cannot starve. You always have ten hearts and 50 stamina; food adds to them. Three different foods count at once, each for 5 to 30 minutes, giving extra hearts, extra stamina and healing that fade slowly at first and fast at the end. Below half, you can eat the same food again. Raw food does nearly nothing, cooked food is decent, and meals (bread, garden salad, chicken soup, hearty stew, fish and greens, hunter's sandwich) are what you want before a fight. Every number is in `Items/Meals.cs`.
+- Combat: hitting something costs stamina (heavier weapons cost more; a miss is free), and so does the dash: crouch + jump moves you one block and nothing can hit you for 0.3 seconds. Stamina comes back after a second's rest, faster the emptier it is (Valheim's rule). Sprinting uses a little (about 17 seconds on a full bar without food; then you walk until some is back). Walking, jumping and digging are free.
+- Every enemy shows its attack before it lands, with its own timer: spear goblins thrust quickly, elites lift their sword and bring it down slowly, spiders hiss and rear up before they bite, bears raise a paw and swipe, wolves just snap. The harder the hit, the longer you have to get away.
+- Balance goal: without armor and with a flint axe, a lone goblin is a fair fight and everything else (wolf pack, elite, goblin party, bear, spider, nest) kills you. Iron armor wins most fights against one enemy, but a bear, a wolf pack or a warband can still kill you; a nest needs ruby or better. Every number is in `Combat/CombatSettings.cs`; `-combattest duel ENEMY` in a built game lets a bot fight it in every armor and prints how often it dies.
+- Farming: five crops grow wild in small, rare patches, each in its own biome: beetroot (hills), kale (spruce forest), onion (mountains), beans (oak forest), wheat (plains). Right click picks one and gives its seeds. Till grass or dirt with a hoe, plant the seeds; every crop has three stages and takes 4 to 6 minutes. No water needed. Wheat cannot be eaten raw: three make dough, and a furnace bakes it into bread.
 - Automatic farming block (tier 1), Industrial automatic farming block (tier 2) and Advanced automatic farming block (tier 3): powered; each harvests every ripe crop in a radius (9 x 9, 15 x 15 and 23 x 23 blocks) and plants it again. The harvest leaves by item pump and pipes. The seeds it needs are in a locked store: they can go in, but only come out when the block is broken.
 - Enemies: goblins, mostly in caves.
 - The player spawns with a recipe book in hotbar slot 0 showing all crafting recipes (like NEI/JEI in Minecraft).
 
+## Classes and characters
+- The first time you enter a world you make your character (gender, hair, face, beard, eyes, skin; ginger is one of the hair colours) and pick a class. In a friend's world you do the same when you join for the first time. The look can be changed later in the game menu, the class cannot.
+- Survivor: no bonuses, no penalties. Every old world is a Survivor's.
+- Engineer: every craft has a 10% chance to come out double (its special trait; not for recipes you can turn back). Knives and saws last twice as long in recipes, enemies notice it from 20% less far, Sneaking starts at 25. 20% less damage, two hearts fewer.
+- Miner: sees in the dark (special trait). Digs rock 20% faster, Mining starts at 25. 40% less stamina that comes back 35% slower.
+- Brawler: 15% chance to block a hit completely, 30% below half health (special trait). 20% more damage, three hearts more, Combat starts at 25. Food runs out 40% faster, runs 15% slower.
+- Every number is in `Classes/PlayerClass.cs` (`ClassSettings`); the class screen writes its texts from them.
+
 ## Difficulty and timer
+Chosen when a world is made and saved with it. It does not change anything in the game yet.
+
 | Difficulty | Asteroid timer |
 |---|---|
 | Peaceful | No asteroid (sandbox) |
