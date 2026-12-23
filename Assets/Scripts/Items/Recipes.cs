@@ -393,12 +393,13 @@ namespace Autonomia
         {
             bool swap = false;
             foreach (var st in grid) swap |= HomeBlocks.IsPlanks(st.id) || HomeBlocks.IsSaw(st.id);
-            // First exactly what the recipe says, then with any saw for the flint saw and any planks for oak planks.
-            for (int loose = 0; loose < (swap ? 2 : 1); loose++)
+            // First exactly what the recipe says, then with any saw for the flint saw, last with any planks for oak planks:
+            // pine planks and an iron saw make the pine thing, not the oak one.
+            for (int loose = 0; loose < (swap ? 3 : 1); loose++)
                 foreach (var r in All)
                 {
                     if (size == 2 && !r.FitsInInventory) continue;
-                    if (r.Pattern != null ? MatchShaped(r, grid, size, loose == 1) : MatchShapeless(r, grid, loose == 1)) return r;
+                    if (r.Pattern != null ? MatchShaped(r, grid, size, loose) : MatchShapeless(r, grid, loose)) return r;
                 }
             return null;
         }
@@ -406,6 +407,9 @@ namespace Autonomia
         /// <summary>May 'have' stand in for 'need'? Every saw cuts what the flint saw cuts, and where a recipe asks for oak planks any planks will do.</summary>
         public static bool Suits(ushort need, ushort have) => need == have ||
             need == I(ItemId.FlintSaw) && HomeBlocks.IsSaw(have) || need == B(BlockType.Planks) && HomeBlocks.IsPlanks(have);
+
+        /// <summary>loose 0: only the thing itself, 1: any saw, 2: any planks as well.</summary>
+        static bool Loosely(ushort need, ushort have, int loose) => loose > 0 && (loose > 1 || need != B(BlockType.Planks)) && Suits(need, have);
 
         /// <summary>How many of the bag's items suit this ingredient.</summary>
         public static int CountFor(Inventory bag, ushort need)
@@ -556,7 +560,7 @@ namespace Autonomia
             return true;
         }
 
-        static bool MatchShaped(Recipe r, ItemStack[] grid, int size, bool loose)
+        static bool MatchShaped(Recipe r, ItemStack[] grid, int size, int loose)
         {
             for (int oy = 0; oy + r.Height <= size; oy++)
             {
@@ -571,7 +575,7 @@ namespace Autonomia
                             int px = x - ox, py = y - oy;
                             char ch = px >= 0 && py >= 0 && px < r.Width && py < r.Height ? r.Pattern[py][px] : '.';
                             if (ch == '.') ok = st.IsEmpty;
-                            else ok = !st.IsEmpty && (st.id == r.Key[ch] || loose && Suits(r.Key[ch], st.id)) && UsableTool(st);
+                            else ok = !st.IsEmpty && (st.id == r.Key[ch] || Loosely(r.Key[ch], st.id, loose)) && UsableTool(st);
                         }
                     }
                     if (ok) return true;
@@ -580,14 +584,14 @@ namespace Autonomia
             return false;
         }
 
-        static bool MatchShapeless(Recipe r, ItemStack[] grid, bool loose)
+        static bool MatchShapeless(Recipe r, ItemStack[] grid, int loose)
         {
             var need = new List<ushort>(r.Ingredients);
             foreach (var st in grid)
             {
                 if (st.IsEmpty) continue;
                 int i = need.IndexOf(st.id);
-                if (i < 0 && loose) i = need.FindIndex(n => Suits(n, st.id));
+                if (i < 0 && loose > 0) i = need.FindIndex(n => Loosely(n, st.id, loose));
                 if (i < 0) return false;
                 if (!UsableTool(st)) return false;
                 need.RemoveAt(i);

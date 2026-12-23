@@ -176,6 +176,9 @@ namespace Autonomia
         /// <summary>Shows how an item is made (the screenshot check).</summary>
         public static void Show(ushort id) => Inspect(id,false);
 
+        /// <summary>Opens one of the lists (the screenshot check).</summary>
+        public static void ShowTab(int t) { open=true; tab=t; }
+
         /// <summary>The book item was used: show the list and the recipe side.</summary>
         public static void ShowBook() { open=true; Viewing=true; }
 

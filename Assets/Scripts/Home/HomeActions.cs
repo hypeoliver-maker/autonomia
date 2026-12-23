@@ -58,6 +58,7 @@ namespace Autonomia
                 case HomeShape.Stairs: flag = side.y > 0 || side.y == 0 && point.y - Mathf.Floor(point.y) > 0.5f ? 1 : 0; break;
                 case HomeShape.Beam: case HomeShape.Post: flag = side.x != 0 ? 1 : side.z != 0 ? 2 : 0; rot = 0; break;
                 case HomeShape.Cube: case HomeShape.Timber: case HomeShape.Pillar: case HomeShape.Wall: case HomeShape.Fence: rot = 0; break;
+                case HomeShape.Ridge: rot = RidgeRot(at, rot); break;
                 case HomeShape.Painting: flag = Random.Range(0, 8); break;
                 case HomeShape.Shelf: flag = Random.Range(0, HomeShapes.ShelfLooks); break;
                 case HomeShape.Door:
@@ -113,6 +114,22 @@ namespace Autonomia
             finally { world.EndBatch(); }
             Placed(at);
             return true;
+        }
+
+        /// <summary>A ridge goes on from the ridge beside it, or lies along the top of the roof under it, whichever way you look.</summary>
+        static int RidgeRot(Vector3Int at, int look)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                var n = at + Home.Forward(i);
+                if (Home.DefAt(n)?.Shape == HomeShape.Ridge && (HomeBlocks.RotOf(Home.Get(n)) + 1 & 1) == (i & 1)) return HomeBlocks.RotOf(Home.Get(n));
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                var n = at + Home.Forward(i) + Vector3Int.down;
+                if (Home.DefAt(n)?.Shape == HomeShape.Roof && (HomeBlocks.RotOf(Home.Get(n)) & 1) == (i & 1)) return HomeBlocks.RotOf(Home.Get(n));
+            }
+            return look;
         }
 
         bool Double(VoxelWorld world, Vector3Int p, HomeDef d)

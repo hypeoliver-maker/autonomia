@@ -135,6 +135,14 @@ namespace Autonomia
                 yield return Shot("09-stones", V(22f, 4.2f, 1.6f), 0, 22, 0.42f, 1f);
                 yield return Shot("10-wall", V(7.6f, 1.7f, 3.4f), -12, -2, 0.42f, 1f);
                 yield return Shot("11-garden", V(8f, 1.7f, -8f), -38, 6, 0.36f, 1f);
+                gm.Inventory.Slots[0] = ItemStack.Of(ItemId.RubySaw); yield return Shot("12-saw", V(1.8f, 1.8f, 2.4f), 200, 8, 0.42f, 1f);
+                gm.Inventory.Slots[0] = ItemStack.Of(HomeBlocks.ItemOf(HomeBlocks.Wood(0, HomeBlocks.Chair))); yield return Shot("13-bed", V(4.6f, 2f, 5.2f), -50, 22, 0.42f, 1f);
+                if (!Application.isBatchMode)
+                {
+                    gm.SetInventoryOpen(true); ItemBook.ShowTab(7); yield return Shot("20-book", V(4.6f, 2f, 5.2f), -50, 22, 0.42f, 1f);
+                    ItemBook.Show(HomeBlocks.ItemOf(HomeBlocks.BedStart)); yield return Shot("21-recipe", V(4.6f, 2f, 5.2f), -50, 22, 0.42f, 1f);
+                    gm.SetInventoryOpen(false);
+                }
                 gm.Inventory.Slots[0] = default;
             }
             if (part == "blocks")
@@ -203,8 +211,23 @@ namespace Autonomia
             gm.Player.Teleport(where);
             yield return new WaitForSeconds(wait);
             yield return new WaitForEndOfFrame();
-            ScreenCapture.CaptureScreenshot(Path.Combine(Folder, name + ".png"));
+            if (Application.isBatchMode) Drawn(name);   // no window to photograph (then without the hotbar and hearts)
+            else ScreenCapture.CaptureScreenshot(Path.Combine(Folder, name + ".png"));
             yield return null; yield return null;
+        }
+
+        static void Drawn(string name)
+        {
+            var cam = Camera.main;
+            var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
+            var was = cam.targetTexture; var active = RenderTexture.active;
+            cam.targetTexture = rt; cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            cam.targetTexture = was; RenderTexture.active = active;
+            File.WriteAllBytes(Path.Combine(Folder, name + ".png"), tex.EncodeToPNG());
+            Destroy(tex); rt.Release(); Destroy(rt);
         }
 
         IEnumerator Times(string name)

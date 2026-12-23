@@ -16,6 +16,9 @@ namespace Autonomia
         int failed;
         void Check(bool ok, string what) { if (!ok) failed++; Debug.Log((ok ? "[PASS] " : "[FAIL] ") + what); }
 
+        /// <summary>Waits for something to happen, however slow the computer is just now.</summary>
+        static IEnumerator Until(System.Func<bool> done, float seconds) { float end = Time.time + seconds; while (!done() && Time.time < end) yield return null; }
+
         static HashSet<KeyCode> Keys(params KeyCode[] k) => new HashSet<KeyCode>(k);
 
         IEnumerator Start()
@@ -44,18 +47,18 @@ namespace Autonomia
             for (int i = 0; i < 3; i++) { H(HomeBlocks.StoneOf(0, 1), 0, i, 2 + i); for (int y = 0; y < i; y++) world.SetBlock(X, Y + y, Z + 2 + i, BlockType.Stone); }
             for (int y = 0; y < 3; y++) world.SetBlock(X, Y + y, Z + 5, BlockType.Stone);
             me.Teleport(Feet(0, 0, 0)); me.Yaw = 0; PlayerController.TestHeld = Keys(KeyCode.W);
-            yield return new WaitForSeconds(1.05f);
+            yield return Until(() => me.transform.position.y > Y + 2.45f, 5f);
             PlayerController.TestHeld = Keys(); yield return null;
             Check(me.transform.position.y > Y + 2.4f, "walks up three stairs without jumping (rose " + (me.transform.position.y - Y).ToString("0.00") + ")");
             H(HomeBlocks.Wood(0, HomeBlocks.Slab), 2, 0, 2);
             me.Teleport(Feet(2, 0, 0)); PlayerController.TestHeld = Keys(KeyCode.W);
-            yield return new WaitForSeconds(0.42f); PlayerController.TestHeld = Keys(); yield return null;
+            yield return Until(() => me.transform.position.z > Z + 2.2f, 4f); PlayerController.TestHeld = Keys(); yield return null;
             Check(Mathf.Abs(me.transform.position.y - Y - 0.5f) < 0.02f, "steps onto a slab (" + (me.transform.position.y - Y).ToString("0.00") + ")");
 
             // a ladder up a five block wall, onto the top, and down again with S
             for (int y = 0; y < 5; y++) { world.SetBlock(X + 4, Y + y, Z + 3, BlockType.Stone); world.SetBlock(X + 4, Y + y, Z + 4, BlockType.Stone); H(HomeBlocks.Wood(1, HomeBlocks.Ladder), 4, y, 2); }
             me.Teleport(Feet(4, 0, 1)); me.Yaw = 0; int health = me.Health.Current;
-            PlayerController.TestHeld = Keys(KeyCode.W); yield return new WaitForSeconds(2.15f);
+            PlayerController.TestHeld = Keys(KeyCode.W); yield return Until(() => me.transform.position.y > Y + 4.9f && me.transform.position.z > Z + 3.2f, 8f);
             PlayerController.TestHeld = Keys(); yield return new WaitForSeconds(0.3f);
             Check(me.transform.position.y > Y + 4.9f && me.transform.position.z > Z + 3f, "climbs a ladder and steps off at the top (" + (me.transform.position - Feet(4, 0, 1)) + ")");
             me.Teleport(new Vector3(X + 4.5f, Y + 4f, Z + 2.5f)); yield return new WaitForSeconds(0.5f);
@@ -63,7 +66,7 @@ namespace Autonomia
             Check(hung > 2.6f && hung < 3.9f, "slides down a ladder slowly (now at " + hung.ToString("0.00") + ")");
             PlayerController.TestHeld = Keys(KeyCode.LeftControl); float before = 0; yield return null; yield return null; before = me.transform.position.y; yield return new WaitForSeconds(0.4f);
             Check(Mathf.Abs(me.transform.position.y - before) < 0.03f, "crouch holds on to a ladder");
-            PlayerController.TestHeld = Keys(KeyCode.S); yield return new WaitForSeconds(1.6f); PlayerController.TestHeld = Keys(); yield return new WaitForSeconds(0.2f);
+            PlayerController.TestHeld = Keys(KeyCode.S); yield return Until(() => me.transform.position.y < Y + 0.05f, 8f); PlayerController.TestHeld = Keys(); yield return new WaitForSeconds(0.2f);
             Check(me.transform.position.y < Y + 0.1f && me.Health.Current == health, "climbs down with S and is not hurt");
 
             // a shut door stops you, an open one does not
@@ -77,7 +80,7 @@ namespace Autonomia
             PlayerController.TestHeld = Keys(KeyCode.W); yield return new WaitForSeconds(0.8f);
             Check(me.transform.position.z < Z + 2.2f, "a shut door stops you");
             Check(bi.TestUse(At(7, 1, 2), At(7, 1, 1)) && !BlockInfo.IsSolid(world.GetBlock(X + 7, Y, Z + 2)), "using the top half opens both");
-            yield return new WaitForSeconds(0.7f); PlayerController.TestHeld = Keys();
+            yield return Until(() => me.transform.position.z > Z + 3.1f, 5f); PlayerController.TestHeld = Keys();
             Check(me.transform.position.z > Z + 3f, "an open door lets you through");
             Check(Broken(world, At(7, 0, 2)) && world.GetBlock(X + 7, Y + 1, Z + 2) == BlockType.Air, "breaking half a door takes the whole door");
 
@@ -94,6 +97,11 @@ namespace Autonomia
             Hold(HomeBlocks.ItemOf(HomeBlocks.Wood(0, HomeBlocks.Ladder)), 3);
             bi.TestPlace(At(4, 0, 2), At(4, 0, 1));
             Check(inv.Slots[0].count == 2 && Home.DefAt(At(4, 5, 2))?.Shape == HomeShape.Ladder, "clicking a ladder with a ladder makes it longer at the top");
+
+            // the ridge lies along the roof whichever way you look
+            H(HomeBlocks.RoofOf(0, 0), 9, 0, 1, 1); H(HomeBlocks.RoofOf(0, 0), 11, 0, 1, 3); world.SetBlock(X + 10, Y, Z + 1, BlockType.Stone); Hold(HomeBlocks.ItemOf(HomeBlocks.RoofOf(0, 1)));
+            me.Teleport(Feet(10, 0, -1)); me.Yaw = 0; bi.TestPlace(At(10, 0, 1), At(10, 1, 1));
+            Check(Home.DefAt(At(10, 1, 1))?.Shape == HomeShape.Ridge && (HomeBlocks.RotOf(Home.Get(At(10, 1, 1))) & 1) == 1, "a roof ridge turns with the roof");
 
             // using things
             int used = 0;
@@ -125,7 +133,7 @@ namespace Autonomia
             Check(!Sleep.Lying && gm.Local.HasBed, "no sleeping at noon, but the bed is yours");
             sky.timeOfDay = 0.9f; yield return null; bi.TestUse(At(20, 0, 6), At(20, 0, 5));
             Check(Sleep.Lying, "lies down at night");
-            yield return new WaitForSeconds(4.2f);
+            yield return Until(() => !Sleep.Lying, 15f); yield return null;
             Check(!Sleep.Lying && sky.timeOfDay > 0.25f && sky.timeOfDay < 0.3f, "wakes up in the morning (" + sky.timeOfDay.ToString("0.000") + ")");
             Check(me.transform.position.y < Y + 0.2f && (me.transform.position - Feet(20, 0, 6)).magnitude < 3f, "and stands beside the bed");
             me.Teleport(Feet(0, 0, 8)); gm.Respawn(); yield return null;

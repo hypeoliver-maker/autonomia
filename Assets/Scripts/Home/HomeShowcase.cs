@@ -29,7 +29,7 @@ namespace Autonomia
                 for (int x = -1; x <= 11; x++)
                 {
                     for (int k = -1; k <= 3; k++) { H(RoofOf(2, 0), x, 4 + k, k, 0); H(RoofOf(2, 0), x, 4 + k, 8 - k, 2); }
-                    H(RoofOf(2, 1), x, 8, 4, 1);
+                    H(RoofOf(2, 1), x, 8, 4);
                 }
                 foreach (int x in new[] { 2, 5, 8 }) for (int z = 1; z < 8; z++) H(Wood(3, Beam), x, 4, z, 0, 2);
                 foreach (int x in new[] { 2, 8 }) { H(Wood(3, Brace), x, 3, 1, 2); H(Wood(3, Brace), x, 3, 7, 0); }
@@ -80,7 +80,7 @@ namespace Autonomia
                     H(Wood(s, Panes), x + 1, 1, 0); H(Wood(s, HomeBlocks.Screen), x + 2, 1, 0); H(Wood(s, Beam), x, 2, 0, 0, 1); H(Wood(s, Beam), x + 1, 2, 0, 0, 1); H(Wood(s, Slab), x + 2, 2, 0);
                     H(PlasterStart + Mathf.Min(s, 2), x, 0, -5); H(TimberStart + s, x + 1, 0, -5, 0, s + 1); H(TimberStart + 4 - s % 2, x + 2, 0, -5, 0, s + 5);
                 }
-                for (int r = 0; r < RoofNames.Length; r++) { H(RoofOf(r, 0), 16 + r * 2, 1, -5); H(RoofOf(r, 0), 17 + r * 2, 1, -5); H(RoofOf(r, 1), 16 + r * 2, 2, -4, 1); H(RoofOf(r, 1), 17 + r * 2, 2, -4, 1); }
+                for (int r = 0; r < RoofNames.Length; r++) { H(RoofOf(r, 0), 16 + r * 2, 1, -5); H(RoofOf(r, 0), 17 + r * 2, 1, -5); H(RoofOf(r, 1), 16 + r * 2, 2, -4); H(RoofOf(r, 1), 17 + r * 2, 2, -4); }
                 H(StoneOf(2, 4), 29, 2, 3, 1); H(StoneOf(2, 4), 29, 2, 4, 1); foreach (int z in new[] { 2, 5 }) for (int y = 0; y < 3; y++) H(StoneOf(2, y == 2 ? 0 : 5), 29, y, z);
             }
             finally { w.EndBatch(); }
