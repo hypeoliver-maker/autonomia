@@ -225,7 +225,9 @@ namespace Autonomia
         {
             var m = new ModelBuilder();
             m.Box(Vector3.zero, Vector3.one, Sleeve);
-            m.Box(new Vector3(0f, 0f, 0.47f), new Vector3(1.04f, 1.04f, 0.06f), Sleeve * 0.8f);   // cuff
+            m.Box(new Vector3(0f, 0f, 0.47f), new Vector3(1.04f, 1.04f, 0.06f), HandColours.Cuff);
+            if (HandColours.Wrapped)   // the turns of the bandage
+                for (int i = 0; i < 6; i++) m.Box(new Vector3(0f, 0f, 0.34f - i * 0.13f), new Vector3(1.03f, 1.03f, 0.022f), HandColours.Cuff);
             return m.ToMesh("ToolArm");
         }
 

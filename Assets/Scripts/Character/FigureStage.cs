@@ -104,9 +104,9 @@ namespace Autonomia
             if (picture == null || figure == null) return;
             figure.transform.localRotation = Quaternion.Euler(0f, turn, 0f);
             float aspect = picture.width / (float)picture.height;
-            // Far enough that the whole figure (2.0 high, 1.05 wide) or the head (0.8) fits.
+            // Far enough that the whole figure (2.0 high, 1.05 wide) or the head (0.8) with the shoulders under it fits.
             float t = Mathf.SmoothStep(0f, 1f, zoom);
-            float high = Mathf.Lerp(2.06f, 0.86f, t), wide = Mathf.Lerp(1.10f, 0.80f, t), mid = Mathf.Lerp(0.96f, 1.60f, t);
+            float high = Mathf.Lerp(2.06f, 0.86f, t), wide = Mathf.Lerp(1.10f, 0.74f, t), mid = Mathf.Lerp(0.96f, 1.42f, t);
             float half = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
             float back = Mathf.Max(high * 0.5f / half, wide * 0.5f / (half * aspect)) + 0.3f;
             cam.transform.localPosition = new Vector3(0f, mid + back * 0.05f, back);

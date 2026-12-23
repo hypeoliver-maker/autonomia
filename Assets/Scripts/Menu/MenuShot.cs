@@ -26,6 +26,7 @@ namespace Autonomia
         void Quiet(string name)
         {
             MenuScenes.PlaceNow();
+            Shader.SetGlobalFloat("_NightDim", FindAnyObjectByType<DayNightCycle>().Night * MenuScenes.Dim);   // the weather sets this only later in the frame
             var cam = Camera.main;
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
             var was = cam.targetTexture; var active = RenderTexture.active;
@@ -112,9 +113,14 @@ namespace Autonomia
                     }
                 }
             if (part == "scenes") { Application.Quit(); yield break; }
+            // The first page over every scene: the words must be readable on all of them.
+            foreach (var scene in MenuScene.All())
+            {
+                yield return MenuScenes.Show(scene);
+                while (!scene.Broken && scene.T < 3f) yield return null;
+                yield return Shot("01-main-" + scene.GetType().Name, 0f);
+            }
             MenuScenes.Hold = false;
-
-            yield return Shot("01-main", 4f);
             Page("Worlds"); yield return Shot("02-load");
             Page("Create"); yield return Shot("03-new-world");
             Page("Join"); yield return Shot("04-join");

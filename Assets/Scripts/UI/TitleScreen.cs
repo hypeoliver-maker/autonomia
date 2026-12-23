@@ -128,7 +128,7 @@ namespace Autonomia
 
             float bw = 330f * s, bh = 45f * s, y = 502f * s;
             bool Line(string t, bool first = false, bool enabled = true) { var r = new Rect(cx - bw / 2f, y, bw, bh); y += bh + 4f * s; return MenuKit.Word(r, t, 23f, first, enabled); }
-            var last = worlds != null && worlds.Count > 0 && worlds[0].Data.hasPlayer ? worlds[0] : null;
+            var last = worlds?.Find(w => w.Data.hasPlayer);   // the newest one somebody has really played
             if (last != null)
             {
                 float at = y;

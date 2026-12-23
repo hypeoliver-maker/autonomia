@@ -115,7 +115,7 @@ namespace Autonomia
         const float Fire = 3.2f, Lift = 5.0f;
 
         const float Big = 1.7f;   // the rocket is a little larger than life here: it is far away
-        public RocketScene() { Hint = new Vector3(550.5f, 99f, 3797.5f); Length = 27f; Time = 0.814f; TimeSpeed = 0.00015f; MoonGrow = 0.42f; CloudsFrom = 900f; Cover = 0.05f; Dim = 0.52f; Fov = 48f; }
+        public RocketScene() { Hint = new Vector3(550.5f, 99f, 3797.5f); Length = 27f; Time = 0.814f; TimeSpeed = 0.00015f; MoonGrow = 0.42f; CloudsFrom = 900f; Cover = 0.05f; Dim = 0.84f; Fov = 48f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
@@ -264,7 +264,7 @@ namespace Autonomia
 
             if (power <= 0f) return;
             Vector3 tail = at - up * 0.8f * near * Big;
-            float thin = Mathf.Clamp01(near * 4f);     // near the moon only a thread of smoke, soon gone: no dark spot stays on it
+            float thin = Mathf.Clamp01((near - 0.12f) * 2.2f);     // in front of the moon only a thread of smoke, soon gone: no dark spot stays on it
             for (puff += (t < Lift + 2f ? 85f : 55f * thin) * dt; puff >= 1f; puff -= 1f)
             {
                 bool ground = p.y - pad.y < 9f;
@@ -492,8 +492,8 @@ namespace Autonomia
         public override void Tick(VoxelWorld w, float t, float dt)
         {
             March(t);
-            // Beside them, a little ahead, slowly falling back; they walk on the left of the picture.
-            float k = t * Speed + Mathf.Lerp(3.4f, 1.2f, t / Length);
+            // Beside them, a little ahead, slowly falling back.
+            float k = t * Speed + Mathf.Lerp(1.7f, 1.0f, t / Length);   // the leader right of the menu words, the others left of them
             camY = Mathf.Lerp(camY, Height(k + 1f), 1f - Mathf.Exp(-1.6f * dt));
             var p = start + Way(heading) * k + Way(heading + 90f) * Side;
             Eye = new Vector3(p.x, camY + Hum(t, 0.35f, 5f) * 0.04f, p.z);
@@ -509,7 +509,7 @@ namespace Autonomia
         readonly List<Goblin> band = new List<Goblin>();
         static readonly GoblinKind[] Who = { GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Bomber };
 
-        public CampScene() { Hint = new Vector3(6035.5f, 279f, 8253.5f); Length = 20f; Time = 0.957f; TimeSpeed = 0.0009f; CloudsFrom = 900f; Cover = 0f; Dim = 0.46f; Fov = 58f; }
+        public CampScene() { Hint = new Vector3(6035.5f, 279f, 8253.5f); Length = 20f; Time = 0.957f; TimeSpeed = 0.0009f; CloudsFrom = 900f; Cover = 0f; Dim = 0.84f; Fov = 58f; }
 
         public override bool Quick(VoxelWorld w, Vector3 s)
         {
