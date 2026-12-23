@@ -21,6 +21,9 @@ namespace Autonomia
                 case "FlintKnifeHead":
                 case "FlintKnife":
                 case "FlintSaw": look = new Look(null, FlintC, FlintEdge, Wood); return true;
+                case "IronSaw": look = new Look(null, C(0.66f, 0.68f, 0.71f), C(0.88f, 0.90f, 0.93f), Wood); return true;
+                case "RubySaw": look = new Look(null, C(0.78f, 0.12f, 0.20f), C(1f, 0.45f, 0.48f), C(0.30f, 0.20f, 0.14f)); return true;
+                case "SapphireSaw": look = new Look(null, C(0.16f, 0.36f, 0.82f), C(0.52f, 0.74f, 1f), C(0.30f, 0.20f, 0.14f)); return true;
                 case "WoodDoor":
                 case "WoodFence":
                 case "WoodGate":
@@ -47,7 +50,7 @@ namespace Autonomia
                     Line(g, 5.6f, 10.4f, 6.6f, 9.4f, 1.4f, Color.Lerp(l.accent2, Color.black, 0.35f)); // binding
                     Blade(g, l, 6.5f, 9.5f, 12.5f, 3.5f, 2.1f);
                     break;
-                case "FlintSaw": Saw(g, l); break;
+                case "FlintSaw": case "IronSaw": case "RubySaw": case "SapphireSaw": Saw(g, l); break;
                 case "WoodDoor": Door(g, l); break;
                 case "WoodFence": Fence(g, l, false); break;
                 case "WoodGate": Fence(g, l, true); break;

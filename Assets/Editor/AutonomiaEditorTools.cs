@@ -123,10 +123,10 @@ namespace Autonomia.EditorTools
                 Check(Recipes.Match(Grid(2, worn, BlockType.Log), 2) == null, "a worn-out saw can't craft");
             }
             Check(Recipes.Match(Grid(2, BlockType.Planks, BlockType.Planks, ItemId.FlintSaw, BlockType.Planks), 2)?.Output == (ushort)BlockType.CraftingTable, "planks and the flint saw make a crafting table");
-            Check(Recipes.Match(Grid(3, BlockType.Planks, BlockType.Planks, ItemId.FlintSaw, BlockType.Planks, BlockType.Planks, null, BlockType.Planks, BlockType.Planks, null), 3)?.Output == (ushort)BlockType.WoodDoor, "6 planks and the saw make doors");
-            Check(Recipes.Match(Grid(3, BlockType.Planks, ItemId.Stick, BlockType.Planks, BlockType.Planks, ItemId.Stick, BlockType.Planks, null, ItemId.FlintSaw, null), 3)?.Output == (ushort)BlockType.WoodFence, "planks, sticks and the saw make fences");
-            Check(Recipes.Match(Grid(3, ItemId.Stick, BlockType.Planks, ItemId.Stick, ItemId.Stick, BlockType.Planks, ItemId.Stick, null, ItemId.FlintSaw, null), 3)?.Output == (ushort)BlockType.WoodGate, "sticks, planks and the saw make a gate");
-            Check(Recipes.Match(Grid(3, ItemId.FlintSaw, null, BlockType.Planks, null, BlockType.Planks, BlockType.Planks, BlockType.Planks, BlockType.Planks, BlockType.Planks), 3)?.Output == (ushort)BlockType.WoodRoof, "6 planks and the saw make roof pieces");
+            Check(Recipes.Match(Grid(3, BlockType.Planks, BlockType.Planks, ItemId.FlintSaw, BlockType.Planks, BlockType.Planks, null, BlockType.Planks, BlockType.Planks, null), 3)?.Output == HomeBlocks.ItemOf(HomeBlocks.Wood(0, HomeBlocks.Door)), "6 planks and the saw make doors");
+            Check(Recipes.Match(Grid(3, BlockType.Planks, ItemId.Stick, BlockType.Planks, BlockType.Planks, ItemId.Stick, BlockType.Planks, null, ItemId.FlintSaw, null), 3)?.Output == HomeBlocks.ItemOf(HomeBlocks.Wood(0, HomeBlocks.Fence)), "planks, sticks and the saw make fences");
+            Check(Recipes.Match(Grid(3, ItemId.Stick, BlockType.Planks, ItemId.Stick, ItemId.Stick, BlockType.Planks, ItemId.Stick, null, ItemId.FlintSaw, null), 3)?.Output == HomeBlocks.ItemOf(HomeBlocks.Wood(0, HomeBlocks.Gate)), "sticks, planks and the saw make a gate");
+            Check(Recipes.Match(Grid(3, ItemId.FlintSaw, null, BlockType.Planks, null, BlockType.Planks, BlockType.Planks, BlockType.Planks, BlockType.Planks, BlockType.Planks), 3)?.Output == HomeBlocks.ItemOf(HomeBlocks.RoofOf(0, 0)), "6 planks and the saw make roof pieces");
             Check(BlockInfo.Toggled(BlockType.WoodDoor) == BlockType.WoodDoorOpen && BlockInfo.IsSolid(BlockType.WoodDoor) && !BlockInfo.IsSolid(BlockType.WoodDoorOpen) &&
                   !BlockInfo.IsSolid(BlockType.WoodGateOpen) && BlockInfo.IsSolid(BlockType.WoodFence) && !BlockInfo.IsOpaque(BlockType.WoodRoof),
                   "doors and gates open (walk through) and close (solid); wood pieces don't hide their neighbours");

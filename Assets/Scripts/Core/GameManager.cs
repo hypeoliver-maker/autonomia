@@ -139,6 +139,7 @@ namespace Autonomia
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
             gameObject.AddComponent<RocketRide>();    // the rocket to the moon (Assets/Scripts/Rocket/)
             gameObject.AddComponent<RocketView>();
+            gameObject.AddComponent<HomeLive>();      // moving parts, sounds and smoke of the furniture, sleeping (Assets/Scripts/Home/)
             gameObject.AddComponent<MapSystem>();     // minimap, M map, waypoints, home (Assets/Scripts/Map/)
             gameObject.AddComponent<SoundManager>();  // footsteps, mining, pickups, machine hum (Assets/Scripts/Audio/)
             gameObject.AddComponent<NetSession>();    // multiplayer: host a world or join a friend (Assets/Scripts/Net/)
@@ -184,6 +185,8 @@ namespace Autonomia
             Local.ClearUi();
             SharedClock.Seconds = d.worldSeconds;
             World.Init(d.seed, material, d);
+            Home.Import(d.home);
+            Sleep.Load(d);
             World.ImportEdits(d.edits);
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.Import(d.liquidLevels, d.liquidQueue);
@@ -286,7 +289,7 @@ namespace Autonomia
 
         public void Respawn()
         {
-            Player.Teleport(World.SpawnPoint());
+            Player.Teleport(Sleep.WakePoint() ?? World.SpawnPoint());   // beside your bed, if it still stands
             Player.Health.Respawn();
             Player.Hunger.Set(PlayerHunger.Max);
             SetPaused(false);

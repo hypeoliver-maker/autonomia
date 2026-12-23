@@ -69,7 +69,7 @@ namespace Autonomia
             if (IsDead || Current >= Max) return;
             sinceDamage += Time.deltaTime;
             if (sinceDamage < 8f) return;          // slow natural regeneration after a calm moment
-            regenTimer += Time.deltaTime;
+            regenTimer += Time.deltaTime * (Home.Cosy(transform.position) ? 2.5f : 1f);   // a lit hearth does you good
             if (regenTimer >= 2f)
             {
                 regenTimer = 0f;

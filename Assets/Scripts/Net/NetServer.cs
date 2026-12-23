@@ -22,7 +22,7 @@ namespace Autonomia
         readonly Dictionary<ulong, PlayerState> players = new Dictionary<ulong, PlayerState>();
         readonly Dictionary<ulong, (string id, string name)> expected = new Dictionary<ulong, (string, string)>();
         readonly Dictionary<ulong, RemoteAvatar> avatars = new Dictionary<ulong, RemoteAvatar>();
-        readonly List<(int x, int y, int z, BlockType t)> changed = new List<(int, int, int, BlockType)>();
+        readonly List<(int x, int y, int z, BlockType t, ushort home)> changed = new List<(int, int, int, BlockType, ushort)>();
         readonly List<(int id, ItemStack stack, Vector3 pos)> dropBuffer = new List<(int, ItemStack, Vector3)>();
         float poseTimer, clockTimer, dropTimer, entityTimer, mobTimer, pipeTimer, lookTimer, levelChunkTimer;
         DayNightCycle sky;
@@ -86,6 +86,7 @@ namespace Autonomia
             {
                 p.Position = new Vector3(saved.x, saved.y, saved.z);
                 p.Yaw = saved.yaw;
+                p.HasBed = saved.hasBed; p.Bed = new Vector3Int(saved.bedX, saved.bedY, saved.bedZ);
                 p.Health = Mathf.Clamp(saved.health, 1, PlayerHealth.Max);
                 p.Hunger = saved.hunger;
                 p.DevMode = saved.dev;
@@ -139,6 +140,7 @@ namespace Autonomia
             s.selected = p.Inventory.Selected;
             s.items = (ItemStack[])p.Inventory.Slots.Clone();
             s.equip = (ItemStack[])p.Equip.Clone();
+            s.hasBed = p.HasBed; s.bedX = p.Bed.x; s.bedY = p.Bed.y; s.bedZ = p.Bed.z;
         }
 
         /// <summary>Saving while friends are connected: their current state goes into the save too.</summary>
@@ -156,6 +158,8 @@ namespace Autonomia
             d.items = (ItemStack[])p.Inventory.Slots.Clone();
             d.equip = (ItemStack[])p.Equip.Clone();
             d.edits = gm.World.ExportEdits();
+            d.home = Home.Export();
+            d.hasBed = p.HasBed; d.bedX = p.Bed.x; d.bedY = p.Bed.y; d.bedZ = p.Bed.z;
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
             d.liquidQueue = null;
@@ -340,7 +344,7 @@ namespace Autonomia
 
         void OnBlockSet(int x, int y, int z, BlockType t)
         {
-            if (players.Count > 0) changed.Add((x, y, z, t));
+            if (players.Count > 0) changed.Add((x, y, z, t, HomeBlocks.IsHome(t) ? Home.Get(x, y, z) : (ushort)0));
         }
 
         // ---- every frame ------------------------------------------------------------------------------
@@ -764,7 +768,7 @@ namespace Autonomia
                 Send(p.ClientId, Msg.Blocks, w =>
                 {
                     w.Write(list.Length);
-                    foreach (var c in list) { w.Write(c.x); w.Write((short)c.y); w.Write(c.z); w.Write((byte)c.t); }
+                    foreach (var c in list) { w.Write(c.x); w.Write((short)c.y); w.Write(c.z); w.Write((byte)c.t); if (HomeBlocks.IsHome(c.t)) w.Write(c.home); }
                 });
             }
             // New machines: their facing, tap side and starting contents.
@@ -809,6 +813,13 @@ namespace Autonomia
             w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0) | p.Ride << 4));
             foreach (var worn in Armor.Ids(p.Equip)) w.Write(worn);   // what they wear: every game shows it on the character screen
         }
+
+        /// <summary>Tells a friend's game that they lie in this bed, or are up again, and how many of us sleep.</summary>
+        public void SendSleep(PlayerState p, bool on, int asleep, int all) =>
+            Send(p.ClientId, Msg.Sleep, w => { w.Write(on); w.Write(p.Bed); w.Write(asleep); w.Write(all); });
+
+        /// <summary>The time of day jumped (everybody slept): tell the friends at once.</summary>
+        public void ClockChanged() => SendClock();
 
         void SendClock()
         {

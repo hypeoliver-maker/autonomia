@@ -74,7 +74,7 @@ namespace Autonomia
         {
             cell = Vector3Int.FloorToInt(origin);
             before = cell;
-            if (BlockInfo.IsTargetable(world.GetBlock(cell.x, cell.y, cell.z))) return true;
+            if (Hits(world, cell, origin, dir, maxDist, ref before)) return true;
 
             var step = new Vector3Int(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1, dir.z > 0 ? 1 : -1);
             var delta = new Vector3(
@@ -93,9 +93,19 @@ namespace Autonomia
                 before = cell;
                 cell[axis] += step[axis];
                 max[axis] += delta[axis];
-                if (BlockInfo.IsTargetable(world.GetBlock(cell.x, cell.y, cell.z))) return true;
+                if (Hits(world, cell, origin, dir, maxDist, ref before)) return true;
             }
             return false;
+        }
+
+        /// <summary>Building pieces are hit only where they really are, and then 'before' is the cell in front of the side you see (Home/Home.cs).</summary>
+        static bool Hits(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float maxDist, ref Vector3Int before)
+        {
+            var t = world.GetBlock(cell.x, cell.y, cell.z);
+            if (t != BlockType.HomeShape && t != BlockType.HomeDecor) return BlockInfo.IsTargetable(t);
+            if (!Home.RayHits(cell, origin, dir, maxDist, out _, out var face)) return false;
+            before = cell + face;
+            return true;
         }
 
         void ToolBroke(ushort held)
@@ -135,8 +145,9 @@ namespace Autonomia
                             if (cell.y <= 0 || type == BlockType.Air || !BlockInfo.IsTargetable(type)) break;
                             if (type == BlockType.Reeds) { CutReeds(world, cell); break; }
                             ushort held = gm.Inventory.SelectedId;
-                            if (!Dev && !Mining.BreakTime(type, held, out _, out _)) break;   // this tool cannot break it
-                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < Mining.PowerCost(type, held)) break;
+                            var like = Home.Like(type, cell);
+                            if (!Dev && !Mining.BreakTime(like, held, out _, out _)) break;   // this tool cannot break it
+                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < Mining.PowerCost(like, held)) break;
                             breakNormal = before - cell;
                             var tool = ItemInfo.Tool(held);
                             var logs = (tool == ToolKind.Axe || tool == ToolKind.Drill) && BlockInfo.IsLog(type) ? FindTree(world, cell) : null;
@@ -165,6 +176,9 @@ namespace Autonomia
                             break;
                         case ActKind.RocketLanded:
                             p.FlightTo = null;
+                            break;
+                        case ActKind.WakeUp:
+                            p.Sleeping = false;
                             break;
                         case ActKind.UseAir:
                             UseItemInAir();
@@ -212,7 +226,7 @@ namespace Autonomia
             hitCooldown -= Time.deltaTime;
             messageCooldown -= Time.deltaTime;
 
-            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding;
+            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding && !Sleep.Lying;
             var world = VoxelWorld.Instance;
             if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); HideModeHighlights(); ResetBreak(); return; }
 
@@ -243,7 +257,9 @@ namespace Autonomia
                 return;
             }
             highlight.SetActive(true);
-            highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
+            var outline = HomeBlocks.IsHome(world.GetBlock(cell.x, cell.y, cell.z)) ? Home.Outline(cell) : new Bounds(cell + Vector3.one * 0.5f, Vector3.one);
+            highlight.transform.position = outline.min;
+            highlight.transform.localScale = outline.size;
             breakNormal = before - cell;
             UpdateModeHighlights(world, cell);
             if (gm.Inventory.SelectedBlock == BlockType.Quarry)
@@ -268,12 +284,13 @@ namespace Autonomia
             if (Input.GetMouseButtonDown(1) && !player.Crouching && Rockets.IsRocket(world.GetBlock(cell.x, cell.y, cell.z))) { pebbleClick = true; RocketRide.Instance.Board(world, cell); return; }
 
             // Crouched (Left Ctrl) with a block in hand: no using, no screen, just place it (e.g. against a kiln).
-            bool crouchPlace = player.Crouching && gm.Inventory.SelectedBlock != BlockType.Air;
+            bool crouchPlace = player.Crouching && HoldsPlaceable;
+            if (Input.GetMouseButtonDown(1) && !crouchPlace && Home.DefAt(cell) is HomeDef chair && (chair.Shape == HomeShape.Chair || chair.Shape == HomeShape.Armchair)) { pebbleClick = true; player.SitOn(cell); return; }
             if (Net.IsClient)
             {
                 // A joined friend asks the host, which opens, uses or places exactly as below (RunRemote).
                 if (Input.GetMouseButtonDown(1)) { cooldown = PlaceRepeat; SwingTimer = 0.25f; NetClient.SendAct(ActKind.UseOrPlace, cell, before, crouchPlace); }
-                else if (Input.GetMouseButton(1) && cooldown <= 0f && gm.Inventory.SelectedBlock != BlockType.Air)
+                else if (Input.GetMouseButton(1) && !pebbleClick && cooldown <= 0f && HoldsPlaceable)
                 {
                     cooldown = PlaceRepeat;
                     NetClient.SendAct(ActKind.Place, cell, before, crouchPlace);
@@ -312,9 +329,10 @@ namespace Autonomia
                 return;
             }
             ushort held = gm.Inventory.SelectedId;
+            var like = Home.Like(type, cell);   // a building piece breaks like the wood or stone it is made of
 
             bool drill = DrillModes.IsDrill(held);
-            float need = Mining.PowerCost(type, held);
+            float need = Mining.PowerCost(like, held);
             if (!Dev && gm.Inventory.SelectedStack.ChargeWh < need)
             {
                 if (held == (ushort)ItemId.Chainsaw && need > 0f) Message("The chainsaw's battery is empty");
@@ -329,7 +347,7 @@ namespace Autonomia
                 breakingInDev = Dev;
                 breakingMode = DrillModes.Current;
                 if (Dev) breakNeeded = 0.05f;
-                else if (!Mining.BreakTime(type, held, out breakNeeded, out string why))
+                else if (!Mining.BreakTime(like, held, out breakNeeded, out string why))
                 {
                     if (!string.IsNullOrEmpty(why)) Message(why);
                     breakNeeded = float.PositiveInfinity;
@@ -379,6 +397,7 @@ namespace Autonomia
         void BreakBlock(VoxelWorld world, Vector3Int cell, BlockType type, ushort held)
         {
             var drops = new List<ItemStack>();
+            var like = Home.Like(type, cell);
             // Only release machine cargo once removal succeeds, even in developer mode.
             var controller = (type == BlockType.Quarry || type == BlockType.Anvil) ? Machines.Instance.Get(cell) : null;
             // Crates spill from OnBlockChanged only after the world has actually removed them.
@@ -404,8 +423,8 @@ namespace Autonomia
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
             if (BlockInfo.IsRichOre(type) && !Dev) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(type, held);
-            else if (!Dev && gm.Inventory.WearSelected(Mining.Wear(type, held))) ToolBroke(held);
+            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(like, held);
+            else if (!Dev && gm.Inventory.WearSelected(Mining.Wear(like, held))) ToolBroke(held);
             if (DrillModes.IsDrill(held) && DrillModes.Current != DrillMode.Single) BreakExtra(world, cell, held);
             SwingTimer = 0.25f;
         }
@@ -432,7 +451,7 @@ namespace Autonomia
                     var c = modeCells[i];
                     if (c.y <= 0 || c.y >= Chunk.H) continue;
                     var t = world.GetBlock(c.x, c.y, c.z);
-                    if (!DrillCanTake(t, held)) continue;
+                    if (!DrillCanTake(Home.Like(t, c), held)) continue;
                     if (!Dev && perBlock > 0f && gm.Inventory.Slots[sel].ChargeWh < perBlock) break;   // out of power
                     if (!world.SetBlock(c.x, c.y, c.z, BlockType.Air)) continue;
                     Mining.Drops(t, c.x, c.y, c.z, drops);
@@ -861,6 +880,7 @@ namespace Autonomia
                 if (!Dev && gm.Inventory.WearSelected(1)) ToolBroke(held);
                 return true;
             }
+            if (HomeBlocks.IsHome(type) && UseHome(world, cell, before, held)) return true;   // doors, lamps, beds, the singing fish (Home/HomeActions.cs)
             if (UseFarm(world, cell, type, held)) return true;   // hoe, seeds, picking crops (Farming/FarmActions.cs)
             if (BlockInfo.IsBerryBush(type))
             {
@@ -1053,7 +1073,9 @@ namespace Autonomia
 
         void Place(VoxelWorld world, Vector3Int hit, Vector3Int at, bool firstClick)
         {
+            if (PlaceHome(world, hit, at, firstClick)) return;   // building pieces and furniture (Home/HomeActions.cs)
             var type = gm.Inventory.SelectedBlock;
+            if (HomeBlocks.IsHome(type)) return;
             if (type == BlockType.Air || type == BlockType.AutoTreeTap || type == BlockType.LiquidRubber || Crops.IsCrop(type)) return;   // the tap only goes on a rubber log (Use), crops only grow from seeds
             if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;   // a pebble gets replaced
             else if (at == hit) return;                                              // eye inside a block: nowhere sensible

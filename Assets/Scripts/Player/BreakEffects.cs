@@ -147,7 +147,8 @@ namespace Autonomia
         void AlignCracks(Vector3Int cell, BlockType type)
         {
             Vector3 scale = Vector3.one, offset = Vector3.zero;
-            if (BlockInfo.IsCable(type))
+            if (HomeBlocks.IsHome(type)) { var o = Home.Outline(cell); scale = o.size; offset = o.min - cell; }
+            else if (BlockInfo.IsCable(type))
             {
                 scale *= type == BlockType.TransportPipe ? .4f : type == BlockType.CopperWire ? .25f : .375f;
                 offset = (Vector3.one-scale)*.5f;
@@ -251,7 +252,7 @@ namespace Autonomia
             if (playing && progress > 0f && world != null)
             {
                 var type = world.GetBlock(cell.x, cell.y, cell.z);
-                if (!crack.activeSelf || cell != lastCell || type != lastType) AlignCracks(cell,type);
+                if (!crack.activeSelf || cell != lastCell || Home.Like(type, cell) != lastType) AlignCracks(cell,type);
                 crack.SetActive(type != BlockType.Air);
                 crackMat.SetFloat(ProgressId, progress);
                 chipTimer -= dt;
@@ -261,9 +262,9 @@ namespace Autonomia
                     Vector3 centre = cell + Vector3.one * 0.5f;
                     Vector3 toEye = (cam.transform.position - centre).normalized;
                     Vector3 face = centre + toEye * 0.55f;
-                    SpawnChip(face + Random.insideUnitSphere * 0.2f, toEye * 1.5f + Random.insideUnitSphere * 1.5f + Vector3.up * 1.5f, type);
+                    SpawnChip(face + Random.insideUnitSphere * 0.2f, toEye * 1.5f + Random.insideUnitSphere * 1.5f + Vector3.up * 1.5f, Home.Like(type, cell));
                 }
-                lastType = type;
+                lastType = Home.Like(type, cell);
             }
             else crack.SetActive(false);
             lastCell = cell;
@@ -284,7 +285,13 @@ namespace Autonomia
             if (held != heldShown)
             {
                 heldShown = held;
-                if (held == 0 || held == (ushort)ItemId.RecipeBook) heldFilter.sharedMesh = null;
+                bool piece = HomeBlocks.OfItem(held) != null;   // a building piece: a small model of itself
+                heldItem.localScale = Vector3.one * (piece ? 0.24f : 1f);
+                heldItem.localPosition = piece ? new Vector3(-0.02f, 0.12f, 0.16f) : new Vector3(0f, 0.02f, 0.13f);
+                heldItem.localRotation = piece ? Quaternion.Euler(-4f, 38f, 0f) : Quaternion.identity;
+                heldItem.GetComponent<MeshRenderer>().sharedMaterial = piece ? HomeArt.ItemMaterial : chipMat;
+                if (piece) heldFilter.sharedMesh = HomeArt.Model(held);
+                else if (held == 0 || held == (ushort)ItemId.RecipeBook) heldFilter.sharedMesh = null;
                 else
                 {
                     var b = new BoxMesh();

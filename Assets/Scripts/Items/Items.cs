@@ -146,6 +146,8 @@ namespace Autonomia
         BeetrootSeeds = 398, KaleSeeds = 399, OnionSeeds = 400, BeanSeeds = 401, WheatSeeds = 402,
         // The overnight pass (22 Dec 2026)
         Motor = 403, Chainsaw = 404,
+        // Hearth and Home (22 Dec 2026). Every building piece has the item id 500 + its number in Home/HomeBlocks.cs (500-1523).
+        IronSaw = 480, SapphireSaw = 481, RubySaw = 482,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -160,8 +162,12 @@ namespace Autonomia
         public static string Name(ushort id)
         {
             if (IsBlock(id)) return BlockName((BlockType)id);
+            if (HomeBlocks.OfItem(id) is HomeDef piece) return piece.Name;
             switch ((ItemId)id)
             {
+                case ItemId.IronSaw: return "Iron saw";
+                case ItemId.SapphireSaw: return "Sapphire saw";
+                case ItemId.RubySaw: return "Ruby saw";
                 case ItemId.RecipeBook: return "Recipe book";
                 case ItemId.FlintAxe: return "Flint axe";
                 case ItemId.IronAxe: return "Iron axe";
@@ -450,6 +456,8 @@ namespace Autonomia
                 case BlockType.Snow: return new Color(0.94f, 0.96f, 1f);
                 case BlockType.Log: return new Color(0.38f, 0.25f, 0.14f);
                 case BlockType.RubberLog: return new Color(0.55f, 0.50f, 0.36f);
+                case BlockType.PineLog: return new Color(0.42f, 0.29f, 0.20f);
+                case BlockType.HomeCube: case BlockType.HomeShape: case BlockType.HomeDecor: return new Color(0.66f, 0.50f, 0.30f);
                 case BlockType.Planks: return new Color(0.66f, 0.50f, 0.30f);
                 case BlockType.CraftingTable: return new Color(0.72f, 0.56f, 0.34f);
                 case BlockType.IronCrate: return Colour((ushort)ItemId.IronPlate);
@@ -652,7 +660,7 @@ namespace Autonomia
 
         /// <summary>Tools that sit in the crafting grid and wear a little each craft instead of being used up.</summary>
         public static bool IsCraftingTool(ushort id) =>
-            id == (ushort)ItemId.FlintKnife || id == (ushort)ItemId.FlintSaw;
+            id == (ushort)ItemId.FlintKnife || id == (ushort)ItemId.Chisel || HomeBlocks.IsSaw(id);
 
         public static ToolKind Tool(ushort id)
         {
@@ -713,6 +721,9 @@ namespace Autonomia
                 case ItemId.TreeTap: return 40;
                 case ItemId.FlintKnife: return 60;   // crafts (sticks, knife heads) and hits
                 case ItemId.FlintSaw: return 80;     // crafts (planks and wooden things)
+                case ItemId.IronSaw: return 300;
+                case ItemId.RubySaw: return 600;
+                case ItemId.SapphireSaw: return 1200;
                 case ItemId.Hoe: return FarmSettings.HoeDurability;   // blocks of ground it tills
                 default: return 0;
             }
@@ -746,11 +757,12 @@ namespace Autonomia
                 case (ushort)ItemId.Charcoal: return 8f;
                 case (ushort)ItemId.Stick: return 0.5f;
                 case (ushort)BlockType.Log:
+                case (ushort)BlockType.PineLog:
                 case (ushort)BlockType.RubberLog: return 3f;
                 case (ushort)BlockType.Planks: return 1.5f;
                 case (ushort)BlockType.CraftingTable:
                 case (ushort)BlockType.Crate: return 1.5f;
-                default: return 0f;
+                default: return HomeBlocks.IsPlanks(id) ? 1.5f : 0f;
             }
         }
 
@@ -763,6 +775,9 @@ namespace Autonomia
             if (id == (ushort)ItemId.VoltiteDrill) s += "\nMines hard stone";
             if (id == (ushort)ItemId.ExplosiveCharge) s = "Right click against Voltite to blast it free";
             if (id == (ushort)BlockType.Voltite) s = "Too hard for any tool: free it with an explosive charge";
+            if (HomeBlocks.OfItem(id) is HomeDef piece) s = piece.Tip;
+            if (HomeBlocks.IsSaw(id)) s = HomeBlocks.PlanksPerLog(id) + " planks from a log\nCuts everything made of wood";
+            if (id == (ushort)ItemId.Chisel) s = "Cuts everything made of stone\nRight click a stone block to change it where it stands";
             if (id == (ushort)ItemId.Hoe) s = "Right click grass or dirt to till it";
             if (Crops.IsSeed(id)) s = "Right click tilled soil to plant it\nGrows wild in the " + Crops.WildPlace(Crops.KindOf(id));
             int farm = id - (ushort)BlockType.AutoFarm;
@@ -781,11 +796,12 @@ namespace Autonomia
                 case (ushort)ItemId.Charcoal: return 80f;
                 case (ushort)ItemId.Stick: return 5f;
                 case (ushort)BlockType.Log:
+                case (ushort)BlockType.PineLog:
                 case (ushort)BlockType.RubberLog: return 30f;
                 case (ushort)BlockType.Planks: return 15f;
                 case (ushort)BlockType.CraftingTable:
                 case (ushort)BlockType.Crate: return 15f;
-                default: return 0f;
+                default: return HomeBlocks.IsPlanks(id) ? 15f : 0f;
             }
         }
     }

@@ -35,9 +35,10 @@ namespace Autonomia
             var seen = new HashSet<ushort>();
             foreach (BlockType b in Enum.GetValues(typeof(BlockType)))
             {
-                if (b == BlockType.Air || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
+                if (b == BlockType.Air || HomeBlocks.IsHome(b) || BlockInfo.IsWoodPiece(b) || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b)) continue;   // crops: the item and its seeds are listed
                 if (seen.Add((ushort)b)) all.Add((ushort)b);
             }
+            foreach (var piece in HomeBlocks.All) if (seen.Add(piece.Item)) all.Add(piece.Item);   // building pieces and furniture
             foreach (ItemId i in Enum.GetValues(typeof(ItemId)))
             {
                 if (i == ItemId.RecipeBook || i == ItemId.None || i == ItemId.OilCanister) continue;   // the canister is retired (Items.cs)
@@ -86,9 +87,9 @@ namespace Autonomia
             switch (t)
             {
                 case 0: return true;
-                case 1: return ItemInfo.IsBlock(id) && !IsMachine(id);
+                case 1: return HomeBlocks.OfItem(id) != null || ItemInfo.IsBlock(id) && !IsMachine(id);
                 case 2: return ItemInfo.IsBlock(id) && IsMachine(id);
-                case 3: return !ItemInfo.IsBlock(id) && !ItemInfo.IsTool(id) && !ItemInfo.IsPoweredTool(id) && ItemInfo.Food(id) <= 0;
+                case 3: return !ItemInfo.IsBlock(id) && HomeBlocks.OfItem(id) == null && !ItemInfo.IsTool(id) && !ItemInfo.IsPoweredTool(id) && ItemInfo.Food(id) <= 0;
                 case 4: return !ItemInfo.IsBlock(id) && (ItemInfo.IsTool(id) || ItemInfo.IsPoweredTool(id));
                 default: return !ItemInfo.IsBlock(id) && ItemInfo.Food(id) > 0;
             }
@@ -288,8 +289,8 @@ namespace Autonomia
 
         static int Available(Inventory bag,ItemStack[] grid,ushort id)
         {
-            int n=bag.CountOf(id);
-            if (grid!=null) foreach(var st in grid) if(st.id==id) n+=st.count;
+            int n=Recipes.CountFor(bag,id);
+            if (grid!=null) foreach(var st in grid) if(!st.IsEmpty && Recipes.Suits(id,st.id)) n+=st.count;
             return n;
         }
 

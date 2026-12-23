@@ -41,6 +41,10 @@ namespace Autonomia
         public int Health = PlayerHealth.Max, Hunger = PlayerHunger.Max;
         public DrillMode Drill;
         public bool Dead;
+        /// <summary>The bed this player wakes up in after dying, and whether they lie in it now (Home/Sleep.cs).</summary>
+        public bool HasBed, Sleeping;
+        public Vector3Int Bed;
+        public float SleepSince;
 
         // Host side bookkeeping for remote players.
         public int AckSeq;                // the last UI op the host applied for this player
@@ -109,5 +113,7 @@ namespace Autonomia
         public bool dev;
         public ItemStack[] items;
         public ItemStack[] equip;   // worn gear (older saves: null)
+        public bool hasBed;
+        public int bedX, bedY, bedZ;
     }
 }
