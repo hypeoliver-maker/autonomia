@@ -17,12 +17,13 @@ namespace Autonomia
 
         static void Play(AudioClip clip, Vector3 at, float loud, float pitch, float far)
         {
-            if (GameSettings.SfxVolume <= 0f) return;
+            float volume = GameSettings.Volume(SoundGroup.Creatures);   // the Creatures slider on the settings screen
+            if (volume <= 0f) return;
             var go = new GameObject("Golem noise");
             go.transform.position = at;
             var s = go.AddComponent<AudioSource>();
             s.clip = clip;
-            s.volume = GameSettings.SfxVolume * loud;
+            s.volume = volume * loud;
             s.pitch = pitch;
             s.spatialBlend = 1f;
             s.rolloffMode = AudioRolloffMode.Linear;

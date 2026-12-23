@@ -28,7 +28,9 @@ namespace Autonomia
         static readonly int EventCount = System.Enum.GetValues(typeof(SfxId)).Length;
         readonly AudioClip[][] idClips = new AudioClip[EventCount][];
         readonly float[] levels = new float[PoolSize];
-        float lastVolume = -1;
+        readonly SoundGroup[] kinds = new SoundGroup[PoolSize];
+        static readonly int Groups = System.Enum.GetValues(typeof(SoundGroup)).Length;
+        readonly float[] lastVolumes = new float[Groups];
         Goblin speaker;
         AudioSource taunt;
         float nextTaunt;
@@ -154,9 +156,22 @@ namespace Autonomia
 
         // ---------------------------------------------------------------- playing
 
-        void Play(AudioClip clip, Vector3 pos, float volume, float pitch, bool spatial)
+        /// <summary>Which volume slider an event listens to.</summary>
+        static SoundGroup GroupOf(SfxId id)
         {
-            if (clip == null || pool == null || GameSettings.SfxVolume <= 0f) return;
+            switch (id)
+            {
+                case SfxId.GoblinHurt: case SfxId.GoblinDie: case SfxId.GoblinGrowl: case SfxId.WarriorLaugh: case SfxId.CrossbowSnicker:
+                case SfxId.ChickenCluck: case SfxId.ChickenHurt: return SoundGroup.Creatures;
+                case SfxId.Forge: case SfxId.MachineComplete: return SoundGroup.Machines;
+                case SfxId.Click: case SfxId.Pickup: case SfxId.Craft: return SoundGroup.Interface;
+                default: return SoundGroup.Player;
+            }
+        }
+
+        void Play(AudioClip clip, Vector3 pos, float volume, float pitch, bool spatial, SoundGroup group)
+        {
+            if (clip == null || pool == null || GameSettings.Volume(group) <= 0f) return;
             int attempts = pool.Length;
             while (pool[next].isPlaying)
             {
@@ -165,20 +180,21 @@ namespace Autonomia
             }
             var s = pool[next];
             levels[next] = Mathf.Clamp01(volume);
+            kinds[next] = group;
             next = (next + 1) % pool.Length;
             s.transform.position = pos;
             s.spatialBlend = spatial ? 1f : 0f;
             s.pitch = pitch;
-            s.volume = Mathf.Clamp01(volume) * GameSettings.SfxVolume;
+            s.volume = Mathf.Clamp01(volume) * GameSettings.Volume(group);
             s.clip = clip;
             s.Play();
         }
 
         /// <summary>A one-off clip at a place (Ambience: drips, falling stones).</summary>
-        public void PlayClipAt(AudioClip clip, Vector3 pos, float volume, float pitch) => Play(clip, pos, volume, pitch, true);
+        public void PlayClipAt(AudioClip clip, Vector3 pos, float volume, float pitch, SoundGroup group = SoundGroup.Weather) => Play(clip, pos, volume, pitch, true, group);
 
         /// <summary>A one-off clip only you hear, not at a place (Skills/LevelUps.cs).</summary>
-        public void PlayClip(AudioClip clip, float volume) => Play(clip, transform.position, volume, 1f, false);
+        public void PlayClip(AudioClip clip, float volume, SoundGroup group = SoundGroup.Interface) => Play(clip, transform.position, volume, 1f, false, group);
 
         Vector3 Ear => Camera.main != null ? Camera.main.transform.position : transform.position;
 
@@ -193,32 +209,32 @@ namespace Autonomia
                 return;
             }
             nextContact[(int)k] = now + (k == SfxKind.Break ? .105f : .085f);
-            Play(Pick(m, k), pos, volume * Random.Range(.87f,1f), pitch * Random.Range(.956f,1.034f), true);
+            Play(Pick(m, k), pos, volume * Random.Range(.87f,1f), pitch * Random.Range(.956f,1.034f), true, SoundGroup.Player);
         }
 
         // Steps and landings share a single source and the same stride cooldown.
         void FootContact(AudioClip clip, Vector3 pos, float volume, float pitch = 1f)
         {
             float now = Time.unscaledTime;
-            if (clip == null || now < nextContact[(int)SfxKind.Step] || GameSettings.SfxVolume <= 0f) return;
+            if (clip == null || now < nextContact[(int)SfxKind.Step] || GameSettings.Volume(SoundGroup.Player) <= 0f) return;
             nextContact[(int)SfxKind.Step] = now + .21f;
             soleLevel = volume * Random.Range(.87f, 1f);
             soles.transform.position = pos;
             soles.clip = clip;
             soles.pitch = pitch * Random.Range(.956f, 1.034f);
-            soles.volume = soleLevel * GameSettings.SfxVolume;
+            soles.volume = soleLevel * GameSettings.Volume(SoundGroup.Player);
             soles.Play();
         }
 
         // Food is consumed on click. The three chews are a single interruptible clip.
         public void Eat()
         {
-            if (gm == null || !gm.InGame || GameSettings.SfxVolume <= 0f) return;
+            if (gm == null || !gm.InGame || GameSettings.Volume(SoundGroup.Player) <= 0f) return;
             foodSlot = gm.Inventory.Selected;
             chewing.Stop();
             chewing.clip = Pick(SfxId.Eat);
             chewing.pitch = Random.Range(.96f, 1.04f);
-            chewing.volume = EatLevel * GameSettings.SfxVolume;
+            chewing.volume = EatLevel * GameSettings.Volume(SoundGroup.Player);
             chewing.Play();
         }
 
@@ -229,11 +245,11 @@ namespace Autonomia
                 if (Time.unscaledTime < nextPickup) return;
                 nextPickup = Time.unscaledTime + .12f;
             }
-            Play(Pick(id), Ear, volume * Random.Range(.93f,1f), pitch * Random.Range(.97f,1.03f), false);
+            Play(Pick(id), Ear, volume * Random.Range(.93f,1f), pitch * Random.Range(.97f,1.03f), false, GroupOf(id));
         }
 
         public void PlayIdAt(SfxId id, Vector3 pos, float volume, float pitch = 1f) =>
-            Play(Pick(id), pos, volume, pitch * Random.Range(0.96f, 1.04f), true);
+            Play(Pick(id), pos, volume, pitch * Random.Range(0.96f, 1.04f), true, GroupOf(id));
 
         /// <summary>Called every frame while a block is being broken: leave the final impact to the break event.</summary>
         public void Mining(BlockType type, Vector3Int cell, float progress)
@@ -251,13 +267,14 @@ namespace Autonomia
         void Update()
         {
             Prewarm();
-            float volume = GameSettings.SfxVolume;
-            if (lastVolume != volume)
+            float volume = GameSettings.Volume(SoundGroup.Player);
+            bool moved = false;
+            for (int g = 0; g < Groups; g++) { float v = GameSettings.Volume((SoundGroup)g); moved |= v != lastVolumes[g]; lastVolumes[g] = v; }
+            if (moved)
             {
-                for (int i=0;i<pool.Length;i++) pool[i].volume = levels[i]*volume;
+                for (int i=0;i<pool.Length;i++) pool[i].volume = levels[i]*lastVolumes[(int)kinds[i]];
                 soles.volume = soleLevel * volume;
                 chewing.volume = EatLevel * volume;
-                lastVolume = volume;
                 nextLoopCheck = 0;
             }
             if (chewing.isPlaying && (gm == null || !gm.InGame || gm.Paused || gm.Dead ||
@@ -278,7 +295,7 @@ namespace Autonomia
                 else
                 {
                     taunt.transform.position = speaker.transform.position + Vector3.up*1.36f;
-                    taunt.volume = .68f*volume;
+                    taunt.volume = .68f*GameSettings.Volume(SoundGroup.Creatures);
                 }
             }
             Footsteps();
@@ -292,14 +309,14 @@ namespace Autonomia
         // also waits before rolling again if it briefly loses sight of you.
         public void Spotted(Goblin goblin)
         {
-            if (goblin == null || Time.time < nextTaunt || taunt.isPlaying || GameSettings.SfxVolume <= 0f) return;
+            if (goblin == null || Time.time < nextTaunt || taunt.isPlaying || GameSettings.Volume(SoundGroup.Creatures) <= 0f) return;
             if (voiceChance.NextDouble() > .56) return;
             var id = goblin.Kind == GoblinKind.Crossbowman ? SfxId.CrossbowSnicker :
                 goblin.Kind == GoblinKind.Warrior ? SfxId.WarriorLaugh : SfxId.GoblinGrowl;
             speaker = goblin;
             nextTaunt = Time.time + 8f;
             taunt.transform.position = goblin.transform.position + Vector3.up*1.36f;
-            taunt.volume = .68f*GameSettings.SfxVolume;
+            taunt.volume = .68f*GameSettings.Volume(SoundGroup.Creatures);
             taunt.clip = Pick(id);
             taunt.pitch = Random.Range(.94f,1.04f);
             taunt.Play();
@@ -413,7 +430,7 @@ namespace Autonomia
                     footAlt = !footAlt;
                     PlayMat(Sfx.MaterialOf(below), SfxKind.Step, p, .38f, footAlt ? 1f : .966f);
                     // Wading through a tuft or a crop: leaves brush past as well.
-                    if (BlockInfo.IsPlant(world.GetBlock(bx, underY + 1, bz))) Play(Pick(SfxMat.Leaves, SfxKind.Step), p, .16f, Random.Range(1.05f, 1.2f), true);
+                    if (BlockInfo.IsPlant(world.GetBlock(bx, underY + 1, bz))) Play(Pick(SfxMat.Leaves, SfxKind.Step), p, .16f, Random.Range(1.05f, 1.2f), true, SoundGroup.Player);
                 }
             }
         }
@@ -492,7 +509,7 @@ namespace Autonomia
                 var src = loopSources[slot];
                 var clip = loopClips[kind] ?? (loopClips[kind] = SoundLib.MakeLoop((SoundLib.LoopKind)kind));
                 src.volume = (kind == (int)SoundLib.LoopKind.Furnace ? .31f : .23f)
-                    * GameSettings.SfxVolume / Mathf.Sqrt(Mathf.Min(near.Count,LoopSlots));
+                    * GameSettings.Volume(SoundGroup.Machines) / Mathf.Sqrt(Mathf.Min(near.Count,LoopSlots));
                 src.transform.position = new Vector3(e.Pos.x + 0.5f, e.Pos.y + 0.5f, e.Pos.z + 0.5f);
                 if (src.clip != clip || loopKeys[slot] != e.Pos || !src.isPlaying)
                 {
@@ -624,12 +641,17 @@ namespace Autonomia
                 case SfxId.Eat: M?.Eat(); break;
                 case SfxId.Drink: M?.PlayId(id, 0.6f); break;
                 case SfxId.ToolBreak: M?.PlayId(id, 0.9f); break;
+                case SfxId.MachineComplete: Lucky(); break;
             }
         }
         public static void Dash() => M?.PlayId(SfxId.Whoosh, 0.7f);
         /// <summary>A heavy weapon coming down.</summary>
         public static void Swish(Vector3 at) => M?.PlayIdAt(SfxId.Whoosh, at, 0.8f);
         public static void Craft() => M?.PlayId(SfxId.Craft, 0.6f);
+        /// <summary>A craft came out double (Engineer).</summary>
+        public static void Lucky() => M?.PlayId(SfxId.MachineComplete, 0.45f, 1.25f);
+        /// <summary>A hit bounced off you (Brawler): a short high clang.</summary>
+        public static void Blocked() => M?.PlayId(SfxId.Forge, 0.6f, 1.55f);
         public static void MachineComplete(Vector3Int pos)
         {
             Vector3 at = pos + Vector3.one * 0.5f;
@@ -639,7 +661,7 @@ namespace Autonomia
         public static void MachineCompleteAt(Vector3 at) => M?.PlayIdAt(SfxId.MachineComplete, at, 0.65f);
         public static void GoblinHurt(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinHurt, pos, .55f);
         /// <summary>An alien's laser (Audio/NatureSounds.cs).</summary>
-        public static void Laser(Vector3 pos) => M?.PlayClipAt(NatureSounds.Laser(), pos, 0.55f, Random.Range(0.92f, 1.08f));
+        public static void Laser(Vector3 pos) => M?.PlayClipAt(NatureSounds.Laser(), pos, 0.55f, Random.Range(0.92f, 1.08f), SoundGroup.Player);
         public static void GoblinDie(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinDie, pos, .72f);
         public static void GoblinGrowl(Vector3 pos) => M?.PlayIdAt(SfxId.GoblinGrowl, pos, 0.8f);
         /// <summary>Goblins talking by the fire: quiet, so you hear a camp before you see it.</summary>

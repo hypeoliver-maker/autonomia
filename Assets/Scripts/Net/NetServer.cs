@@ -41,6 +41,7 @@ namespace Autonomia
             var m = nm.CustomMessagingManager;
             m.RegisterNamedMessageHandler(Msg.Pose, (s, r) => Receive(s, r, OnPose, false));
             m.RegisterNamedMessageHandler(Msg.Act, (s, r) => Receive(s, r, OnAct, true));
+            m.RegisterNamedMessageHandler(Msg.Who, (s, r) => Receive(s, r, OnWho, true));
             m.RegisterNamedMessageHandler(Msg.Ui, (s, r) => Receive(s, r, OnUi, true));
             nm.OnClientConnectedCallback += OnConnected;
             VoxelWorld.BlockSet += OnBlockSet;
@@ -57,7 +58,7 @@ namespace Autonomia
             {
                 nm.OnClientConnectedCallback -= OnConnected;
                 var m = nm.CustomMessagingManager;
-                if (m != null) { m.UnregisterNamedMessageHandler(Msg.Pose); m.UnregisterNamedMessageHandler(Msg.Act); m.UnregisterNamedMessageHandler(Msg.Ui); }
+                if (m != null) { m.UnregisterNamedMessageHandler(Msg.Pose); m.UnregisterNamedMessageHandler(Msg.Act); m.UnregisterNamedMessageHandler(Msg.Who); m.UnregisterNamedMessageHandler(Msg.Ui); }
             }
             foreach (var a in avatars.Values) if (a != null) UnityEngine.Object.Destroy(a.gameObject);
             avatars.Clear();
@@ -86,6 +87,9 @@ namespace Autonomia
             {
                 p.Position = new Vector3(saved.x, saved.y, saved.z);
                 p.Yaw = saved.yaw;
+                p.LookPacked = saved.look;
+                p.Class = Classes.From(saved.playerClass);
+                p.Choosing = saved.choosing;
                 p.Health = Mathf.Max(1, saved.health);
                 Meals.Load(p.Meals, saved.meals);
                 p.DevMode = saved.dev;
@@ -103,6 +107,7 @@ namespace Autonomia
             {
                 p.Position = gm.World.SpawnPoint();
                 p.Inventory.GiveStarterItems();
+                p.Choosing = true;   // their first visit: they pick a look and a class before anything can happen to them
             }
             players[client] = p;
             Welcome(gm, p);
@@ -152,6 +157,7 @@ namespace Autonomia
             s.pendingReturns = pending.ToArray();
             s.equip = (ItemStack[])p.Equip.Clone();
             s.skills = p.Skills.Export();
+            s.look = p.LookPacked; s.playerClass = (int)p.Class; s.choosing = p.Choosing;
         }
 
         static void RestorePending(PlayerState p)
@@ -182,6 +188,7 @@ namespace Autonomia
             d.items = (ItemStack[])p.Inventory.Slots.Clone();
             d.equip = (ItemStack[])p.Equip.Clone();
             d.skills = p.Skills.Export();
+            d.look = p.LookPacked; d.playerClass = (int)p.Class; d.choosing = p.Choosing;
             p.SentSkills = p.Skills.Version;
             d.edits = gm.World.ExportEdits();
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
@@ -232,6 +239,7 @@ namespace Autonomia
             p.Dead = (flags & 4) != 0;
             p.Ride = (byte)(flags >> 4 & 3);
             p.Sprinting = (flags & 64) != 0;
+            p.Swinging = (flags & 128) != 0;
             if (p.Dead) p.FlightTo = null;
             p.Health = r.ReadByte();
             for (int i = 0; i < Meals.Slots; i++)
@@ -248,6 +256,21 @@ namespace Autonomia
         {
             if (!Find(sender, out var p)) return;
             using (var r = Open(data)) ReadPose(r, p);
+        }
+
+        /// <summary>A friend chose their look and class (the class counts only on their first visit), or only another look later.</summary>
+        void OnWho(ulong sender, byte[] data)
+        {
+            if (!Find(sender, out var p)) return;
+            int look; PlayerClass cls;
+            using (var r = Open(data)) { look = r.ReadInt32(); cls = Classes.From(r.ReadByte()); }
+            if (Appearance.TryUnpack(look, out var clean)) p.LookPacked = clean.Pack();
+            if (!p.Choosing) return;
+            p.Choosing = false;
+            p.Class = cls;
+            p.Health = PlayerHealth.Max + Classes.Health(cls);
+            Classes.GiveHeadStart(cls, p.Skills);
+            Debug.Log($"[Net] {p.Name} is a {Classes.Info(cls).Name}");
         }
 
         void OnAct(ulong sender, byte[] data)
@@ -421,7 +444,17 @@ namespace Autonomia
             if ((lookTimer -= dt) <= 0f) { lookTimer = 0.25f; SendLooks(); }
 
             foreach (var kv in avatars)
-                if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) { kv.Value.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead); kv.Value.Ride = p.Ride; }
+                if (kv.Value != null && players.TryGetValue(kv.Key, out var p)) Follow(kv.Value, p);
+        }
+
+        static void Follow(RemoteAvatar a, PlayerState p)
+        {
+            if (a.gameObject.activeSelf == p.Choosing) a.gameObject.SetActive(!p.Choosing);   // nobody there yet
+            if (p.Choosing) return;
+            a.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
+            a.Ride = p.Ride;
+            for (int i = 0; i < a.Equip.Length; i++) a.Equip[i] = p.Equip[i].IsEmpty ? (ushort)0 : p.Equip[i].id;
+            a.Show(p.LookPacked, p.Class, p.Inventory.SelectedId, p.Swinging);
         }
 
         /// <summary>The host's clock, sent with everything that moves so a friend's game can draw it smoothly (Interp).</summary>
@@ -796,9 +829,14 @@ namespace Autonomia
         /// </summary>
         public bool HitPlayer(PlayerState p, int points, Vector3 from, float push, float slow = 0f)
         {
-            if (!p.Welcomed || p.Dead || p.DevMode || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
+            if (!p.Welcomed || p.Dead || p.DevMode || p.Choosing || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
+            if (Classes.Blocks(p.Class, p.Health, PlayerHealth.Max + Classes.Health(p.Class) + Meals.Health(p.Meals)))   // their class blocked it: 0 points tells them so
+            {
+                Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(0); w.Write(from); w.Write(0f); w.Write(0f); });
+                return false;
+            }
             points = Armor.Reduce(points, p.Equip, ref p.ArmorCarry);   // their worn armor; the friend's game gets the reduced hit
             p.Health = Mathf.Max(0, p.Health - points);
             Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); w.Write(slow); });
@@ -853,10 +891,12 @@ namespace Autonomia
                 Send(to.ClientId, Msg.Poses, w =>
                 {
                     w.Write(Now);             // the host's clock: keeps the friend's estimate of it fresh (NetClient.SeeHostTime)
-                    w.Write(players.Count);   // the host plus every other friend
+                    int seen = 1;   // the host plus every other friend who is really there
+                    foreach (var o in players.Values) if (o != to && o.Welcomed && !o.Choosing) seen++;
+                    w.Write(seen);
                     WritePose(w, NetworkManager.ServerClientId, NetSession.PlayerName, NetSession.PlayerId, host);
                     foreach (var o in players.Values)
-                        if (o != to && o.Welcomed) WritePose(w, o.ClientId, o.Name, o.Id, o);
+                        if (o != to && o.Welcomed && !o.Choosing) WritePose(w, o.ClientId, o.Name, o.Id, o);
                 }, NetworkDelivery.UnreliableSequenced);
             }
         }
@@ -865,8 +905,9 @@ namespace Autonomia
         {
             w.Write(key); w.Write(name ?? ""); w.Write(id ?? "");
             w.Write(p.Position); w.Write(p.Yaw); w.Write(p.Pitch);
-            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0) | p.Ride << 4));
-            foreach (var worn in Armor.Ids(p.Equip)) w.Write(worn);   // what they wear: every game shows it on the character screen
+            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0) | p.Ride << 4 | (p.Swinging ? 128 : 0)));
+            foreach (var worn in Armor.Ids(p.Equip)) w.Write(worn);   // what they wear: every game shows it on their figure
+            w.Write(p.LookPacked); w.Write((byte)p.Class); w.Write(p.Inventory.SelectedId);
         }
 
         void SendClock()

@@ -62,6 +62,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var world = VoxelWorld.Instance;
             if (gm == null || world == null || world.Generator == null) return;
+            if (!gm.InGame && MenuScenes.Running && world.Seed == lastSeed) return;   // the goblins there are actors behind the title menu
             if (!gm.InGame || world.Seed != lastSeed) { ClearAll(); lastSeed = world.Seed; if (!gm.InGame) return; }
             if ((gm.Paused && !Net.Online) || Net.IsClient) return;   // goblins live on the host; joined games show copies (Net/NetClient.cs)
             LoadState(gm.CurrentWorld?.Data);

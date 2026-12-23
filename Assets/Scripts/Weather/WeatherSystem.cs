@@ -36,8 +36,7 @@ namespace Autonomia
         float rain, storm, fog;       // current strengths 0..1
         float exposure = 1f;          // 1 outdoors, 0 under a roof or in a cave
         float nextChange, exposureTimer;
-        float baseFogStart, baseFogEnd;
-        bool haveBase;
+
 
         ParticleSystem rainFx;
         AudioSource rainAudio, thunderAudio;
@@ -134,13 +133,7 @@ namespace Autonomia
         {
             if (gm == null) return;
             if (cam == null) cam = Camera.main;
-            if (!haveBase)
-            {
-                if (!RenderSettings.fog) return;
-                baseFogStart = RenderSettings.fogStartDistance;
-                baseFogEnd = RenderSettings.fogEndDistance;
-                haveBase = true;
-            }
+            float baseFogStart = VideoSettings.FogStart, baseFogEnd = VideoSettings.FogEnd;   // view distance and fog setting
             if (sky == null) sky = FindFirstObjectByType<DayNightCycle>();
             if (domeRenderer == null)
             {
@@ -178,6 +171,8 @@ namespace Autonomia
             // Overcast dims the world a little; lightning lights it up for a blink.
             float dim = Mathf.Max(night, cloud * 0.35f * lightLevel);
             dim = Mathf.Lerp(dim, 0f, flash);
+            if (Classes.NightEyes && gm.InGame) dim *= 1f - ClassSettings.SightNight;   // the Miner sees at night
+            if (MenuScenes.Running) dim *= MenuScenes.Dim;
             Shader.SetGlobalFloat("_NightDim", dim);
         }
 
@@ -194,11 +189,11 @@ namespace Autonomia
         void SetRain(float amount)
         {
             var em = rainFx.emission;
-            em.rateOverTime = 700f * amount;
+            em.rateOverTime = 700f * amount * GameSettings.Particles;
             if (rainAudio != null)
             {
                 // The listener already applies the master setting.
-                float v = Mathf.Clamp01(amount) * .26f * GameSettings.SfxVolume;
+                float v = Mathf.Clamp01(amount) * .26f * GameSettings.Volume(SoundGroup.Weather);
                 rainAudio.volume = v;
                 if (v > .001f && !rainAudio.isPlaying) rainAudio.Play();
                 else if (v <= .001f && rainAudio.isPlaying) rainAudio.Stop();
@@ -256,7 +251,7 @@ namespace Autonomia
             }
             if (thunderAudio != null)
             {
-                thunderAudio.volume = Mathf.Lerp(.14f,.70f,exposure)*storm*GameSettings.SfxVolume;
+                thunderAudio.volume = Mathf.Lerp(.14f,.70f,exposure)*storm*GameSettings.Volume(SoundGroup.Weather);
                 shelterFilter.cutoffFrequency = Mathf.Lerp(570f,15500f,exposure*exposure);
             }
             if (Current != Kind.Storm) { thunderAt = -1f; return; }

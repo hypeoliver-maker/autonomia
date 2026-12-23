@@ -13,7 +13,8 @@ namespace Autonomia
     {
         const int P = 10;                                   // blocks per patch side
         const int Art = 32, Kinds = 6;                      // tuft pictures
-        static int Radius => GameSettings.FancyLook ? 56 : 30;
+        static int Radius => Mathf.RoundToInt(GameSettings.GrassDistance);      // Settings, Graphics
+        float thick = 1f;
 
         sealed class Patch { public GameObject Go; public Mesh Mesh; public bool Dirty; }
         readonly Dictionary<Vector2Int, Patch> patches = new Dictionary<Vector2Int, Patch>();
@@ -60,10 +61,11 @@ namespace Autonomia
         void Update()
         {
             var gm = GameManager.Instance;
-            if (gm == null || !gm.InGame || gm.World == null || gm.World.Generator == null || gm.Player == null) { if (patches.Count > 0) Clear(); return; }
-            if (world != gm.World || seed != gm.World.Seed) { Clear(); world = gm.World; seed = world.Seed; }
+            if (gm == null || !gm.InGame && !MenuScenes.Running || gm.World == null || gm.World.Generator == null || gm.Player == null) { if (patches.Count > 0) Clear(); return; }
+            if (world != gm.World || seed != gm.World.Seed || thick != GameSettings.GrassDensity) { Clear(); world = gm.World; seed = world.Seed; thick = GameSettings.GrassDensity; }
             var eye = gm.Player.transform.position;
             int r = Radius;
+            if (r < 10) { if (patches.Count > 0) Clear(); return; }
             Shader.SetGlobalVector("_GrassAt", new Vector4(eye.x, eye.y, eye.z, r));
 
             var here = new Vector2Int(Mathf.FloorToInt(eye.x / P), Mathf.FloorToInt(eye.z / P));
@@ -108,6 +110,7 @@ namespace Autonomia
                 // Meadows and short lawns: slow patches of longer and shorter, thicker and thinner grass.
                 float lush = Mathf.Clamp01(0.52f + 0.75f * Noise.Gradient(x * 0.043f, z * 0.043f, 912u));
                 int count = 1 + (int)(lush * 2.2f + ((h >> 28) & 7) / 7f);
+                if (thick < 0.99f) count = (int)(count * thick + ((h >> 20) & 0xFF) / 256f);
                 float warmth = Noise.Gradient(x * .115f, z * .115f, 179u);      // the same warm and cool patches as the ground (ChunkMesher)
                 bool shaded = Covered(x, y, z);
                 for (int i = 0; i < count; i++)

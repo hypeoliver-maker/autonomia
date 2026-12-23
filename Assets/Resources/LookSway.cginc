@@ -2,7 +2,7 @@
 // Tall grass and flower stems use the grass-top tile, but only they have corners between two block rows.
 float4 Sway(float4 v, float2 uv)
 {
-    if (_Sway < 0.5 || _MainTex_TexelSize.w < 64.0) return v;   // the small atlas of dropped blocks and pipes has a single row of 16 px
+    if (_Sway < 0.5 || _StandStill > 0.5 || _MainTex_TexelSize.w < 64.0) return v;   // the small atlas of dropped blocks and pipes has a single row of 16 px
     // Only single tiles, in row zero of the atlas. The rows above hold the sheets of whole blocks: the crown of a tree must
     // stand still like its branches, or the sky shows through between them.
     float2 cell = AtlasCell(uv);

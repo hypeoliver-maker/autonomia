@@ -7,8 +7,8 @@ namespace Autonomia
     {
         /// <summary>Without food.</summary>
         public const int Max = 20;
-        /// <summary>With what you have eaten.</summary>
-        public int Cap => Max + (Controller != null && Controller.Food != null ? Controller.Food.HealthBonus : 0);
+        /// <summary>With what your class adds or takes away, and what you have eaten.</summary>
+        public int Cap => Max + Classes.MyHealth + (Controller != null && Controller.Food != null ? Controller.Food.HealthBonus : 0);
 
         public int Current { get; private set; } = Max;
         public bool IsDead => Current <= 0;
@@ -29,7 +29,7 @@ namespace Autonomia
         public void Damage(int points, bool armored = false)
         {
             if (IsDead || points <= 0 || RocketRide.Flying && Controller != null) return;   // nothing gets at you in the air
-            if (Controller != null && Controller.DevMode) return;
+            if (Controller != null && Controller.DevMode || GameManager.Instance != null && GameManager.Instance.Choosing) return;
             if (armored) points = Armor.Reduce(points, Worn, ref armorCarry);
             Current = Mathf.Max(0, Current - points);
             if (Current <= 0) Sfx.Death(); else Sfx.Hurt();
@@ -39,6 +39,15 @@ namespace Autonomia
 
         /// <summary>When the player was last hurt by an enemy (the HUD flashes red).</summary>
         public float LastHurtTime { get; private set; } = -10f;
+        /// <summary>When a Brawler last blocked a hit completely (Combat HUD).</summary>
+        public float LastBlock { get; private set; } = -10f;
+
+        /// <summary>A hit bounced off: the class's own trait. On a joined game the host decides it.</summary>
+        public void Blocked()
+        {
+            LastHurtTime = LastBlock = Time.time;   // the same half second of rest as after a hit
+            Sfx.Blocked();
+        }
         /// <summary>When a blow last went through you because you were dashing.</summary>
         public float LastDodge { get; private set; } = -10f;
 
@@ -53,6 +62,7 @@ namespace Autonomia
             // In a dash nothing hits you. A joined game decides that itself, when it sees the blow land.
             if (Controller != null && Controller.Dodging) { LastDodge = Time.time; return false; }
             if (!force && Time.time - LastHurtTime < 0.5f) return false;   // force: a joined game applying the host's hit (the host kept the half second)
+            if (!force && Classes.Blocks(GameManager.Instance?.Local?.Class ?? PlayerClass.Survivor, Current, Cap)) { Blocked(); return false; }
             LastHurtTime = Time.time;
             // A joined game applies the host's hit as it is (force): the host already took the armor off.
             Damage(force ? points : Armor.Reduce(points, Worn, ref armorCarry));

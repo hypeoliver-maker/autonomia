@@ -12,7 +12,7 @@ namespace Autonomia
         float rested;
 
         public float Current { get; private set; } = 50f;
-        public float Cap => CombatSettings.BaseStamina + (controller != null && controller.Food != null ? controller.Food.StaminaBonus : 0f);
+        public float Cap => (CombatSettings.BaseStamina + (controller != null && controller.Food != null ? controller.Food.StaminaBonus : 0f)) * Classes.Stamina;
         /// <summary>When you last tried something you were too tired for (the bar blinks).</summary>
         public float TiredAt { get; private set; } = -10f;
 
@@ -58,7 +58,7 @@ namespace Autonomia
             if (controller == null) controller = GetComponent<PlayerController>();
             float cap = Cap;
             rested += Time.deltaTime;
-            if (rested >= CombatSettings.RegenDelay) Current += RegenAt(Current, cap) * Time.deltaTime;
+            if (rested >= CombatSettings.RegenDelay) Current += RegenAt(Current, cap) * Classes.Recovery * Time.deltaTime;
             Current = Mathf.Clamp(Current, 0f, cap);
         }
     }

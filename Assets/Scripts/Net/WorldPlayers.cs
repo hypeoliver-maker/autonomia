@@ -41,11 +41,11 @@ namespace Autonomia
                 Eye = gm.Player.CameraPivot != null ? gm.Player.CameraPivot.position : me + Vector3.up * 1.62f,
                 Ignored = gm.Player.DevMode || gm.Dead,
                 Held = gm.Local.Inventory.SelectedId,
-                Hidden = 1f - Skills.SeenFrom(gm.Local.Skills, gm.Player.Crouching),
+                Hidden = 1f - Skills.SeenFrom(gm.Local.Skills, gm.Player.Crouching) * Classes.SeenFrom(gm.Local.Class),
             });
             if (NetServer.Instance != null)
                 foreach (var p in NetServer.Instance.Players)
-                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead, Held = p.Inventory.SelectedId, Hidden = 1f - Skills.SeenFrom(p.Skills, p.Crouching) });
+                    if (p.Welcomed) list.Add(new WorldPlayer { Feet = p.Position, Eye = p.Eye, Remote = p, Ignored = p.DevMode || p.Dead || p.Choosing, Held = p.Inventory.SelectedId, Hidden = 1f - Skills.SeenFrom(p.Skills, p.Crouching) * Classes.SeenFrom(p.Class) });
             return list;
         }
 

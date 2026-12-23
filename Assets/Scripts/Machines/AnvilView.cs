@@ -97,6 +97,7 @@ namespace Autonomia
             }
             for (int i=0;i<(finished?26:14);i++)
             {
+                if (Random.value>GameSettings.Particles) continue;
                 var radial=Random.insideUnitCircle.normalized;
                 var v=new Vector3(radial.x,Random.Range(.24f,1.05f),radial.y)*Random.Range(1.3f,3.1f);
                 sparks.Emit(new ParticleSystem.EmitParams {
