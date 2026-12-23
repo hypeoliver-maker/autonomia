@@ -42,6 +42,9 @@ namespace Autonomia
         public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
         public List<AnimalSave> animals;   // your goats, pigs and chickens (Animals/AnimalFarm.cs)
+        public long[] home;                // which building piece or piece of furniture stands where (Home/Home.cs)
+        public bool hasBed;                // the bed you wake up in after dying (Home/Sleep.cs)
+        public int bedX, bedY, bedZ;
     }
 
     /// <summary>Old saves contain edits but no terrain snapshots. Freeze the choice
@@ -188,6 +191,8 @@ namespace Autonomia
             d.look = gm.Local.LookPacked;
             d.playerClass = (int)gm.Local.Class;
             d.edits = gm.World.ExportEdits();
+            d.home = Home.Export();
+            Sleep.Store(d);
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
             d.liquidQueue = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportQueue() : null;

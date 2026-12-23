@@ -19,7 +19,7 @@ namespace Autonomia
         static readonly (int tile, string file, string over)[] List =
         {
             (0, "grass", null), (1, "grassside", null), (2, "dirt", null), (3, "stone", null), (18, "softstone", null), (19, "hardstone", null),
-            (4, "water", null), (20, "log", null), (21, "logtop", null), (38, "rubberlog", null), (33, "planks", null),
+            (4, "water", null), (20, "log", null), (21, "logtop", null), (38, "rubberlog", null), (33, "planks", null), (BlockInfo.PineLogTile, "pinelog", null), (BlockInfo.PineLogTopTile, "pinelogtop", null),
             (22, "leaves", null), (23, "leaveslight", null), (24, "needles", null), (BlockInfo.BerryBushTile, "berrybush", null),
             (50, "stone", "oilstone"),
             // tier 1 ores in soft stone, the rest in regular stone (see BlockAtlas.Painter.SoftHosted)
