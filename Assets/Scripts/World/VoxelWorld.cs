@@ -538,6 +538,8 @@ namespace Autonomia
             if (bestX >= 0 && aheadTurn) EnsureMesh(bestX, bestZ);   // every other frame: the scene on the screen must stay smooth
         }
 
+        float mazeTime;
+
         void Update()
         {
             if (viewer == null || generator == null) return;
@@ -577,7 +579,8 @@ namespace Autonomia
             }
 
             BuildAhead(r);
-            if (Time.frameCount % 2 == 0) Sites?.Dungeons.Mazes.Ahead(pcx, pcz, r + 4);
+            // A bit costs about as much as making a chunk, so only a few a second: a region of 160 x 160 blocks needs some ten of them.
+            if (Time.unscaledTime >= mazeTime) { mazeTime = Time.unscaledTime + 0.25f; Sites?.Dungeons.Mazes.Ahead(pcx, pcz, r + 4); }
             ShowBark(pcx, pcz);
 
             // Occasionally drop chunks that are well outside the view.

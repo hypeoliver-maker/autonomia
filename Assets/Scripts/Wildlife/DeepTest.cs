@@ -217,6 +217,16 @@ namespace Autonomia
                 float per = patches / (float)all * squares;   // over 1200 x 1200 blocks
                 Check(patches > 0 && clumps / Mathf.Max(1, patches) >= 14, $"tier {(deep ? 2 : 1)}: {per:0} patches of mushrooms in 1200 x 1200 blocks (one per {1200f / Mathf.Sqrt(Mathf.Max(.1f, per)):0} x {1200f / Mathf.Sqrt(Mathf.Max(.1f, per)):0}), {clumps / (float)Mathf.Max(1, patches):0} clumps in each, {most} at most");
             }
+            // Planning the mazes ahead of a walking player must not be felt: how long one frame's bit of it takes.
+            {
+                var mazes = world.Sites.Dungeons.Mazes;
+                var each = new List<double>();
+                var watch = new System.Diagnostics.Stopwatch();
+                for (int i = 0; i < 700; i++) { watch.Restart(); mazes.Ahead(120, 330, 10); each.Add(watch.Elapsed.TotalMilliseconds); if (i % 20 == 0) yield return null; }
+                each = each.Where(m => m > .05).OrderBy(m => m).ToList();
+                double At(float share) => each.Count == 0 ? 0 : each[Mathf.Min(each.Count - 1, (int)(each.Count * share))];
+                Debug.Log($"[Deep] maze planning: {each.Count} bits, half under {At(.5f):0.0} ms, nine in ten under {At(.9f):0.0} ms, 99 in 100 under {At(.99f):0.0} ms, worst {At(1f):0.0} ms, all together {each.Sum():0} ms");
+            }
             int homes = 0, looked = 0;
             Vector2Int where = default;
             for (int sx = 50; sx < 110 && looked < 16; sx++)
@@ -236,7 +246,7 @@ namespace Autonomia
             for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) world.GetChunk(where.x * 3 + x, where.y * 3 + z);
             var place = LavaFrogs.Find(world, where).Value;
             gm.SetDevMode(true);
-            gm.Player.Teleport(place.shore + Vector3.up * 14f);
+            gm.Player.Teleport(place.shore + Vector3.up * 34f);
             gm.GetComponent<LavaFrogs>().enabled = true;
             yield return Until(() => LavaFrog.All.Any(f => f.Cell == place.cell), 40f);
             var wild = LavaFrog.All.FirstOrDefault(f => f.Cell == place.cell);
