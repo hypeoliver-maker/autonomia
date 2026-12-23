@@ -16,7 +16,7 @@ namespace Autonomia
 
         public DetailLayout(SaveData save)
         {
-            if (save.detailLayout == Current) return;
+            if (save == null || save.detailLayout == Current) return;   // new, or no save: no land to keep as it was
             if (string.IsNullOrEmpty(save.detailLayout)) save.detailLayout = Mixed + Convert.ToBase64String(DungeonLayout.Visited(save));
             if (save.detailLayout.StartsWith(Mixed, StringComparison.Ordinal))
                 try { visited = Convert.FromBase64String(save.detailLayout.Substring(Mixed.Length)); } catch (FormatException) { }
