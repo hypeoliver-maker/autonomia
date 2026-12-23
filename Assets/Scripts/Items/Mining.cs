@@ -24,7 +24,8 @@ namespace Autonomia
 
         // Scenery uses ordinary tools and yields existing materials, never directional log items.
         static BlockType MaterialOf(BlockType b) => b == BlockType.MossyRock ? BlockType.SoftStone :
-            b == BlockType.DeadTrunk || b == BlockType.FallenLogX || b == BlockType.FallenLogZ ? BlockType.Log : HomeBlocks.IsHome(b) ? BlockType.Planks : b;   // whoever knows the place asks Home.Like first
+            b == BlockType.DeadTrunk || b == BlockType.FallenLogX || b == BlockType.FallenLogZ ? BlockType.Log : HomeBlocks.IsHome(b) ? BlockType.Planks :   // whoever knows the place asks Home.Like first
+            HalfBlocks.IsHalf(b) ? HalfBlocks.FullOf(b) : b;
 
         public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
 
@@ -36,7 +37,7 @@ namespace Autonomia
         public static bool IsRock(BlockType b)
         {
             b = BlockInfo.BaseOre(MaterialOf(b));
-            return b != BlockType.RuinBrick && (NeedsPickaxe(b) || b == BlockType.OilStone || b == BlockType.MoonRock);
+            return b != BlockType.RuinBrick && (NeedsPickaxe(b) || b == BlockType.OilStone || b == BlockType.MoonRock || b == BlockType.RoofSpike);
         }
 
         /// <summary>Ground you can dig by hand; a drill does it faster.</summary>
@@ -63,6 +64,9 @@ namespace Autonomia
             b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator ||
             b == BlockType.RubberExtractor || Machines.IsAutoFarm(b) ||
             b == BlockType.Windmill || Machines.IsChargingTable(b) || b == BlockType.AdvancedQuarry;
+
+        /// <summary>Seconds to break one block of a roof spike, whatever you hold.</summary>
+        public const float SpikeSeconds = 0.6f;
 
         /// <summary>Seconds by hand, before any tool.</summary>
         static float BaseSeconds(BlockType b)
@@ -117,6 +121,7 @@ namespace Autonomia
             b = BlockInfo.BaseOre(MaterialOf(b)); // rich ore breaks like its normal ore
             if (b == BlockType.OilStone) b = BlockType.Stone; // oil-stained stone is just stone to dig
             seconds = BaseSeconds(b);
+            if (b == BlockType.RoofSpike) { seconds = SpikeSeconds; return true; }   // thin: anything breaks it, the bare hand too
             if (b == BlockType.Air || BlockInfo.IsLiquid(b)) { seconds = 0f; why = ""; return false; }
 
             var tool = ItemInfo.Tool(held);
@@ -184,6 +189,7 @@ namespace Autonomia
         public static void Drops(BlockType b, int x, int y, int z, List<ItemStack> drops)
         {
             if (b == BlockType.Reeds) return;
+            if (HalfBlocks.IsHalf(b)) { drops.Add(ItemStack.Of(b == BlockType.GrassHalf ? BlockType.DirtHalf : b)); return; }
             if (HomeBlocks.IsHome(b)) { Home.Drops(new UnityEngine.Vector3Int(x, y, z), drops); return; }
             b = MaterialOf(b);
             int yield = OreYield(b);
@@ -200,6 +206,8 @@ namespace Autonomia
                 case BlockType.FlintPebble: drops.Add(ItemStack.Of(ItemId.Flint)); return;
                 case BlockType.IronPebble: drops.Add(ItemStack.Of(ItemId.IronPebble)); return;
                 case BlockType.StonePebble: drops.Add(ItemStack.Of(BlockType.SoftStone)); return;   // a pebble by the water gives one soft stone
+                case BlockType.RegularStonePebble: drops.Add(ItemStack.Of(BlockType.Stone)); return;
+                case BlockType.HardStonePebble: drops.Add(ItemStack.Of(BlockType.HardStone)); return;
                 case BlockType.LooseStick: drops.Add(ItemStack.Of(ItemId.Stick)); return;
                 // A bush that is broken is gone for good: only the berries it had are left.
                 case BlockType.BerryBush: drops.Add(ItemStack.Of(ItemId.Berries, 2)); return;

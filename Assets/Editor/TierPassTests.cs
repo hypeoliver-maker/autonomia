@@ -50,6 +50,7 @@ namespace Autonomia.EditorTools
             foreach (BlockType b in System.Enum.GetValues(typeof(BlockType))) if (!all.Contains((ushort)b)) makeable.Add((ushort)b);
             foreach (ItemId i in System.Enum.GetValues(typeof(ItemId))) if (!all.Contains(I(i)) && Recipes.Smelting.All(s => s.Output != I(i))) makeable.Add(I(i));
             foreach (var r in Recipes.All) if (r.Output == (ushort)BlockType.SoftStone) makeable.Add(r.Output);
+            foreach (var b in new[] { BlockType.Dirt, BlockType.Stone, BlockType.HardStone }) makeable.Add((ushort)b);   // dug up; two halves also make one
             foreach (var i in new[] { ItemId.Stick, ItemId.Flint, ItemId.IronPebble }) makeable.Add(I(i));   // found lying about as well
             bool more = true;
             while (more)

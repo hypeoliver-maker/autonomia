@@ -92,6 +92,13 @@ namespace Autonomia
             Shapeless(0, I(ItemId.Stick), 2, I(ItemId.FlintKnife), B(BlockType.Planks));
             Shaped(0, B(BlockType.CraftingTable), 1, new[] { "PP", "XP" }, 'P', B(BlockType.Planks), 'X', I(ItemId.FlintSaw));
 
+            // Half blocks: one block cut in two, and two halves back into the block (they also join when you put one on the other).
+            foreach (var (tier, whole) in new[] { (0, BlockType.Dirt), (1, BlockType.SoftStone), (2, BlockType.Stone), (3, BlockType.HardStone) })
+            {
+                Shapeless(tier, B(HalfBlocks.HalfOf(whole)), 2, B(whole));
+                Shapeless(tier, B(whole), 1, B(HalfBlocks.HalfOf(whole)), B(HalfBlocks.HalfOf(whole)));
+            }
+
             // Light: torches burn out (15 minutes), lanterns last much longer (see Lighting/LightSystem.cs).
             Shaped(0, B(BlockType.Torch), 4, new[] { "C", "S" }, 'C', I(ItemId.Charcoal), 'S', I(ItemId.Stick));
             Shaped(0, B(BlockType.Torch), 4, new[] { "C", "S" }, 'C', I(ItemId.Coal), 'S', I(ItemId.Stick));

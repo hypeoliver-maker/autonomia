@@ -287,6 +287,12 @@ namespace Autonomia
             "5.6o", "3.2o6c2o", "2.o3a4o3ao", "2.o3ao2do3ao", "2.o3ao2wo3ao", "1.o4a4o4ao", "o14bo", "16o",
         };
 
+        static readonly string[] Spike =
+        {
+            ".14o", ".occaaaaaaabbbo", "..occaaaaaabbo", "..occaaaaabbbo", "...occaaaabbo", "...occaaaabbo", "....ocaaaabo", "....occaabbo",
+            ".....ocaabo", ".....ocaabo", "......ocabo", "......ocao", "......ocbo", ".......obo", ".......obo", "........o",
+        };
+
         /// <summary>
         /// Looks for blocks and items found by their enum name, so this file still compiles while another
         /// session's new ids are not committed yet.
@@ -313,6 +319,7 @@ namespace Autonomia
                         "....oddfo.ooo...","...oddfo........","..oddfo.........",".odffo..........",
                         ".offo...........","..oo............"
                     }, C(.48f,.52f,.57f), Wood, Wood); return true;
+                case "RoofSpike": look = new Look(Spike, C(.47f, .48f, .51f), C(.47f, .48f, .51f), Color.white); return true;
                 case "LooseStick": look = new Look(Stick, Wood, Wood, Wood); return true;
             }
             // Early-game tools, food and wooden building pieces: drawn by code (Icons/EarlyIcons.cs).
@@ -485,15 +492,19 @@ namespace Autonomia
         static void DrawCube(Color32[] px, int w, int ox, int oy, BlockType type, Color32[] blockPx, int blockW)
         {
             int top = BlockInfo.Tile(type, 0), side = BlockInfo.Tile(type, 2);
+            // A half block: the same cube with the upper half of its sides cut away.
+            bool half = HalfBlocks.IsHalf(type);
+            Vector2 drop = half ? SideB * HalfBlocks.Height : Vector2.zero, tall = SideB - drop;
+            float low = half ? HalfBlocks.Height : 0f, part = 1f - low;
             var filled = new bool[Cell, Cell];
             for (int y = 0; y < Cell; y++)
                 for (int x = 0; x < Cell; x++)
                 {
                     var p = new Vector2(x + 0.5f, y + 0.5f);
                     Color c;
-                    if (Face(p, TopO, TopA, TopB, out float u, out float v)) c = Texel(blockPx, blockW, top, u, v, 1f);
-                    else if (Face(p, LeftO, LeftA, SideB, out u, out v)) c = Texel(blockPx, blockW, side, u, v, 0.78f);
-                    else if (Face(p, RightO, RightA, SideB, out u, out v)) c = Texel(blockPx, blockW, side, u, v, 0.58f);
+                    if (Face(p, TopO - drop, TopA, TopB, out float u, out float v)) c = Texel(blockPx, blockW, top, u, v, 1f);
+                    else if (Face(p, LeftO, LeftA, tall, out u, out v)) c = Texel(blockPx, blockW, side, u, low + v * part, 0.78f);
+                    else if (Face(p, RightO, RightA, tall, out u, out v)) c = Texel(blockPx, blockW, side, u, low + v * part, 0.58f);
                     else continue;
                     Put(px, w, ox + x, oy + y, c);
                     filled[x, y] = true;

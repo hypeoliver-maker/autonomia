@@ -709,6 +709,14 @@ namespace Autonomia
 
         static string MobsFile => Path.Combine(Dir, "mobs.txt");
 
+        /// <summary>What lies about and where, for the log.</summary>
+        string AllDrops()
+        {
+            var all = new List<(int id, ItemStack stack, Vector3 pos)>();
+            DroppedItems.Near(gm.Player.transform.position, 60f, all);
+            return string.Join("; ", all.Select(d => $"{(ItemId)d.stack.id} x{d.stack.count} at {d.pos}"));
+        }
+
         /// <summary>
         /// Far from the host: the host builds a small stone yard here with a goblin warrior and a chicken. The goblin must
         /// come after the client (the nearest player), hurt it, and the client kills both through the host; the chicken's
@@ -740,6 +748,7 @@ namespace Autonomia
                 $"the goblin chases the client (from {startDist:0.0} blocks away)");
             yield return Until(() => gm.Player.Health.Current < PlayerHealth.Max, 6f);
             Check(gm.Player.Health.Current < PlayerHealth.Max, "the goblin hurt the client (health " + gm.Player.Health.Current + " of " + PlayerHealth.Max + ")");
+            gm.Player.Health.SetCurrent(PlayerHealth.Max);   // two of its blows kill, and the rest of this check needs you alive
 
             // Kill it with the sword the host gave us.
             yield return Until(() => inv.CountOf((ushort)ItemId.IronSword) > 0, 5f);
@@ -751,8 +760,9 @@ namespace Autonomia
                 if (to.magnitude > 2.5f) gm.Player.Teleport(goblin.transform.position - to.normalized * 1.5f);   // pushed back by its hits
                 NetClient.SendAct(ActKind.HitMob, new Vector3Int(goblin.NetId, 0, 0), Vector3Int.zero, false);
                 yield return new WaitForSeconds(0.5f);
+                if (!gm.Dead) gm.Player.Health.SetCurrent(PlayerHealth.Max);
             }
-            Check((goblin = G()) == null, "client killed the goblin");
+            Check((goblin = G()) == null && !gm.Dead, "client killed the goblin and lives");
 
             // And the chicken: two hits.
             int meat = inv.CountOf((ushort)ItemId.RawChicken);
@@ -778,7 +788,7 @@ namespace Autonomia
             while (inv.CountOf((ushort)ItemId.RawChicken) <= meat && Time.realtimeSinceStartup < end)
             {
                 if (DroppedItems.DrawnNear(lastSeen, 2f, out drop)) gm.Player.Teleport(drop + new Vector3(0f, 0.01f, 0f));
-                Debug.Log($"[MPTest] looking for the meat: chicken died near {lastSeen}, nearest drop {(DroppedItems.DrawnNear(lastSeen, 2f, out var dd) ? dd.ToString() : "none")}, standing at {gm.Player.transform.position}, {DroppedItems.Count} drops here");
+                Debug.Log($"[MPTest] looking for the meat: chicken died near {lastSeen}, nearest drop {(DroppedItems.DrawnNear(lastSeen, 2f, out var dd) ? dd.ToString() : "none")}, standing at {gm.Player.transform.position}, {DroppedItems.Count} drops here: {AllDrops()}");
                 yield return new WaitForSeconds(0.5f);
             }
             Check(inv.CountOf((ushort)ItemId.RawChicken) > meat, "client picked up the meat (" + inv.CountOf((ushort)ItemId.RawChicken) + ")");
@@ -849,6 +859,14 @@ namespace Autonomia
                     {
                         world.SetBlock(c.x + dx, c.y - 1, c.z + dz, BlockType.Stone);
                         for (int dy = 0; dy < 4; dy++) world.SetBlock(c.x + dx, c.y + dy, c.z + dz, BlockType.Air);
+                    }
+                // No holes right beside it: the chicken runs to the edge, and its meat (and the client after it) fell into a cave.
+                for (int dx = -10; dx <= 10; dx++)
+                    for (int dz = -10; dz <= 10; dz++)
+                    {
+                        if (BlockInfo.IsSolid(world.GetBlock(c.x + dx, c.y - 1, c.z + dz))) continue;
+                        world.SetBlock(c.x + dx, c.y - 1, c.z + dz, BlockType.Stone);
+                        world.ForgetEdit(c.x + dx, c.y - 1, c.z + dz);   // as untouched land: the quarry refuses player edits
                     }
                 world.EndBatch();
                 testGoblin = Goblin.Spawn(GoblinKind.Warrior, c + new Vector3(5.5f, 0.01f, 0.5f));

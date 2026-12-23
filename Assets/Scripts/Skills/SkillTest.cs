@@ -93,6 +93,10 @@ namespace Autonomia
             float r0 = Rate(0, BlockType.Stone, true), r50 = Rate(50, BlockType.Stone, true), r100 = Rate(100, BlockType.Stone, true), rPlaced = Rate(100, BlockType.Stone, false), rDirt = Rate(100, BlockType.Dirt, true);
             Check(r0 == 0f && Mathf.Abs(r50 - 0.1375f) < 0.015f && Mathf.Abs(r100 - 0.275f) < 0.015f, $"double drops: {r0:P1} at 0, {r50:P1} at 50, {r100:P1} at 100");
             Check(rPlaced == 0f && rDirt == 0f, "not for placed stone, not for dirt");
+            bool halves = true;
+            foreach (var t in new[] { BlockType.SoftStoneHalf, BlockType.StoneHalf, BlockType.HardStoneHalf, BlockType.RoofSpike })
+                halves &= Mathf.Abs(Rate(100, t, true) - 0.275f) < 0.015f && Rate(100, t, false) == 0f;
+            Check(halves && Rate(100, BlockType.DirtHalf, true) == 0f && Rate(100, BlockType.GrassHalf, true) == 0f, "half stones and roof spikes count when nobody placed them, dirt and grass halves never");
 
             // ---- harvesting ----
             skills.SetLevel(Skill.Harvesting, 100);

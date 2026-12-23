@@ -113,13 +113,30 @@ namespace Autonomia
                         float w = (cx == 0 ? 1f - fx : fx) * (cy == 0 ? 1f - fy : fy) * (cz == 0 ? 1f - fz : fz);
                         if (w == 0f) continue;
                         int px = x0 + cx * Step, py = y0 + cy * Step, pz = z0 + cz * Step;
-                        a += w * Noise.Fbm3(px / 95f, py / 55f, pz / 95f, regA, 2);
-                        b += w * Noise.Fbm3(px / 95f, py / 55f, pz / 95f, regB, 2);
-                        cav += w * Noise.Fbm3(px / 120f, py / 60f, pz / 120f, regCavern, 3);
+                        ref var p = ref RegularPoint(px, py, pz);
+                        a += w * p.A;
+                        b += w * p.B;
+                        cav += w * p.Cavern;
                     }
             float edge = Clamp01(System.Math.Min(y - (ht + LayerMargin), (sb - LayerMargin) - y) / 12f);
             float ww = 0.12f * (0.3f + 0.7f * edge);
             return cav > 0.30f + 0.3f * (1f - edge) || a * a + b * b < ww * ww;
+        }
+
+        // The lattice points asked for last: whoever walks up a cave or looks round in it wants the same few again and again.
+        struct Point { public int X, Y, Z; public bool Known; public float A, B, Cavern; }
+        const int Points = 2048;
+        readonly Point[] points = new Point[Points];
+
+        ref Point RegularPoint(int x, int y, int z)
+        {
+            ref var p = ref points[(x / Step * 37 + y / Step * 11 + z / Step * 401) & (Points - 1)];
+            if (p.Known && p.X == x && p.Y == y && p.Z == z) return ref p;
+            p.X = x; p.Y = y; p.Z = z; p.Known = true;
+            p.A = Noise.Fbm3(x / 95f, y / 55f, z / 95f, regA, 2);
+            p.B = Noise.Fbm3(x / 95f, y / 55f, z / 95f, regB, 2);
+            p.Cavern = Noise.Fbm3(x / 120f, y / 60f, z / 120f, regCavern, 3);
+            return ref p;
         }
 
         // ---- noise fields per style ---------------------------------------------------------

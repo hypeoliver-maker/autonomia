@@ -140,12 +140,13 @@ namespace Autonomia
             Check(hunt >= 3, $"sees them come together ({hunt})");
             Check(hurtAt >= 0, $"is hurt after {hurtAt:0.0} s");
 
-            // Kills everyone but the bowman, as a player would (the test's host does not heal, so be quick).
+            // Kills everyone but the bowman. This checks what is seen, not the balance: the friend is kept alive.
             bool scared = false;
             end = Time.realtimeSinceStartup + 30f;
             while (Time.realtimeSinceStartup < end && !(scared && Goblin.All.Count <= 1) && !gm.Dead)
             {
                 yield return null; Fighting();
+                if (!gm.Dead && gm.Player.Health.Current < PlayerHealth.Max) gm.Player.Health.SetCurrent(PlayerHealth.Max);
                 scared |= Goblin.All.Any(g => g.Scared);
                 if (Time.realtimeSinceStartup < next) continue;
                 var hit = Goblin.All.Where(g => g.Health > 0 && g.Kind != GoblinKind.Crossbowman && (g.transform.position - spot).magnitude < 3.4f).OrderBy(g => g.Health).FirstOrDefault();

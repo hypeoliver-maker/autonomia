@@ -23,6 +23,8 @@ namespace Autonomia
         readonly CaveWalkways ways;
         readonly Dictionary<int, Plan> plans = new Dictionary<int, Plan>();
         WorldGenerator gen;
+        /// <summary>The cave details of the same world: a maze takes a place without a pillar, which would stand right through its passages.</summary>
+        internal CaveDetails Details;
 
         public MazeDungeons(SaveData save, DungeonLayout layout, CaveWalkways ways) { this.save = save; this.layout = layout; this.ways = ways; }
 
@@ -176,7 +178,7 @@ namespace Autonomia
                 p.Room = new BoundsInt(lo, hi - lo + Vector3Int.one);
                 bool known = false;
                 for (int cx = lo.x / S; cx <= hi.x / S; cx++) for (int cz = lo.z / S; cz <= hi.z / S; cz++) known |= !layout.Mazes(cx, cz) || Moon.Contains(cx * S, cz * S);
-                if (known || !fits(p.Room, p)) continue;
+                if (known || !fits(p.Room, p) || Details != null && Details.PillarIn(p.Room)) continue;
                 if (!dig) return p;
                 p.Maze = GoblinMaze.Generate(seed, deep, entry);
                 Cut(p);

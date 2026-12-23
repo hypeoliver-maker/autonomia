@@ -71,6 +71,7 @@ namespace Autonomia
             Sleep.Interrupted();
             transform.position = p;
             velocity = Vector3.zero;
+            stepped = 0f;
             dashLeft = 0f;
             fallStartY = p.y;
             wasGrounded = true;
@@ -340,6 +341,7 @@ namespace Autonomia
 
         void Move(VoxelWorld world, Vector3 delta)
         {
+            onFloor = grounded && velocity.y <= 0f;
             grounded = false;
             float biggest = Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y), Mathf.Abs(delta.z));
             int steps = Mathf.Max(1, Mathf.CeilToInt(biggest / 0.4f)); // small steps so fast falls never skip a floor
@@ -350,6 +352,32 @@ namespace Autonomia
                 MoveZ(world, sub.z);
                 MoveY(world, sub.y);
             }
+            StepDown(world);
+        }
+
+        // ---- half blocks and stairs: walked up and down without a jump (World/HalfBlocks.cs, Home/) ----
+
+        bool onFloor;      // stood on something when this move began
+
+        // Off the edge of a half step: straight down onto the ground below it, not half a second in the air.
+        void StepDown(VoxelWorld world)
+        {
+            if (!onFloor || grounded || climbing || velocity.y > 0f || DevMode || Thrusting) return;
+            Vector3 p = transform.position;
+            float y = Mathf.Ceil(p.y * 2f - 4f * Eps) / 2f - HalfBlocks.Height + Eps;   // the next half level below the one it came off
+            var down = new Vector3(p.x, y, p.z);
+            if (p.y - y > HalfBlocks.Height + 2f * Eps || Collides(world, down) || !Collides(world, down + Vector3.down * (3f * Eps))) return;
+            Glide(y - p.y);
+            transform.position = down;
+            velocity.y = 0f;
+            grounded = true;
+        }
+
+        // The eyes follow such a step (up or down) a moment later.
+        void Glide(float rise)
+        {
+            stepped = Mathf.Clamp(stepped - rise, -1f, 1f);
+            if (CameraPivot != null) CameraPivot.localPosition = new Vector3(0f, eye + stepped, 0f);   // in this very frame, or the view jumps up and back
         }
 
         bool edgeGuard;
@@ -382,7 +410,13 @@ namespace Autonomia
                     {
                         var t = world.GetBlock(x, y, z);
                         if (!BlockInfo.IsSolid(t)) continue;
-                        if (t != BlockType.HomeShape) { touched.Add(new Bounds(new Vector3(x + 0.5f, y + 0.5f, z + 0.5f), Vector3.one)); continue; }
+                        if (t != BlockType.HomeShape)
+                        {
+                            float fill = HalfBlocks.Fill(t);
+                            var whole = new Bounds(new Vector3(x + 0.5f, y + fill / 2f, z + 0.5f), new Vector3(1f, fill, 1f));
+                            if (fill == 1f || Overlap(whole, p)) touched.Add(whole);
+                            continue;
+                        }
                         boxes.Clear();
                         Home.Solids(world, x, y, z, boxes);
                         foreach (var b in boxes) if (Overlap(b, p) && !Overlap(b, from)) touched.Add(b);
@@ -402,7 +436,7 @@ namespace Autonomia
             var here = transform.position;
             if (Touch(world, here + Vector3.up * rise, here) || Touch(world, up, here)) return false;
             transform.position = up;
-            stepped -= rise;
+            Glide(rise);
             return true;
         }
 

@@ -100,7 +100,7 @@ namespace Autonomia
         // What the advanced quarry steps over instead of stopping at: plants, leaves, trunks and other things nobody built.
         static bool Passes(BlockType type) => !BlockInfo.IsSolid(type) || BlockInfo.IsLeaves(type) || BlockInfo.IsLog(type) ||
             type == BlockType.Cactus || type == BlockType.MossyRock || type == BlockType.DeadTrunk ||
-            type == BlockType.FallenLogX || type == BlockType.FallenLogZ;
+            type == BlockType.FallenLogX || type == BlockType.FallenLogZ || type == BlockType.HardStoneHalf;
 
         void DropColumn(int i)
         {
@@ -149,7 +149,9 @@ namespace Autonomia
                 }
                 if (!Allowed(type,Technology))
                 {
-                    if (type == BlockType.Stone || type == BlockType.HardStone || type == BlockType.OilStone || BlockInfo.IsOre(type))
+                    var whole = HalfBlocks.FullOf(type);
+                    if (whole == BlockType.Stone || whole == BlockType.HardStone || type == BlockType.OilStone || BlockInfo.IsOre(type) ||
+                        type == BlockType.RegularStonePebble || type == BlockType.HardStonePebble || type == BlockType.RoofSpike)   // what lies on or hangs over the deeper stone
                     {
                         Bottom[i] = -1;
                         RemainingColumns--;

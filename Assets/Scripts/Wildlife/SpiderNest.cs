@@ -100,7 +100,7 @@ namespace Autonomia
             int flat = 0;
             for (int t = 0; t < 6; t++)
                 if (t >> 1 != n.Face >> 1 && SpiderGrid.Stands(world, n.Cell + SpiderGrid.Dir[t], n.Face)) flat++;
-            return flat >= sides && SpiderGrid.Open(world, n.Cell) && SpiderGrid.Solid(world, n.Cell - SpiderGrid.Dir[n.Face]) && SpiderGrid.Open(world, n.Cell + SpiderGrid.Dir[n.Face]);
+            return flat >= sides && SpiderGrid.Open(world, n.Cell) && SpiderGrid.Bare(world, n.Cell, n.Face) && SpiderGrid.Solid(world, n.Cell - SpiderGrid.Dir[n.Face]) && SpiderGrid.Open(world, n.Cell + SpiderGrid.Dir[n.Face]);
         }
 
         public SurfaceNode Rest(int i) => rests[i % rests.Count];

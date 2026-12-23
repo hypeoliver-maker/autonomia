@@ -79,6 +79,7 @@ namespace Autonomia
             if (Machines.Instance != null) Machines.Instance.Clear();
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.Clear();
             generator = new WorldGenerator(seed, save);
+            Details = save == null ? null : new CaveDetails(generator, Sites, save);
             material = mat;
             // Water uses its own see-through shader with the same block atlas.
             var waterShader = Resources.Load<Shader>("VoxelWater");
@@ -87,6 +88,9 @@ namespace Autonomia
             ApplyWaterLook(fancyWater);
             materials = waterMaterial != null ? new[] { material, waterMaterial } : new[] { material, material };
         }
+
+        /// <summary>Roof spikes, pillars, half blocks and cave pebbles in new land (null in a bare test world).</summary>
+        public CaveDetails Details { get; private set; }
 
         public void SetViewer(Transform t) => viewer = t;
 
@@ -109,6 +113,7 @@ namespace Autonomia
                 c = new Chunk(cx, cz);
                 generator.Fill(c);
                 Sites?.Stamp(c, key, edits.ContainsKey(key));
+                Details?.Stamp(c);
                 // Mushrooms grow only where nobody had been before they came, as with the mazes: a cave you know does not change.
                 if (Sites != null && Sites.Dungeons.Layout.Mazes(cx, cz)) MushroomPatches.Stamp(c, generator);
                 ApplyEdits(c, key);
@@ -314,6 +319,7 @@ namespace Autonomia
             if (lz == 0) TouchNeighbour(cx, cz - 1, y, type);
             if (lz == S - 1) TouchNeighbour(cx, cz + 1, y, type);
             Autonomia.Rockets.OnBlockChanged(this, new Vector3Int(x, y, z), before, type);
+            RoofSpikes.OnBlockChanged(this, x, y, z, before, type);   // a spike comes off with the rock it hangs from
             // A door or bed goes as a whole.
             if (oldPiece != 0 && Home.OtherHalf(new Vector3Int(x, y, z), oldPiece) is Vector3Int other && Home.DefAt(other) == HomeBlocks.Def(oldPiece) &&
                 Home.OtherHalf(other, Home.Get(other)) == new Vector3Int(x, y, z)) SetBlock(other.x, other.y, other.z, BlockType.Air);
@@ -411,7 +417,8 @@ namespace Autonomia
         public Vector3 SpawnPoint()
         {
             generator.FindSpawn(out int x, out int z);
-            return new Vector3(x + 0.5f, generator.Height(x, z) + 1.01f, z + 0.5f);
+            int y = generator.Height(x, z) + 1;
+            return new Vector3(x + 0.5f, y + 0.01f + (HalfBlocks.IsHalf(GetBlock(x, y, z)) ? HalfBlocks.Height : 0f), z + 0.5f);
         }
 
         /// <summary>The seed's world generator, for code that needs to ask about terrain (heights, water).</summary>

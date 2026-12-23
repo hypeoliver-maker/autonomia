@@ -31,6 +31,10 @@ namespace Autonomia
         public static bool Stands(VoxelWorld w, Vector3Int c) =>
             w.TryGetBlock(c.x, c.y - 1, c.z, out var below) && BlockInfo.IsSolid(below) && Free(w, c.x, c.y, c.z) && Free(w, c.x, c.y + 1, c.z);
 
+        /// <summary>From a half block up onto a whole one is a block and a half: too high to hop (a half block counts as filling its cell).</summary>
+        static bool TooHigh(VoxelWorld w, Vector3Int from, Vector3Int to) =>
+            to.y > from.y && HalfBlocks.Sink(w, from.x, from.y, from.z) < 0f && HalfBlocks.Sink(w, to.x, to.y, to.z) == 0f;
+
         /// <summary>The cell to stand in at this place: here, a step up, or up to 'down' blocks lower.</summary>
         public static bool Ground(VoxelWorld w, Vector3 at, int down, out Vector3Int cell)
         {
@@ -63,9 +67,15 @@ namespace Autonomia
                     int x = Mathf.FloorToInt(p.x), z = Mathf.FloorToInt(p.z);
                     if (x != lx || z != lz)
                     {
+                        var was = new Vector3Int(lx, y, lz);
+                        bool first = lx == int.MinValue;
                         lx = x; lz = z;
                         if (Stands(w, new Vector3Int(x, y, z))) { }
-                        else if (Stands(w, new Vector3Int(x, y + 1, z))) y++;
+                        else if (Stands(w, new Vector3Int(x, y + 1, z)))
+                        {
+                            if (!first && TooHigh(w, was, new Vector3Int(x, y + 1, z))) return false;
+                            y++;
+                        }
                         else if (Free(w, x, y, z) && Free(w, x, y + 1, z) && Stands(w, new Vector3Int(x, y - 1, z))) y--;
                         else return false;
                     }
@@ -127,7 +137,7 @@ namespace Autonomia
                     else if (headroom)
                     {
                         c.y++;
-                        if (Stands(w, c)) Reach(c, at, n.Cost + 1.6f, goal);
+                        if (Stands(w, c) && !TooHigh(w, n.Cell, c)) Reach(c, at, n.Cost + 1.6f, goal);
                     }
                 }
                 for (int i = 0; i < 4; i++)

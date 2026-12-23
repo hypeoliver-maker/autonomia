@@ -26,7 +26,9 @@ namespace Autonomia
         public SurfaceNode Node => new SurfaceNode(SpiderGrid.CellOf(Point + Up * .5f), Face);
 
         /// <summary>What is drawn and sent to joined games.</summary>
-        public Vector3 DrawnPoint => (Air ? Point - turn * Vector3.up * .35f : Point) + lag;
+        public Vector3 DrawnPoint => Shown + sink;
+        Vector3 Shown => (Air ? Point - turn * Vector3.up * .35f : Point) + lag;
+        Vector3 sink;     // on a half block: half a block lower than the face it thinks it holds (World/HalfBlocks.cs)
         public Quaternion DrawnTurn => turn;
 
         Vector3 lag;
@@ -57,7 +59,7 @@ namespace Autonomia
         {
             if (!Air)
             {
-                var drawn = DrawnPoint;
+                var drawn = Shown;
                 Point += Up * .4f;
                 Air = true;
                 airTime = 0f;
@@ -77,6 +79,9 @@ namespace Autonomia
                 if (!Air) Walk(world, wish, look, dt);
             }
             lag *= Mathf.Exp(-15f * dt);
+            var cell = Node.Cell;
+            var low = !Air && Face == SpiderGrid.Floor ? Vector3.up * HalfBlocks.Sink(world, cell.x, cell.y, cell.z) : Vector3.zero;
+            sink = Vector3.Lerp(sink, low, 1f - Mathf.Exp(-15f * dt));
             var upright = Air ? Vector3.Slerp(turn * Vector3.up, Vector3.up, Mathf.Clamp01(airTime * 2f)) : Up;
             var ahead = Air ? (Velocity.x * Velocity.x + Velocity.z * Velocity.z > .5f ? Velocity : turn * Vector3.forward) : Forward;
             ahead = Vector3.ProjectOnPlane(ahead, upright);
@@ -89,7 +94,7 @@ namespace Autonomia
         {
             if (SpiderGrid.Open(world, Node.Cell)) { Launch(Up * 1.2f); return; }
             if (!SpiderGrid.Nearest(world, Point + Up * .4f, 2, out var near)) return;
-            var drawn = DrawnPoint;
+            var drawn = Shown;
             Face = near.Face;
             Point = near.Point;
             SetForward(Forward);
@@ -172,7 +177,7 @@ namespace Autonomia
 
         void TurnOnto(int face, Vector3 point, ref Vector3 dir)
         {
-            var drawn = DrawnPoint;
+            var drawn = Shown;
             var swing = Quaternion.FromToRotation(Up, SpiderGrid.Dir[face]);
             Face = face;
             Point = point;
@@ -209,7 +214,7 @@ namespace Autonomia
                         continue;
                     }
                     // Grabs hold.
-                    var drawn = DrawnPoint;
+                    var drawn = Shown;
                     int face = SpiderGrid.FaceOf(k, !plus);
                     var at = Point;
                     at[k] = plus ? cell[k] : cell[k] + 1;

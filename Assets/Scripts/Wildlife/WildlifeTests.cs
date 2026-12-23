@@ -365,7 +365,7 @@ namespace Autonomia
                     if (a.Fish != null || a.Spider != SpiderKind.None) continue;
                     if (met.Add(a.Group)) { if (a.Bear) bears++; else if (a.Group.Pack) { packs++; if (a.Group.Members.Count < 3 || a.Group.Members.Count > 4) oddPacks++; } else loners++; }
                     var p = Vector3Int.FloorToInt(a.transform.position + Vector3.up * .1f);
-                    if (BlockInfo.IsSolid(world.GetBlock(p.x, p.y, p.z)) && !BlockInfo.IsLeaves(world.GetBlock(p.x, p.y, p.z))) badSpots++;
+                    if (HalfBlocks.SolidAt(world, a.transform.position + Vector3.up * .1f) && !BlockInfo.IsLeaves(world.GetBlock(p.x, p.y, p.z))) badSpots++;
                 }
                 mostBears = Mathf.Max(mostBears, WildAnimal.All.Count(a => a.Bear));
                 // Walk on now and then: a place has one of each at most.

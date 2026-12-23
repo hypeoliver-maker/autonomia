@@ -89,14 +89,16 @@ namespace Autonomia
                 {
                     case BlockType.Stone: case BlockType.OilStone: case BlockType.GoldOre: case BlockType.RubyOre:
                     case BlockType.CoalOreT2: case BlockType.IronOreT2: case BlockType.CopperOreT2: case BlockType.TinOreT2:
-                    case BlockType.RubyOreT2: case BlockType.BauxiteOre: case BlockType.SapphireOre: return true;
+                    case BlockType.RubyOreT2: case BlockType.BauxiteOre: case BlockType.SapphireOre:
+                    case BlockType.StoneHalf: case BlockType.RegularStonePebble: case BlockType.RoofSpike: return true;
                 }
             switch (BlockInfo.BaseOre(type))
             {
                 case BlockType.Grass: case BlockType.Dirt: case BlockType.TilledSoil: case BlockType.Snow:
                 case BlockType.Clay: case BlockType.Sand: case BlockType.SoftStone:
                 case BlockType.Marble: case BlockType.Sandstone:
-                case BlockType.FlintPebble: case BlockType.IronPebble:
+                case BlockType.FlintPebble: case BlockType.IronPebble: case BlockType.StonePebble:
+                case BlockType.GrassHalf: case BlockType.DirtHalf: case BlockType.SoftStoneHalf:
                 case BlockType.CoalOre: case BlockType.IronOre: case BlockType.CopperOre:
                 case BlockType.TinOre: case BlockType.ZincOre: case BlockType.NickelOre:
                 case BlockType.CobaltineOre: return true;

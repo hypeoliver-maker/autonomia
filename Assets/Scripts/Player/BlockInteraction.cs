@@ -74,7 +74,7 @@ namespace Autonomia
         {
             cell = Vector3Int.FloorToInt(origin);
             before = cell;
-            if (Hits(world, cell, origin, dir, maxDist, ref before)) return true;
+            if (Aimed(world, cell, origin, dir, 0f, maxDist, ref before)) return true;
 
             var step = new Vector3Int(dir.x > 0 ? 1 : -1, dir.y > 0 ? 1 : -1, dir.z > 0 ? 1 : -1);
             var delta = new Vector3(
@@ -90,33 +90,73 @@ namespace Autonomia
             {
                 int axis = max.x < max.y ? (max.x < max.z ? 0 : 2) : (max.y < max.z ? 1 : 2);
                 if (max[axis] > maxDist) return false;
+                float enter = max[axis];
                 before = cell;
                 cell[axis] += step[axis];
                 max[axis] += delta[axis];
-                if (Hits(world, cell, origin, dir, maxDist, ref before)) return true;
+                if (Aimed(world, cell, origin, dir, enter, maxDist, ref before)) return true;
             }
             return false;
         }
 
-        /// <summary>Building pieces are hit only where they really are, and then 'before' is the cell in front of the side you see (Home/Home.cs).</summary>
-        static bool Hits(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float maxDist, ref Vector3Int before)
-        {
-            var t = world.GetBlock(cell.x, cell.y, cell.z);
-            if (t != BlockType.HomeShape && t != BlockType.HomeDecor) return Aimable(world, cell, origin, dir, maxDist);
-            if (!Home.RayHits(cell, origin, dir, maxDist, out _, out var face)) return false;
-            before = cell + face;
-            return true;
-        }
-
-        /// <summary>
-        /// Can the ray aim at the block in this cell? A thin block (wire, pipe, cable) is only aimed at where it really is
-        /// (its core and arms, Machines/ThinShape.cs), so the ray goes on past it to the block behind.
-        /// </summary>
-        static bool Aimable(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float maxDist)
+        // A thin block (wire, pipe, cable) is only aimed at where it really is (its core and arms, Machines/ThinShape.cs), so the ray goes on past it to the block behind.
+        // Building pieces too, and then 'before' is the cell in front of the side you see (Home/Home.cs).
+        // Does the look, which comes into this cell 'enter' blocks from the eye, meet the block in it? You can look over a half block and past a spike.
+        static bool Aimed(VoxelWorld world, Vector3Int cell, Vector3 origin, Vector3 dir, float enter, float maxDist, ref Vector3Int before)
         {
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             if (!BlockInfo.IsTargetable(type)) return false;
-            return !ThinShape.IsThin(type) || ThinShape.Hit(world, cell, type, origin, dir.normalized, maxDist, out _);
+            if (ThinShape.IsThin(type)) return ThinShape.Hit(world, cell, type, origin, dir.normalized, maxDist, out _);
+            if (type == BlockType.HomeShape || type == BlockType.HomeDecor)
+            {
+                if (!Home.RayHits(cell, origin, dir, maxDist, out _, out var face)) return false;
+                before = cell + face;
+                return true;
+            }
+            if (type == BlockType.RoofSpike)
+            {
+                float r = RoofSpikes.Reach(world, cell);
+                float at = Combat.RayBox(origin - cell, dir, new Vector3(.5f - r, 0f, .5f - r), new Vector3(.5f + r, 1f, .5f + r));
+                return at >= 0f && at <= maxDist;
+            }
+            if (!HalfBlocks.IsHalf(type) || origin.y + dir.y * enter < cell.y + HalfBlocks.Height) return true;
+            if (dir.y >= 0f) return false;
+            float t = (cell.y + HalfBlocks.Height - origin.y) / dir.y;
+            var top = origin + dir * t;
+            if (t > maxDist || Mathf.FloorToInt(top.x) != cell.x || Mathf.FloorToInt(top.z) != cell.z) return false;
+            before = cell + Vector3Int.up;   // onto its top
+            return true;
+        }
+
+        /// <summary>Puts a block outline round the shape that is really there.</summary>
+        static void Fit(GameObject outline, VoxelWorld world, Vector3Int cell)
+        {
+            var type = world.GetBlock(cell.x, cell.y, cell.z);
+            if (ThinShape.IsThin(type))
+            {
+                // The outline hugs the pipe or wire (its core and arms), not the whole block.
+                var box = ThinShape.BoundsOf(world, cell, type);
+                outline.transform.position = box.min - Vector3.one * 0.004f;
+                outline.transform.localScale = box.size + Vector3.one * 0.008f;
+                return;
+            }
+            if (HomeBlocks.IsHome(type))
+            {
+                var box = Home.Outline(cell);
+                outline.transform.position = box.min;
+                outline.transform.localScale = box.size;
+                return;
+            }
+            Vector3 size = Vector3.one, at = cell;
+            if (HalfBlocks.IsHalf(type)) size.y = HalfBlocks.Height;
+            else if (type == BlockType.RoofSpike)
+            {
+                float r = RoofSpikes.Reach(world, cell);
+                size.x = size.z = 2f * r;
+                at += new Vector3(.5f - r, 0f, .5f - r);
+            }
+            outline.transform.localScale = size;
+            outline.transform.position = at;
         }
 
         void ToolBroke(ushort held)
@@ -268,25 +308,7 @@ namespace Autonomia
                 return;
             }
             highlight.SetActive(true);
-            var aimed = world.GetBlock(cell.x, cell.y, cell.z);
-            if (ThinShape.IsThin(aimed))
-            {
-                // The outline hugs the pipe or wire (its core and arms), not the whole block.
-                var box = ThinShape.BoundsOf(world, cell, aimed);
-                highlight.transform.position = box.min - Vector3.one * 0.004f;
-                highlight.transform.localScale = box.size + Vector3.one * 0.008f;
-            }
-            else if (HomeBlocks.IsHome(aimed))
-            {
-                var box = Home.Outline(cell);
-                highlight.transform.position = box.min;
-                highlight.transform.localScale = box.size;
-            }
-            else
-            {
-                highlight.transform.position = new Vector3(cell.x, cell.y, cell.z);
-                highlight.transform.localScale = Vector3.one;
-            }
+            Fit(highlight, world, cell);
             breakNormal = before - cell;
             UpdateModeHighlights(world, cell);
             if (Quarry.IsController(gm.Inventory.SelectedBlock))
@@ -520,7 +542,7 @@ namespace Autonomia
                     extraHighlights.Add(go);
                 }
                 go.SetActive(true);
-                go.transform.position = new Vector3(c.x, c.y, c.z);
+                Fit(go, world, c);
                 shown++;
             }
             for (int i = shown; i < extraHighlights.Count; i++) extraHighlights[i].SetActive(false);
@@ -1197,11 +1219,34 @@ namespace Autonomia
             if (HomeBlocks.IsHome(type)) return;
             if (type == BlockType.Air || type == BlockType.AutoTreeTap || type == BlockType.LiquidRubber || Crops.IsCrop(type)) return;   // the tap only goes on a rubber log (Use), crops only grow from seeds
             if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;   // a pebble gets replaced
+            else if (type == BlockType.RoofSpike && world.GetBlock(hit.x, hit.y, hit.z) == BlockType.RoofSpike)
+            {
+                at = hit;                                                            // a spike on a spike: it grows at its tip
+                while (at.y > 0 && world.GetBlock(at.x, at.y, at.z) == BlockType.RoofSpike) at.y--;
+            }
             else if (at == hit) return;                                              // eye inside a block: nowhere sensible
+            // A half on the same half makes the whole block again: aimed at its top, or at the open space over it.
+            bool join = false;
+            if (HalfBlocks.IsHalf(type))
+            {
+                if (at == hit + Vector3Int.up && world.GetBlock(hit.x, hit.y, hit.z) == type) at = hit;
+                join = at.y >= 0 && world.GetBlock(at.x, at.y, at.z) == type;
+            }
             if (at.y < 0 || at.y >= Chunk.H) return;
             var existing = world.GetBlock(at.x, at.y, at.z);
-            if (existing != BlockType.Air && existing != BlockType.Water && !BlockInfo.IsPebble(existing)) return;
-            if (BlockInfo.IsSolid(type) && OverlapsPlayer(at)) return;
+            if (existing != BlockType.Air && existing != BlockType.Water && !BlockInfo.IsPebble(existing) && !join) return;
+            if (join) type = HalfBlocks.FullOf(type);
+            if (BlockInfo.IsSolid(type) && OverlapsPlayer(at, HalfBlocks.Fill(type))) return;
+            if (type == BlockType.RoofSpike && !RoofSpikes.HoldsAt(world, at))
+            {
+                if (firstClick) Message("A stone spike hangs from a roof: aim at the underside of a block");
+                return;
+            }
+            if (NeedsWholeFloor(type) && HalfBlocks.IsHalf(world.GetBlock(at.x, at.y - 1, at.z)))
+            {
+                if (firstClick) Message("It needs a whole block under it");   // it would hang over the half block
+                return;
+            }
             if (type == BlockType.Rocket)
             {
                 if (!firstClick) return;
@@ -1284,6 +1329,9 @@ namespace Autonomia
             SwingTimer = 0.25f;
         }
 
+        static bool NeedsWholeFloor(BlockType type) =>
+            BlockInfo.IsSmallBox(type) || BlockInfo.IsWoodPiece(type) || type == BlockType.Anvil || type == BlockType.GroundPump || Rockets.IsRocket(type);
+
         /// <summary>The roof piece that rises the way the player is looking (+z, +x, -z or -x).</summary>
         BlockType RoofFacing()
         {
@@ -1315,22 +1363,22 @@ namespace Autonomia
         }
 
         /// <summary>Would a block here be inside a player (the host's own, or a joined friend)?</summary>
-        bool OverlapsPlayer(Vector3Int b)
+        bool OverlapsPlayer(Vector3Int b, float tall = 1f)
         {
-            if (Overlaps(b, transform.position)) return true;
+            if (Overlaps(b, transform.position, tall)) return true;
             var server = NetServer.Instance;
             if (server != null)
                 foreach (var p in server.Players)
-                    if (Overlaps(b, p.Position)) return true;
+                    if (Overlaps(b, p.Position, tall)) return true;
             return false;
         }
 
-        static bool Overlaps(Vector3Int b, Vector3 p)
+        static bool Overlaps(Vector3Int b, Vector3 p, float tall)
         {
             const float hw = 0.3f, height = 1.8f;
             return b.x < p.x + hw && b.x + 1 > p.x - hw &&
                    b.z < p.z + hw && b.z + 1 > p.z - hw &&
-                   b.y < p.y + height && b.y + 1 > p.y;
+                   b.y < p.y + height && b.y + tall > p.y;
         }
 
         void OnDestroy()

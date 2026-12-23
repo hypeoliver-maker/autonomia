@@ -65,6 +65,8 @@ namespace Autonomia
         }
 
         static Vector3 Middle(Vector3Int c) => new Vector3(c.x + .5f, c.y, c.z + .5f);
+        // Where its feet belong in this cell: half a block lower over a half block (World/HalfBlocks.cs).
+        static float Foot(VoxelWorld world, Vector3Int c) => c.y + HalfBlocks.Sink(world, c.x, c.y, c.z);
 
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
@@ -317,7 +319,8 @@ namespace Autonomia
                 float left = flat.magnitude;
                 if (left > .001f) heading = flat / left;
                 // Up a step it jumps before it gets to the edge, down it falls after it.
-                if (next.y > p.y + .05f) { p.y = Mathf.MoveTowards(p.y, next.y, dt * 12f); if (next.y - p.y > .35f) break; }
+                float nextFoot = Foot(world, next);
+                if (nextFoot > p.y + .05f) { p.y = Mathf.MoveTowards(p.y, nextFoot, dt * 12f); if (nextFoot - p.y > .35f) break; }
                 if (left <= move)
                 {
                     p.x = goal.x; p.z = goal.z;
@@ -332,12 +335,13 @@ namespace Autonomia
                     if (left < .5f) Cell = next;
                 }
             }
-            if (p.y > Cell.y) p.y = Mathf.MoveTowards(p.y, Cell.y, dt * 9f);
+            float foot = Foot(world, Cell);
+            if (p.y > foot) p.y = Mathf.MoveTowards(p.y, foot, dt * 9f);
             transform.position = p;
             if (heading != Vector3.zero) Turn(Mathf.Atan2(heading.x, heading.z) * Mathf.Rad2Deg - GolemModel.SideYaw(Side), 900f, dt);
 
             if (step < route.Count) return;
-            transform.position = Middle(Cell);
+            transform.position = new Vector3(Cell.x + .5f, foot, Cell.z + .5f);
             if (hasThreat) { Flee(world); return; }
             if (GolemSpot.Hiding(world, Cell, Kind, out var disguise) && disguise != Disguise) { Disguise = disguise; redress = true; }
             Become(GolemState.Settling);
@@ -350,7 +354,7 @@ namespace Autonomia
             Turn(0f, 360f, dt);
             Rise = Mathf.MoveTowards(Rise, 0f, dt / GolemSettings.SettleSeconds);
             var p = transform.position;
-            p.y = Mathf.MoveTowards(p.y, Cell.y, dt * 9f);
+            p.y = Mathf.MoveTowards(p.y, Foot(world, Cell), dt * 9f);
             transform.position = p;
             if (Rise <= 0f) Become(GolemState.Hidden);
         }

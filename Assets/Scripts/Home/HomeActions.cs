@@ -99,6 +99,7 @@ namespace Autonomia
             }
             else if (d.Place == HomePlace.Ceiling && !Solid(world, at + Vector3Int.up)) { if (firstClick) Message("This hangs from a ceiling"); return true; }
             else if (d.Place == HomePlace.Floor && !Solid(world, at + Vector3Int.down)) { if (firstClick) Message("This has to stand on something"); return true; }
+            else if (d.Place == HomePlace.Floor && OnHalf(world, at)) { if (firstClick) Message("It needs a whole block under it"); return true; }
 
             var cells = new List<(Vector3Int at, ushort state)> { (first, HomeBlocks.State(d.Id, rot, flag)) };
             if (d.Shape == HomeShape.Door) cells.Add((at + Vector3Int.up, HomeBlocks.State(d.Id, rot, flag | 1)));
@@ -106,6 +107,7 @@ namespace Autonomia
             {
                 var head = at + Home.Forward(rot);
                 if (!Open(world, head) || !Solid(world, head + Vector3Int.down)) { Message("A bed is two blocks long"); return true; }
+                if (OnHalf(world, head)) { Message("It needs a whole block under it"); return true; }
                 cells.Add((head, HomeBlocks.State(d.Id, rot, 1)));
             }
             foreach (var c in cells) if (!Open(world, c.at) || InsidePlayer(c.at, c.state)) return true;
@@ -153,6 +155,9 @@ namespace Autonomia
             var t = world.GetBlock(p.x, p.y, p.z);
             return t == BlockType.Air || t == BlockType.Water || Dev && BlockInfo.IsPebble(t);
         }
+
+        /// <summary>Over a half block (World/HalfBlocks.cs) furniture would hang in the air.</summary>
+        static bool OnHalf(VoxelWorld world, Vector3Int at) => HalfBlocks.IsHalf(world.GetBlock(at.x, at.y - 1, at.z));
 
         static bool WallNear(VoxelWorld world, Vector3Int at, int look, out int rot)
         {

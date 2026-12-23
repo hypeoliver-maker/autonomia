@@ -62,7 +62,8 @@ namespace Autonomia
         /// <summary>True where the newest rules hold: mazes, and no blind tunnels.</summary>
         public bool Mazes(int cx, int cz) => !Has(first, cx, cz) && !Has(second, cx, cz);
 
-        static byte[] Visited(SaveData save)
+        /// <summary>One bit for every chunk somebody has seen or changed, from the map, the edits and where the players are.</summary>
+        internal static byte[] Visited(SaveData save)
         {
             var mask = new byte[(Side * Side + 7) / 8];
             void Keep(int cx, int cz)

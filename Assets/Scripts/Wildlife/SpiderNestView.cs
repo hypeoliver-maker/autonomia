@@ -141,8 +141,8 @@ namespace Autonomia
         {
             var c = p.Node.Cell;
             if (!world.TryGetBlock(c.x, c.y, c.z, out _)) return true;      // unloaded: no news is good news
-            if (!SpiderGrid.Stands(world, c, p.Node.Face)) return false;
-            return p.Wall < 0 || SpiderGrid.Solid(world, c - SpiderGrid.Dir[p.Wall]);
+            if (!SpiderGrid.Stands(world, c, p.Node.Face) || !SpiderGrid.Bare(world, c, p.Node.Face)) return false;
+            return p.Wall < 0 || SpiderGrid.Solid(world, c - SpiderGrid.Dir[p.Wall]) && SpiderGrid.Bare(world, c, p.Wall);
         }
 
         // ---- building ----------------------------------------------------------------------------------------------------
@@ -171,6 +171,7 @@ namespace Autonomia
                 double dice = rng.NextDouble();
                 // Its own dice: the same nest looks the same whatever has been broken in it.
                 var own = new System.Random(rng.Next());
+                if (!SpiderGrid.Bare(world, n.Cell, n.Face)) continue;   // a roof spike hangs there, or a half block leaves a gap
                 var b = new SpiderMesh();
                 int wall = -1;
                 Part kind;
@@ -180,7 +181,7 @@ namespace Autonomia
                 {
                     // An inner corner: this face and another one on the same cell.
                     for (int t = 0; t < 6 && wall < 0; t++)
-                        if (t >> 1 != n.Face >> 1 && SpiderGrid.Solid(world, n.Cell - SpiderGrid.Dir[t])) wall = t;
+                        if (t >> 1 != n.Face >> 1 && SpiderGrid.Solid(world, n.Cell - SpiderGrid.Dir[t]) && SpiderGrid.Bare(world, n.Cell, t)) wall = t;
                     if (wall < 0) continue;
                     Web(b, n, wall, .55f + (float)own.NextDouble() * .4f, own);
                     kind = Part.Web; webs++;
