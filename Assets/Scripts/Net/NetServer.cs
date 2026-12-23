@@ -531,6 +531,11 @@ namespace Autonomia
                     float d = (beast.transform.position - p.Position).sqrMagnitude;
                     if (d <= MobRange * MobRange) mobBuffer.Add((d, beast));
                 }
+                foreach (var golem in Golem.All)
+                {
+                    float d = (golem.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, golem));
+                }
                 if (mobBuffer.Count > MobsPerMessage) { mobBuffer.Sort((a, b) => a.d.CompareTo(b.d)); mobBuffer.RemoveRange(MobsPerMessage, mobBuffer.Count - MobsPerMessage); }
                 Send(p.ClientId, Msg.Mobs, w =>
                 {
@@ -594,6 +599,16 @@ namespace Autonomia
                             w.Write((byte)((beast.Running ? 1 : 0) | (beast.Following ? 2 : 0) | (beast.Farm.Baby ? 4 : 0)));
                             w.Write((byte)beast.Health); w.Write((byte)255);
                         }
+                        else if (m is Golem golem)
+                        {
+                            if (golem.NetId == 0) golem.NetId = nextMobId++;
+                            w.Write(golem.NetId);
+                            w.Write(golem.Kind == GolemKind.Wood ? MobWoodGolem : MobStoneGolem);
+                            w.Write(t.position); w.Write(t.eulerAngles.y);
+                            w.Write(golem.Flags);
+                            w.Write((byte)golem.Disguise);   // in the health byte: golems cannot be hurt
+                            w.Write((byte)Mathf.RoundToInt(golem.Rise * 250f));
+                        }
                         else
                         {
                             var c = (Chicken)m;
@@ -612,6 +627,7 @@ namespace Autonomia
         public const byte MobChicken = 10;   // lower values reserved for goblins
         public const byte MobBear = 11, MobWolf = 12, MobHunter = 13, MobWeaver = 14, MobNest = 15, MobFire = 16, MobFish = 17;
         public const byte MobAnimal = 20;    // 20 and up: Animal, plus its AnimalKind
+        public const byte MobWoodGolem = 18, MobStoneGolem = 19;   // below MobAnimal: Golems/
         public const MobEv WebShot = (MobEv)4, SpiderVoice = (MobEv)5;
 
 

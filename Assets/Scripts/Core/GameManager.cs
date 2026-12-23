@@ -128,6 +128,7 @@ namespace Autonomia
             gameObject.AddComponent<WildlifeSpawner>();
             gameObject.AddComponent<AnimalSpawner>();   // goats, pigs, deer and foxes (Assets/Scripts/Animals/)
             gameObject.AddComponent<AnimalFarm>();      // your own goats, pigs and chickens: feeding, babies, saving
+            gameObject.AddComponent<GolemSpawner>();    // shy wood and stone golems (Assets/Scripts/Golems/)
             gameObject.AddComponent<CombatHud>();
             gameObject.AddComponent<SkillTicker>();     // experience from running, sneaking and stamina (Assets/Scripts/Skills/)
             gameObject.AddComponent<LevelUps>();        // the sound and notification every fifth level

@@ -664,6 +664,21 @@ namespace Autonomia
                 if (t < 0f || t > bestT) continue;
                 beast = a; bestT = t;
             }
+            Golem golem = null;   // cannot be hurt: a swing at one only frightens it
+            foreach (var g in Golem.All)
+            {
+                float t = g.RayHit(origin, dir);
+                if (t < 0f || t > bestT) continue;
+                golem = g; bestT = t;
+            }
+            if (golem != null)
+            {
+                hitCooldown = Combat.AttackCooldown;
+                SwingTimer = 0.25f;
+                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(golem.NetId, 4, 0), Vector3Int.zero, false);
+                else golem.Scare();
+                return true;
+            }
             if (best == null && animal == null && beast == null) return false;
             if (!CanStrike()) return true;
             hitCooldown = Combat.AttackCooldown;
@@ -778,7 +793,7 @@ namespace Autonomia
                 DropAt(new List<ItemStack> { ItemStack.Of(ItemId.RawChicken, Random.value < 0.4f ? 2 : 1) }, c.transform.position + Vector3.up * 0.3f);
         }
 
-        /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2) and goats, pigs, deer and foxes (3).</summary>
+        /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2), goats, pigs, deer and foxes (3) and golems (4).</summary>
         void RemoteHitMob(PlayerState p, int id, int kind)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
@@ -798,6 +813,11 @@ namespace Autonomia
             {
                 var a = Animal.All.Find(x => x != null && x.NetId == id && x.Health > 0);
                 if (a != null && Vector3.Distance(p.Eye, a.transform.position + Vector3.up * 0.6f) <= Combat.AttackReach + Slack) StrikeBeast(a);
+            }
+            else if (kind == 4)
+            {
+                var g = Golem.All.Find(x => x != null && x.NetId == id);
+                if (g != null && Vector3.Distance(p.Eye, g.transform.position + Vector3.up * 0.5f) <= Combat.AttackReach + Slack) g.Scare();
             }
             else if (kind == 1)
             {
