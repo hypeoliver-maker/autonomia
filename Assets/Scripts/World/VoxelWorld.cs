@@ -114,6 +114,8 @@ namespace Autonomia
                 generator.Fill(c);
                 Sites?.Stamp(c, key, edits.ContainsKey(key));
                 Details?.Stamp(c);
+                // Mushrooms grow only where nobody had been before they came, as with the mazes: a cave you know does not change.
+                if (Sites != null && Sites.Dungeons.Layout.Mazes(cx, cz)) MushroomPatches.Stamp(c, generator);
                 ApplyEdits(c, key);
                 chunks[key] = c;
                 if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnChunkLoaded(cx, cz); // liquid that waited for this chunk flows on
@@ -250,6 +252,11 @@ namespace Autonomia
                 foreach (var kv in own)
                     if (kv.Key + S*S < c.Blocks.Length && Crops.IsCrop((BlockType)c.Blocks[kv.Key + S*S]) && !Crops.Holds((BlockType)kv.Value))
                         c.Blocks[kv.Key + S*S] = (byte)BlockType.Air;
+            // And mushrooms over a floor that is gone.
+            if (own != null)
+                foreach (var kv in own)
+                    if (kv.Key + S*S < c.Blocks.Length && c.Blocks[kv.Key + S*S] == (byte)BlockType.CaveMushroom && !BlockInfo.IsSolid((BlockType)kv.Value))
+                        c.Blocks[kv.Key + S*S] = (byte)BlockType.Air;
             // A hole mined at the edge of a neighbouring chunk exposes faces of this chunk: let the mesher see them.
             for (int d = 0; d < 4; d++)
             {
@@ -294,6 +301,13 @@ namespace Autonomia
             if (before == BlockType.Water && type != BlockType.Water && y+1 < Chunk.H &&
                 c.Blocks[idx+S*S] == (byte)BlockType.Reeds)
                 SetBlock(x, y+1, z, BlockType.Air);
+
+            // Mushrooms whose floor is dug away come loose.
+            if (!BlockInfo.IsSolid(type) && y + 1 < Chunk.H && c.Blocks[idx + S * S] == (byte)BlockType.CaveMushroom)
+            {
+                SetBlock(x, y + 1, z, BlockType.Air);
+                if (Net.IsAuthority) DroppedItems.Spawn(ItemStack.Of(ItemId.CaveMushroom), new Vector3(x + .5f, y + 1.3f, z + .5f));
+            }
 
             if (type != BlockType.Air) { if (y > c.MaxY) c.MaxY = y; if (y < c.MinY) c.MinY = y; }
             else if (y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);
@@ -524,6 +538,8 @@ namespace Autonomia
             if (bestX >= 0 && aheadTurn) EnsureMesh(bestX, bestZ);   // every other frame: the scene on the screen must stay smooth
         }
 
+        float mazeTime;
+
         void Update()
         {
             if (viewer == null || generator == null) return;
@@ -563,6 +579,8 @@ namespace Autonomia
             }
 
             BuildAhead(r);
+            // A bit costs about as much as making a chunk, so only a few a second: a region of 160 x 160 blocks needs some ten of them.
+            if (Time.unscaledTime >= mazeTime) { mazeTime = Time.unscaledTime + 0.25f; Sites?.Dungeons.Mazes.Ahead(pcx, pcz, r + 4); }
             ShowBark(pcx, pcz);
 
             // Occasionally drop chunks that are well outside the view.

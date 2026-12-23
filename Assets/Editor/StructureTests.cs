@@ -107,6 +107,8 @@ namespace Autonomia.EditorTools
                     {
                         // Caged chickens are behind glass on purpose.
                         if (m.Kind == MarkerKind.Entrance || m.Kind == MarkerKind.LootCrate || m.Kind == MarkerKind.Chicken || m.Kind == MarkerKind.StairLane) continue;
+                        // A maze door lies in the wall: the world cuts it open when there is a maze behind it (MazeTests walks through them).
+                        if (m.Kind == MarkerKind.MazeDoor || m.Kind == MarkerKind.MazeDoorFrom) continue;
                         if (!reach.Contains(m.Pos)) Check(false, tag + ": marker '" + m.Tag + "' can be reached from " + (buried ? "the entrance" : "outside"));
                     }
                     // Every crate must have a reachable block next to it, so it can be opened.

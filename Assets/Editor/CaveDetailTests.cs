@@ -97,7 +97,7 @@ namespace Autonomia.EditorTools
                                     if ((BlockType)b.Blocks[i + S * S] == BlockType.Stone) roofs++;
                                 }
                                 if (t == was) continue;
-                                if (was != BlockType.Air && !(was == BlockType.Lava && t == BlockType.Stone)) overwrote++;
+                                if (was != BlockType.Air && was != BlockType.CaveMushroom && !(was == BlockType.Lava && t == BlockType.Stone)) overwrote++;
                                 var over = (BlockType)a.Blocks[i + S * S]; var under = (BlockType)a.Blocks[i - S * S];
                                 if (BlockInfo.IsSolid(t) && (CaveDetails.BuiltNear(b, x, y, z, 2, 1, 2, true) || HalfBlocks.IsHalf(t) && with.Sites.Guards.Inside(new Vector3Int(cx * S + x, y, cz * S + z)))) inBuilt++;
                                 if (t == BlockType.RoofSpike)
@@ -125,7 +125,7 @@ namespace Autonomia.EditorTools
                                     if (under != (t == BlockType.StonePebble ? BlockType.SoftStone : t == BlockType.RegularStonePebble ? BlockType.Stone : BlockType.HardStone)) badPebble++;
                                 }
                                 else if (t == BlockType.Stone) { stone++; if (y < ht - 16 || y >= sbm + 16) tier++; }
-                                else overwrote++;
+                                else if (t != BlockType.CaveMushroom && was != BlockType.CaveMushroom) overwrote++;   // mushrooms come last and take the room that is left
                             }
                         }
                 }

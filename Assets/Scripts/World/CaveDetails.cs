@@ -28,6 +28,7 @@ namespace Autonomia
         public CaveDetails(WorldGenerator gen, WorldSites sites, SaveData save)
         {
             this.gen = gen; this.sites = sites;
+            if (sites != null) sites.Dungeons.Mazes.Details = this;
             seed = gen.Seed;
             layout = new DetailLayout(save);
             spikeSeed = Noise.SubSeed(seed, SpikeLayer); pillarSeed = Noise.SubSeed(seed, PillarLayer);
@@ -290,6 +291,15 @@ namespace Autonomia
                     var p = PillarIn(px, pz);
                     if (p != null) yield return p;
                 }
+        }
+
+        /// <summary>Does a pillar stand in this box, or just beside it? (The goblin mazes ask before they settle: Structures/MazeDungeons.cs.)</summary>
+        internal bool PillarIn(BoundsInt box)
+        {
+            int r = PillarReach, half = Mathf.Max(box.size.x, box.size.z) / 2 + r + 1;
+            foreach (var p in PillarsNear(box.xMin + box.size.x / 2, box.zMin + box.size.z / 2, half))
+                if (p.X + r >= box.xMin && p.X - r < box.xMax && p.Z + r >= box.zMin && p.Z - r < box.zMax && p.Floor - 16 < box.yMax && p.Roof + 16 >= box.yMin) return true;
+            return false;
         }
 
         Pillar PillarIn(int px, int pz)

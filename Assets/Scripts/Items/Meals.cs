@@ -41,6 +41,8 @@ namespace Autonomia
                 case ItemId.RawFish: case ItemId.RawChicken: case ItemId.RawMeat: return Raw;
                 // Picked from the ground: a little stamina.
                 case ItemId.Berries: return Berries;
+                case ItemId.CaveMushroom: return Mushroom;
+                case ItemId.RoastedMushroom: return RoastedMushroom;
                 case ItemId.Kale: return Kale;
                 case ItemId.Onion: return Onion;
                 case ItemId.Beetroot: return Beetroot;
@@ -64,6 +66,8 @@ namespace Autonomia
         //                                                       hearts/2  stamina  heal/10 s  minutes
         static readonly FoodStats Raw            = new FoodStats( 1,  3f, 0f,  5f);
         static readonly FoodStats Berries        = new FoodStats( 1, 10f, 1f,  8f);
+        static readonly FoodStats Mushroom       = new FoodStats( 2,  8f, 1f,  8f);   // from the caves: a snack for miners
+        static readonly FoodStats RoastedMushroom= new FoodStats( 3, 14f, 1f, 12f);
         static readonly FoodStats Kale           = new FoodStats( 1,  9f, 1f,  8f);
         static readonly FoodStats Onion          = new FoodStats( 1, 11f, 1f,  8f);
         static readonly FoodStats Beetroot       = new FoodStats( 1, 13f, 1f, 10f);

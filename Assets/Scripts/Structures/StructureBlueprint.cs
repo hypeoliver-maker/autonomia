@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    public enum StructureKind { GoblinHut, GoblinHouse, GoblinPrison, GoblinBunker, GoblinFort, ShipCrash, AbandonedMineshaft, GoblinMineshaft, GoblinHideout }
+    public enum StructureKind { GoblinHut, GoblinHouse, GoblinPrison, GoblinBunker, GoblinFort, ShipCrash, AbandonedMineshaft, GoblinMineshaft, GoblinHideout, GoblinMaze }
 
     /// <summary>Which rock layer a structure belongs to (README tiers). Nothing places structures yet.</summary>
     public enum StructureLayer { Surface, SoftStone, RegularStone, HardStone }
@@ -15,6 +15,8 @@ namespace Autonomia
         Entrance,     // where a way in from the surface has to connect (buried structures only)
         Chicken,      // a chicken starts here (feet position), used for the fort's cage
         StairLane,    // buried dungeons: the stairs to the surface start at Entrance and run toward this block
+        MazeDoor,     // a mine's passage may go on from this floor block into a maze (MazeDungeons.cs)...
+        MazeDoorFrom, // ...in the direction from the one with the same tag to it
     }
 
     public sealed class StructureMarker

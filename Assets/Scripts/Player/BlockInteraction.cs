@@ -338,7 +338,7 @@ namespace Autonomia
             if (Net.IsClient)
             {
                 // A joined friend asks the host, which opens, uses or places exactly as below (RunRemote).
-                if (Input.GetMouseButtonDown(1)) { cooldown = PlaceRepeat; SwingTimer = 0.25f; NetClient.SendAct(ActKind.UseOrPlace, cell, before, crouchPlace); }
+                if (Input.GetMouseButtonDown(1)) { cooldown = PlaceRepeat; if (!CombatSettings.CanBlock(gm.Inventory.SelectedId)) SwingTimer = 0.25f; NetClient.SendAct(ActKind.UseOrPlace, cell, before, crouchPlace); }
                 else if (Input.GetMouseButton(1) && !pebbleClick && cooldown <= 0f && HoldsPlaceable)
                 {
                     cooldown = PlaceRepeat;
@@ -733,11 +733,25 @@ namespace Autonomia
                 else golem.Scare();
                 return true;
             }
-            if (best == null && animal == null && beast == null) return false;
+            LavaFrog frog = null;
+            foreach (var f in LavaFrog.All)
+            {
+                float t = f.RayHit(origin, dir);
+                if (t < 0f || t > bestT) continue;
+                frog = f; bestT = t;
+            }
+            if (best == null && animal == null && beast == null && frog == null) return false;
             if (!CanStrike()) return true;
+            HitSound.Swing(gm.Inventory.SelectedId, 0.8f);
+            HitSound.Land(gm.Inventory.SelectedId, origin + dir * bestT);
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
-            if (beast != null)
+            if (frog != null)
+            {
+                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(frog.NetId, 6, 0), Vector3Int.zero, false);
+                else StrikeFrog(frog);
+            }
+            else if (beast != null)
             {
                 if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(beast.NetId, 3, 0), Vector3Int.zero, false);
                 else StrikeBeast(beast);
@@ -764,6 +778,13 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             animal.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), animal.Fish == null));
+            WearWeapon(held);
+        }
+
+        void StrikeFrog(LavaFrog frog)
+        {
+            ushort held = gm.Inventory.SelectedId;
+            frog.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), true));
             WearWeapon(held);
         }
 
@@ -802,6 +823,7 @@ namespace Autonomia
             }
             if (best == null) return false;
             if (!CanStrike()) return true;
+            HitSound.Swing(gm.Inventory.SelectedId, 0.8f);
             hitCooldown = 0.35f;
             SwingTimer = 0.25f;
             if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(best.NetId, 1, 0), Vector3Int.zero, false);
@@ -860,7 +882,7 @@ namespace Autonomia
         }
 
         /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2), goats, pigs, deer and foxes (3), the
-        /// pieces of a spider nest (4, with which piece) and golems (5).</summary>
+        /// pieces of a spider nest (4, with which piece), golems (5) and lava frogs (6).</summary>
         void RemoteHitMob(PlayerState p, int id, int kind, int piece)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
@@ -890,6 +912,11 @@ namespace Autonomia
             {
                 var g = Golem.All.Find(x => x != null && x.NetId == id);
                 if (g != null && Vector3.Distance(p.Eye, g.transform.position + Vector3.up * 0.5f) <= Combat.AttackReach + Slack) g.Scare();
+            }
+            else if (kind == 6)
+            {
+                var f = LavaFrog.All.Find(x => x != null && x.NetId == id);
+                if (f != null && Vector3.Distance(p.Eye, f.transform.position + Vector3.up * 0.3f) <= Combat.AttackReach + Slack) StrikeFrog(f);
             }
             else if (kind == 1)
             {

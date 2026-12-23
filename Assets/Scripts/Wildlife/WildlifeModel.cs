@@ -65,18 +65,18 @@ namespace Autonomia
 
             // The body turns about the hind hips: a bear that warns stands up, a gallop rocks, a blow throws it back.
             float sway = Mathf.Sin(clock * 1.9f) * 3f * standing;
-            float pitch = -standing * (bear ? 56f : 0f) + sway + Mathf.Sin(beat + .9f) * weight * gallop * 4.5f - windup * (bear ? 17f : 5f) + hit * (bear ? 9f : 5f) - jolt * 9f;
+            float pitch = -standing * (bear ? 56f : 0f) + sway + Mathf.Sin(beat + .9f) * weight * gallop * 4.5f - windup * (bear ? 20f : -9f) + hit * (bear ? 9f : -6f) - jolt * 9f;
             var lean = Quaternion.Euler(pitch + slope, 0f, jolt * 7f);
             Vector3 pivot = new Vector3(0f, hips[2].y, hips[2].z);
             float down = lying * (bear ? 14f : 12.5f) * Unit;
-            Vector3 shift = new Vector3(0f, bob - down + height, hit * (bear ? .22f : .26f));
+            Vector3 shift = new Vector3(0f, bob - down + height, hit * (bear ? .26f : .42f) - windup * (bear ? .06f : .24f));
             body.localRotation = lean;
             body.localPosition = pivot - lean * pivot + shift;
 
             head.localPosition = neck;
-            head.localRotation = Quaternion.Euler(-pitch * .8f + hit * 16f - windup * 14f + lookPitch - jolt * 24f + hunt * (1f - gallop) * 9f + lying * 7f - bob * 70f, lookYaw, 0f);
+            head.localRotation = Quaternion.Euler(-pitch * .8f + hit * 16f - windup * (bear ? 14f : 24f) + lookPitch - jolt * 24f + hunt * (1f - gallop) * 9f + lying * 7f - bob * 70f, lookYaw, 0f);
             float growl = standing * (13f + 9f * Mathf.Sin(clock * 7f));
-            jaw.localRotation = Quaternion.Euler(windup * (bear ? 30f : 38f) + growl + hunt * (1f - hit) * 7f + jolt * 16f, 0f, 0f);
+            jaw.localRotation = Quaternion.Euler(windup * (bear ? 34f : 46f) + growl + hunt * (1f - hit) * 7f + jolt * 16f, 0f, 0f);
             if (tail != null)
             {
                 tail.localPosition = tailAt;

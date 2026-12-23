@@ -403,6 +403,7 @@ namespace Autonomia
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken), heat: 0.3f);
             Smelt(I(ItemId.RawMeat), I(ItemId.CookedMeat), heat: 0.3f);
             Smelt(I(ItemId.Dough), I(ItemId.Bread), heat: 0.3f);
+            Smelt(I(ItemId.CaveMushroom), I(ItemId.RoastedMushroom), heat: 0.3f);
             Smelt(B(BlockType.Sand), B(BlockType.Glass), heat: 0.5f);
             Smelt(I(ItemId.RawRubber), I(ItemId.Rubber), heat: 0.3f);
             Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true, heat: 1.5f);

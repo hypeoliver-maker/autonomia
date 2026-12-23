@@ -124,6 +124,13 @@ namespace Autonomia
             HearAttack(time, attack / 255f);
         }
 
+        /// <summary>Bits fly off it: red, green for a spider.</summary>
+        public void Splat(bool dead)
+        {
+            if (Fish != null) return;
+            HitSplat.Show(transform.position + transform.up * (Spider != SpiderKind.None ? .45f : Bear ? 1.1f : .7f), Spider != SpiderKind.None ? HitSplat.Green : HitSplat.Red, dead);
+        }
+
         // Copies draw the attack at the moment it belongs to (RenderTime), as the hit itself is, so you can judge your dash.
         void HearAttack(double time, float attack)
         {
@@ -218,6 +225,7 @@ namespace Autonomia
         {
             if (Health <= 0 || !Net.IsAuthority) return;
             Health = Mathf.Max(0, Health - damage);
+            Splat(Health == 0);
             if (Brain != null)
             {
                 nest.Hurt(this, Time.time);
@@ -387,6 +395,12 @@ namespace Autonomia
                 }
                 else { pace = 0f; steerLeft = 0f; }
             }
+            // Drawing back for the blow it eases away a little, so that you see the paw or the crouch and not just a nose. Still well in reach.
+            if (Attack > 0f && Attack < CombatSettings.Contact && distance < Blow.Reach - .3f)
+            {
+                var back = p - transform.forward * (Mathf.Min(Blow.Reach - .3f - distance, 1.3f * dt));
+                if (!Crowded(p, back) && Step(world, back, -transform.forward, ground, out float under)) { p = back; ground = under; }
+            }
             Progress(p, way != Vector3.zero && Attack <= 0f, travelled, top, dt);
 
             // The ground can change under it (somebody digs or builds).
@@ -432,7 +446,7 @@ namespace Autonomia
                         if (who.Remote != group.Target.Remote || who.Ignored) continue;
                         var delta = who.Feet - p;
                         if (Mathf.Abs(delta.y) < MaxRise && delta.x*delta.x + delta.z*delta.z < Blow.Reach*Blow.Reach && CanSee(world, who.Eye) &&
-                            WorldPlayers.Hit(who, Blow.Damage, p, Blow.Push)) group.Contact(Time.time);
+                            WorldPlayers.Hit(who, Blow.Damage, p, Blow.Push, 0f, Blow.Windup)) group.Contact(Time.time);
                         break;
                     }
                 }
@@ -446,7 +460,7 @@ namespace Autonomia
             {
                 Attack = .001f;
                 cooldown = Blow.Every;
-                if (Bear) WildSound.Play(WildCry.BearGrowl, transform.position + Vector3.up);
+                WildSound.Play(Bear ? WildCry.BearGrowl : WildCry.WolfGrowl, transform.position + Vector3.up);
             }
         }
 

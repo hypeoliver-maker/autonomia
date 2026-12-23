@@ -8,6 +8,7 @@ namespace Autonomia
     /// from the same head. You tell them apart by the rest:
     /// - Warrior (spear goblin): no shirt, a strap across its chest, a ragged fur skirt, a black topknot and tusks.
     /// - Crossbowman: fully clothed with a hood, a quiver full of arrows, a strapped crossbow and an annoying smirk.
+    /// - Bowman: the crossbowman's poorer cousin: a moss green tunic, no hood but a red headband with a feather, a quiver and a plain wooden bow.
     /// - Bomber (TNT goblin): the smallest of them all, with a big bag of dynamite on its back.
     /// - Elite: chain armour from head to knee, a torn red cape and a scar over one blind eye.
     /// - Wizard: old and bent, a long white beard, a purple robe and hat, and a staff to walk with.
@@ -50,7 +51,8 @@ namespace Autonomia
             switch (kind)
             {
                 case GoblinKind.Warrior: Spearman(p); break;
-                case GoblinKind.Crossbowman: Bowman(p); break;
+                case GoblinKind.Crossbowman: Bowman(p, false); break;
+                case GoblinKind.Bowman: Bowman(p, true); break;
                 case GoblinKind.Bomber: Bomber(p); break;
                 case GoblinKind.Elite: Elite(p); break;
                 default: Wizard(p); break;
@@ -183,11 +185,12 @@ namespace Autonomia
             p.Held = pole.ToMesh("Spear");
         }
 
-        // ---- the crossbow goblin ---------------------------------------------------------------------------------------
+        // ---- the crossbow goblin and the bow goblin --------------------------------------------------------------------
 
-        static void Bowman(Parts p)
+        static void Bowman(Parts p, bool plain)
         {
-            var m = new PixelMesh(21);
+            var m = new PixelMesh(plain ? 22 : 21);
+            Color Tunic = plain ? new Color(0.34f, 0.40f, 0.17f) : GoblinLook.Tunic, Hood = plain ? new Color(0.36f, 0.27f, 0.16f) : GoblinLook.Hood;
             m.Box(0f, 1.05f, 0f, 0.43f, 0.27f, 0.27f, Tunic);
             m.Box(0f, 0.80f, 0f, 0.45f, 0.24f, 0.30f, Tunic);
             m.Box(0f, 0.63f, 0f, 0.47f, 0.13f, 0.32f, Tunic);                                  // the tunic's hem
@@ -221,11 +224,26 @@ namespace Autonomia
             m.Frame = rest;
 
             Head(m);
+            if (plain)
+            {
+                // Black hair in tufts, held by a red headband with its ends hanging down, and a feather.
+                m.Box(0f, 1.61f, -0.04f, 0.38f, 0.05f, 0.32f, Black);
+                foreach (float x in new[] { -0.13f, 0f, 0.13f }) m.Box(x, 1.655f, -0.03f - Mathf.Abs(x) * 0.4f, 0.09f, 0.07f, 0.12f, Black);
+                m.Box(0f, 1.535f, 0f, 0.445f, 0.06f, 0.405f, Red);
+                foreach (int s in Sides) m.Flat(s * 0.05f, 1.42f, -0.215f, 0.05f, 0.22f, 0.02f, Red);
+                m.Turn(0.17f, 1.56f, -0.12f, -24f, 0f, -16f);
+                m.Flat(0f, 0.14f, 0f, 0.07f, 0.28f, 0.018f, White);
+                m.Flat(0f, 0.25f, 0.004f, 0.05f, 0.07f, 0.018f, Red);
+                m.Frame = rest;
+            }
+            else
+            {
             // The hood: over the top, the back and behind the ears.
             m.Box(0f, 1.605f, -0.02f, 0.47f, 0.07f, 0.43f, Hood);
             m.Box(0f, 1.655f, -0.07f, 0.34f, 0.05f, 0.30f, Hood);
             m.Box(0f, 1.41f, -0.21f, 0.47f, 0.40f, 0.05f, Hood);
             foreach (int s in Sides) { m.Box(s * 0.222f, 1.40f, -0.13f, 0.03f, 0.38f, 0.15f, Hood); m.Box(s * 0.222f, 1.55f, 0.06f, 0.03f, 0.08f, 0.24f, Hood); }
+            }
 
             // The smirk: half-closed eyes looking sideways at you, one brow up, a grin pulled up on one side.
             foreach (int s in Sides)
@@ -253,6 +271,29 @@ namespace Autonomia
                 a.Box(0f, -0.31f, 0f, 0.18f, 0.02f, 0.19f, Straw);
                 a.Box(0f, -0.48f, 0.01f, 0.14f, 0.13f, 0.15f, Skin);
                 return a;
+            }
+            if (plain)
+            {
+                // The bow is held upright when the arm is stretched out: along the arm's z. The string is on the side of the shoulder.
+                var hold = Sleeve();
+                hold.Box(0f, -0.56f, 0f, 0.055f, 0.055f, 0.24f, Leather);
+                foreach (int s in Sides)
+                {
+                    hold.Box(0f, -0.55f, s * 0.20f, 0.045f, 0.05f, 0.18f, Wood);
+                    hold.Box(0f, -0.52f, s * 0.35f, 0.04f, 0.05f, 0.15f, Wood);
+                    hold.Box(0f, -0.47f, s * 0.47f, 0.035f, 0.06f, 0.12f, Wood);
+                    hold.Box(0f, -0.41f, s * 0.54f, 0.03f, 0.08f, 0.05f, Bone);
+                }
+                hold.Flat(0f, -0.40f, 0f, 0.012f, 0.012f, 1.06f, Bone);
+                p.ArmL = hold.ToMesh("Arm with bow");
+                p.ArmR = Sleeve().ToMesh("Arm");
+                var shaft = new PixelMesh(27);
+                shaft.Flat(0f, -0.58f, 0.05f, 0.022f, 0.62f, 0.022f, Straw);
+                shaft.Flat(0f, -0.91f, 0.05f, 0.045f, 0.07f, 0.045f, Iron);
+                shaft.Flat(0f, -0.31f, 0.05f, 0.012f, 0.10f, 0.07f, Red);
+                p.Held = shaft.ToMesh("Arrow");
+                p.LegL = p.LegR = Leg(Hood, Skin, DarkLeather, false);
+                return;
             }
             p.ArmL = Sleeve().ToMesh("Arm");
             var bow = Sleeve();

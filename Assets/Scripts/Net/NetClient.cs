@@ -133,6 +133,7 @@ namespace Autonomia
             w.Write((byte)gm.Local.Inventory.Selected);
             w.Write((byte)DrillModes.Current);
             w.Write(me.StaminaUsed);
+            w.Write(gm.Player != null && gm.Player.Blocking);
         }
 
         /// <summary>Asks the host to break, use or place at a block (BlockInteraction on a joined game).</summary>
@@ -285,7 +286,7 @@ namespace Autonomia
                 if (key == nm.LocalClientId) continue;
                 seenThisPose.Add(key);
                 if (!avatars.TryGetValue(key, out var a) || a == null) avatars[key] = a = RemoteAvatar.Create(name, id);
-                a.Set(pos, yaw, pitch, (flags & 1) != 0, (flags & 4) != 0);
+                a.Set(pos, yaw, pitch, (flags & 1) != 0, (flags & 4) != 0, (flags & 2) != 0);
                 a.Equip = worn;
                 a.Ride = (byte)(flags >> 4 & 3);
                 a.Show(look, cls, held, (flags & 128) != 0);
@@ -418,6 +419,7 @@ namespace Autonomia
                 {
                     if (kind == NetServer.MobWoodGolem || kind == NetServer.MobStoneGolem)   // first: their numbers are above the animals'
                         m = Golem.SpawnRemote(id, kind == NetServer.MobWoodGolem ? GolemKind.Wood : GolemKind.Stone, pos, (BlockType)health);
+                    else if (kind == NetServer.MobFrog) m = LavaFrog.SpawnRemote(id, pos, yaw);
                     else if (kind >= NetServer.MobAnimal)
                         m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
                     else if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos, flags);
@@ -426,12 +428,13 @@ namespace Autonomia
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
                             kind == NetServer.MobWeaver ? SpiderKind.Weaver : kind == NetServer.MobScout ? SpiderKind.Scout : SpiderKind.None, kind == NetServer.MobFish);
-                    else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Wizard), id, pos);
+                    else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Bowman), id, pos);
                     mobs[id] = m;
                 }
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f, flags);
                 else if (m is SpiderNestView || m is Campfire) { }
                 else if (m is Golem golem) golem.ApplyRemote(t, pos, yaw, flags, health, fuse);
+                else if (m is LavaFrog frog) frog.ApplyRemote(t, pos, yaw, health, fuse);
                 else if (m is WildAnimal climber && spider) climber.ApplyRemoteSpider(t, pos, turn, flags, health, fuse);
                 else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, flags, health, fuse);
                 else if (m is Animal beast) beast.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health);
@@ -492,18 +495,23 @@ namespace Autonomia
                 case MobEv.Hurt:
                     if (m is Goblin g) g.RemoteHurt();
                     else if (m is Chicken c) c.RemoteHurt();
+                    else if (m is LavaFrog sore) sore.Ouch();
                     else if (m is Animal hurt) hurt.HurtSound();
-                    else if (m is WildAnimal beast) beast.Flinch();
+                    else if (m is WildAnimal beast) { beast.Flinch(); beast.Splat(false); }
                     break;
                 case MobEv.Died:
-                    if (m is Goblin) Sfx.GoblinDie(at + Vector3.up);
-                    else if (m is WildAnimal dead) dead.DropCorpse();
+                    if (m is Goblin gone) { Sfx.GoblinDie(at + Vector3.up); gone.Splat(true); }
+                    else if (m is LavaFrog lost) lost.Gone();
+                    else if (m is WildAnimal dead) { dead.Splat(true); dead.DropCorpse(); }
                     else if (m is Animal beastDead) beastDead.HurtSound();
                     else Sfx.ChickenHurt(at + Vector3.up * 0.3f);
                     if (MultiplayerTest.Mode != null) Debug.Log($"[Net] mob {id} died at {at}"); RemoveMob(id);
                     break;
                 case NetServer.WebShot:
                     SpiderWeb.Fire(at,extra);
+                    break;
+                case NetServer.FrogTongue:
+                    if (m is LavaFrog frog) frog.Shoot(extra);
                     break;
                 case NetServer.SpiderVoice:
                     SpiderSound.Play((SpiderCry)Mathf.Clamp((int)extra.x, 0, 2), at);
@@ -515,7 +523,7 @@ namespace Autonomia
             }
         }
 
-        readonly List<(double t, float wait, int points, Vector3 from, float push, float slow)> hurts = new List<(double, float, int, Vector3, float, float)>();
+        readonly List<(double t, float wait, int points, Vector3 from, float push, float slow, float age)> hurts = new List<(double, float, int, Vector3, float, float, float)>();
 
         /// <summary>
         /// An enemy hit us (the host decided). It is shown when this game draws that moment (enemies and bolts are drawn a
@@ -526,8 +534,8 @@ namespace Autonomia
             double t = r.ReadDouble();
             int points = r.ReadInt32();
             var from = r.ReadVector3();
-            float push = r.ReadSingle(), slow = r.ReadSingle();
-            hurts.Add((t, Time.realtimeSinceStartup + 0.5f, points, from, push, slow));
+            float push = r.ReadSingle(), slow = r.ReadSingle(), age = r.ReadSingle();
+            hurts.Add((t, Time.realtimeSinceStartup + 0.5f, points, from, push, slow, age));
         }
 
         void ApplyHurts()
@@ -537,8 +545,8 @@ namespace Autonomia
                 var h = hurts[i];
                 if (RenderTime < h.t && Time.realtimeSinceStartup < h.wait) continue;   // never later than half a second
                 var me = GameManager.Instance.Player;
-                if (me != null && h.points == 0) { if (!me.Dodging) me.Health.Blocked(); }   // the host: our class blocked it
-                else if (me != null && me.Health.Hit(h.points, h.from, h.push, true)) me.Slow(h.slow);
+                if (me != null && h.points == 0) { if (!me.Dodged(h.age)) me.Health.Blocked(); }   // the host: our class blocked it
+                else if (me != null && me.Health.Hit(h.points, h.from, h.push, true, h.age)) me.Slow(h.slow);
                 hurts.RemoveAt(i--);
             }
         }

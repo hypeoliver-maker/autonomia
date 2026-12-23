@@ -88,6 +88,17 @@ namespace Autonomia
 
             PlaceSupports(b, rng, supports, abandoned);
 
+            // Where a maze may go on from this mine: both ends of the two long corridors, and its long side.
+            void Door(int i, int x, int floor, int z, int dx, int dz)
+            {
+                b.AddMarker(MarkerKind.MazeDoor, x, floor, z, "maze " + i);
+                b.AddMarker(MarkerKind.MazeDoorFrom, x - dx, floor, z - dz, "maze " + i);
+            }
+            Door(0, 1, FloorA, 3, -1, 0);
+            Door(1, 1, FloorB, 14, -1, 0);
+            Door(2, 16, FloorB, 14, 1, 0);
+            Door(3, 9, FloorA, 2, 0, -1);
+
             // Ore left in the walls.
             for (int i = 0; i < 6; i++) OreInWall(b, rng, spots);
 

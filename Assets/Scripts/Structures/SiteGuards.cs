@@ -92,7 +92,8 @@ namespace Autonomia
         public bool Inside(Vector3Int p)
         {
             int key = p.x / Chunk.S * WorldSettings.ChunksPerSide + p.z / Chunk.S;
-            return (loaded.TryGetValue(key, out var s) && s.Contains(p)) || (loaded.TryGetValue(~key, out var mine) && mine.Contains(p));
+            return (loaded.TryGetValue(key, out var s) && s.Contains(p)) || (loaded.TryGetValue(~key, out var mine) && mine.Contains(p)) ||
+                (loaded.TryGetValue(key + DungeonSites.MazeKeys, out var maze) && maze.Contains(p)) || (loaded.TryGetValue(key + 2 * DungeonSites.MazeKeys, out maze) && maze.Contains(p));
         }
 
         public bool BlocksAmbient(Vector3 feet, List<WorldPlayer> players)
@@ -134,11 +135,15 @@ namespace Autonomia
                     if (!world.TryGetBlock(p.x, p.y, p.z, out var floorSpace) || floorSpace != BlockType.Air ||
                         !world.TryGetBlock(p.x, p.y + 1, p.z, out var head) || head != BlockType.Air ||
                         !world.TryGetBlock(p.x, p.y - 1, p.z, out var floor) || !BlockInfo.IsSolid(floor)) continue;
-                    var g = Goblin.Spawn(post.Guard, Feet(p));
+                    // Crossbows are rare (Oliver, 23 Dec 2026): three in four of the crossbow posts in the older dungeons hold a bow. The mazes choose for themselves.
+                    var kind = post.Guard;
+                    if (kind == GoblinKind.Crossbowman && key < DungeonSites.MazeKeys && Noise.Mix((uint)id) % 4 != 0) kind = GoblinKind.Bowman;
+                    var g = Goblin.Spawn(kind, Feet(p));
                     s.Actors.Add(g);
                     g.GuardId = id;
                     g.Post = Feet(p);
                     g.Leash = post.Leash;
+                    g.Buried = key < 0 || key >= DungeonSites.MazeKeys;   // deep in the rock: nobody sees it from far away
                     g.OnDefeat = () =>
                     {
                         if ((r.living & bit) == 0) return;

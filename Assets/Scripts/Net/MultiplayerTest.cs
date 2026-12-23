@@ -750,6 +750,7 @@ namespace Autonomia
                 $"the goblin chases the client (from {startDist:0.0} blocks away)");
             yield return Until(() => gm.Player.Health.Current < PlayerHealth.Max, 6f);
             Check(gm.Player.Health.Current < PlayerHealth.Max, "the goblin hurt the client (health " + gm.Player.Health.Current + " of " + PlayerHealth.Max + ")");
+            gm.Player.Health.SetCurrent(PlayerHealth.Max);   // two of its blows kill, and the rest of this check needs you alive
 
             // Kill it with the sword the host gave us.
             yield return Until(() => inv.CountOf((ushort)ItemId.IronSword) > 0, 5f);
@@ -761,8 +762,9 @@ namespace Autonomia
                 if (to.magnitude > 2.5f) gm.Player.Teleport(goblin.transform.position - to.normalized * 1.5f);   // pushed back by its hits
                 NetClient.SendAct(ActKind.HitMob, new Vector3Int(goblin.NetId, 0, 0), Vector3Int.zero, false);
                 yield return new WaitForSeconds(0.5f);
+                if (!gm.Dead) gm.Player.Health.SetCurrent(PlayerHealth.Max);
             }
-            Check((goblin = G()) == null, "client killed the goblin");
+            Check((goblin = G()) == null && !gm.Dead, "client killed the goblin and lives");
 
             // And the chicken: two hits.
             int meat = inv.CountOf((ushort)ItemId.RawChicken);

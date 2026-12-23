@@ -29,7 +29,7 @@ namespace Autonomia
         int passed, failed;
         GameManager gm;
         Vector3 centre;
-        static readonly GoblinKind[] Kinds = { GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Bomber, GoblinKind.Elite, GoblinKind.Wizard };
+        static readonly GoblinKind[] Kinds = { GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Bomber, GoblinKind.Elite, GoblinKind.Wizard, GoblinKind.Bowman };
 
         void Check(bool ok, string what) { if (ok) passed++; else failed++; Debug.Log((ok ? "[Wizard] PASS " : "[Wizard] FAIL ") + what); }
 

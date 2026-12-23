@@ -19,7 +19,11 @@ namespace Autonomia
 
         readonly TierTwoMines mines;
         readonly DungeonLayout layout;
+        public DungeonLayout Layout => layout;
         public readonly CaveWalkways Walkways;
+        public readonly MazeDungeons Mazes;
+        /// <summary>A chunk can hold a part of a maze in each tier, besides its other dungeons: those are numbered this much higher.</summary>
+        public const int MazeKeys = WorldSettings.ChunksPerSide * WorldSettings.ChunksPerSide;
         public DungeonSites(SaveData save, WorldSites sites)
         {
             data = save;
@@ -28,6 +32,7 @@ namespace Autonomia
             mines = new TierTwoMines(data, placed);
             layout = new DungeonLayout(data);
             Walkways = new CaveWalkways(data, layout);
+            Mazes = new MazeDungeons(data, layout, Walkways);
         }
 
         /// <summary>Stamps this chunk's dungeon, if it has one. Only untouched chunks, or ones the save already knows.</summary>
@@ -47,9 +52,18 @@ namespace Autonomia
         internal void StampMine(Chunk c, int key)
         {
             var site = mines.Stamp(c) ?? Walkways.Stamp(c);
-            if (site == null) return;
-            owner.Guards.Register(~key, site.Kind, new BoundsInt(c.X * Chunk.S, site.Origin.y - 6, c.Z * Chunk.S, Chunk.S, 16, Chunk.S), site.Guards, true);
-            Register(~key, site);
+            if (site != null)
+            {
+                owner.Guards.Register(~key, site.Kind, new BoundsInt(c.X * Chunk.S, site.Origin.y - 6, c.Z * Chunk.S, Chunk.S, 16, Chunk.S), site.Guards, true);
+                Register(~key, site);
+            }
+            for (int tier = 1; tier <= 2; tier++)
+            {
+                var maze = Mazes.Stamp(c, tier == 2, out var room);
+                if (maze == null) continue;
+                owner.Guards.Register(key + tier * MazeKeys, maze.Kind, room, maze.Guards, true);
+                Register(key + tier * MazeKeys, maze);
+            }
         }
 
         void Register(int key, PlacedDungeon site)
@@ -61,14 +75,17 @@ namespace Autonomia
                 if (machines != null) foreach (var (pos, loot) in site.Crates) machines.SeedCrate(pos, loot);
             }
             active[key] = site;
-            if (key < 0 && owner.Lamps.TryGetValue(~key, out var lamps)) lamps.AddRange(site.Lamps);
-            else owner.Lamps[key < 0 ? ~key : key] = site.Lamps;
+            int chunk = key < 0 ? ~key : key % MazeKeys;
+            if (chunk != key && owner.Lamps.TryGetValue(chunk, out var lamps)) lamps.AddRange(site.Lamps);
+            else owner.Lamps[chunk] = site.Lamps;
         }
 
         public void Unload(int key)
         {
             active.Remove(key);
             active.Remove(~key);
+            active.Remove(key + MazeKeys);
+            active.Remove(key + 2 * MazeKeys);
         }
 
         /// <summary>Where the loaded dungeons are (for the map or debugging).</summary>

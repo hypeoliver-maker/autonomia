@@ -142,18 +142,21 @@ namespace Autonomia
 
         // ---- who ----------------------------------------------------------------------------------------------
 
-        /// <summary>A random goblin: 44% spearmen, 28% bowmen, 16% TNT goblins, 7% wizards and, rarest, 5% elites.</summary>
+        /// <summary>A bow, or one time in four a crossbow: rarer, and it hits harder (Oliver, 23 Dec 2026).</summary>
+        public static GoblinKind Archer(System.Random r) => r.NextDouble() < 0.75 ? GoblinKind.Bowman : GoblinKind.Crossbowman;
+
+        /// <summary>A random goblin: 44% spearmen, 21% bows, 7% crossbows, 16% TNT goblins, 7% wizards and, rarest, 5% elites.</summary>
         public static GoblinKind Any(System.Random r)
         {
             double x = r.NextDouble();
-            return x < 0.44 ? GoblinKind.Warrior : x < 0.72 ? GoblinKind.Crossbowman : x < 0.88 ? GoblinKind.Bomber : x < 0.95 ? GoblinKind.Wizard : GoblinKind.Elite;
+            return x < 0.44 ? GoblinKind.Warrior : x < 0.65 ? GoblinKind.Bowman : x < 0.72 ? GoblinKind.Crossbowman : x < 0.88 ? GoblinKind.Bomber : x < 0.95 ? GoblinKind.Wizard : GoblinKind.Elite;
         }
 
         /// <summary>A band: always a spearman, a party also a bowman, the rest random, but never two elites, two wizards or three TNT goblins.</summary>
         public static List<GoblinKind> Compose(System.Random r, int size, bool party)
         {
             var list = new List<GoblinKind> { GoblinKind.Warrior };
-            if (party) list.Add(GoblinKind.Crossbowman);
+            if (party) list.Add(Archer(r));
             while (list.Count < size)
             {
                 var k = Any(r);

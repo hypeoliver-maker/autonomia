@@ -4,10 +4,10 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>Saved in structure blueprints and sent to joined games as a number: only ever add at the end.</summary>
-    public enum GoblinKind { Warrior, Crossbowman, Bomber, Elite, Wizard }
+    public enum GoblinKind { Warrior, Crossbowman, Bomber, Elite, Wizard, Bowman }
 
     /// <summary>
-    /// A goblin: green, about the player's size, blocky like everything else. Five kinds; how each one looks is in GoblinLook.cs,
+    /// A goblin: green, about the player's size, blocky like everything else. Six kinds; how each one looks is in GoblinLook.cs,
     /// how it fights in GoblinBrains.cs and GoblinWizard.cs (its numbers are in the brain's Settings).
     /// How hard and how fast each one hits is in CombatSettings.cs. Every blow has a wind-up you can see, and lands only if
     /// you are still in reach when it ends.
@@ -15,6 +15,7 @@ namespace Autonomia
     ///   its health it backs off to 6-10 blocks and throws rocks after a visible wind-up.
     /// - Crossbowman (bowman): keeps 8-12 blocks away, strafes, backs off when you come close, lifts its bow, aims, and shoots a
     ///   bolt you can see and dodge.
+    /// - Bowman: fights exactly like the crossbowman, but with a plain bow that hurts less, and there are three times as many of them.
     /// - Bomber (TNT goblin): stops when it sees you, crouches and flashes, then charges; next to you it hisses and
     ///   flashes for 1.5 s and blows itself up: up to 8 hearts right next to it, less further away. Breaks no blocks.
     ///   Get away during the fuse (or hit it) and it calms down, then gets ready and comes again.
@@ -39,8 +40,12 @@ namespace Autonomia
         /// <summary>A guard wanders this far from its Post while it hasn't seen you (2 = stands guard, 10 = roams).</summary>
         public float Leash = 2f;
         public System.Action OnDefeat;
+        /// <summary>A guard of a mine or maze deep underground.</summary>
+        public bool Buried;
         public int MaxHealth { get; private set; }
-        static int HealthOf(GoblinKind k) => k == GoblinKind.Elite ? CombatSettings.EliteHealth : k == GoblinKind.Bomber ? CombatSettings.BomberHealth : k == GoblinKind.Crossbowman ? CombatSettings.BowHealth : k == GoblinKind.Wizard ? CombatSettings.WizardHealth : CombatSettings.SpearHealth;
+        /// <summary>Shoots: a bow or a crossbow.</summary>
+        public bool Archer => Kind == GoblinKind.Crossbowman || Kind == GoblinKind.Bowman;
+        static int HealthOf(GoblinKind k) => k == GoblinKind.Elite ? CombatSettings.EliteHealth : k == GoblinKind.Bomber ? CombatSettings.BomberHealth : k == GoblinKind.Crossbowman || k == GoblinKind.Bowman ? CombatSettings.BowHealth : k == GoblinKind.Wizard ? CombatSettings.WizardHealth : CombatSettings.SpearHealth;
 
         public const float HalfWidth = 0.3f, Height = 1.75f;
         const float Eps = 0.001f;
@@ -120,6 +125,7 @@ namespace Autonomia
         public bool Shield { get; private set; }
         ShieldBubble bubble;
         Transform model, armL, armR, legL, legR;
+        Transform arrow;                   // on the bow while it is drawn
         Transform spear, staff, crystal;   // held in the right hand, but parts of their own: they stay level or upright while the arm moves
         float level;                       // the spear: 0 = carried upright, 1 = pointed at you
         float size = 1f;
@@ -199,6 +205,7 @@ namespace Autonomia
             armL = Part("ArmL", model, new Vector3(-0.31f, 1.18f, 0f), look.ArmL);
             armR = Part("ArmR", model, new Vector3(0.31f, 1.18f, 0f), look.ArmR);
             if (Kind == GoblinKind.Warrior) spear = Part("Spear", model, new Vector3(0.31f, 0.68f, 0f), look.Held);
+            if (Kind == GoblinKind.Bowman) { arrow = Part("Arrow", armL, Vector3.zero, look.Held); arrow.gameObject.SetActive(false); }
             if (Kind == GoblinKind.Wizard)
             {
                 staff = Part("Staff", model, new Vector3(0.31f, 0.83f, 0.35f), look.Held);
@@ -244,7 +251,7 @@ namespace Autonomia
             var right = new BoxMesh();
             var beam = new BoxMesh();
             right.Add(new Vector3(-0.055f, -0.5f, -0.055f), new Vector3(0.055f, 0f, 0.055f), skin);
-            if (Kind == GoblinKind.Crossbowman)   // laser gun
+            if (Archer)   // laser gun
             {
                 right.Add(new Vector3(-0.045f, -0.56f, -0.06f), new Vector3(0.045f, -0.44f, 0.34f), new Color(0.78f, 0.80f, 0.86f));
                 right.Add(new Vector3(-0.03f, -0.66f, -0.02f), new Vector3(0.03f, -0.54f, 0.06f), deep);
@@ -343,7 +350,10 @@ namespace Autonomia
         }
 
         /// <summary>A joined game: the host says this goblin was hit (sound and red flash; dying is RemoteDie).</summary>
-        public void RemoteHurt() { hurtFlash = 0.25f; lastSeenHurt = Time.time; Sfx.GoblinHurt(transform.position + Vector3.up); }
+        public void RemoteHurt() { hurtFlash = 0.25f; lastSeenHurt = Time.time; Sfx.GoblinHurt(transform.position + Vector3.up); Splat(false); }
+
+        /// <summary>Bits fly off it: red, or an alien's own colour.</summary>
+        public void Splat(bool dead) => HitSplat.Show(transform.position + Vector3.up * BodyHeight * 0.6f, Alien ? AlienSkin : HitSplat.Red, dead);
 
         void UpdateRemote()
         {
@@ -354,9 +364,9 @@ namespace Autonomia
             {
                 remoteStrikeAt = -1;
                 if (Kind == GoblinKind.Wizard) { Casting = WizardBrain.Defaults.Windup; MagicSound.Cast(transform.position + Vector3.up * 1.4f); }
-                else { blow = CombatSettings.Of(Kind); strikeTime = 0f; landed = false; }
+                else { blow = CombatSettings.Of(Kind); strikeTime = 0f; landed = false; if (!Alien && !Archer) Sfx.GoblinWindup(transform.position + Vector3.up, Kind == GoblinKind.Elite); }
             }
-            if (Kind == GoblinKind.Elite && strikeTime >= blow?.Windup - 0.1f && !landed) { landed = true; Sfx.Swish(transform.position + Vector3.up); }
+            if (!Archer && strikeTime >= blow?.Windup - 0.1f && !landed) { landed = true; Sfx.Swish(transform.position + Vector3.up); }
             if (Casting >= 0f) Casting -= dt;
             path.Sample(NetClient.RenderTime, out var p, out float yaw);
             transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
@@ -380,6 +390,7 @@ namespace Autonomia
             Health -= amount;
             if (Health > 0) Sfx.GoblinHurt(transform.position + Vector3.up); else Sfx.GoblinDie(transform.position + Vector3.up);
             NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
+            if (amount > 1) Splat(Health <= 0);   // not for the slow burn of lava
             hurtFlash = 0.25f;
             lastSeenHurt = Time.time;
             // A goblin in the middle of its blow is not thrown back much, and an elite never is.
@@ -439,7 +450,7 @@ namespace Autonomia
                     if (r < 0.30f) loot.Add(ItemStack.Of(ItemId.IronIngot, 1));
                     if (Random.value < 0.5f) loot.Add(ItemStack.Of(ItemId.RawChicken, 1));
                     break;
-                case GoblinKind.Crossbowman:
+                case GoblinKind.Crossbowman: case GoblinKind.Bowman:
                     loot.Add(ItemStack.Of(ItemId.Stick, Random.Range(1, 3)));
                     if (r < 0.15f) loot.Add(ItemStack.Of(ItemId.CopperIngot, 1));
                     break;
@@ -471,7 +482,12 @@ namespace Autonomia
             if (gm.Paused && !Net.Online) return;   // a host's pause menu does not stop the friends' world
             // Sleeping distant guards keep their identity without simulating or loading terrain.
             var players = WorldPlayers.All();
-            if (SiteGuard && WorldPlayers.Nearest(players, transform.position) > 64f) return;
+            if (SiteGuard)
+            {
+                float near = WorldPlayers.Nearest(players, transform.position);
+                if (Buried && model.gameObject.activeSelf != near <= 64f) model.gameObject.SetActive(near <= 64f);   // not drawn through the rock either
+                if (near > 64f) return;
+            }
             Step(world, players, Mathf.Min(Time.deltaTime, 0.05f));
         }
 
@@ -565,7 +581,7 @@ namespace Autonomia
                 if (Band != null) wish = Band.Fight(world, this, sense, wish, ref careful);
                 if (Social.Scared && wish.sqrMagnitude > 0.01f) dir = wish.normalized;   // turns its back and runs
                 // In the last moment before a blow it no longer turns after you: a step aside can save you.
-                bool committed = Striking && strikeTime > blow.Windup * 0.65f && strikeTime < blow.Windup + 0.1f && Kind != GoblinKind.Crossbowman;
+                bool committed = Striking && strikeTime > blow.Windup * 0.65f && strikeTime < blow.Windup + 0.1f && !Archer;
                 if (dist > 0.01f && !committed) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), 10f * dt);
             }
             StrikeStep(world, players, dt);
@@ -701,6 +717,7 @@ namespace Autonomia
             if (Band != null && !Band.MayStrike()) return false;
             attackCooldown = with.Every;
             Begin(s, with);
+            if (!Alien) Sfx.GoblinWindup(transform.position + Vector3.up, Kind == GoblinKind.Elite);
             Swings++;
             return true;
         }
@@ -721,9 +738,12 @@ namespace Autonomia
         {
             if (strikeTime < 0f) return;
             strikeTime += dt;
-            if (Kind == GoblinKind.Elite && !blowSeen && strikeTime >= blow.Windup - 0.1f) { blowSeen = true; Sfx.Swish(transform.position + Vector3.up); }
-            // The spearman steps into its thrust.
-            if (spear != null && !blowSeen && strikeTime >= blow.Windup - 0.12f) { blowSeen = true; push += transform.forward * 3.5f; }
+            if (!Archer && !blowSeen && strikeTime >= blow.Windup - 0.12f)
+            {
+                blowSeen = true;
+                Sfx.Swish(transform.position + Vector3.up);
+                if (spear != null) push += transform.forward * 3.5f;   // the spearman steps into its thrust
+            }
             if (!landed && strikeTime >= blow.Windup)
             {
                 landed = true;
@@ -737,11 +757,11 @@ namespace Autonomia
         {
             Vector3 me = transform.position, to = who.Feet - me;
             if (!CanSee(world, me + Vector3.up * 1.45f, who.Eye)) return;
-            if (Kind == GoblinKind.Crossbowman) { FireBolt(who); return; }
+            if (Archer) { FireBolt(who); return; }
             float rise = to.y; to.y = 0f;
             if (to.magnitude > blow.Reach || Mathf.Abs(rise) >= 1.8f) return;
             if (to.sqrMagnitude > 0.3f && Vector3.Dot(to.normalized, transform.forward) < 0.7f) return;
-            if (WorldPlayers.Hit(who, blow.Damage * (Alien ? CombatSettings.AlienDamage : 1), me, blow.Push)) Blows++;
+            if (WorldPlayers.Hit(who, blow.Damage * (Alien ? CombatSettings.AlienDamage : 1), me, blow.Push, 0f, blow.Windup)) Blows++;
         }
 
         void FireBolt(WorldPlayer who)
@@ -898,7 +918,16 @@ namespace Autonomia
                 up = Mathf.SmoothStep(0f, 1f, strikeTime / (w * 0.55f)) * (1f - Mathf.SmoothStep(0f, 1f, (strikeTime - w + snap) / snap));
                 outward = Mathf.SmoothStep(0f, 1f, (strikeTime - w + snap) / snap) * (1f - Mathf.SmoothStep(0f, 1f, (strikeTime - w - 0.06f) / RecoverTime));
             }
-            if (Kind == GoblinKind.Crossbowman)
+            if (arrow != null)
+            {
+                // The bow in its left hand, lifted at you; the right hand pulls the string back to its cheek and lets go.
+                float hold = Mathf.Max(up, outward);
+                armL.localRotation = Quaternion.Euler(Mathf.Lerp(hunting ? -40f : -stride * 0.6f - 12f, -89f, hold), 10f * hold, 0f);
+                right = Mathf.Lerp(hunting ? -30f : stride, -96f + 22f * up, hold);
+                arrow.gameObject.SetActive(Striking && strikeTime < blow.Windup);
+                arrow.localPosition = new Vector3(0f, 0.16f * up, 0f);
+            }
+            else if (Archer)
             {
                 // Carried low, lifted to aim, a kick when it goes off.
                 right = Mathf.Lerp(-42f, -88f, Mathf.Max(up, outward)) - 12f * outward;
@@ -909,18 +938,18 @@ namespace Autonomia
                 // Elbow back, then the whole arm and shoulder forward. The spear points where it looks.
                 level = Mathf.MoveTowards(level, hunting || Striking ? 1f : 0f, dt * 5f);
                 float carry = Mathf.Lerp(-20f + stride * 0.25f, -28f, level);
-                right = Mathf.Lerp(Mathf.Lerp(carry, 58f, up), -88f, outward);
+                right = Mathf.Lerp(Mathf.Lerp(carry, 74f, up), -88f, outward);
                 if (level > 0.5f && Windup < 0f) armL.localRotation = Quaternion.Euler(Mathf.Lerp(-48f + 30f * up, -80f, outward), 32f, 0f);
-                lean = -7f * up + 16f * outward;
-                reach = -0.10f * up + 0.34f * outward;
+                lean = -15f * up + 20f * outward;
+                reach = -0.24f * up + 0.38f * outward;
             }
             else if (up > 0f || outward > 0f)
             {
                 // Over the head, held there, and down.
                 right = Mathf.Lerp(Mathf.Lerp(stride, -200f, up), -38f, outward);
                 if (Kind == GoblinKind.Elite) armL.localRotation = Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(-stride, -185f, up), -38f, outward), 14f, 0f);
-                lean = -13f * up + 20f * outward;
-                reach = -0.08f * up + 0.2f * outward;
+                lean = -18f * up + 24f * outward;
+                reach = -0.14f * up + 0.24f * outward;
             }
             if (staff != null)
             {
@@ -930,7 +959,7 @@ namespace Autonomia
                 right = Mathf.Lerp(-45f + stride * 0.7f, -125f, cast);
                 if (cast > 0f) armL.localRotation = Quaternion.Euler(Mathf.Lerp(-stride, -95f, cast), -20f * cast, 0f);
             }
-            armR.localRotation = Quaternion.Euler(right, 0f, 0f);
+            armR.localRotation = Quaternion.Euler(right, arrow != null && Striking ? -34f * Mathf.Max(up, outward) : 0f, 0f);
 
             // Sitting by the fire, talking, shouting, running scared.
             sit = Mathf.MoveTowards(sit, Sitting ? 1f : 0f, dt * 3.5f);
@@ -940,7 +969,7 @@ namespace Autonomia
                 legL.localRotation = Quaternion.Euler(leg, -9f * sit, 0f) * Quaternion.Slerp(legL.localRotation, Quaternion.identity, sit);
                 legR.localRotation = Quaternion.Euler(leg, 9f * sit, 0f) * Quaternion.Slerp(legR.localRotation, Quaternion.identity, sit);
                 armL.localRotation = Quaternion.Slerp(armL.localRotation, Quaternion.Euler(-38f, 12f, 0f), sit);
-                armR.localRotation = Quaternion.Slerp(armR.localRotation, Quaternion.Euler(Kind == GoblinKind.Warrior || Kind == GoblinKind.Elite ? 20f : -38f, Kind == GoblinKind.Crossbowman ? -40f : 0f, 0f), sit);
+                armR.localRotation = Quaternion.Slerp(armR.localRotation, Quaternion.Euler(Kind == GoblinKind.Warrior || Kind == GoblinKind.Elite ? 20f : -38f, Archer ? -40f : 0f, 0f), sit);
             }
             if (gesture > 0f) armL.localRotation = Quaternion.Euler(-105f + Mathf.Sin(clock * 11f) * 22f, 15f, 0f);
             if (Scared) { armL.localRotation = Quaternion.Euler(-165f + Mathf.Sin(clock * 21f) * 25f, 0f, -12f); armR.localRotation = Quaternion.Euler(-165f - Mathf.Sin(clock * 21f) * 25f, 0f, 12f); }

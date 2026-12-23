@@ -220,46 +220,108 @@ namespace Autonomia
             held.Clear();
             for (int i = 0; i < 60; i++) yield return null;
 
-            // The dash: crouch + jump, one block, any way you walk, backwards if you stand still.
-            foreach (var (key, dir, label) in new[] { (KeyCode.None, Vector3.back, "standing still: backwards"), (KeyCode.W, Vector3.forward, "forward"), (KeyCode.A, Vector3.left, "left"), (KeyCode.D, Vector3.right, "right") })
+            // The step dodge: sword up, a direction and jump: nearly two blocks the way you walk.
+            Give(ItemId.IronSword);
+            float want = CombatSettings.DashDistance;
+            foreach (var (key, dir, label) in new[] { (KeyCode.S, Vector3.back, "backwards"), (KeyCode.W, Vector3.forward, "forward"), (KeyCode.A, Vector3.left, "left"), (KeyCode.D, Vector3.right, "right") })
             {
                 Fresh();
                 yield return null;
-                held.Add(KeyCode.LeftControl);
+                held.Add(KeyCode.Mouse1);
                 yield return null;
-                if (key != KeyCode.None) held.Add(key);
+                held.Add(key);
                 down.Add(KeyCode.Space); held.Add(KeyCode.Space);
                 var from = Me;
                 yield return null;
-                down.Clear(); held.Remove(KeyCode.Space);
+                down.Clear(); held.Remove(KeyCode.Space); held.Remove(key);
                 bool safe = gm.Player.Dodging && !Life.Hit(5, Me + Vector3.right, 3f) && Life.Current == 20;
                 float high = 0f;
-                for (int i = 0; i < 9; i++) { high = Mathf.Max(high, Me.y - from.y); yield return null; }
+                for (int i = 0; i < 18; i++) { high = Mathf.Max(high, Me.y - from.y); yield return null; }
                 held.Clear();
                 float far = Vector3.Dot(Me - from, dir);
-                Check(far > .95f && far < 1.15f && high < .02f && safe && Wind.Current == 40f, $"dash {label}: {far:0.00} blocks in 0.15 s, not a jump, nothing hits you, 10 stamina ({Wind.Current:0} left)");
+                Check(far > want - .1f && far < want + .25f && high > .03f && high < .4f && safe && Wind.Current == 50f - CombatSettings.DashStamina, $"step dodge {label}: {far:0.00} blocks, a hop of {high:0.00}, nothing hits you, {50f - Wind.Current:0} stamina");
                 for (int i = 0; i < 20; i++) yield return null;
                 Check(!gm.Player.Dodging && Life.Hit(5, Me + Vector3.right, 0f) && Life.Current == 15, "...and after that you can be hit again");
                 for (int i = 0; i < 30; i++) yield return null;
             }
-            // Not off a cliff's edge, not in the air, not without stamina.
+            // A blow that was already on its way when you stepped misses, however long it takes; one that began later does not.
             Fresh();
-            Wind.TrySpend(45f);
-            held.Add(KeyCode.LeftControl);
+            held.Add(KeyCode.Mouse1); held.Add(KeyCode.A);
             yield return null;
-            var here = Me;
-            down.Add(KeyCode.Space); held.Add(KeyCode.Space);
-            yield return null;
-            down.Clear();
-            for (int i = 0; i < 15; i++) yield return null;
-            Check((Me - here).magnitude < .02f, "too tired to dash: you stay where you are");
-            held.Clear();
+            down.Add(KeyCode.Space); yield return null; down.Clear(); held.Clear();
+            for (int i = 0; i < 48; i++) yield return null;
+            Check(!gm.Player.Dodging && !Life.Hit(18, Me + Vector3.right, 0f, false, 1.05f) && Life.Current == 20, "0.8 s after the step, a blow that began before it still misses");
+            Check(Life.Hit(5, Me + Vector3.right, 0f, false, .3f) && Life.Current == 15, "a blow that began after it hits");
+            for (int i = 0; i < 40; i++) yield return null;
 
-            // Every enemy: nothing happens during the wind-up, then it hurts; and a dash at the right moment saves you.
-            foreach (string kind in new[] { "spearman", "elite", "bowman", "wolves", "bear", "spider" })
-                foreach (bool dash in new[] { false, true })
+            // Not without stamina, a direction or a sword.
+            foreach (string why in new[] { "too tired", "standing still", "an axe in hand" })
+            {
+                Fresh();
+                Give(why == "an axe in hand" ? ItemId.FlintAxe : ItemId.IronSword);
+                if (why == "too tired") Wind.TrySpend(Wind.Current - CombatSettings.DashStamina + 3f);
+                float had = Wind.Current;
+                held.Add(KeyCode.Mouse1); if (why != "standing still") held.Add(KeyCode.A);
+                yield return null;
+                down.Add(KeyCode.Space);
+                yield return null;
+                down.Clear();
+                Check(!gm.Player.Dodging && Wind.Current >= had, why + ": no dodge");
+                held.Clear();
+                for (int i = 0; i < 40; i++) yield return null;
+            }
+
+            // Blocking: a quarter off every hit and a slower walk, with a sword only.
+            Fresh(); Give(ItemId.IronSword);
+            held.Add(KeyCode.Mouse1);
+            yield return null;
+            Check(gm.Player.Blocking && Life.Hit(12, Me + Vector3.forward, 0f) && Life.Current == 11, $"a raised sword takes a quarter off a blow (12 did {20 - Life.Current})");
+            for (int i = 0; i < 40; i++) yield return null;
+            var start = Me;
+            held.Add(KeyCode.W); held.Add(KeyCode.LeftShift);
+            for (int i = 0; i < 60; i++) yield return null;
+            Check((Me - start).magnitude > 2.2f && (Me - start).magnitude < 3.2f && Wind.Current == 50f, $"you walk slower behind it and cannot sprint ({(Me - start).magnitude:0.0} blocks in a second)");
+            held.Clear();
+            Fresh(); Give(ItemId.FlintAxe);
+            held.Add(KeyCode.Mouse1);
+            yield return null;
+            Check(!gm.Player.Blocking && Life.Hit(12, Me + Vector3.forward, 0f) && Life.Current == 8, "an axe blocks nothing");
+            held.Clear();
+            for (int i = 0; i < 40; i++) yield return null;
+
+            // Lava: ten hearts are gone in three seconds.
+            Fresh();
+            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y < 2; y++) world.SetBlock(WildlifeArena.X + x, WildlifeArena.Y + y, WildlifeArena.Z + z, BlockType.Lava);
+            float into = Time.time;
+            while (!Life.IsDead && Time.time - into < 8f) yield return null;
+            Check(Life.IsDead && Time.time - into > 2.4f && Time.time - into < 3.6f, $"lava kills ten hearts in {Time.time - into:0.0} s");
+            for (int again = 0; again < 3; again++)   // it has run out over the grass by now: mop up all of it
+            {
+                for (int x = -14; x <= 14; x++) for (int z = -14; z <= 14; z++) for (int y = 0; y < 3; y++)
+                    if (world.GetBlock(WildlifeArena.X + x, WildlifeArena.Y + y, WildlifeArena.Z + z) == BlockType.Lava) world.SetBlock(WildlifeArena.X + x, WildlifeArena.Y + y, WildlifeArena.Z + z, BlockType.Air);
+                for (int i = 0; i < 60; i++) yield return null;
+            }
+            gm.Respawn();
+            Fresh();
+            for (int i = 0; i < 60; i++) yield return null;
+
+            // Hits show: a splash of bits in the right colour.
+            {
+                int splats = HitSplat.Shown;
+                var hurtOne = Goblin.Spawn(GoblinKind.Elite, At(0, 2.2f));
+                yield return null;
+                hurtOne.Hurt(5, Vector3.zero);
+                Check(HitSplat.Shown == splats + 1 && HitSplat.Flying > 0, "a hit goblin bleeds bits");
+                Clear();
+            }
+
+            // Every enemy: nothing happens during the wind-up, then it hurts; and a dodge saves you, at the last moment or as soon as you see it.
+            foreach (string kind in new[] { "spearman", "elite", "bowman", "crossbow", "wolves", "bear", "spider" })
+                foreach (int way in new[] { 0, 1, 2 })
                 {
-                    Clear(); Fresh();
+                    bool dash = way > 0;
+                    if (way == 2 && (kind == "wolves" || kind == "bowman" || kind == "crossbow")) continue;
+                    Clear(); Fresh(); Give(ItemId.IronSword);
                     for (int i = 0; i < 40; i++) yield return null;
                     Spawn(kind, 5f);
                     float began = -1f, hurt = -1f, planned = 0f;
@@ -273,11 +335,13 @@ namespace Autonomia
                         foreach (var e in Foes()) { if (e.contact >= 0f && e.contact < soon) { soon = e.contact; look = e.at; } }
                         if (soon < 99f && began < 0f) { began = Time.time; planned = soon; }
                         if (soon == 99f && began >= 0f && Time.time - began > planned + .7f) { if (dash) break; began = -1f; }
-                        if (dash && kind != "bowman" && soon < .13f && !dodged)
+                        if (dash && kind != "bowman" && kind != "crossbow" && soon < (way == 2 ? 90f : .13f) && !dodged)
                         {
                             dodged = true;
                             Face(look);
-                            held.Add(KeyCode.LeftControl); down.Add(KeyCode.Space);
+                            held.Add(KeyCode.Mouse1); held.Add(KeyCode.A);
+                            yield return null;
+                            down.Add(KeyCode.Space);
                             yield return null;
                             down.Clear(); held.Clear();
                             continue;
@@ -294,7 +358,7 @@ namespace Autonomia
                         var s = Rule(kind);
                         Check(began >= 0f && hurt > 0f && hurt - began >= s.Windup - .06f && lost == s.Damage, $"{kind}: you see it coming for {hurt - began:0.00} s, then lose {lost} half-hearts");
                     }
-                    else if (kind != "bowman") Check(dodged && hurt < 0f, $"{kind}: a dash at the right moment and it misses");
+                    else if (kind != "bowman" && kind != "crossbow") Check(dodged && hurt < 0f, $"{kind}: a step dodge {(way == 2 ? "as soon as you see it" : "at the last moment")} and it misses");
                 }
             Clear();
 
@@ -368,7 +432,7 @@ namespace Autonomia
                     yield return new Foe { at = a.transform.position, aim = a.transform.position + (a.Spider != SpiderKind.None ? a.transform.up * .42f : Vector3.up * (a.Bear ? .9f : .6f)), contact = a.ContactIn, key = a.GetHashCode() };
         }
 
-        static EnemyStrike Rule(string kind) => kind == "spearman" ? CombatSettings.Spear : kind == "elite" ? CombatSettings.Elite : kind == "bowman" ? CombatSettings.Crossbow :
+        static EnemyStrike Rule(string kind) => kind == "spearman" ? CombatSettings.Spear : kind == "elite" ? CombatSettings.Elite : kind == "bowman" ? CombatSettings.Bow : kind == "crossbow" ? CombatSettings.Crossbow :
             kind == "wolves" ? CombatSettings.Wolf : kind == "bear" ? CombatSettings.Bear : CombatSettings.Spider;
 
         void Give(ItemId id) { gm.Inventory.Slots[0] = ItemStack.Of(id, 1); gm.Inventory.Selected = 0; }
@@ -404,10 +468,11 @@ namespace Autonomia
             switch (kind)
             {
                 case "spearman": Goblin.Spawn(GoblinKind.Warrior, At(0, far)); break;
-                case "bowman": Goblin.Spawn(GoblinKind.Crossbowman, At(0, far)); break;
+                case "bowman": Goblin.Spawn(GoblinKind.Bowman, At(0, far)); break;
+                case "crossbow": Goblin.Spawn(GoblinKind.Crossbowman, At(0, far)); break;
                 case "tnt": Goblin.Spawn(GoblinKind.Bomber, At(0, far)); break;
                 case "elite": Goblin.Spawn(GoblinKind.Elite, At(0, far)); break;
-                case "party": Band(GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Warrior); break;
+                case "party": Band(GoblinKind.Warrior, GoblinKind.Bowman, GoblinKind.Warrior); break;
                 case "warband": Band(GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Elite, GoblinKind.Warrior); break;
                 case "wolves": Beasts(false, 3); break;
                 case "bear": Beasts(true, 1); break;
@@ -470,12 +535,14 @@ namespace Autonomia
                         }
                         if (n == 0 || n == 1 && enemy == "wolves" && WildAnimal.All.All(a => a.Group == null || a.Group.Mood == WildMood.Flee)) { fled = n > 0; break; }   // the last wolf runs
                         held.Clear(); down.Clear();
-                        if (dash && Wind.Current >= CombatSettings.DashStamina)
+                        if (dash && CombatSettings.CanBlock((ushort)kit.Weapon))
                         {
                             Face(danger);
-                            held.Add(KeyCode.LeftControl); down.Add(KeyCode.Space); held.Add(Random.value < .5f ? KeyCode.S : Random.value < .5f ? KeyCode.A : KeyCode.D);
-                            dodges++;
+                            held.Add(KeyCode.Mouse1);
+                            // Too tired to step: at least the sword is up.
+                            if (Wind.Current >= CombatSettings.DashStamina) { down.Add(KeyCode.Space); held.Add(Random.value < .5f ? KeyCode.S : Random.value < .5f ? KeyCode.A : KeyCode.D); dodges++; }
                         }
+                        else if (dash) { Face(danger); held.Add(KeyCode.S); }   // no sword: just back off
                         else if (run) { Face(Me * 2f - danger); held.Add(KeyCode.W); held.Add(KeyCode.LeftShift); }
                         else
                         {

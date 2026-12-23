@@ -18,6 +18,8 @@ namespace Autonomia
             public float Pitch;         // looking down is above 0
             public float Turn;          // how far the head is turned from the body (degrees)
             public bool Crouching, Dead;
+            /// <summary>A sword held up across the chest.</summary>
+            public bool Blocking;
         }
 
         const float T = FigureMesh.Texel;
@@ -40,7 +42,7 @@ namespace Autonomia
         Mesh thingMesh, pictureMesh;
         static Material plain, blockLook, iconLook;
 
-        float phase, pace, sneak, air, swing = 1f, swingLong = 0.35f, tailLean, tailTurn, clock, blinkAt = 2f, dead, lastTurn;
+        float phase, pace, sneak, air, swing = 1f, swingLong = 0.35f, tailLean, tailTurn, clock, blinkAt = 2f, dead, lastTurn, guard;
         Vector2 going;
 
         public static PlayerFigure Create(string name, Transform parent, Appearance look, PlayerClass cls, bool studio = false)
@@ -276,6 +278,7 @@ namespace Autonomia
             float speed = going.magnitude;
             pace = Toward(pace, Mathf.Clamp01(speed / 3.6f), 12f, dt);
             sneak = Toward(sneak, m.Crouching ? 1f : 0f, 14f, dt);
+            guard = Toward(guard, m.Blocking ? 1f : 0f, 16f, dt);
             air = Toward(air, Mathf.Abs(m.Up) > 2.2f ? Mathf.Sign(m.Up) : 0f, 10f, dt);
             dead = Toward(dead, m.Dead ? 1f : 0f, 9f, dt);
             float run = Mathf.InverseLerp(4.8f, 6.4f, speed), rest = (1f - pace) * (1f - Mathf.Abs(air));
@@ -330,6 +333,12 @@ namespace Autonomia
                 shoulder += -24f * sneak; elbow += -34f * sneak;
                 shoulder += (air > 0f ? -24f : -58f) * Mathf.Abs(air) * (i == 0 ? 1f : 0.7f); outward += 26f * Mathf.Abs(air);
                 if (i == 1 && carries) { shoulder = shoulder * 0.45f - 14f; elbow = elbow * 0.45f - 34f; outward *= 0.6f; }
+                if (i == 1 && guard > 0.01f)
+                {
+                    shoulder = Mathf.Lerp(shoulder, -62f, guard);
+                    elbow = Mathf.Lerp(elbow, -58f, guard);
+                    outward = Mathf.Lerp(outward, -26f, guard);
+                }
                 if (i == 1 && strike < 1f)
                 {
                     // Over the shoulder, then down in front.

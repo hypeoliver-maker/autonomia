@@ -128,6 +128,7 @@ namespace Autonomia
             gameObject.AddComponent<AnimalSpawner>();   // goats, pigs, deer and foxes (Assets/Scripts/Animals/)
             gameObject.AddComponent<AnimalFarm>();      // your own goats, pigs and chickens: feeding, babies, saving
             gameObject.AddComponent<GolemSpawner>();    // shy wood and stone golems (Assets/Scripts/Golems/)
+            gameObject.AddComponent<LavaFrogs>();       // very rare frogs in the tier 2 lava lakes (Assets/Scripts/Wildlife/LavaFrog.cs)
             gameObject.AddComponent<CombatHud>();
             gameObject.AddComponent<SkillTicker>();     // experience from running, sneaking and stamina (Assets/Scripts/Skills/)
             gameObject.AddComponent<LevelUps>();        // the sound and notification every fifth level
@@ -355,6 +356,16 @@ namespace Autonomia
                 foreach (var w in ways) if (near == null || (w - p).sqrMagnitude < (near.Value - p).sqrMagnitude) near = w;
                 if (near != null) text += "Cave walkways at " + near.Value.x + " " + near.Value.y + " " + near.Value.z + "\n";
             }
+            if (World.Sites != null)
+                foreach (bool deep in new[] { false, true })
+                {
+                    Vector3Int? near = null;
+                    foreach (var m in World.Sites.Dungeons.Mazes.Near(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z), 2, deep)) if (near == null || (m.Door - p).sqrMagnitude < (near.Value - p).sqrMagnitude) near = m.Door;
+                    if (near != null) text += "Goblin maze, tier " + (deep ? 2 : 1) + ", door at " + near.Value.x + " " + (near.Value.y + 1) + " " + near.Value.z + "\n";
+                }
+            foreach (var f in LavaFrog.All) text += "Lava frog at " + f.Cell.x + " " + (f.Cell.y + 1) + " " + f.Cell.z + "\n";
+            foreach (bool deep in new[] { false, true })
+                if (MushroomPatches.Nearest(World.Generator, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z), deep, out var patch)) text += "Mushrooms, tier " + (deep ? 2 : 1) + ", near " + patch.x + " " + patch.y + " " + patch.z + "\n";
             Debug.Log(text);
             try { System.IO.File.WriteAllText(System.IO.Path.Combine(Application.persistentDataPath, "dungeons.txt"), text); } catch (System.Exception) { }
             var lines = text.Split('\n');

@@ -254,6 +254,7 @@ namespace Autonomia
             p.Inventory.Selected = Mathf.Clamp(r.ReadByte(), 0, Inventory.HotbarSize - 1);
             p.Drill = (DrillMode)Mathf.Clamp(r.ReadByte(), 0, 2);
             p.StaminaUsed = r.ReadSingle();
+            p.Blocking = r.ReadBoolean();
         }
 
         void OnPose(ulong sender, byte[] data)
@@ -455,7 +456,7 @@ namespace Autonomia
         {
             if (a.gameObject.activeSelf == p.Choosing) a.gameObject.SetActive(!p.Choosing);   // nobody there yet
             if (p.Choosing) return;
-            a.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead);
+            a.Set(p.Position, p.Yaw, p.Pitch, p.Crouching, p.Dead, p.Blocking);
             a.Ride = p.Ride;
             for (int i = 0; i < a.Equip.Length; i++) a.Equip[i] = p.Equip[i].IsEmpty ? (ushort)0 : p.Equip[i].id;
             a.Show(p.LookPacked, p.Class, p.Inventory.SelectedId, p.Swinging);
@@ -573,6 +574,11 @@ namespace Autonomia
                     float d = (golem.transform.position - p.Position).sqrMagnitude;
                     if (d <= MobRange * MobRange) mobBuffer.Add((d, golem));
                 }
+                foreach (var frog in LavaFrog.All)
+                {
+                    float d = (frog.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, frog));
+                }
                 if (mobBuffer.Count > MobsPerMessage) { mobBuffer.Sort((a, b) => a.d.CompareTo(b.d)); mobBuffer.RemoveRange(MobsPerMessage, mobBuffer.Count - MobsPerMessage); }
                 Send(p.ClientId, Msg.Mobs, w =>
                 {
@@ -646,6 +652,16 @@ namespace Autonomia
                             w.Write((byte)golem.Disguise);   // in the health byte: golems cannot be hurt
                             w.Write((byte)Mathf.RoundToInt(golem.Rise * 250f));
                         }
+                        else if (m is LavaFrog frog)
+                        {
+                            if (frog.NetId == 0) frog.NetId = nextMobId++;
+                            w.Write(frog.NetId);
+                            w.Write(MobFrog);
+                            w.Write(t.position); w.Write(t.eulerAngles.y);
+                            w.Write((byte)0);
+                            w.Write((byte)Mathf.Clamp(frog.Health, 0, 255));
+                            w.Write((byte)Mathf.RoundToInt(frog.Gape * 250f));   // how far its mouth is open, in the fuse byte
+                        }
                         else
                         {
                             var c = (Chicken)m;
@@ -667,6 +683,8 @@ namespace Autonomia
         public const byte MobWoodGolem = 200, MobStoneGolem = 201;   // far above the animals: Golems/
         public const MobEv WebShot = (MobEv)4, SpiderVoice = (MobEv)5;
         public const byte MobScout = 18;     // the small hunting spider
+        public const byte MobFrog = 19;      // the lava frog (Wildlife/LavaFrog.cs)
+        public const MobEv FrogTongue = (MobEv)6;   // its tongue shoots out; extra = where to
 
         /// <summary>What is broken in each spider nest near a friend. State, not news: someone who comes later gets it too.</summary>
         void SendWebs()
@@ -852,19 +870,20 @@ namespace Autonomia
         /// An enemy hit a friend: the host decides (half a second of safety after a hit, nothing in dev mode or when dead),
         /// takes the health off its own copy and tells their game, which shows the hit and the push back.
         /// </summary>
-        public bool HitPlayer(PlayerState p, int points, Vector3 from, float push, float slow = 0f)
+        public bool HitPlayer(PlayerState p, int points, Vector3 from, float push, float slow = 0f, float age = 0f)
         {
             if (!p.Welcomed || p.Dead || p.DevMode || p.Choosing || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
             if (Classes.Blocks(p.Class, p.Health, PlayerHealth.Max + Classes.Health(p.Class) + Meals.Health(p.Meals)))   // their class blocked it: 0 points tells them so
             {
-                Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(0); w.Write(from); w.Write(0f); w.Write(0f); });
+                Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(0); w.Write(from); w.Write(0f); w.Write(0f); w.Write(age); });
                 return false;
             }
+            if (p.Blocking && CombatSettings.CanBlock(p.Inventory.SelectedId)) points = PlayerHealth.Behind(points);
             points = Armor.Reduce(points, p.Equip, ref p.ArmorCarry);   // their worn armor; the friend's game gets the reduced hit
             p.Health = Mathf.Max(0, p.Health - points);
-            Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); w.Write(slow); });
+            Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); w.Write(slow); w.Write(age); });
             return true;
         }
 
@@ -930,7 +949,7 @@ namespace Autonomia
         {
             w.Write(key); w.Write(name ?? ""); w.Write(id ?? "");
             w.Write(p.Position); w.Write(p.Yaw); w.Write(p.Pitch);
-            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Dead ? 4 : 0) | p.Ride << 4 | (p.Swinging ? 128 : 0)));
+            w.Write((byte)((p.Crouching ? 1 : 0) | (p.Blocking ? 2 : 0) | (p.Dead ? 4 : 0) | p.Ride << 4 | (p.Swinging ? 128 : 0)));
             foreach (var worn in Armor.Ids(p.Equip)) w.Write(worn);   // what they wear: every game shows it on their figure
             w.Write(p.LookPacked); w.Write((byte)p.Class); w.Write(p.Inventory.SelectedId);
         }

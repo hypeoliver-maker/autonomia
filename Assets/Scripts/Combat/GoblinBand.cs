@@ -491,7 +491,7 @@ namespace Autonomia
             nextStrike = now + StrikeGap;
             return true;
         }
-        const float StrikeGap = .7f;
+        const float StrikeGap = 1.3f;
         float nextStrike;
 
         // ---- fighting together -----------------------------------------------------------------------------------------------------

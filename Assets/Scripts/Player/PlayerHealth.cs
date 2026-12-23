@@ -48,23 +48,27 @@ namespace Autonomia
             LastHurtTime = LastBlock = Time.time;   // the same half second of rest as after a hit
             Sfx.Blocked();
         }
-        /// <summary>When a blow last went through you because you were dashing.</summary>
+        /// <summary>What is left of a hit taken behind a raised sword.</summary>
+        public static int Behind(int points) => Mathf.Max(1, Mathf.RoundToInt(points * (1f - CombatSettings.BlockTakes)));
+
+        /// <summary>When a blow last missed you because of a step dodge.</summary>
         public float LastDodge { get; private set; } = -10f;
 
         /// <summary>
         /// A hit from an enemy: damage plus a push away from 'from'. After a hit there is half a second
         /// where further hits do nothing. Returns false if it didn't land (dev mode, dead, just hit).
         /// </summary>
-        public bool Hit(int points, Vector3 from, float push, bool force = false)
+        public bool Hit(int points, Vector3 from, float push, bool force = false, float age = 0f)
         {
             if (IsDead || points <= 0 || RocketRide.Flying) return false;
             if (Controller != null && Controller.DevMode) return false;
-            // In a dash nothing hits you. A joined game decides that itself, when it sees the blow land.
-            if (Controller != null && Controller.Dodging) { LastDodge = Time.time; return false; }
+            // A step dodge: whatever was swinging at you then misses. A joined game decides that itself, when it sees the blow land.
+            if (Controller != null && Controller.Dodged(age)) { LastDodge = Time.time; Sfx.Dodged(); return false; }
             if (!force && Time.time - LastHurtTime < 0.5f) return false;   // force: a joined game applying the host's hit (the host kept the half second)
             if (!force && Classes.Blocks(GameManager.Instance?.Local?.Class ?? PlayerClass.Survivor, Current, Cap)) { Blocked(); return false; }
             LastHurtTime = Time.time;
-            // A joined game applies the host's hit as it is (force): the host already took the armor off.
+            if (Controller != null && Controller.Blocking) { Sfx.SwordBlock(); if (!force) points = Behind(points); }
+            // A joined game applies the host's hit as it is (force): the host already took the block and the armor off.
             Damage(force ? points : Armor.Reduce(points, Worn, ref armorCarry));
             Vector3 away = transform.position - from; away.y = 0f;
             if (Controller != null) Controller.Knockback(away.normalized * push + Vector3.up * Mathf.Min(push, 5f));

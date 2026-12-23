@@ -5,8 +5,8 @@ namespace Autonomia
     /// <summary>
     /// First-person walking with simple voxel collision. WASD to walk, mouse to look, Space to jump
     /// (needed to climb the hills), Shift to sprint, hold Left Ctrl to crouch. In dev mode you fly: Space up, Left Ctrl down.
-    /// Crouch and press Space on the ground: a quick dash of one block the way you walk (backwards if you stand still) that
-    /// no enemy can hit (Combat/CombatSettings.cs).
+    /// With a sword in hand, hold the right mouse button to block; walk and press Space while you do for the step dodge: a hop of
+    /// nearly two blocks the way you walk that makes every blow already on its way miss (Combat/CombatSettings.cs).
     /// Crouching (Oliver, 20 Dec 2026): lower eyes, slow walk, you do not step off an edge, and no screen opens
     /// (GameManager.OpenScreen): right click with a block in hand places it, even against a kiln or a machine.
     /// </summary>
@@ -39,9 +39,13 @@ namespace Autonomia
         public PlayerHealth Health { get; private set; }
         public PlayerFood Food { get; private set; }
         public PlayerStamina Stamina { get; private set; }
-        /// <summary>In the safe part of a dash: nothing hits you.</summary>
+        /// <summary>In the safe part of a step dodge: nothing hits you.</summary>
         public bool Dodging => Time.time < dashSafeUntil;
-        /// <summary>When the last dash began.</summary>
+        /// <summary>Does a blow miss you that you could see coming for this long? Yes if you have stepped aside since it began.</summary>
+        public bool Dodged(float age) => Dodging || age > 0f && Time.time - DashedAt <= age;
+        /// <summary>A sword in hand and the right mouse button held: hits hurt a little less, you walk slower.</summary>
+        public bool Blocking { get; private set; }
+        /// <summary>When the last dodge began.</summary>
         public float DashedAt { get; private set; } = -10f;
         float dashLeft, dashSafeUntil = -10f;   // blocks still to go
         Vector3 dashDir;
@@ -144,7 +148,7 @@ namespace Autonomia
         {
             var world = VoxelWorld.Instance;
             Crouching = !Frozen && world != null && Held(CrouchKey);
-            Thrusting = Sprinting = false;
+            Thrusting = Sprinting = Blocking = false;
             if (Frozen || world == null) return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
@@ -163,13 +167,14 @@ namespace Autonomia
             if (RocketRide.Riding) return;   // you only look round; the rocket does the rest
 
             if (Resting()) return;
+            Blocking = !DevMode && Held(KeyCode.Mouse1) && GameManager.Instance?.Local != null && CombatSettings.CanBlock(GameManager.Instance.Local.Inventory.SelectedId);
 
             float fwd = (Held(KeyCode.W) ? 1f : 0f) - (Held(KeyCode.S) ? 1f : 0f);
             float right = (Held(KeyCode.D) ? 1f : 0f) - (Held(KeyCode.A) ? 1f : 0f);
             Vector3 wish = transform.forward * fwd + transform.right * right;
             if (wish.sqrMagnitude > 1f) wish.Normalize();
             bool sprint = Held(KeyCode.LeftShift) && !(Crouching && !DevMode);
-            Sprinting = sprint && !DevMode && wish != Vector3.zero && Stamina.Sprint(dt);
+            Sprinting = sprint && !DevMode && !Blocking && wish != Vector3.zero && Stamina.Sprint(dt);
 
             if (DevMode)
             {
@@ -182,6 +187,7 @@ namespace Autonomia
             {
                 float speed = Crouching ? CrouchSpeed : Sprinting ? 6.5f * Skills.RunSpeed * Classes.RunSpeed : 4.5f;
                 if (Slowed) speed *= WizardBrain.SlowPace;
+                if (Blocking) speed = Mathf.Min(speed, 4.5f * CombatSettings.BlockPace);
                 // The jetpack keeps its own sideways speed. Without the push in it: that is added fresh each frame, and kept as well it
                 // grew every frame, so a hit in the air threw you a hundred blocks away.
                 float keepX = velocity.x == 0f ? 0f : velocity.x - pushed.x, keepZ = velocity.z == 0f ? 0f : velocity.z - pushed.z;
@@ -191,7 +197,8 @@ namespace Autonomia
                 velocity.x = wish.x * speed + push.x;
                 velocity.z = wish.z * speed + push.z;
                 pushed = push;
-                if (Crouching && grounded && liquid == BlockType.Air && Down(KeyCode.Space)) TryDash(wish);
+                bool stepping = Blocking && wish != Vector3.zero;   // Space is a dodge now, not a jump
+                bool hop = stepping && grounded && liquid == BlockType.Air && Down(KeyCode.Space) && TryDash(wish);
                 if (dashLeft > 0f)
                 {
                     float step = Mathf.Min(dashLeft, CombatSettings.DashDistance / CombatSettings.DashTime * dt);
@@ -213,15 +220,18 @@ namespace Autonomia
                 else
                 {
                     velocity.y = Mathf.Max(velocity.y - Moon.GravityAt(transform.position) * dt, -60f);   // the moon pulls far less: jumps go seven blocks up
-                    if (grounded && !Crouching && Held(KeyCode.Space)) velocity.y = 8.6f;
-                    FlyWithPack(dt, wish, speed, keepX, keepZ);
+                    if (grounded && !Crouching && !stepping && dashLeft <= 0f && Held(KeyCode.Space)) velocity.y = 8.6f;
+                    if (hop) velocity.y = CombatSettings.DashHop;
+                    if (dashLeft <= 0f) FlyWithPack(dt, wish, speed, keepX, keepZ);
                 }
                 float burn = kind != null ? kind.PlayerDamagePerSecond : 0f;
                 if (InFire(world, transform.position)) burn = Mathf.Max(burn, LiquidSettings.FireDamagePerSecond);
                 if (burn > 0f)
                 {
                     lavaTimer -= dt;
-                    if (lavaTimer <= 0f) { lavaTimer = 1f / burn; Health.Damage(1, true); } // lava: a heart per second
+                    // Lava burns three half-hearts at a time: ten hearts are gone in three seconds.
+                    int bite = burn > 4f ? 3 : 1;
+                    if (lavaTimer <= 0f) { lavaTimer = bite / burn; Health.Damage(bite, true); if (bite > 1) Sfx.Sizzle(); }
                 }
             }
 
@@ -290,15 +300,16 @@ namespace Autonomia
             }
         }
 
-        /// <summary>Crouch + jump: one block the way you are walking, or straight back if you stand still.</summary>
-        void TryDash(Vector3 wish)
+        /// <summary>The step dodge: a hop the way you are walking.</summary>
+        bool TryDash(Vector3 wish)
         {
-            if (Time.time - DashedAt < CombatSettings.DashEvery || !Stamina.TrySpend(CombatSettings.DashStamina)) return;
-            dashDir = wish.sqrMagnitude > 0.01f ? wish.normalized : -transform.forward;
+            if (Time.time - DashedAt < CombatSettings.DashEvery || !Stamina.TrySpend(CombatSettings.DashStamina)) return false;
+            dashDir = wish.normalized;
             dashLeft = CombatSettings.DashDistance;
             DashedAt = Time.time;
             dashSafeUntil = Time.time + CombatSettings.DashSafe;
             Sfx.Dash();
+            return true;
         }
 
         void HandleFallDamage()

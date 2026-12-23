@@ -13,6 +13,12 @@ namespace Autonomia
             /// <summary>Draws a farming icon into ink. False if the id is something else.</summary>
             bool Farm(ushort key)
             {
+                if (key == (ushort)BlockType.CaveMushroom || key == (ushort)ItemId.CaveMushroom || key == (ushort)ItemId.RoastedMushroom)
+                {
+                    System.Array.Clear(ink, 0, ink.Length);
+                    Mushrooms(key == (ushort)ItemId.RoastedMushroom);
+                    return true;
+                }
                 bool crop = ItemInfo.IsBlock(key) && Crops.IsCrop((BlockType)key);
                 if (!crop && key != (ushort)ItemId.Hoe && !Crops.IsProduce(key) && !Crops.IsSeed(key)) return false;
                 System.Array.Clear(ink, 0, ink.Length);
@@ -35,6 +41,30 @@ namespace Autonomia
                     float gx = u + .35f, gy = v + .42f;
                     Dot(x, y, gx * gx + gy * gy < .07f ? light : lit > .5f ? dark : lit > .05f ? mid : face);
                 }
+            }
+
+            /// <summary>Two cave mushrooms, a big one before a small one; roasted ones are dark with grill marks.</summary>
+            void Mushrooms(bool roasted)
+            {
+                void One(float x, float cap, float foot, float r)
+                {
+                    int stem = roasted ? 0xc9a878 : 0xf1ead2, shade = roasted ? 0x9c7a4e : 0xcfc3a0;
+                    Stroke(x, cap, x, foot, r * .34f, shade); Stroke(x - r * .08f, cap, x - r * .08f, foot, r * .24f, stem);
+                    // the upper half of a ball
+                    for (int y = 0; y < Cell; y++)
+                    for (int px = 0; px < Cell; px++)
+                    {
+                        float u = (px + .5f - x) / r, v = (y + .5f - cap) / (r * .95f);
+                        if (u * u + v * v > 1f || v > .28f) continue;
+                        float lit = u * .6f + v * .8f;
+                        int dark = roasted ? 0x3f2010 : 0x8a5a24, mid = roasted ? 0x5f3318 : 0xb8732c, face = roasted ? 0x7c4722 : 0xd39443, light = roasted ? 0xa9693a : 0xf6d692;
+                        float gx = u + .35f, gy = v + .55f;
+                        Dot(px, y, v > .12f ? dark : gx * gx + gy * gy < .05f ? light : lit > .25f ? dark : lit > -.15f ? mid : face);
+                    }
+                }
+                One(23f, 13f, 27f, 6f);
+                One(12.5f, 14f, 28f, 9.5f);
+                if (roasted) { Stroke(7f, 12f, 11f, 7f, .7f, 0x2c1509); Stroke(12f, 13f, 17f, 7.5f, .7f, 0x2c1509); }
             }
 
             void Stroke(float ax, float ay, float bx, float by, float half, int c)

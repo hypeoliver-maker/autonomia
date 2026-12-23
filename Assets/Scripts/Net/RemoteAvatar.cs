@@ -51,8 +51,9 @@ namespace Autonomia
             if (swinging && !figure.Swinging) figure.Swing();
         }
 
-        public void Set(Vector3 position, float yaw, float lookPitch, bool crouch, bool isDead)
+        public void Set(Vector3 position, float yaw, float lookPitch, bool crouch, bool isDead, bool block = false)
         {
+            blocking = block;
             target = position;
             targetYaw = yaw;
             pitch = lookPitch;
@@ -83,7 +84,7 @@ namespace Autonomia
                 last = transform.position;
             }
             if (Ride != 0) return;
-            figure.Animate(new PlayerFigure.Motion { Walk = walk, Up = up, Pitch = pitch, Crouching = crouching, Dead = dead }, dt);
+            figure.Animate(new PlayerFigure.Motion { Walk = walk, Up = up, Pitch = pitch, Crouching = crouching, Blocking = blocking, Dead = dead }, dt);
             if (Time.time >= nextSky)
             {
                 nextSky = Time.time + 0.4f;
@@ -99,6 +100,7 @@ namespace Autonomia
             return 1f - Mathf.InverseLerp(2f, 9f, w.GetChunk(x / Chunk.S, z / Chunk.S).GroundAt(x % Chunk.S, z % Chunk.S) - p.y);
         }
 
+        bool blocking;
         static GUIStyle nameStyle;
 
         /// <summary>The name above the head (called from OnGUI).</summary>
