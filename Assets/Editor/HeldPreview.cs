@@ -38,11 +38,11 @@ namespace Autonomia.EditorTools
                 (ushort)ItemId.IronSword, (ushort)ItemId.RubySword, (ushort)ItemId.FlintKnife, (ushort)ItemId.FlintSaw, (ushort)ItemId.Chisel,
                 (ushort)ItemId.TreeTap, (ushort)ItemId.Stick, (ushort)ItemId.ExplosiveCharge, (ushort)ItemId.RecipeBook, (ushort)BlockType.Torch,
                 (ushort)BlockType.Lantern, (ushort)ItemId.RawChicken, (ushort)ItemId.CookedChicken, (ushort)ItemId.RawMeat, (ushort)ItemId.CookedMeat,
-                (ushort)ItemId.RawFish, (ushort)ItemId.CookedFish, (ushort)ItemId.Cheeseburger, (ushort)ItemId.IronIngot, (ushort)ItemId.GoldIngot,
+                (ushort)ItemId.RawFish, (ushort)ItemId.CookedFish, (ushort)ItemId.DiamondSword, (ushort)ItemId.TitaniumIngot, (ushort)ItemId.GoldIngot,
                 (ushort)BlockType.Stone, (ushort)BlockType.Planks, (ushort)ItemId.Coal, (ushort)ItemId.Rubber, (ushort)0,
             };
             Sheet(Path.Combine(folder, "held.png"), 5, 5, i => (ids[i], -1f, false));
-            var movers = new[] { (ushort)ItemId.IronSword, (ushort)ItemId.RubySword, (ushort)ItemId.FlintKnife, (ushort)0 };
+            var movers = new[] { (ushort)ItemId.IronSword, (ushort)ItemId.DiamondSword, (ushort)ItemId.FlintKnife, (ushort)0 };
             float[] at = { 0.12f, 0.22f, 0.33f, 0.48f, 0.75f };
             Sheet(Path.Combine(folder, "blows.png"), 5, 4, i => (movers[i / 5], at[i % 5], i / 5 == 1));
             Debug.Log("[Autonomia] Held preview -> " + folder);

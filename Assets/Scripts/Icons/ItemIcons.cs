@@ -251,6 +251,7 @@ namespace Autonomia
                 case (ushort)ItemId.QuantumDrill: look = new Look(Drill, C(0.50f, 0.25f, 0.75f), Steel, C(0.30f, 0.95f, 0.95f)); return true;
                 case (ushort)BlockType.CopperWire: look = new Look(CableCoil, CopperC, Steel, Color.white); return true;
                 case (ushort)BlockType.InsulatedCopperWire: look = new Look(CableCoil, C(0.13f, 0.13f, 0.14f), C(0.86f, 0.50f, 0.18f), Color.white); return true;
+                case (ushort)BlockType.TitaniumCable: look = new Look(CableCoil, C(0.37f, 0.32f, 0.69f), C(0.76f, 0.81f, 0.92f), Color.white); return true;
                 case (ushort)BlockType.GoldCable: look = new Look(CableCoil, C(0.70f, 0.48f, 0.08f), C(0.98f, 0.76f, 0.24f), Color.white); return true;
                 case (ushort)BlockType.TransportPipe: look = new Look(PipeShape, C(0.36f, 0.40f, 0.44f), C(0.66f, 0.80f, 0.84f), CopperC); return true;
                 case (ushort)BlockType.ValvePipe: look = new Look(PipeShape, C(0.22f, 0.36f, 0.58f), C(0.66f, 0.80f, 0.92f), C(0.96f, 0.58f, 0.18f)); return true;
@@ -509,6 +510,19 @@ namespace Autonomia
                     Put(px, w, ox + x, oy + y, c);
                     filled[x, y] = true;
                 }
+            // Tier 3 machines wear a violet rim, as their bodies in the world do: at this size the panels alone look like any other machine.
+            if (Titanium.IsMade(type))
+                for (int y = 0; y < Cell; y++)
+                    for (int x = 0; x < Cell; x++)
+                    {
+                        if (!filled[x, y]) continue;
+                        bool rim = false;
+                        for (int k = 1; k <= 2 && !rim; k++) rim = x < k || x >= Cell - k || y < k || y >= Cell - k || !filled[x - k, y] || !filled[x + k, y] || !filled[x, y - k] || !filled[x, y + k];
+                        Color was = px[(oy + y) * w + ox + x];
+                        float grey = was.r * .3f + was.g * .5f + was.b * .2f;
+                        var c = rim ? new Color(.46f, .40f, .86f) * (.55f + grey * .9f) : Color.Lerp(was, new Color(grey * .98f, grey * 1.02f, grey * 1.3f), .45f);
+                        c.a = 1f; Put(px, w, ox + x, oy + y, c);
+                    }
             // A dark outline round the cube so it reads on any slot background.
             for (int y = 0; y < Cell; y++)
                 for (int x = 0; x < Cell; x++)

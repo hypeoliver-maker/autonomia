@@ -151,7 +151,7 @@ namespace Autonomia
                     {
                         var q = c + side;
                         bool joined = lit.Contains(q) || q == pump.Pos ||
-                                      entities.TryGetValue(q, out var t) && (t.Type == BlockType.FluidTank || t.Type == BlockType.RubberExtractor);
+                                      entities.TryGetValue(q, out var t) && (t.Type == BlockType.FluidTank || IsExtractor(t.Type));
                         if (!joined) continue;
                         // An arm from the core to this side of the cell; the neighbour draws its own half.
                         Vector3 lo = new Vector3(a, a, a), hi = new Vector3(b, b, b);

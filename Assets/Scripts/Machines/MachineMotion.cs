@@ -24,7 +24,8 @@ namespace Autonomia
 
         /// <summary>Machines that have moving parts.</summary>
         public static bool Moves(BlockType t) => t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.GasolineGenerator ||
-            t == BlockType.ElectricFurnace || t == BlockType.IndustrialElectricFurnace || t == BlockType.IngotSmasher;
+            t == BlockType.ElectricFurnace || t == BlockType.IndustrialElectricFurnace || t == BlockType.IngotSmasher ||
+            t == BlockType.TitaniumFurnace || t == BlockType.TitaniumGenerator || t == BlockType.TitaniumSmasher;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install() { if (instance == null) instance = new GameObject("Machine motion").AddComponent<MachineMotion>(); }
@@ -149,6 +150,17 @@ namespace Autonomia
             return all;
         }
 
+        /// <summary>The titanium turbine: eleven narrow blades round a violet nose.</summary>
+        static Mesh Turbine(Color32 light) => Get("Turbine", 0, light, p =>
+        {
+            for (int i = 0; i < 11; i++) p.Blade(i * Mathf.PI * 2f / 11f, 9.6f, 1.7f, 0f, i % 2 == 0 ? new Color(0.74f, 0.79f, 0.90f) : new Color(0.60f, 0.65f, 0.80f), light);
+            p.Box(-2.4f, -2.4f, 2.4f, 2.4f, 0f, 1.6f, new Color(0.49f, 0.43f, 0.84f), light);
+            p.Box(-1.2f, -1.2f, 1.2f, 1.2f, 1.6f, 2.6f, new Color(0.74f, 0.79f, 0.90f), light);
+        });
+
+        /// <summary>Hotter than the other furnaces: from dark violet over blue to white.</summary>
+        static Color PlasmaColour(float h) => h < 0.5f ? Color.Lerp(new Color(0.16f, 0.10f, 0.34f), new Color(0.52f, 0.42f, 1f), h * 2f) : Color.Lerp(new Color(0.52f, 0.42f, 1f), new Color(0.86f, 0.97f, 1f), h * 2f - 1f);
+
         static Mesh Fan(float r, Color32 light, Color metal) => Get("Fan " + r + metal, 0, light, p =>
         {
             for (int i = 0; i < 4; i++) p.Blade(i * Mathf.PI / 2f, r, r * 0.36f, 0f, metal, light);
@@ -247,6 +259,18 @@ namespace Autonomia
                         Glow(rig, face, rig.Steps[0]);
                         foreach (float x in new[] { 8.5f, 23.5f }) rig.Fans.Add(Part(rig, face, "Fan", Fan(3.8f, light, Copper), x, 6.8f, -2.8f));
                         break;
+                    case BlockType.TitaniumFurnace:
+                        rig.Steps = Heat("Plasma", (p, h) =>
+                        {
+                            for (int i = 0; i < 4; i++) p.Box(6.9f + i * 4.9f, 12.1f, 9.5f + i * 4.9f, 26.9f, -7.1f, -4.6f, PlasmaColour(h), NoLight, true);
+                            p.Sheet(5, 12, 27, 27, -8.9f, new Color(0.34f * h + 0.03f, 0.26f * h + 0.02f, 0.78f * h + 0.05f));
+                            for (int i = 0; i < 5; i++) p.Sheet(7f + i * 1.75f, 7.6f - (1.2f + i * 7 % 3) * 0.85f * h, 8.2f + i * 1.75f, 7.8f, 1.5f, new Color(0.62f, 0.93f, 1f));
+                        });
+                        Glow(rig, face, rig.Steps[0]);
+                        break;
+                    case BlockType.TitaniumGenerator:
+                        rig.Fans.Add(Part(rig, face, "Turbine", Turbine(light), 16f, 15f, -3.4f));
+                        break;
                     case BlockType.GasolineGenerator:
                         foreach (float x in new[] { 9.6f, 22.4f }) rig.Fans.Add(Part(rig, face, "Fan", Fan(5.3f, light, Copper), x, 21.4f, -3.2f));
                         break;
@@ -258,6 +282,7 @@ namespace Autonomia
                         rig.Steps = Fire("Kiln fire", 8.6f, 23.4f, 22.2f, 10.5f, -6.5f, -1.4f);
                         Glow(rig, face, rig.Steps[0]);
                         break;
+                    case BlockType.TitaniumSmasher:
                     case BlockType.IngotSmasher:
                         rig.Rams.Add(Part(rig, face, "Ram", Get("Ram", 0, light, p =>
                         {
@@ -317,9 +342,9 @@ namespace Autonomia
             if (rig.Seen == null || rig.Warm > 0f && !rig.Seen.isVisible && !AnyVisible(rig)) return;
 
             foreach (var fan in rig.Fans) fan.Rotate(0f, 0f, -dt * rig.Warm * (type == BlockType.ElectricFurnace ? 540f : 860f), Space.Self);
-            if (type == BlockType.IngotSmasher)
+            if (type == BlockType.IngotSmasher || type == BlockType.TitaniumSmasher)
             {
-                float t = Mathf.Repeat(rig.Clock / Stroke, 1f), at = RamAt(t) * rig.Warm;
+                float t = Mathf.Repeat(rig.Clock / (type == BlockType.TitaniumSmasher ? Stroke * 0.5f : Stroke), 1f), at = RamAt(t) * rig.Warm;
                 Pose(rig, at);
                 bool hit = t < 0.12f && works && rig.Warm > 0.95f;
                 for (int i = 0; i < rig.Ingots.Count; i++)
@@ -384,17 +409,17 @@ namespace Autonomia
         {
             var type = rig.E.Type;
             rig.NextPuff = Random.Range(0.35f, 0.6f);
-            if (type != BlockType.Generator && type != BlockType.GasolineGenerator && type != BlockType.ClayKiln || Random.value > GameSettings.Particles) return;
+            if (type != BlockType.Generator && type != BlockType.GasolineGenerator && type != BlockType.TitaniumGenerator && type != BlockType.ClayKiln || Random.value > GameSettings.Particles) return;
             var p = rig.E.Pos;
             var world = VoxelWorld.Instance;
             if (world == null || BlockInfo.IsOpaque(world.GetBlock(p.x, p.y + 1, p.z))) return;   // built over: the smoke has nowhere to go
             if (smoke == null) smoke = System("Machine smoke", 160, -0.02f, new AnimationCurve(new Keyframe(0f, 0.45f), new Keyframe(1f, 1.5f)));
             // The chimneys of MachineShapes.Lid, on a lid whose lower edge is at the front.
-            float x = type == BlockType.ClayKiln ? 16f : type == BlockType.Generator ? 24.5f : Random.value < 0.5f ? 7.2f : 24.8f, y = type == BlockType.ClayKiln ? 16f : 5.6f;
+            float x = type == BlockType.ClayKiln ? 16f : type == BlockType.Generator ? 24.5f : type == BlockType.TitaniumGenerator ? 24.9f : Random.value < 0.5f ? 7.2f : 24.8f, y = type == BlockType.ClayKiln ? 16f : 5.6f;
             ChunkMesher.FaceFrame(0, Machines.FaceOf(rig.E.Facing), out var corner, out var right, out var up, out _);
             var at = p + corner + right * (x / 32f) + up * (1f - y / 32f) + Vector3.up * (type == BlockType.ClayKiln ? 0.10f : 0.22f);
             float night = Mathf.Lerp(1f, 0.32f, Shader.GetGlobalFloat("_NightDim")), sky = rig.Light.a / 255f, dim = Mathf.Lerp(Mathf.Max(0.22f, rig.Light.g / 255f), night, sky);
-            float grey = (type == BlockType.GasolineGenerator ? 0.34f : 0.50f) * dim;
+            float grey = (type == BlockType.GasolineGenerator || type == BlockType.TitaniumGenerator ? 0.34f : 0.50f) * dim;
             smoke.Emit(new ParticleSystem.EmitParams
             {
                 position = at + Random.insideUnitSphere * 0.03f, velocity = new Vector3(Random.Range(-0.07f, 0.07f), Random.Range(0.35f, 0.6f), Random.Range(-0.07f, 0.07f)),

@@ -75,7 +75,7 @@ namespace Autonomia
 
         void Quiet()
         {
-            foreach (var c in new MonoBehaviour[] { gm.GetComponent<GoblinSpawner>(), gm.GetComponent<WildlifeDirector>(), gm.GetComponent<WildlifeSpawner>(), gm.GetComponent<NatureManager>(), gm.GetComponent<AnimalSpawner>(), gm.GetComponent<GolemSpawner>(), gm.GetComponent<LavaFrogs>() })
+            foreach (var c in new MonoBehaviour[] { gm.GetComponent<GoblinSpawner>(), gm.GetComponent<WildlifeDirector>(), gm.GetComponent<WildlifeSpawner>(), gm.GetComponent<NatureManager>(), gm.GetComponent<AnimalSpawner>(), gm.GetComponent<GolemSpawner>(), gm.GetComponent<LavaFrogs>(), gm.GetComponent<Blindhorns>() })
                 if (c != null) c.enabled = false;
         }
 
@@ -124,7 +124,7 @@ namespace Autonomia
             Pool();
             gm.SetDevMode(false);
             PlayerController.TestHeld = held; PlayerController.TestDown = down;
-            yield return shots ? Pictures() : Rules();
+            yield return System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "ground") >= 0 ? Ground() : shots ? Pictures() : Rules();
             gm.ExitToTitle();
             yield return null; yield return null;
             Check(LavaFrog.All.Count == 0, "no frog is left behind after leaving");
@@ -276,6 +276,65 @@ namespace Autonomia
             File.WriteAllBytes(Path.Combine(folder, name + ".png"), pic.EncodeToPNG());
             RenderTexture.active = null; cam.targetTexture = null; rt.Release();
             Destroy(rt); DestroyImmediate(go);
+        }
+
+        /// <summary>"-deeppart ground": pictures of the stonelands, a lava lake, an oil lake and a water lake.</summary>
+        IEnumerator Ground()
+        {
+            Fresh(); gm.SetDevMode(true);
+            var g = world.Generator;
+            Vector3Int land = default, lava = default; int best = int.MaxValue;
+            for (int x = 200; x < 9800; x += 32)
+                for (int z = 200; z < 9800; z += 32)
+                {
+                    int far = Mathf.Abs(x - 5000) + Mathf.Abs(z - 5000);
+                    if (far >= best || !g.Biomes.Mix(x, z).Bare || g.Biomes.Mix(x, z).Stone < .95f) continue;
+                    best = far; land = new Vector3Int(x, g.Height(x, z), z);
+                }
+            for (int x = land.x - 300; x < land.x + 300 && lava.y == 0; x += 4)
+                for (int z = land.z - 300; z < land.z + 300; z += 4) { int l = g.Sample(x, z).Lava; if (l > 0) { lava = new Vector3Int(x, l, z); break; } }
+            Check(best < int.MaxValue && lava.y > 0, $"stonelands at {land}, lava lake at {lava}");
+            foreach (var (at, name) in new[] { (land, "stonelands"), (lava, "lava-lake") })
+            {
+                var c = new Vector3(at.x, at.y, at.z);
+                gm.Player.Teleport(c + new Vector3(0f, 12f, -18f)); yield return new WaitForSeconds(9f);
+                Shoot(name, c + new Vector3(0f, 14f, -24f), c + Vector3.forward * 4f, 65f);
+                Shoot(name + "-low", c + new Vector3(-14f, 4f, -10f), c + new Vector3(6f, 0f, 8f), 65f);
+            }
+            // The edge, as in Oliver's picture: from above, looking from the stone to the grass.
+            int edge = land.x; while (g.Biomes.Mix(edge, land.z).Bare && edge < 9900) edge += 4;
+            var e = new Vector3(edge, g.Height(edge, land.z), land.z);
+            gm.Player.Teleport(e + Vector3.up * 14f); yield return new WaitForSeconds(9f);
+            Shoot("stonelands-edge", e + new Vector3(-34f, 24f, -16f), e, 65f);
+            foreach (bool deep in new[] { false, true })
+            {
+                OilLake lake = null;
+                for (int r = 0; r < 12 && lake == null; r++)
+                    for (int a = -r; a <= r && lake == null; a++)
+                        for (int b = -r; b <= r && lake == null; b++)
+                        {
+                            int cell = deep ? Tier2Settings.OilLakeCell : WaterLakes.Cell;
+                            lake = deep ? g.Lakes.LakeInCell(5000 / cell + a, 5000 / cell + b) : g.WaterLakes.LakeInCell(5000 / cell + a, 5000 / cell + b);
+                        }
+                Check(lake != null, "a lake in tier " + (deep ? 2 : 1));
+                if (lake == null) continue;
+                string name = deep ? "oil-lake" : "water-lake";
+                var ledge = new Vector3(lake.Entry.x + .5f, lake.Entry.y, lake.Entry.z + .5f);
+                gm.Player.Teleport(ledge + Vector3.up * .02f); yield return new WaitForSeconds(9f);
+                world.BeginBatch();
+                for (int i = 0; i < 14; i++)
+                {
+                    var d = Quaternion.Euler(0f, i * 360f / 14f, 0f) * Vector3.forward; float t = 2f;
+                    while (t < 70f && lake.Q(Mathf.FloorToInt(lake.X + d.x * t), Mathf.FloorToInt(lake.Z + d.z * t)) < 1.12f) t += .5f;
+                    int x = Mathf.FloorToInt(lake.X + d.x * t), z = Mathf.FloorToInt(lake.Z + d.z * t), y = lake.FloorTop(x, z, lake.Q(x, z)) + 1;
+                    if (world.GetBlock(x, y, z) == BlockType.Air) world.SetBlock(x, y, z, BlockType.Torch);
+                }
+                world.EndBatch();
+                yield return new WaitForSeconds(3f);
+                var mid = new Vector3(lake.X, lake.Top, lake.Z);
+                Shoot(name + "-way-in", ledge + Vector3.up * 1.6f, mid + Vector3.up, 75f);
+                Shoot(name + "-over", mid + new Vector3(0f, lake.CeilH * .6f, -lake.B * .9f), mid + Vector3.forward * lake.B * .5f, 80f);
+            }
         }
 
         IEnumerator Pictures()

@@ -35,7 +35,7 @@ namespace Autonomia
 
         // ---- a sword held up: right mouse button (Oliver, 23 Dec 2026) ------------------------------------------------
         /// <summary>Only a sword can block. A block takes this share off every enemy hit, and you walk slower behind it.</summary>
-        public static bool CanBlock(ushort held) => held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword;
+        public static bool CanBlock(ushort held) => held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.DiamondSword;
         public static float BlockTakes = 0.25f, BlockPace = 0.6f;
 
         // ---- the step dodge: block + a direction + jump --------------------------------------------------------------
@@ -55,7 +55,7 @@ namespace Autonomia
             {
                 case ItemId.FlintKnife: return 6f;
                 case ItemId.FlintAxe: return 12f;
-                case ItemId.IronSword: case ItemId.RubySword: return 12f;
+                case ItemId.IronSword: case ItemId.RubySword: case ItemId.DiamondSword: return 12f;
                 case ItemId.IronAxe: case ItemId.RubyAxe: return 14f;
                 case ItemId.IronPickaxe: case ItemId.RubyPickaxe: return 14f;
                 case ItemId.Chainsaw: return 5f;      // the motor does the work

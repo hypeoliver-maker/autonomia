@@ -33,9 +33,9 @@ namespace Autonomia.EditorTools
                 var p = new Vector3Int(5012,605,5002);
                 world.SetBlock(p.x,p.y,p.z,BlockType.Crate);
                 var bag = new Inventory();
-                var tiers = new[] {BlockType.Crate,BlockType.IronCrate,BlockType.BronzeCrate,BlockType.GoldCrate};
-                var kits = new[] {ItemId.IronCrateUpgrade,ItemId.BronzeCrateUpgrade,ItemId.GoldCrateUpgrade};
-                var plates = new[] {ItemId.IronPlate,ItemId.BronzePlate,ItemId.GoldPlate};
+                var tiers = new[] {BlockType.Crate,BlockType.IronCrate,BlockType.BronzeCrate,BlockType.GoldCrate,BlockType.TitaniumCrate};
+                var kits = new[] {ItemId.IronCrateUpgrade,ItemId.BronzeCrateUpgrade,ItemId.GoldCrateUpgrade,ItemId.TitaniumCrateUpgrade};
+                var plates = new[] {ItemId.IronPlate,ItemId.BronzePlate,ItemId.GoldPlate,ItemId.TitaniumPlate};
                 int capacity=9;
                 for (int i=0;i<tiers.Length;i++)
                 {
@@ -62,24 +62,24 @@ namespace Autonomia.EditorTools
                     Check(e.Type==type && original==JsonUtility.ToJson(new EntitySave{slots=e.Slots}),type+" reload all slots");
                     foreach (var kit in kits)
                     {
-                        if (i<3 && kit==kits[i]) continue;
+                        if (i<kits.Length && kit==kits[i]) continue;
                         bag.Slots[0]=ItemStack.Of(kit,2);
                         Check(!machines.TryUpgradeCrate(p,bag) && bag.SelectedStack.count==2 &&
                             machines.Get(p)==e && e.Type==type && original==JsonUtility.ToJson(new EntitySave{slots=e.Slots}),
                             type+" rejects "+kit);
                     }
-                    if (i==3) break;
+                    if (i==kits.Length) break;
                     Craft(plates[i],0,(ushort)kits[i]);
                     Craft(plates[i],(ushort)type,(ushort)tiers[i+1]);
                     if(i<2) Craft(plates[i],(ushort)ItemId.Stick,(ushort)(i==0 ? ItemId.MachineCasing : ItemId.BronzeCasing));
                     var prior=e.Slots;
                     bag.Slots[0]=ItemStack.Of(kits[i],2);
                     Check(machines.TryUpgradeCrate(p,bag) && bag.SelectedStack.count==1 && e==machines.Get(p) &&
-                        e.Type==tiers[i+1] && e.Slots.Length==capacity*3 && DroppedItems.Count==0,type+" upgrades once with no spill");
+                        e.Type==tiers[i+1] && e.Slots.Length==Crates.Capacity(tiers[i+1]) && DroppedItems.Count==0,type+" upgrades once with no spill");
                     for(int j=0;j<e.Slots.Length;j++)
                         if (j<capacity ? !e.Slots[j].Equals(prior[j]) : !e.Slots[j].IsEmpty)
                             throw new InvalidOperationException("Changed stack "+j);
-                    capacity*=3;
+                    capacity=Crates.Capacity(tiers[i+1]);
                 }
                 Check(!machines.TryUpgradeCrate(new Vector3Int(-1,-1,-1),bag),"invalid target");
                 Sorting(tiers);
@@ -212,7 +212,7 @@ namespace Autonomia.EditorTools
             for (int x=2;x<=7;x++) Put(x,0,BlockType.TransportPipe);
             var target=Put(8,0,BlockType.Crate);
             var bag=new Inventory();
-            foreach(var kit in new[]{ItemId.IronCrateUpgrade,ItemId.BronzeCrateUpgrade,ItemId.GoldCrateUpgrade})
+            foreach(var kit in new[]{ItemId.IronCrateUpgrade,ItemId.BronzeCrateUpgrade,ItemId.GoldCrateUpgrade,ItemId.TitaniumCrateUpgrade})
             {
                 source.Slots[source.Slots.Length-1]=ItemStack.Of(ItemId.IronIngot,8);
                 for (int t=0;t<10;t++) machines.Step(.1f);

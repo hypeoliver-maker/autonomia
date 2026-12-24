@@ -496,7 +496,7 @@ namespace Autonomia
             for (int f = 0; f < 6; f++)
             {
                 var n = Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]);
-                if (n != BlockType.FluidPipe && n != BlockType.FluidTank && n != BlockType.RubberExtractor) continue;
+                if (n != BlockType.FluidPipe && n != BlockType.FluidTank && !Machines.IsExtractor(n)) continue;
                 const float lo = 0.38f, hi = 0.62f;
                 float x0 = lo, y0 = lo, z0 = lo, x1 = hi, y1 = hi, z1 = hi;
                 if (Dir[f, 0] > 0) x1 = 1f; else if (Dir[f, 0] < 0) x0 = 0f;
@@ -513,8 +513,8 @@ namespace Autonomia
                 return BlockInfo.IsItemPipe(other) || other == BlockType.ItemPump || PipeRouting.Compatible(other);
             if (self == BlockType.FluidPipe)
                 return other == BlockType.FluidPipe || other == BlockType.FluidPump || other == BlockType.FluidTank ||
-                       other == BlockType.GroundPump || other == BlockType.Refinery ||
-                       other == BlockType.AutoTreeTap || other == BlockType.RubberExtractor;
+                       other == BlockType.GroundPump || Machines.IsRefinery(other) ||
+                       other == BlockType.AutoTreeTap || Machines.IsExtractor(other);
             return BlockInfo.IsCable(other) && !BlockInfo.IsPipe(other) || Machines.IsPowerBlock(other);
         }
 
@@ -583,7 +583,7 @@ namespace Autonomia
         static void AddWire(Chunk c, Around world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
             // 6 px thick (insulated wire, golden power cable) or 4 px (bare copper wire).
-            float lo = type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable ? 5f / 16f : 6f / 16f, hi = 1f - lo;
+            float lo = type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TitaniumCable ? 5f / 16f : 6f / 16f, hi = 1f - lo;
             int joins = 0, axes = 0;
             for (int f = 0; f < 6; f++)
                 if (ThinShape.Joins(type, Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]), f, Vector3Int.zero))

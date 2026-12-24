@@ -29,6 +29,7 @@ namespace Autonomia
             (BlockInfo.Tier2TileStart, "stone", "coal"), (BlockInfo.Tier2TileStart + 1, "stone", "iron"), (BlockInfo.Tier2TileStart + 2, "stone", "copper"),
             (BlockInfo.Tier2TileStart + 3, "stone", "tin"), (BlockInfo.Tier2TileStart + 4, "stone", "ruby"),
             (BlockInfo.BauxiteTile, "stone", "bauxite"), (BlockInfo.SapphireTile, "stone", "sapphire"),
+            (BlockInfo.TitaniumTile, "hardstone", "titanium"), (BlockInfo.DiamondTile, "hardstone", "diamond"),
         };
 
         /// <summary>A square picture, lower left origin.</summary>

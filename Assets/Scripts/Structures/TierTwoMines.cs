@@ -101,7 +101,7 @@ namespace Autonomia
             if (gen == null)
             {
                 var live = VoxelWorld.Instance;
-                gen = live != null && live.Generator?.Seed == save.seed ? live.Generator : new WorldGenerator(save.seed);
+                gen = live != null && live.Generator?.Seed == save.seed ? live.Generator : new WorldGenerator(save.seed, save);
             }
             int cx = centre.x * S, cz = centre.y * S;
             var lakes = new List<OilLake>();

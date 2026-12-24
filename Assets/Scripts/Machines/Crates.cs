@@ -9,7 +9,8 @@ namespace Autonomia
         {
             (BlockType.Crate, ItemId.IronPlate, ItemId.IronCrateUpgrade, BlockType.IronCrate),
             (BlockType.IronCrate, ItemId.BronzePlate, ItemId.BronzeCrateUpgrade, BlockType.BronzeCrate),
-            (BlockType.BronzeCrate, ItemId.GoldPlate, ItemId.GoldCrateUpgrade, BlockType.GoldCrate)
+            (BlockType.BronzeCrate, ItemId.GoldPlate, ItemId.GoldCrateUpgrade, BlockType.GoldCrate),
+            (BlockType.GoldCrate, ItemId.TitaniumPlate, ItemId.TitaniumCrateUpgrade, BlockType.TitaniumCrate)
         };
 
         public static int Capacity(BlockType type) => type switch
@@ -18,13 +19,14 @@ namespace Autonomia
             BlockType.IronCrate => 27,
             BlockType.BronzeCrate => 81,
             BlockType.GoldCrate => 243,
+            BlockType.TitaniumCrate => TitaniumSettings.CrateSlots,
             _ => 0
         };
 
         public static bool IsCrate(BlockType type) => Capacity(type) != 0;
 
         public static bool IsKit(ushort id) => id == (ushort)ItemId.IronCrateUpgrade ||
-            id == (ushort)ItemId.BronzeCrateUpgrade || id == (ushort)ItemId.GoldCrateUpgrade;
+            id == (ushort)ItemId.BronzeCrateUpgrade || id == (ushort)ItemId.GoldCrateUpgrade || id == (ushort)ItemId.TitaniumCrateUpgrade;
 
         public static BlockType Next(BlockType type, ushort kit)
         {

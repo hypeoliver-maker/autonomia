@@ -85,9 +85,9 @@ namespace Autonomia
             }
 
             // A broad step cut with a pointed base, distinct from the rounder cobaltine.
-            void Sapphire()
+            void Sapphire(bool diamond = false)
             {
-                const int deep=0x141254, shade=0x21248f, blue=0x264ad0, sky=0x4d8aff, light=0x92d9ff;
+                int deep=diamond?0x1f4f63:0x141254, shade=diamond?0x4f9fb8:0x21248f, blue=diamond?0x86d6e8:0x264ad0, sky=diamond?0xbdf3fc:0x4d8aff, light=diamond?0xf0ffff:0x92d9ff;
                 Face(deep, 2,12, 9,5, 23,5, 30,12, 16,29);
                 Face(blue, 2,12, 9,5, 23,5, 30,12);
                 Face(light, 2,12, 9,5, 15,5, 9,12);
@@ -154,12 +154,13 @@ namespace Autonomia
                 }
             }
 
-            void Winding(bool tin, bool dense, bool gold = false)
+            void Winding(bool tin, bool dense, bool gold = false, bool titanium = false)
             {
                 int rim=tin?0xb76839:0x767c86;
                 int shine=gold?0xffef89:tin?0xf9fcff:dense?0xfbb055:0xffcb89;
                 int wire=gold?0xdc9020:tin?0xb9d3dc:dense?0xc25225:0xe37c3f;
                 int shade=gold?0x874719:tin?0x647e9c:0x81412c;
+                if (titanium) { rim=0x5e52b0; shine=0xf2f6ff; wire=0xa3aecb; shade=0x4b5478; }
                 Box(3,8,26,16,Edge);
                 Box(4,8,24,14,rim);
                 Box(5,8,22,2,0xdfd7bd);
@@ -251,6 +252,30 @@ namespace Autonomia
                 switch (name)
                 {
                     case "Sapphire": Sapphire(); break;
+                    // tier 3 (Tier3/Titanium.cs)
+                    case "Diamond": Sapphire(true); break;
+                    case "TitaniumOreChunk": Nugget(0xa3aecb,0x3b3d55,0xf2f6ff,true); break;
+                    case "TitaniumDust": Dust(0x4b5478,0x7b84a8,0xb3bdd8,0xf2f6ff); break;
+                    case "TitaniumIngot": case "TitaniumPlate": Metal(name=="TitaniumPlate",0x3d4566,0x7b84a8,0xa3aecb,0xc6cfe6,0xf6f8ff); break;
+                    case "TitaniumCircuit": CircuitBoard(0x3d3670,0xb9c4da,0x9deeff); break;
+                    case "DiamondCircuit": CircuitBoard(0x1f4f63,0xf0ffff,0x9deeff); break;
+                    case "TitaniumCoil": Winding(false,false,false,true); break;
+                    case "DiamondDrill": Drill(0x5e52b0,0x9deeff); break;
+                    case "TitaniumCrateUpgrade": Upgrade(0x3d4566,0xa3aecb,0xf2f6ff); break;
+                    case "TitaniumCasing":
+                        Face(0x7b84a8,3,10,16,4,29,10,29,23,16,29,3,23);
+                        Face(0xe2e8f8,3,10,16,4,29,10,16,16);
+                        Face(0x4b5478,16,16,29,10,29,23,16,29);
+                        Face(0x2a2550,6,13,13,16,13,24,6,21);
+                        Face(0x7c6cd6,19,17,26,14,26,20,19,23);
+                        Box(6,12,3,1,Glint); Box(11,23,2,1,Glint); break;
+                    case "TitaniumBatteryCell":
+                        Box(12,2,8,4,0x7c6cd6); Box(13,2,5,1,Glint);
+                        Box(8,6,16,23,0x4b5478); Box(9,6,13,21,0xb3bdd8);
+                        Box(9,7,3,20,0xf2f6ff); Box(8,10,16,14,0x2a2550);
+                        Box(10,10,11,12,0x5e52b0); Box(10,10,2,12,0x9deeff);
+                        Face(Glint,16,11,20,11,17,15,20,15,14,22,15,17,13,17);
+                        Box(10,25,11,1,Glint); break;
                     case "CoalDust": Dust(0x171723,0x30303d,0x474853,0x757581); break;
                     case "IronDust": Dust(0x464653,0x767886,0xa2a5af,0xe2dfd7); break;
                     case "TinDust": Dust(0x61788b,0x94b2c7,0xc0d8e3,0xf2ffff); break;

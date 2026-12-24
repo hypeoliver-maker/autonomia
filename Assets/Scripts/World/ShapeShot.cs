@@ -59,6 +59,7 @@ namespace Autonomia
             px = Mathf.FloorToInt(me.x) + 4; pz = Mathf.FloorToInt(me.z) + 4;
             NatureGround.TopSurface(gm.World, px, pz, out _, out top);
             if (part == "all" || part == "machines") yield return Yard();
+            if (part == "all" || part == "titanium") yield return TitaniumYard();
             if (part == "all" || part == "ores") yield return Ores();
             if (part == "all" || part == "wood") yield return Wood();
             if (part == "speed") yield return Speed();
@@ -88,11 +89,11 @@ namespace Autonomia
             switch (e.Type)
             {
                 case BlockType.Generator: e.Slots[0] = Some(ItemId.Coal, 64); break;
-                case BlockType.GasolineGenerator: e.Slots[0] = Some(ItemId.Gasoline, 16); break;
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: e.Slots[0] = Some(ItemId.Gasoline, 16); break;
                 case BlockType.ClayKiln: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); e.Slots[1] = Some(ItemId.Coal, 64); break;
-                case BlockType.ElectricFurnace: case BlockType.IndustrialElectricFurnace: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); break;
-                case BlockType.IngotSmasher: e.Slots[0] = Some(ItemId.IronIngot, 64); break;
-                case BlockType.Macerator: case BlockType.IndustrialMacerator: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); break;
+                case BlockType.ElectricFurnace: case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); break;
+                case BlockType.TitaniumSmasher: case BlockType.IngotSmasher: e.Slots[0] = Some(ItemId.IronIngot, 64); break;
+                case BlockType.Macerator: case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); break;
             }
         }
 
@@ -136,6 +137,30 @@ namespace Autonomia
             foreach (var e in all) if (e.Slots != null) for (int i = 0; i < e.Slots.Length; i++) e.Slots[i] = default;
             foreach (var e in all) e.Fuel = 0f;
             yield return Shot("machines-off", c + new Vector3(2.5f, 1.3f, 3.9f), 0, 20, 0.42f, 5f);
+        }
+
+        /// <summary>The tier 3 machines (Tier3/Titanium.cs) at work, and their ores in hard stone.</summary>
+        IEnumerator TitaniumYard()
+        {
+            Clear(20, 16, 10, BlockType.Stone);
+            BlockType[] row = { BlockType.TitaniumFurnace, BlockType.TitaniumMacerator, BlockType.TitaniumSmasher, BlockType.TitaniumGenerator, BlockType.TitaniumBatteryBox,
+                                BlockType.TitaniumRefinery, BlockType.TitaniumExtractor, BlockType.TitaniumSolarPanel, BlockType.TitaniumChargingTable, BlockType.TitaniumCrate };
+            gm.World.BeginBatch();
+            for (int i = 0; i < 10; i++) { var e = Machine(i % 5, i / 5, 6 + i / 5, row[i], Vector3Int.back); if (e != null) { Fill(e); if (Machines.IsBattery(e.Type)) e.Energy = 5000f; } }
+            for (int i = 0; i < 5; i++) Put(i, 0, 7, BlockType.Stone);
+            for (int i = 0; i < 3; i++) { Put(7, 0, 5 + i, i == 1 ? BlockType.TitaniumBatteryBox : BlockType.TitaniumCable); Put(8, 0, 5 + i, BlockType.GoldCable); }
+            for (int x = 10; x < 16; x++) for (int y = 0; y < 4; y++) Put(x, y, 7, y == 1 && (x == 11 || x == 12) || y == 2 && x == 11 ? BlockType.TitaniumOre : y == 1 && x == 14 || y == 2 && (x == 14 || x == 13) ? BlockType.DiamondOre : BlockType.HardStone);
+            gm.World.EndBatch();
+            var c = new Vector3(px, top, pz);
+            yield return Shot("titanium-front", c + new Vector3(2.5f, 1.7f, 2.6f), 0, 14, 0.42f, 3f);
+            yield return Shot("titanium-1", c + new Vector3(1.1f, 1.3f, 4.4f), 0, 24, 0.42f, 0.5f);
+            yield return Shot("titanium-2", c + new Vector3(3.6f, 1.3f, 4.4f), 0, 24, 0.42f, 0.5f);
+            yield return Shot("titanium-3", c + new Vector3(1.4f, 2.5f, 5.2f), 0, 26, 0.42f, 0.5f);
+            yield return Shot("titanium-4", c + new Vector3(3.6f, 2.5f, 5.2f), 0, 26, 0.42f, 0.5f);
+            yield return Shot("titanium-side", c + new Vector3(-1.4f, 2.4f, 4.4f), 38, 26, 0.42f, 0.5f);
+            yield return Shot("titanium-cable", c + new Vector3(8f, 1.7f, 3.2f), 0, 24, 0.42f, 0.5f);
+            yield return Shot("titanium-ore", c + new Vector3(13f, 1.7f, 3.4f), 0, 2, 0.42f, 0.5f);
+            yield return Shot("titanium-night", c + new Vector3(2.5f, 1.7f, 2.6f), 0, 14, 0.98f, 1f);
         }
 
         bool failed;

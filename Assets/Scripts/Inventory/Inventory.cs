@@ -185,19 +185,19 @@ namespace Autonomia
                     if (index == 1) return ItemInfo.FuelSeconds(id) > 0;
                     return index == 0 && Recipes.SmeltFor(id)?.ElectricOnly == false;
                 case BlockType.Generator:
-                case BlockType.GasolineGenerator: return index == 0 && Machines.GeneratorFuelSeconds(machine.Type, id) > 0;
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: return index == 0 && Machines.GeneratorFuelSeconds(machine.Type, id) > 0;
                 case BlockType.ElectricFurnace:
-                case BlockType.IndustrialElectricFurnace: return index == 0 && Recipes.SmeltFor(id) != null;
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: return index == 0 && Recipes.SmeltFor(id) != null;
                 case BlockType.BatteryBox:
                 case BlockType.IndustrialBatteryBox:
-                case BlockType.AdvancedIndustrialBatteryBox: return index == 0 && ItemInfo.IsPoweredTool(id);
+                case BlockType.TitaniumBatteryBox: case BlockType.AdvancedIndustrialBatteryBox: return index == 0 && ItemInfo.IsPoweredTool(id);
                 case BlockType.Grinder:
                 case BlockType.Macerator:
-                case BlockType.IndustrialMacerator:
-                case BlockType.IngotSmasher: return index == 0 && Machines.ProcessResult(machine.Type, id, out _, out _);
+                case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator:
+                case BlockType.TitaniumSmasher: case BlockType.IngotSmasher: return index == 0 && Machines.ProcessResult(machine.Type, id, out _, out _);
                 case BlockType.Windmill: return id == (ushort)ItemId.WindTurbine;
                 case BlockType.ChargingTable: case BlockType.IndustrialChargingTable:
-                case BlockType.AdvancedChargingTable: return ItemInfo.IsPoweredTool(id);
+                case BlockType.TitaniumChargingTable: case BlockType.AdvancedChargingTable: return ItemInfo.IsPoweredTool(id);
                 case BlockType.AutoFarm:
                 case BlockType.IndustrialAutoFarm:
                 case BlockType.AdvancedAutoFarm: return index < Machines.SeedSlots && id == (ushort)Crops.Seed((CropKind)index);

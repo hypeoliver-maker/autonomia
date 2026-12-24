@@ -38,7 +38,7 @@ namespace Autonomia
                 case Job.Shines: return BlockInfo.IsLight(t) || BlockInfo.IsBeacon(t);
                 case Job.Moves: return MachineMotion.Moves(t);
                 case Job.Hums:   // SoundManager.LoopFor; the last three tell friends about it with their looks, so Hums leaves them out
-                    return SoundManager.Hums(t) || Quarry.IsController(t) || t == BlockType.RubberExtractor || t == BlockType.FluidPump;
+                    return SoundManager.Hums(t) || Quarry.IsController(t) || IsExtractor(t) || t == BlockType.FluidPump;
                 case Job.Oil: return t == BlockType.GroundPump || t == BlockType.BeaconLit;
                 default: return t == BlockType.ChunkTotem;
             }

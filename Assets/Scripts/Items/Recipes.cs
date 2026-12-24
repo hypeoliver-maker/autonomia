@@ -122,7 +122,7 @@ namespace Autonomia
             // Block items have no inventory. The only filled crates are placed block entities.
             foreach (var tier in Crates.Upgrades)
             {
-                int level = tier.Result == BlockType.GoldCrate ? 2 : 1;
+                int level = tier.Result == BlockType.TitaniumCrate ? 3 : tier.Result == BlockType.GoldCrate ? 2 : 1;
                 Shaped(level, B(tier.Result), 1, new[] { "PPP", "PCP", "PPP" }, 'P', I(tier.Plate), 'C', B(tier.From));
                 Shaped(level, I(tier.Kit), 1, new[] { "PPP", "P.P", "PPP" }, 'P', I(tier.Plate));
             }
@@ -155,6 +155,34 @@ namespace Autonomia
             // makes 2 charges, so the tier 2 pump and refinery feed tier 3.
             Shaped(3, I(ItemId.ExplosiveCharge), Tier3Settings.ChargesPerCraft, new[] { "G", "C" },
                 'G', I(ItemId.Gasoline), 'C', I(ItemId.MachineCasing));
+
+            // ---- tier 3 machines (Oliver, 24 Dec 2026; numbers in Tier3/Titanium.cs, the recipes are mine and easy to change) ----
+            // Parts. A machine takes about 14 titanium besides its own tier 2 machine: two veins, or one once you have the macerator.
+            Shaped(3, B(BlockType.TitaniumCable), TitaniumSettings.CableMade, new[] { "TTT", "RRR" }, 'T', I(ItemId.TitaniumIngot), 'R', I(ItemId.Rubber));
+            Shaped(3, I(ItemId.TitaniumCoil), 1, new[] { "T", "C", "T" }, 'T', I(ItemId.TitaniumPlate), 'C', I(ItemId.GoldCoil));
+            Shaped(3, I(ItemId.TitaniumCasing), 1, new[] { ".T.", "TCT", ".T." }, 'T', I(ItemId.TitaniumPlate), 'C', I(ItemId.CarbonSupportCasing));
+            Shaped(3, I(ItemId.TitaniumBatteryCell), 1, new[] { "T", "V", "N" }, 'T', I(ItemId.TitaniumPlate), 'V', I(ItemId.Voltite), 'N', I(ItemId.NickelBatteryCell));
+            Shaped(3, I(ItemId.TitaniumCircuit), 1, new[] { "WWW", "CIC", "WWW" },
+                'W', B(BlockType.TitaniumCable), 'C', I(ItemId.TitaniumCoil), 'I', I(ItemId.AdvancedIndustrialCircuit));
+            Shaped(3, I(ItemId.DiamondCircuit), 1, new[] { ".D.", "DID", ".D." }, 'D', I(ItemId.Diamond), 'I', I(ItemId.TitaniumCircuit));
+            // Machines: the tier 2 one in the middle, titanium plates in the corners, a circuit above, a titanium casing below, and what makes it special beside it.
+            void Titan(BlockType made, BlockType from, ItemId circuit, ushort beside) => Shaped(3, B(made), 1, new[] { "PEP", "SXS", "PCP" },
+                'P', I(ItemId.TitaniumPlate), 'E', I(circuit), 'S', beside, 'X', B(from), 'C', I(ItemId.TitaniumCasing));
+            Titan(BlockType.TitaniumFurnace, BlockType.IndustrialElectricFurnace, ItemId.TitaniumCircuit, I(ItemId.TitaniumCoil));
+            Titan(BlockType.TitaniumMacerator, BlockType.IndustrialMacerator, ItemId.TitaniumCircuit, I(ItemId.Diamond));
+            Titan(BlockType.TitaniumSmasher, BlockType.IngotSmasher, ItemId.TitaniumCircuit, I(ItemId.Motor));
+            Titan(BlockType.TitaniumGenerator, BlockType.GasolineGenerator, ItemId.DiamondCircuit, I(ItemId.Motor));
+            Titan(BlockType.TitaniumRefinery, BlockType.Refinery, ItemId.TitaniumCircuit, B(BlockType.FluidTank));
+            Titan(BlockType.TitaniumExtractor, BlockType.RubberExtractor, ItemId.TitaniumCircuit, B(BlockType.FluidTank));
+            Titan(BlockType.TitaniumBatteryBox, BlockType.AdvancedIndustrialBatteryBox, ItemId.TitaniumCircuit, I(ItemId.TitaniumBatteryCell));
+            Shaped(3, B(BlockType.TitaniumSolarPanel), 1, new[] { "WDW", "SCS", "PEP" },   // two panels: TitaniumSettings.SolarPanels
+                'W', I(ItemId.SiliconWafer), 'D', I(ItemId.Diamond), 'S', B(BlockType.AdvancedIndustrialSolarPanel), 'C', I(ItemId.TitaniumCasing),
+                'P', I(ItemId.TitaniumPlate), 'E', I(ItemId.DiamondCircuit));
+            Shaped(3, B(BlockType.TitaniumChargingTable), 1, new[] { "C.C", "CXC", "PPP" },
+                'C', I(ItemId.TitaniumCoil), 'X', B(BlockType.TitaniumBatteryBox), 'P', I(ItemId.TitaniumPlate));
+            // Diamond tools: the drill is built from the Voltite drill (and keeps its charge).
+            Shaped(3, I(ItemId.DiamondDrill), 1, new[] { "DDD", ".V.", ".E." }, 'D', I(ItemId.Diamond), 'V', I(ItemId.VoltiteDrill), 'E', I(ItemId.TitaniumCircuit));
+            Shaped(3, I(ItemId.DiamondSword), 1, new[] { "D", "D", "S" }, 'D', I(ItemId.Diamond), 'S', I(ItemId.Stick));
 
             // Pipes (Machines/ItemTransport.cs, FluidTransport.cs): cheap, so long runs are easy to build.
             Shaped(1, B(BlockType.TransportPipe), 4, new[] { "IGI" }, 'I', I(ItemId.IronIngot), 'G', B(BlockType.Glass));
@@ -368,9 +396,9 @@ namespace Autonomia
             }
             // Heavy compressed carbon: 4 thin carbon plating pressed together (2 x 2, so it can be made by hand).
             Shaped(2, I(ItemId.HeavyCompressedCarbon), 1, new[] { "TT", "TT" }, 'T', I(ItemId.ThinCarbonPlating));
-            // Titanium-infused platinum plate: there is no platinum or titanium ore yet, so a placeholder from gold and bauxite plates and a sapphire.
-            Shaped(2, I(ItemId.TitaniumPlatinumPlate), 2, new[] { "GBG", "BSB", "GBG" },
-                'G', I(ItemId.GoldPlate), 'B', I(ItemId.BauxitePlate), 'S', I(ItemId.Sapphire));
+            // Titanium-infused platinum plate: real titanium since tier 3 has it (there is no platinum, so gold and a sapphire stand in for it).
+            Shaped(3, I(ItemId.TitaniumPlatinumPlate), 2, new[] { "GTG", "TST", "GTG" },
+                'G', I(ItemId.GoldPlate), 'T', I(ItemId.TitaniumPlate), 'S', I(ItemId.Sapphire));
             // Back slot and wrist slot items (placeholders: they can be worn but do nothing yet).
             Shaped(2, I(ItemId.Jetpack), 1, new[] { "PGP", "PCP", "P.P" }, 'P', I(ItemId.BauxitePlate), 'G', B(BlockType.Generator), 'C', I(ItemId.IndustrialCircuit));
             // Battery pack: a tier 1 battery box in a bauxite frame (it holds what the box holds and recharges your drill while worn).
@@ -399,6 +427,9 @@ namespace Autonomia
             Smelt(I(ItemId.IronOreChunk), I(ItemId.IronIngot), heat: 1f);
             Smelt(I(ItemId.CopperOreChunk), I(ItemId.CopperIngot), heat: 0.8f);
             Smelt(I(ItemId.TinOreChunk), I(ItemId.TinIngot), heat: 0.6f);
+            // Titanium melts far too hot for a clay kiln: electric furnaces only, and slowly.
+            Smelt(I(ItemId.TitaniumOreChunk), I(ItemId.TitaniumIngot), 1, 20f, electricOnly: true, heat: 2f);
+            Smelt(I(ItemId.TitaniumDust), I(ItemId.TitaniumIngot), 1, 20f, electricOnly: true, heat: 2f);
             Smelt(I(ItemId.RawFish), I(ItemId.CookedFish), heat: 0.3f);
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken), heat: 0.3f);
             Smelt(I(ItemId.RawMeat), I(ItemId.CookedMeat), heat: 0.3f);
@@ -461,7 +492,7 @@ namespace Autonomia
             float charge = 0f;
             for (int i = 0; i < grid.Length; i++)
             {
-                if (grid[i].id == I(ItemId.BasicDrill) || grid[i].id == I(ItemId.IndustrialDrill)) charge = grid[i].ChargeWh;   // a drill built from a drill keeps its charge
+                if (grid[i].id == I(ItemId.BasicDrill) || grid[i].id == I(ItemId.VoltiteDrill) || grid[i].id == I(ItemId.IndustrialDrill)) charge = grid[i].ChargeWh;   // a drill built from a drill keeps its charge
                 if (grid[i].IsEmpty) continue;
                 if (ItemInfo.IsCraftingTool(grid[i].id))   // flint knife and saw: wear instead of being used up
                 {
@@ -471,7 +502,7 @@ namespace Autonomia
             }
             if (held.IsEmpty) held = ItemStack.Of(recipe.Output, recipe.Count);
             else held.count += recipe.Count;
-            if (held.id == I(ItemId.IndustrialDrill) || held.id == I(ItemId.VoltiteDrill)) held.ChargeWh = charge;
+            if (held.id == I(ItemId.IndustrialDrill) || held.id == I(ItemId.VoltiteDrill) || held.id == I(ItemId.DiamondDrill)) held.ChargeWh = charge;
             return true;
         }
 

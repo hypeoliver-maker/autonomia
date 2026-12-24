@@ -83,7 +83,7 @@ namespace Autonomia
             var p = gm.Player.transform.position;
             var at = new Vector3Int(Mathf.FloorToInt(p.x) + 2, Mathf.FloorToInt(p.y), Mathf.FloorToInt(p.z));
             int i = 0;
-            foreach (var type in new[] { BlockType.ClayKiln, BlockType.IronCrate, BlockType.BatteryBox })
+            foreach (var type in new[] { BlockType.ClayKiln, BlockType.IronCrate, BlockType.BatteryBox, BlockType.TitaniumFurnace, BlockType.TitaniumRefinery, BlockType.TitaniumGenerator, BlockType.TitaniumChargingTable, BlockType.TitaniumCrate })
             {
                 var pos = at + new Vector3Int(0, 0, i++);
                 world.SetBlock(pos.x, pos.y, pos.z, type);

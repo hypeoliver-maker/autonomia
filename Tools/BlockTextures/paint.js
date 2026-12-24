@@ -195,7 +195,7 @@ function berryBush(k) {
 }
 
 // The game's own light and contrast darken things, so the dark materials are lifted a little (gamma, 1 = as painted).
-const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, nickel: 0.62, zinc: 0.8, sapphire: 0.85 };
+const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85 };
 // Less difference between light and dark pixels, for ground that would look like noise up close (1 = as painted).
 const calm = { grass: 0.8 };
 // Greens a little greyer and warmer: the game makes colours stronger in the sun (1 = as painted, only where a pixel is green).
@@ -210,6 +210,7 @@ const all = {
   tin: [4, metal(700, 0x3e464c, 0xdbe3e6, 0xffffff, 0x8f9ba4)], zinc: [4, metal(710, 0x24505c, 0x74b4c0, 0xdff6fa, 0x3f7f8c)], nickel: [4, metal(720, 0x2f4a34, 0xb2d6a0, 0xf4ffe2, 0x6fa07a)],
   gold: [4, metal(730, 0x7a4c0c, 0xf0b63c, 0xfff2b0)], uranium: [4, metal(740, 0x35501a, 0x9acb4c, 0xe8ffb0, 0x5c7a2a)], bauxite: [4, metal(750, 0x74301a, 0xcf6a40, 0xf6cfae, 0xe2b48e)],
   cobaltine: [4, gem(760, 0x16305e, 0x5a8ee0, 0xd8e8ff)], ruby: [4, gem(770, 0x5a0c1e, 0xdc2c4c, 0xffc4cc)], sapphire: [4, gem(780, 0x101f66, 0x3a6cf0, 0xcfdcff)],
+  titanium: [4, metal(790, 0x4b4a68, 0xc9cfe6, 0xffffff, 0x8f86d8)], diamond: [4, gem(795, 0x2f7f92, 0xb4f4ff, 0xffffff)],
   oilstone: [8, oil],
 };
 module.exports = { all, kit };

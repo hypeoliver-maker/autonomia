@@ -47,7 +47,7 @@ namespace Autonomia
             t == BlockType.ElectricFurnace || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
             t == BlockType.FluidPump || t == BlockType.GroundPump || Quarry.IsController(t) ||
             t == BlockType.IndustrialElectricFurnace || t == BlockType.IndustrialMacerator || t == BlockType.Refinery ||
-            t == BlockType.RubberExtractor || IsAutoFarm(t);
+            IsElectricFurnace(t) || IsProcessor(t) && t != BlockType.Grinder || IsRefinery(t) || IsExtractor(t) || IsAutoFarm(t);
 
         /// <summary>
         /// The report for the panel of the power block e, from its network as the last grid tick left it. full: the whole

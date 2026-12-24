@@ -448,9 +448,9 @@ namespace Autonomia
                 case BlockType.ClayKiln:
                 case BlockType.BlastFurnace:
                 case BlockType.Generator:
-                case BlockType.GasolineGenerator:
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator:
                 case BlockType.ElectricFurnace:
-                case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
                 case BlockType.ItemPump: return true;
                 default: return Machines.IsAutoFarm(t) || Machines.IsChargingTable(t);
             }
@@ -465,16 +465,16 @@ namespace Autonomia
                 case BlockType.ClayKiln:
                 case BlockType.BlastFurnace: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Furnace : -1;
                 case BlockType.Generator:
-                case BlockType.GasolineGenerator: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
                 case BlockType.ElectricFurnace:
-                case BlockType.IndustrialElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
                 case BlockType.Quarry:
                 case BlockType.AdvancedQuarry: return e.Quarry != null && e.Quarry.Moving ? (int)SoundLib.LoopKind.Drill : -1;
                 case BlockType.ChargingTable:
                 case BlockType.IndustrialChargingTable:
-                case BlockType.AdvancedChargingTable: return e.Running ? (int)SoundLib.LoopKind.Electric : -1;
+                case BlockType.TitaniumChargingTable: case BlockType.AdvancedChargingTable: return e.Running ? (int)SoundLib.LoopKind.Electric : -1;
                 case BlockType.ItemPump:
-                case BlockType.RubberExtractor:
+                case BlockType.TitaniumExtractor: case BlockType.RubberExtractor:
                 case BlockType.FluidPump: return e.Running ? (int)SoundLib.LoopKind.Pump : -1;
                 case BlockType.AutoFarm:
                 case BlockType.IndustrialAutoFarm:
@@ -555,8 +555,8 @@ namespace Autonomia
                 case BlockType.DeadTrunk: case BlockType.FallenLogX: case BlockType.FallenLogZ: return SfxMat.Wood;
                 case BlockType.Reeds: case BlockType.Wildflowers: case BlockType.Cactus: case BlockType.CaveMushroom: return SfxMat.Leaves;
                 case BlockType.Ice: return SfxMat.Glass;
-                case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: case BlockType.IndustrialBatteryBox: case BlockType.Macerator:
-                case BlockType.IngotSmasher: case BlockType.IndustrialSolarPanel: case BlockType.Beacon: case BlockType.BeaconLit: case BlockType.GroundPump:
+                case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.TitaniumCrate: case BlockType.GoldCrate: case BlockType.IndustrialBatteryBox: case BlockType.Macerator:
+                case BlockType.TitaniumSmasher: case BlockType.IngotSmasher: case BlockType.IndustrialSolarPanel: case BlockType.Beacon: case BlockType.BeaconLit: case BlockType.GroundPump:
                 case BlockType.PumpPipe: case BlockType.ChunkTotem: case BlockType.GridMonitor: case BlockType.Crank:
                 case BlockType.RocketPad: case BlockType.Rocket: case BlockType.RocketHull: return SfxMat.Metal;
             }
@@ -589,15 +589,15 @@ namespace Autonomia
                 case BlockType.SaplingOak:
                 case BlockType.SaplingPine:
                 case BlockType.SaplingRubber: return SfxMat.Leaves;
-                case BlockType.GasolineGenerator:
-                case BlockType.IndustrialElectricFurnace:
-                case BlockType.IndustrialMacerator:
-                case BlockType.AdvancedIndustrialBatteryBox:
-                case BlockType.AdvancedIndustrialSolarPanel:
-                case BlockType.GoldCable:
-                case BlockType.Refinery:
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator:
+                case BlockType.TitaniumBatteryBox: case BlockType.AdvancedIndustrialBatteryBox:
+                case BlockType.TitaniumSolarPanel: case BlockType.AdvancedIndustrialSolarPanel:
+                case BlockType.TitaniumCable: case BlockType.GoldCable:
+                case BlockType.TitaniumRefinery: case BlockType.Refinery:
                 case BlockType.AutoTreeTap:
-                case BlockType.RubberExtractor:
+                case BlockType.TitaniumExtractor: case BlockType.RubberExtractor:
                 case BlockType.Generator:
                 case BlockType.ElectricFurnace:
                 case BlockType.BlastFurnace:
@@ -610,7 +610,7 @@ namespace Autonomia
                 case BlockType.Windmill:
                 case BlockType.ChargingTable:
                 case BlockType.IndustrialChargingTable:
-                case BlockType.AdvancedChargingTable:
+                case BlockType.TitaniumChargingTable: case BlockType.AdvancedChargingTable:
                 case BlockType.ItemPump:
                 case BlockType.CopperWire:
                 case BlockType.InsulatedCopperWire:

@@ -96,6 +96,24 @@ namespace Autonomia
         // ---- stonelands ---------------------------------------------------------------------------------------
         /// <summary>Chance per stone column of an ore outcrop sticking out of the ground (2-4 blocks).</summary>
         public static float OutcropChance = 0.012f;
+        // The stonelands of 24 Dec 2026 (Oliver: a plain of pure stone, boring on purpose, rarer than the mountains; ores show on the surface, no wood,
+        // no grass, no water, but lava lakes). Only in land nobody had seen by then: there the old, small ones grow into these.
+        /// <summary>Chance that a plains or oak forest cell is stonelands instead, how far such a cell reaches, and how much its ground rolls.</summary>
+        public static float BareChance = 0.05f, BareReach = 0.8f, BareRolling = 4.5f;
+        /// <summary>Ore patches lying level with the ground: at most one per square of this many blocks, with this chance and radius.</summary>
+        public static int PatchCell = 24;
+        public static float PatchChance = 0.45f, PatchRadiusMin = 1.4f, PatchRadiusMax = 2.9f;
+        public static readonly BlockType[] PatchOres = { BlockType.CoalOre, BlockType.CopperOre, BlockType.IronOre, BlockType.TinOre };
+        public static readonly int[] PatchWeights = { 4, 3, 3, 2 };
+        /// <summary>Lava lakes: at most one per square of this many blocks, with this chance, radius (blocks) and depth.</summary>
+        public static int LavaLakeCell = 96;
+        public static float LavaLakeChance = 0.6f;
+        public static int LavaLakeRadiusMin = 5, LavaLakeRadiusMax = 11, LavaLakeDepth = 3;
+
+        // ---- water lakes under the ground, tier 1 (World/WaterLakes.cs) -----------------------------------------
+        /// <summary>At most one per square of this many blocks, with this chance: about one in a 340 x 340 block area.</summary>
+        public static int WaterLakeCell = 240;
+        public static float WaterLakeChance = 0.5f, WaterLakeRadiusMin = 14f, WaterLakeRadiusMax = 20f;
         /// <summary>The ores that stick out (weights). Never tin or cobaltine: those are found only by strip mining.</summary>
         public static readonly BlockType[] OutcropOres = { BlockType.IronOre, BlockType.CoalOre, BlockType.CopperOre };
         public static readonly int[] OutcropWeights = { 4, 4, 3 };

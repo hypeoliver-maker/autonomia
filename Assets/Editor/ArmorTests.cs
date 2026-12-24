@@ -206,7 +206,7 @@ namespace Autonomia.EditorTools
                       "Advanced Kelvar and titanium-platinum are upgrades of the tier before", "recipes match");
                 object P = ItemId.ThinCarbonPlating;
                 Check(Make(2, P, P, P, P) == "Heavy compressed carbon x1", "heavy compressed carbon: 4 thin carbon plating (2 x 2, by hand)", "recipe matches");
-                Check(Make(3, G, B, G, B, S, B, G, B, G) == "Titanium-infused platinum plate x2", "titanium-infused platinum plate (placeholder: no platinum or titanium ore yet)", "recipe matches");
+                Check(Make(3, G, ItemId.TitaniumPlate, G, ItemId.TitaniumPlate, S, ItemId.TitaniumPlate, G, ItemId.TitaniumPlate, G) == "Titanium-infused platinum plate x2", "titanium-infused platinum plate (gold, titanium plates and a sapphire; there is no platinum ore)", "recipe matches");
                 Check(Make(3, ItemId.BauxitePlate, BlockType.Generator, ItemId.BauxitePlate, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, ItemId.BauxitePlate, null, ItemId.BauxitePlate) == "Jetpack x1",
                       "jetpack recipe", "recipe matches");
                 Check(Make(3, null, ItemId.Rubber, null, ItemId.GoldPlate, ItemId.IndustrialCircuit, ItemId.GoldPlate, null, ItemId.Rubber, null) == "Wristwatch x1", "wristwatch recipe", "recipe matches");

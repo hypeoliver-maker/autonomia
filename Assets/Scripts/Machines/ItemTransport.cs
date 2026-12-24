@@ -88,7 +88,7 @@ namespace Autonomia
             if (Joins(before) || Joins(after)) { transportVersion++; fluidViewDirty = true; }
 
             static bool Joins(BlockType t) => BlockInfo.IsPipe(t) || t == BlockType.ItemPump || t == BlockType.FluidPump ||
-                                              t == BlockType.FluidTank || t == BlockType.GroundPump || t == BlockType.Refinery || JoinsTanksDirectly(t) ||
+                                              t == BlockType.FluidTank || t == BlockType.GroundPump || IsRefinery(t) || JoinsTanksDirectly(t) ||
                                               PipeRouting.Compatible(t);
         }
 

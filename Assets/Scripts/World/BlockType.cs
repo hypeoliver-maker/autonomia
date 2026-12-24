@@ -204,7 +204,22 @@ namespace Autonomia
         HomeShape = 196,         // solid, but not a whole block: stairs, roofs, windows, tables...
         HomeDecor = 197,         // you walk through it: ladders, shelves, pictures, open doors...
         PineLog = 198,           // the trunk of a pine
-        CaveMushroom = 199,      // a clump of mushrooms on a cave floor (World/MushroomPatches.cs)
+        CaveMushroom = 199,
+
+        // ---- tier 3 (Oliver, 24 Dec 2026): the ores of hard stone and the titanium machines (Tier3/Titanium.cs) ----
+        TitaniumOre = 200,
+        DiamondOre = 201,
+        TitaniumFurnace = 202,
+        TitaniumMacerator = 203,
+        TitaniumSmasher = 204,
+        TitaniumBatteryBox = 205,
+        TitaniumSolarPanel = 206,
+        TitaniumGenerator = 207,
+        TitaniumRefinery = 208,
+        TitaniumExtractor = 209,
+        TitaniumChargingTable = 210,
+        TitaniumCable = 211,
+        TitaniumCrate = 212,      // a clump of mushrooms on a cave floor (World/MushroomPatches.cs)
     }
 
     public static class BlockInfo
@@ -258,12 +273,20 @@ namespace Autonomia
         /// <summary>The materials of the 3D parts of machines, torches and lanterns (World/ShapeArt.cs).</summary>
         public const int ShapeTile = PineLogTile + 2;
         /// <summary>Lid, side and front of the windmill (Machines/WindChargeArt.cs), after the tiles of the 3D parts.</summary>
-        public const int WindmillTileStart = ShapeTile + 1;
+        public const int WindmillTileStart = ShapeTile + 2;   // the second one holds the titanium parts' materials
         /// <summary>Lid and side of the three charging tables.</summary>
         public const int ChargerTileStart = WindmillTileStart + 3;
         /// <summary>Lid, side and controller front of the advanced quarry.</summary>
         public const int AdvancedQuarryTileStart = ChargerTileStart + 6;
-        public const int TileCount = AdvancedQuarryTileStart + 3;
+        /// <summary>Titanium and diamond ore (Resources/Blocks), on hard stone.</summary>
+        public const int TitaniumTile = AdvancedQuarryTileStart + 3, DiamondTile = TitaniumTile + 1;
+        /// <summary>
+        /// Titanium machines (World/MachinePanels.cs): lid, side, front of the eight from the furnace to the rubber extractor;
+        /// then lid and side of the charging table, the cable, and lid and side of the crate.
+        /// </summary>
+        public const int TitaniumTileStart = DiamondTile + 1, TitaniumChargerTile = TitaniumTileStart + 24, TitaniumCableTile = TitaniumChargerTile + 2,
+                         TitaniumCrateTile = TitaniumCableTile + 1;
+        public const int TileCount = TitaniumCrateTile + 2;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -416,6 +439,14 @@ namespace Autonomia
                     return face == 1 ? MachinePanels.Face(0, 1) : ChargerTileStart + 2 * (type - BlockType.ChargingTable) + (face == 0 ? 0 : 1);
                 case BlockType.AdvancedQuarry:
                     return face == 1 ? MachinePanels.Face(0, 1) : AdvancedQuarryTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                case BlockType.TitaniumOre: return TitaniumTile;
+                case BlockType.DiamondOre: return DiamondTile;
+                case BlockType.TitaniumFurnace: case BlockType.TitaniumMacerator: case BlockType.TitaniumSmasher: case BlockType.TitaniumBatteryBox:
+                case BlockType.TitaniumSolarPanel: case BlockType.TitaniumGenerator: case BlockType.TitaniumRefinery: case BlockType.TitaniumExtractor:
+                    return face == 1 ? MachinePanels.Face(0, 1) : TitaniumTileStart + 3 * (type - BlockType.TitaniumFurnace) + (face == 0 ? 0 : face == 3 ? 1 : 2);
+                case BlockType.TitaniumChargingTable: return face == 1 ? MachinePanels.Face(0, 1) : TitaniumChargerTile + (face == 0 ? 0 : 1);
+                case BlockType.TitaniumCable: return TitaniumCableTile;
+                case BlockType.TitaniumCrate: return TitaniumCrateTile + (face < 2 ? 0 : 1);
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
                 case BlockType.RocketPad: return face < 2 ? MoonTileStart + 2 : MoonTileStart + 3;
@@ -430,7 +461,7 @@ namespace Autonomia
         public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.HomeDecor && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type) && type != BlockType.RoofSpike;
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
-        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TeleportCable || IsPipe(type);
+        public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TitaniumCable || type == BlockType.TeleportCable || IsPipe(type);
 
         /// <summary>See-through item and fluid pipes (drawn in the transparent pass).</summary>
         public static bool IsPipe(BlockType type) => IsItemPipe(type) || type == BlockType.FluidPipe;
@@ -504,7 +535,7 @@ namespace Autonomia
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
         /// <summary>Any ore block, normal or rich.</summary>
         public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type) || type == BlockType.RubyOre ||
-                                                    (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) || type == BlockType.Voltite;
+                                                    (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) || type == BlockType.Voltite || Titanium.IsOre(type);
 
         /// <summary>The tier 1 ore a tier 2 variant stands for (coal ore in regular stone -> coal ore), for drops. Anything else as it is.</summary>
         public static BlockType Tier1Of(BlockType type)

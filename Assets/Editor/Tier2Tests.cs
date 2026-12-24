@@ -237,9 +237,9 @@ namespace Autonomia.EditorTools
             const int Size = 4000;
             int mid = WorldSettings.SizeBlocks / 2;
             gen.Lakes.Count(mid - Size / 2, mid - Size / 2, Size, out int lakes, out long volume, out float chunks);
-            Line($"oil lakes in a {Size} x {Size} block square: {lakes} (one per {(lakes > 0 ? chunks / lakes : 0):F0} chunks), average {(lakes > 0 ? volume / (double)lakes : 0):F0} oil blocks (setting {Tier2Settings.OilLakeBlocks}, {Tier2Settings.OilLakeCell}-block squares, chance {Tier2Settings.OilLakeChance}); {gen.Lakes.Failed} of {gen.Lakes.Planned} squares that rolled a lake found no cave to hang it from");
+            Line($"oil lakes in a {Size} x {Size} block square: {lakes} (one per {(lakes > 0 ? chunks / lakes : 0):F0} chunks), average {(lakes > 0 ? volume / (double)lakes : 0):F0} oil blocks (setting {Tier2Settings.OpenLakeBlocks}, {Tier2Settings.OilLakeCell}-block squares, chance {Tier2Settings.OpenLakeChance}); {gen.Lakes.Failed} of {gen.Lakes.Planned} squares that rolled a lake found no cave to hang it from");
             Check(lakes > 0, "the world has oil lakes");
-            Check(lakes > 0 && Mathf.Abs(volume / (float)lakes - Tier2Settings.OilLakeBlocks) <= Tier2Settings.OilLakeBlocks * 0.1f, "a lake holds about OilLakeBlocks of oil (within 10%)");
+            Check(lakes > 0 && Mathf.Abs(volume / (float)lakes - Tier2Settings.OpenLakeBlocks) <= Tier2Settings.OpenLakeBlocks * 0.1f, "a lake holds about OpenLakeBlocks of oil (within 10%)");
             Check(gen.Lakes.Failed * 10 <= gen.Lakes.Planned, "nearly every square that rolled a lake finds a cave to hang it from (at most 10% fail)");
 
             // The lakes nearest the middle: generate their chunks (the real generator, caves and ordinary oil pools too) and look at them.
@@ -254,6 +254,21 @@ namespace Autonomia.EditorTools
                         if (l != null) found.Add(l);
                     }
             Check(found.Count > 0, "found lakes near the middle of the world");
+            foreach (var lake in found) OneLake(gen, lake);
+
+            // The same looks at the water lakes of tier 1.
+            int count = 0, squares = 0; found.Clear();
+            for (int cx = (mid - Size / 2) / WaterLakes.Cell; cx < (mid + Size / 2) / WaterLakes.Cell; cx++)
+                for (int cz = (mid - Size / 2) / WaterLakes.Cell; cz < (mid + Size / 2) / WaterLakes.Cell; cz++)
+                {
+                    squares++;
+                    var l = gen.WaterLakes.LakeInCell(cx, cz);
+                    if (l == null) continue;
+                    count++;
+                    if (found.Count < 6) found.Add(l);
+                }
+            Line($"water lakes: {count} in {squares} squares of {WaterLakes.Cell} blocks: one per {Mathf.Sqrt(squares * (float)WaterLakes.Cell * WaterLakes.Cell / Mathf.Max(1, count)):F0} x that many blocks; {gen.WaterLakes.Failed} of {gen.WaterLakes.Planned} found no room");
+            Check(count > 0 && gen.WaterLakes.Failed * 4 <= gen.WaterLakes.Planned, "tier 1 has water lakes, and at most a quarter of the squares that rolled one have no room");
             foreach (var lake in found) OneLake(gen, lake);
         }
 
@@ -277,6 +292,7 @@ namespace Autonomia.EditorTools
             for (int cz = z0 / S; cz <= z1 / S; cz++)
                 for (int cx = x0 / S; cx <= x1 / S; cx++) { var c = new Chunk(cx, cz); gen.Fill(c); loaded[((long)cx << 32) ^ (uint)cz] = c; }
 
+            BlockType liquid = lake.Liquid;
             int oil = 0, leaks = 0, strayOil = 0, strayOpen = 0, cavernAir = 0, tubeAir = 0;
             for (int z = z0; z <= z1; z++)
                 for (int x = x0; x <= x1; x++)
@@ -286,24 +302,27 @@ namespace Autonomia.EditorTools
                     for (int y = lake.Top - lake.Depth - 3; y <= lake.Top + lake.CeilH + 8; y++)
                     {
                         var b = LakeBlock(x, y, z);
-                        if (b == BlockType.Oil)
+                        if (b == liquid)
                         {
                             if (!lake.IsOil(x, y, z)) { if (shell || lake.TubeValue(x + .5f, y + .5f, z + .5f) <= 4f) strayOil++; continue; }
                             oil++;
                             for (int d = 0; d < 5; d++)   // sides and below (above is the cavern air)
                             {
                                 var n = LakeBlock(x + (d == 0 ? 1 : d == 1 ? -1 : 0), d == 4 ? y - 1 : y, z + (d == 2 ? 1 : d == 3 ? -1 : 0));
-                                if (LakeOpen(n)) leaks++;
+                                if (n != liquid && LakeOpen(n)) leaks++;
                             }
                             continue;
                         }
                         bool inCavern = lake.CavernAir(x, y, z), inTube = lake.InTube(x, y, z);
                         if (b == BlockType.Air) { if (inCavern) cavernAir++; else if (inTube) tubeAir++; }
-                        if (shell && y >= slo && y <= shi && LakeOpen(b) && !inCavern && !inTube) strayOpen++;
+                        if (shell && y >= slo && y <= (lake.Open ? lake.Top + 1 : shi) && LakeOpen(b) && !inCavern && !inTube) strayOpen++;
                     }
                 }
             Line($"lake at ({lake.X}, {lake.Top}, {lake.Z}) in {gen.StoneAt(lake.X, lake.Top, lake.Z)}: {oil} oil blocks of {lake.Volume}, cavern air {cavernAir}, passage {tubeAir} air blocks and {lake.PathLength:F1} blocks long");
-            Check(gen.StoneAt(lake.X, lake.Top, lake.Z) == BlockType.Stone && gen.StoneAt(lake.X, lake.Top - lake.Depth, lake.Z) == BlockType.Stone && gen.StoneAt(lake.X, lake.Top + lake.CeilH, lake.Z) == BlockType.Stone, "the lake and its dome lie in regular (tier 2) stone");
+            Check(gen.StoneAt(lake.X, lake.Top, lake.Z) == lake.Rock && gen.StoneAt(lake.X, lake.Top - lake.Depth, lake.Z) == lake.Rock && gen.StoneAt(lake.X, lake.Top + lake.CeilH, lake.Z) == lake.Rock, "the lake and its dome lie in " + lake.Rock);
+            for (int z = z0; z <= z1; z += 2)
+                for (int x = x0; x <= x1; x += 2)
+                    if (lake.Shell(x, z, lake.Q(x, z), out int low, out int high) && high > gen.Height(x, z) - 4) strayOpen++;
             Check(oil == lake.Volume, $"all the lake's oil is placed ({oil} of {lake.Volume})");
             Check(leaks == 0, $"no oil touches open air, water or lava where it could run out ({leaks})");
             Check(strayOil == 0, $"no oil of an ordinary pool is left beside the cavern or the passage ({strayOil})");
@@ -312,14 +331,14 @@ namespace Autonomia.EditorTools
 
             // The way in: from the cave floor at the mouth, on foot, to the ledge at the entry.
             var mouth = lake.Mouth; var entry = lake.Entry;
-            Check(LakeBlock(mouth.x, mouth.y, mouth.z) == BlockType.Air && LakeFloor(LakeBlock(mouth.x, mouth.y - 1, mouth.z)), "the mouth is open air standing on rock");
+            Check(LakeBlock(mouth.x, mouth.y, mouth.z) == BlockType.Air && (liquid == BlockType.Water || LakeFloor(LakeBlock(mouth.x, mouth.y - 1, mouth.z))), "the mouth is open air (on rock, unless another tunnel runs under it)");
             Check(LakeBlock(entry.x, entry.y, entry.z) == BlockType.Air && LakeFloor(LakeBlock(entry.x, entry.y - 1, entry.z)), "the entry on the ledge is open air standing on rock");
             int steps = LakeWalk(mouth, entry, x0, x1, z0, z1);
             Check(steps > 0, $"you can walk from the cave to the lake ledge ({(steps > 0 ? steps + " steps" : "no way")})");
-            Check(lake.PathLength >= 18f && lake.PathLength <= 32f, $"the passage takes about 5 seconds to walk at 4.5 blocks a second ({lake.PathLength:F1} blocks = {lake.PathLength / 4.5f:F1} s)");
+            Check(lake.PathLength >= (lake.Open ? 6f : 18f) && lake.PathLength <= 32f, $"the passage takes a few seconds to walk at 4.5 blocks a second ({lake.PathLength:F1} blocks = {lake.PathLength / 4.5f:F1} s)");
             int reach = LakeFlood(entry, mouth, x0, x1, z0, z1, cavernAir + tubeAir + 500, out bool joins);
-            Check(joins, "the air of the cavern joins the cave only through its passage (flood fill from the ledge reaches the mouth)");
-            Check(reach > cavernAir + tubeAir + 500, $"the passage leads on into a much bigger cave ({reach} air blocks reachable from the ledge)");
+            Check(joins, "the air of the cavern joins the cave (flood fill from the ledge reaches the mouth)");
+            Check(reach > cavernAir + tubeAir + (liquid == BlockType.Oil ? 500 : 100), $"the passage leads on into a cave ({reach} air blocks reachable from the ledge, {cavernAir + tubeAir} of them the lake's own)");
         }
 
         // Standing places: air with air over it and something solid under it. Steps up one block, drops up to three.

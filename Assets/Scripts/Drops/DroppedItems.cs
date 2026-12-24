@@ -158,6 +158,7 @@ namespace Autonomia
             if (st.IsEmpty || Net.IsClient) return;   // a friend's game only shows the host's drops (ApplyRemote)
             if (instance == null) instance = new GameObject("DroppedItems").AddComponent<DroppedItems>();
             instance.Add(st, at, fromCrate || (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id)));
+            Blindhorn.Noise(at, Blindhorn.ItemHeard);
         }
 
         /// <summary>Drops a list of stacks at one place, joining equal items into as few drops as possible.</summary>
@@ -297,6 +298,7 @@ namespace Autonomia
                 {
                     bool landed = false;
                     for (int s = 0; s < steps && !landed; s++) landed = Fall(d, dt / steps);
+                    if (landed) Blindhorn.Noise(d.pos, Blindhorn.ItemHeard);
                     if (landed && Merge(i)) continue; // landed and joined another drop
                 }
 

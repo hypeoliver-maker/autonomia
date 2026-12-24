@@ -30,6 +30,11 @@ namespace Autonomia
         public static int OilLakeCavernHeight = 14;
         /// <summary>Length of the winding passage from the cave to the lake cavern, in blocks (4.5 blocks a second walking: 24 is about 5 seconds).</summary>
         public static int OilLakePassage = 24;
+        // The lakes of 24 Dec 2026, in land nobody had seen by then (Oliver: a big cave with a lake, rare but not super rare):
+        // about twice the oil in a bigger cavern, a short wide way in, and other caves may open into it.
+        /// <summary>Chance a square of OilLakeCell blocks holds one: 0.5 is about one lake in a 285 x 285 block area.</summary>
+        public static float OpenLakeChance = 0.5f;
+        public static int OpenLakeBlocks = 2600, OpenLakeDepth = 6, OpenLakeHeight = 16, OpenLakePassage = 14;
 
         // ---- beacon (Machines/GroundPump.cs, Lighting/LightSystem.cs) ------------------------------------
         /// <summary>How far up the beacon's red line reaches, in blocks. It passes through blocks.</summary>

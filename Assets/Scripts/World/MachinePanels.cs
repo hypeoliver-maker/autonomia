@@ -20,6 +20,10 @@ namespace Autonomia
         const int Gold = 2000, LargeTable = 106, AutoTable = 107, GoldWire = 108, Extractor = 109;   // 109: the rubber extractor's front
         // The automatic farming blocks (Farming/FarmMachine.cs), after every other tile: the same design in green steel, bronze and gold.
         const int Farm = 120;
+        // Tier 3 (24 Dec 2026): 3000 + a design = that design in titanium, with violet and ice blue for the brass and teal.
+        const int Titan = 3000, Refinery = 110;
+        // Order = the blocks from TitaniumFurnace on: furnace, macerator, smasher, battery box, solar panel, turbine, refinery, rubber extractor.
+        static readonly int[] TitaniumDesigns = { Titan + 27, Titan + 42, Titan + Smasher, Titan + 37, Titan + 29, Titan + 26, Titan + Refinery, Titan + Extractor };
         // Order = BlockInfo.PowerFace designs: 0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
         // 4 advanced battery box, 5 industrial furnace, 6 advanced solar panel, 7 gasoline generator (a red-lit bronze
         // generator), 8 industrial macerator, 9 golden power cable, 10 large crafting table, 11 automatic crafting table.
@@ -69,6 +73,16 @@ namespace Autonomia
                 Paint(start, 102+tier, 0);
                 Paint(start+1, 102+tier, 2);
             }
+            for (int d = 0; d < TitaniumDesigns.Length; d++)
+            {
+                int start = BlockInfo.TitaniumTileStart + d * 3;
+                Paint(start, TitaniumDesigns[d], 0);
+                Paint(start + 1, TitaniumDesigns[d], 3);
+                Paint(start + 2, TitaniumDesigns[d], 2);
+            }
+            Paint(BlockInfo.TitaniumCableTile, Titan + GoldWire, 2);
+            Paint(BlockInfo.TitaniumCrateTile, Titan + 102, 0);
+            Paint(BlockInfo.TitaniumCrateTile + 1, Titan + 102, 2);
             Paint(BlockInfo.ExtractorTile, Extractor, 2);
             Paint(BlockInfo.MonitorTileStart, Monitor, 0);
             Paint(BlockInfo.MonitorTileStart + 1, Monitor, 3);
@@ -388,6 +402,18 @@ namespace Autonomia
                         for (int x=9;x<=22;x+=4) Rect(x,17,x+1,22,Edge);
                         Slots(7,26,12,1); Lamp(22,26,tile == AutoTable ? Teal : Brass);
                         break;
+                    case Refinery: // Two columns of oil getting lighter towards the top, pipes between them, a gauge under them.
+                        for (int k = 0; k < 2; k++)
+                        {
+                            int x = 5 + k * 13;
+                            Port(x,4,x+8,21);
+                            for (int y = 6; y <= 19; y++) Rect(x+2,y,x+6,y,Color.Lerp(Hex(0xe8b04a),Hex(0x1a1512),(y-6)/13f));
+                            Rect(x+2,6,x+2,19,Hex(0xffe0a0));
+                        }
+                        Rect(14,7,17,8,Brass); Rect(14,13,17,14,Brass);
+                        Port(6,23,18,28); for (int x = 8; x <= 16; x += 2) Rect(x,25,x,26,x < 14 ? Teal : Red);
+                        Lamp(22,24,Teal);
+                        break;
                     case Extractor: // Rubber extractor: a sight glass of liquid rubber over two rollers and a dark sheet of rubber.
                         Port(5,4,26,14);
                         Rect(7,6,24,12,Hex(0x3a3830));
@@ -457,7 +483,7 @@ namespace Autonomia
             void ReinforcedCrate(int tier, int face)
             {
                 Crate(face);
-                Color metal = Hex(tier==0 ? 0x94a7ba : tier==1 ? 0xc0773a : 0xe9b33a);
+                Color metal = Hex(tier==0 ? 0x94a7ba : tier==1 ? 0xc0773a : tier==2 ? 0xe9b33a : 0xb9c4da);
                 Color high = Color.Lerp(metal,Color.white,.52f);
                 Color low = Color.Lerp(metal,Ink,.55f);
                 for (int i=0;i<2;i++)
@@ -505,6 +531,21 @@ namespace Autonomia
                 Rect(10,19,16,19,Brass); Rect(18,18,21,19,Red);
             }
 
+            bool titan;    // drawing a tier 3 titanium design
+
+            /// <summary>Titanium: heat colours it violet where the others have rust, copper and brass, and its lamps are ice blue.</summary>
+            void Anodise()
+            {
+                for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    var c = art[x, y];
+                    if (c == Oxide) art[x, y] = Hex(0x5e52b0);
+                    else if (c == Brass) art[x, y] = Hex(0x9a8cf0);
+                    else if (c == Teal || c == Amber) art[x, y] = Hex(0x9deeff);
+                }
+            }
+
             bool bronze;   // drawing a power pass bronze design (see PowerDesigns)
 
             /// <summary>
@@ -513,7 +554,7 @@ namespace Autonomia
             /// </summary>
             void GoldWireTile()
             {
-                Color rim = Hex(0x6b4a0f), dark = Hex(0xa8740f), mid = Hex(0xd9a42a), bright = Hex(0xffdf6a);
+                Color rim = Hex(titan ? 0x2f2a5c : 0x6b4a0f), dark = Hex(titan ? 0x5e52b0 : 0xa8740f), mid = Hex(titan ? 0xaab6d2 : 0xd9a42a), bright = Hex(titan ? 0xe6f6ff : 0xffdf6a);
                 for (int y = 0; y < N; y++)
                 for (int x = 0; x < N; x++)
                 {
@@ -545,20 +586,22 @@ namespace Autonomia
             {
                 bronze = design >= Bronze;
                 bool gold = design >= Gold;
+                titan = design >= Titan;
                 int tile = design % Bronze;
-                if (tile >= 102 && tile <= 104) ReinforcedCrate(tile-102,face);
+                if (tile >= 102 && tile <= 104) ReinforcedCrate(titan ? 3 : tile-102,face);
                 else if (tile == 36) Crate(face);
                 else if (tile == 17) Kiln(face);
                 else if (tile == GoldWire) GoldWireTile();
                 else
                 {
-                    Shell(face == 1 ? Edge : gold ? Hex(0xd9ad42) : tile == Farm && !bronze ? Hex(0x7f9a80) : tile == LargeTable ? Hex(0x7a5c3a) : tile == AutoTable ? Hex(0x6d8587) :
+                    Shell(face == 1 ? Edge : titan ? Hex(0xa9b4cc) : gold ? Hex(0xd9ad42) : tile == Farm && !bronze ? Hex(0x7f9a80) : tile == LargeTable ? Hex(0x7a5c3a) : tile == AutoTable ? Hex(0x6d8587) :
                           bronze ? Hex(0xb27a42) : tile == Smasher ? Hex(0x7f8788) : tile == Monitor ? Hex(0x63777c) : tile == 37 ? Hex(0x85969a) :
                           tile == 28 ? Hex(0x666464) : tile == 46 ? Hex(0x77938b) :
                           tile == 26 ? Hex(0x858c87) : tile == 42 ? Hex(0x898680) : Steel);
                     if (face == 0) Lid(tile);
                     else if (face == 1 || face == 3) Service(tile);
                     else Front(tile);
+                    if (titan) Anodise();
                 }
 
                 for (int y=0;y<N;y++)
@@ -566,7 +609,7 @@ namespace Autonomia
                 {
                     float grain = BlockAtlas.Hash(x,y,tile);
                     Color c = art[x,y];
-                    if (c.r > 0.36f && grain > 0.977f && y > 16) c = Color.Lerp(c,Oxide,0.45f);
+                    if (c.r > 0.36f && grain > 0.977f && y > 16 && !titan) c = Color.Lerp(c,Oxide,0.45f);
                     if (c.r > 0.48f && x>4 && x<26 && (x+y*2+tile)%29==0) c = Color.Lerp(c,Light,0.33f);
                     float value = 1.04f - y * 0.0045f + (grain-0.5f)*0.055f;
                     art[x,y] = new Color(c.r*value,c.g*value,c.b*value,1f);

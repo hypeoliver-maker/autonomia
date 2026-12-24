@@ -672,6 +672,9 @@ namespace Autonomia
             return TryHitCreature(eye, (at - eye).normalized, Reach);
         }
 
+        /// <summary>Tests: a right click into the air.</summary>
+        internal bool UseItemForTest() => UseItemInAir();
+
         /// <summary>Tests: the same for a web or egg sac.</summary>
         internal bool StrikeNestForTest(Vector3 at)
         {
@@ -740,13 +743,25 @@ namespace Autonomia
                 if (t < 0f || t > bestT) continue;
                 frog = f; bestT = t;
             }
-            if (best == null && animal == null && beast == null && frog == null) return false;
+            Blindhorn horn = null;
+            foreach (var h in Blindhorn.All)
+            {
+                float t = h.RayHit(origin, dir);
+                if (t < 0f || t > bestT) continue;
+                horn = h; bestT = t;
+            }
+            if (best == null && animal == null && beast == null && frog == null && horn == null) return false;
             if (!CanStrike()) return true;
             HitSound.Swing(gm.Inventory.SelectedId, 0.8f);
             HitSound.Land(gm.Inventory.SelectedId, origin + dir * bestT);
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
-            if (frog != null)
+            if (horn != null)
+            {
+                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(horn.NetId, 7, 0), Vector3Int.zero, false);
+                else StrikeHorn(horn, origin);
+            }
+            else if (frog != null)
             {
                 if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(frog.NetId, 6, 0), Vector3Int.zero, false);
                 else StrikeFrog(frog);
@@ -788,6 +803,13 @@ namespace Autonomia
             WearWeapon(held);
         }
 
+        void StrikeHorn(Blindhorn horn, Vector3 from)
+        {
+            ushort held = gm.Inventory.SelectedId;
+            horn.Hurt(Skills.Strike(Combat.DamageOf(gm.Inventory.SelectedStack, Dev), true), from);
+            WearWeapon(held);
+        }
+
         void StrikeBeast(Animal a)
         {
             ushort held = gm.Inventory.SelectedId;
@@ -804,7 +826,7 @@ namespace Autonomia
                 if (!Dev && gm.Inventory.Slots[s].ChargeWh >= Chainsaw.HitWh) gm.Inventory.Slots[s].ChargeWh -= Chainsaw.HitWh;
                 return;
             }
-            if (!Dev && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
+            if (!Dev && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.DiamondSword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 ToolBroke(held);
         }
 
@@ -882,7 +904,7 @@ namespace Autonomia
         }
 
         /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2), goats, pigs, deer and foxes (3), the
-        /// pieces of a spider nest (4, with which piece), golems (5) and lava frogs (6).</summary>
+        /// pieces of a spider nest (4, with which piece), golems (5), lava frogs (6) and blindhorns (7).</summary>
         void RemoteHitMob(PlayerState p, int id, int kind, int piece)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
@@ -917,6 +939,11 @@ namespace Autonomia
             {
                 var f = LavaFrog.All.Find(x => x != null && x.NetId == id);
                 if (f != null && Vector3.Distance(p.Eye, f.transform.position + Vector3.up * 0.3f) <= Combat.AttackReach + Slack) StrikeFrog(f);
+            }
+            else if (kind == 7)
+            {
+                var h = Blindhorn.All.Find(x => x != null && x.NetId == id);
+                if (h != null && Vector3.Distance(p.Eye, h.transform.position + Vector3.up * .8f) <= Combat.AttackReach + Slack + .8f) StrikeHorn(h, p.Eye);
             }
             else if (kind == 1)
             {
@@ -1091,7 +1118,7 @@ namespace Autonomia
                 gm.OpenScreen(UiScreen.Machine, Machines.Instance.Get(cell));
                 return true;
             }
-            if ((type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable) && Machines.Instance != null)
+            if ((type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TitaniumCable) && Machines.Instance != null)
             {
                 var n = Machines.Instance.NetworkAt(cell);
                 Message(n == null ? "Wire: not connected to any machine"
@@ -1169,6 +1196,7 @@ namespace Autonomia
         {
             ushort held = gm.Inventory.SelectedId;
             if (held == (ushort)ItemId.RecipeBook) { gm.OpenScreen(UiScreen.RecipeBook, null); return true; }
+            if (held == (ushort)ItemId.Flint) { ThrowFlint(); return true; }
             if (!Meals.IsFood(held)) return false;
             var eaten = gm.ActingRemote ? gm.Acting.Meals : player.Food.Meals;
             if (!Meals.CanEat(eaten, held, out string why)) { Message(why); return true; }
@@ -1183,6 +1211,15 @@ namespace Autonomia
             }
             if (!Dev) gm.Inventory.TakeSelected();
             return true;
+        }
+
+        /// <summary>A flint thrown away makes a noise where it lands: for whoever hunts by ear (Wildlife/Blindhorn.cs). You can pick it up again.</summary>
+        void ThrowFlint()
+        {
+            Vector3 eye = gm.ActingRemote ? gm.Acting.Eye : player.CameraPivot.position, dir = LookDir;
+            Bolt.Toss(eye + dir * .35f, dir * Bolt.TossSpeed + Vector3.up * 1.5f, Dev ? default : ItemStack.Of(ItemId.Flint));
+            if (!gm.ActingRemote) { HitSound.Swing(0, .7f); SwingTimer = 0.25f; }
+            if (!Dev) gm.Inventory.TakeSelected();
         }
 
         LineRenderer surveyLine;

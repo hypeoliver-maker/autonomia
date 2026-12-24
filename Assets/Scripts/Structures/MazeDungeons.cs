@@ -218,6 +218,8 @@ namespace Autonomia
             var lakes = new List<OilLake>();
             gen.Lakes.LakesNear(box.xMin, box.zMin, box.xMax, box.zMax, lakes);
             foreach (var l in lakes) if (box.yMin <= l.Top + l.CeilH + 8 && box.yMax >= l.Top - l.Depth - 3) return false;
+            gen.WaterLakes.LakesNear(box.xMin, box.zMin, box.xMax, box.zMax, lakes);
+            foreach (var l in lakes) if (box.yMin <= l.Top + l.CeilH + 8 && box.yMax >= l.Top - l.Depth - 3) return false;
             var pools = new List<OilPool>();
             gen.Oil.PoolsNear(box.xMin, box.zMin, box.xMax, box.zMax, pools);
             foreach (var o in pools) if (box.yMin <= o.Top + 3 && box.yMax >= o.Top - o.Thickness - 3) return false;

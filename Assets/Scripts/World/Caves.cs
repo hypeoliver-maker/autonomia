@@ -77,6 +77,15 @@ namespace Autonomia
 
         static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
 
+        /// <summary>The floors (first air block) of the long soft stone tunnels in this column.</summary>
+        public void TunnelFloors(int x, int z, List<int> into)
+        {
+            into.Clear();
+            gen.StoneLayers(x, z, out int ht, out int sb);
+            MazeLevels(x, z, gen.Height(x, z), ht, sb);
+            for (int k = 0; k < softLo.Length; k++) if (softLo[k] <= softHi[k]) into.Add(softLo[k]);
+        }
+
         /// <summary>
         /// Is this block open cave in the regular stone? The same test Carve makes, worked out straight from the noise (no
         /// 4-block lattice), so it can differ right at a cave wall. slack moves the walls: 0 = as carved, +1 = only the

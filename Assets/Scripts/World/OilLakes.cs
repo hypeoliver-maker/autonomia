@@ -27,6 +27,10 @@ namespace Autonomia
         public int Reach;           // furthest anything of it (cavern, passage, the mouth in the cave) is from the centre
 
         // The passage: a line of overlapping blobs from the cave (first, three inside it) to the cavern (last).
+        /// <summary>The lakes of 24 Dec 2026: caves that cross the cavern over the lake open into it. The older ones are walled off all round.</summary>
+        public bool Open;
+        public BlockType Liquid = BlockType.Oil, Rock = BlockType.Stone;   // tier 1 has water lakes of the same shape (WaterLakes.cs)
+
         public Vector3[] Path;
         public float[] PathR;
         public Vector3Int Mouth;    // the floor block (first air block) in the cave where the passage leaves it
@@ -166,12 +170,13 @@ namespace Autonomia
             int cell = Cell;
             if (cx < 0 || cz < 0 || cx * cell >= WorldSettings.SizeBlocks || cz * cell >= WorldSettings.SizeBlocks) return null;
             uint h = Noise.Mix(seed ^ Noise.Mix((uint)cx * 0x27d4eb2du ^ (uint)cz * 0x165667b1u));
-            if ((h & 0xFFFF) / 65536f >= Tier2Settings.OilLakeChance) return null;
+            bool open = gen.Ground.New(cx * cell, cz * cell, (cx + 1) * cell, (cz + 1) * cell);   // nobody has been here: the big open kind
+            if ((h & 0xFFFF) / 65536f >= (open ? Tier2Settings.OpenLakeChance : Tier2Settings.OilLakeChance)) return null;
             Planned++;
             var rng = new System.Random(unchecked((int)Noise.Mix(h ^ 0x2545F491u)));
             for (int attempt = 0; attempt < Attempts; attempt++)
             {
-                var p = TryPlan(cx, cz, rng);
+                var p = TryPlan(cx, cz, rng, open);
                 if (p != null) return p;
             }
             Failed++;
@@ -182,15 +187,16 @@ namespace Autonomia
         /// One try: a spot for the lake, then a cave floor a passage's length away to hang the passage from (found first, in
         /// a real cave; the lake's depth follows from its height), then a check that the cavern fits in the rock there.
         /// </summary>
-        OilLake TryPlan(int cx, int cz, System.Random rng)
+        OilLake TryPlan(int cx, int cz, System.Random rng, bool open)
         {
             int cell = Cell;
             var p = new OilLake
             {
                 X = cx * cell + MaxReach + rng.Next(Mathf.Max(1, cell - 2 * MaxReach)),
                 Z = cz * cell + MaxReach + rng.Next(Mathf.Max(1, cell - 2 * MaxReach)),
-                Depth = Mathf.Max(1, Tier2Settings.OilLakeDepth),
-                CeilH = Mathf.Max(6, Tier2Settings.OilLakeCavernHeight),
+                Open = open,
+                Depth = Mathf.Max(1, open ? Tier2Settings.OpenLakeDepth : Tier2Settings.OilLakeDepth),
+                CeilH = Mathf.Max(6, open ? Tier2Settings.OpenLakeHeight : Tier2Settings.OilLakeCavernHeight),
                 BankRise = 6,
             };
             if (p.X < 80 || p.Z < 80 || p.X >= WorldSettings.SizeBlocks - 80 || p.Z >= WorldSettings.SizeBlocks - 80) return null;
@@ -202,7 +208,7 @@ namespace Autonomia
             if (hi < lo) return null;
 
             // The shore: a ragged ellipse, scaled until the lake holds about the wanted oil (within 5%).
-            int target = Mathf.Max(60, Tier2Settings.OilLakeBlocks);
+            int target = Mathf.Max(60, open ? Tier2Settings.OpenLakeBlocks : Tier2Settings.OilLakeBlocks);
             float area = target / (p.Depth * 0.62f);
             float aspect = 1f + (float)rng.NextDouble() * 0.8f;
             p.A = Mathf.Sqrt(area / Mathf.PI * aspect);
@@ -228,7 +234,7 @@ namespace Autonomia
             if (span + 8 > MaxReach) return null;
 
             // The passage's look: how far it bends and how long it is.
-            float length = Mathf.Max(12, Tier2Settings.OilLakePassage);
+            float length = Mathf.Max(12, open ? Tier2Settings.OpenLakePassage : Tier2Settings.OilLakePassage);
             float amp = 2f + 1.2f * (float)rng.NextDouble(), bends = 1f + 0.8f * (float)rng.NextDouble();
             float phase = (float)(rng.NextDouble() * 6.283), phase2 = (float)(rng.NextDouble() * 6.283);
             float horiz = length / 1.15f;
@@ -274,7 +280,7 @@ namespace Autonomia
                         p.Top = top;
                         if (!RockAllRound(p, span)) { Why[0]++; continue; }
 
-                        BuildPath(p, ex, ez, mx + 0.5f, mz + 0.5f, yE, yM, dx, dz, amp, bends, phase, phase2);
+                        BuildPath(p, ex, ez, mx + 0.5f, mz + 0.5f, yE, yM, dx, dz, amp, bends, phase, phase2, open ? 1.1f : 0f);
                         p.Entry = new Vector3Int(exi, yE, ezi);
                         p.Mouth = new Vector3Int(mx, yM, mz);
                         float reach = span;
@@ -311,9 +317,9 @@ namespace Autonomia
                         total++;
                         if (caves.RegularCaveAt(x, y, z, ht, sb, -0.7f)) open++;
                     }
-                    if (total >= 60 && open > total * 0.2f) return false;   // no use going on
+                    if (total >= 60 && open > total * (p.Open ? 0.5f : 0.2f)) return false;   // no use going on
                 }
-            return open <= total * MaxCaveShare;
+            return open <= total * (p.Open ? 0.3f : MaxCaveShare);
         }
 
         /// <summary>The length a winding line of this look has when it runs 'horiz' blocks from end to end.</summary>
@@ -362,7 +368,7 @@ namespace Autonomia
         }
 
         /// <summary>The passage's centre line: from three blocks inside the cave out to the entry, bending to either side on the way.</summary>
-        static void BuildPath(OilLake p, float ex, float ez, float ax, float az, int yE, int yA, float dx, float dz, float amp, float bends, float phase, float phase2)
+        internal static void BuildPath(OilLake p, float ex, float ez, float ax, float az, int yE, int yA, float dx, float dz, float amp, float bends, float phase, float phase2, float wider)
         {
             const int Back = 3;   // blobs run on inside the cave, so the passage surely opens into it
             float horiz = Mathf.Sqrt((ex - ax) * (ex - ax) + (ez - az) * (ez - az));
@@ -376,7 +382,7 @@ namespace Autonomia
                 float s = i / (float)n, sc = Mathf.Clamp01(s);
                 float lat = amp * Mathf.Sin(6.2832f * bends * sc + phase) * Mathf.Sin(Mathf.PI * sc);
                 float x = ax + (ex - ax) * s + px * lat, z = az + (ez - az) * s + pz * lat;
-                float r = 2.1f + 0.3f * Mathf.Sin(sc * 9f + phase2);     // 1.8 to 2.4: wide enough to walk, tight enough to feel like a squeeze
+                float r = 2.1f + wider + 0.3f * Mathf.Sin(sc * 9f + phase2);     // 1.8 to 2.4: wide enough to walk, tight enough to feel like a squeeze
                 float floor = Mathf.Lerp(yA, yE, sc * sc * (3f - 2f * sc));
                 var pt = new Vector3(x, floor + r / Mathf.Sqrt(1.4f), z);   // the blob sits on the floor
                 pts[i + Back] = pt; rr[i + Back] = r;
@@ -410,21 +416,23 @@ namespace Autonomia
             const int S = Chunk.S;
             int bx = c.X * S, bz = c.Z * S;
             LakesNear(bx, bz, bx + S - 1, bz + S - 1, near);
-            if (near.Count == 0) return;
-            var q = new float[S * S];
-            foreach (var p in near)
-            {
-                for (int z = 0; z < S; z++)
-                    for (int x = 0; x < S; x++)
-                        q[z * S + x] = p.Q(bx + x, bz + z);
-                StampLake(c, p, bx, bz, q);
-            }
+            foreach (var p in near) StampLake(c, p);
+        }
+
+        readonly float[] around = new float[Chunk.S * Chunk.S];
+
+        internal void StampLake(Chunk c, OilLake p)
+        {
+            const int S = Chunk.S;
+            for (int z = 0; z < S; z++)
+                for (int x = 0; x < S; x++) around[z * S + x] = p.Q(c.X * S + x, c.Z * S + z);
+            StampLake(c, p, c.X * S, c.Z * S, around);
         }
 
         void StampLake(Chunk c, OilLake p, int bx, int bz, float[] q)
         {
             const int S = Chunk.S;
-            byte oil = (byte)BlockType.Oil, air = (byte)BlockType.Air, stone = (byte)BlockType.Stone;
+            byte oil = (byte)p.Liquid, air = (byte)BlockType.Air, stone = (byte)p.Rock;
 
             // 1. The shell: whatever else is in it (a cave, lava, the oil of an ordinary pool from World/OilPools.cs) turns
             //    to rock, so nothing can pour into the lake or out of it, and no other cave opens into the cavern. Where a
@@ -434,11 +442,12 @@ namespace Autonomia
                 for (int x = 0; x < S; x++)
                 {
                     if (!p.Shell(bx + x, bz + z, q[z * S + x], out int lo, out int hi)) continue;
+                    int closed = p.Open ? Mathf.Max(p.Top + 1, p.FloorTop(bx + x, bz + z, q[z * S + x])) : hi;   // up to here everything is walled off
                     for (int y = Mathf.Max(1, lo); y <= hi && y < Chunk.H - 1; y++)
                     {
                         int i = Chunk.Index(x, y, z);
                         byte b = c.Blocks[i];
-                        if (b == oil || Open((BlockType)b)) c.Blocks[i] = stone;
+                        if (b == (byte)BlockType.Air ? y <= closed : b == (byte)BlockType.Oil || Open((BlockType)b)) c.Blocks[i] = stone;
                     }
                 }
             StampTube(c, p, bx, bz, q, 2.5f, false);   // pool oil near the passage too
@@ -474,7 +483,7 @@ namespace Autonomia
         void StampTube(Chunk c, OilLake p, int bx, int bz, float[] q, float extra, bool carve)
         {
             const int S = Chunk.S;
-            byte oil = (byte)BlockType.Oil;
+            byte oil = (byte)p.Liquid;
             for (int i = 0; i < p.Path.Length; i++)
             {
                 var pt = p.Path[i];

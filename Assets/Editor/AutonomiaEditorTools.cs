@@ -251,8 +251,8 @@ namespace Autonomia.EditorTools
                                 if (BlockInfo.IsRichOre(b)) richCount++;
                                 b = BlockInfo.BaseOre(b);
                                 oreCount[(int)b]++;
-                                // Tier 1 ores stay in the soft stone, tier 2 ores (Nature/OreSettings.cs) in the regular stone.
-                                if (BlockInfo.IsTier2Rock(b) ? y >= ch.SoftBottom[ci] || y < ch.HardTop[ci] : y < ch.SoftBottom[ci]) oreOutsideSoft++;
+                                // Tier 1 ores stay in the soft stone, tier 2 ores (Nature/OreSettings.cs) in the regular stone, tier 3 ores in the hard stone.
+                                if (Titanium.IsOre(b) ? y >= ch.HardTop[ci] : BlockInfo.IsTier2Rock(b) ? y >= ch.SoftBottom[ci] || y < ch.HardTop[ci] : y < ch.SoftBottom[ci]) oreOutsideSoft++;
                                 if (b == BlockType.CobaltineOre && y > ch.SoftBottom[ci] + (ch.GroundAt(x, z) - 3 - ch.SoftBottom[ci]) / 2) deepOnlyWrong++;
                                 if (b == BlockType.TinOre && y >= 440) upperTin++;
                                 if (b == BlockType.RubyOre) ruby++;
@@ -263,7 +263,7 @@ namespace Autonomia.EditorTools
                   "coal, iron, copper and tin in the soft stone (coal " + oreCount[(int)BlockType.CoalOre] + ", iron " + oreCount[(int)BlockType.IronOre] +
                   ", copper " + oreCount[(int)BlockType.CopperOre] + ", tin " + oreCount[(int)BlockType.TinOre] + ", cobaltine " + oreCount[(int)BlockType.CobaltineOre] + ")");
             Check(oreCount[(int)BlockType.UraniumOre] == 0, "no uranium yet (zinc, nickel and gold are tier 2: Editor/Tier2Tests.cs)");
-            Check(oreOutsideSoft == 0, "tier 1 ore only in the soft stone, tier 2 ore only in the regular stone (" + oreOutsideSoft + " outside)");
+            Check(oreOutsideSoft == 0, "tier 1 ore only in the soft stone, tier 2 ore only in the regular stone, tier 3 ore only in the hard stone (" + oreOutsideSoft + " outside)");
             Check(deepOnlyWrong == 0, "cobaltine only in the lower soft stone");
             Check(upperTin > 0 && oreCount[(int)BlockType.TinOre] > upperTin, "tin deep down and in the upper soft stone too (" + upperTin + " of " + oreCount[(int)BlockType.TinOre] + " tin blocks above y 440)");
             int allOre = oreCount[(int)BlockType.CoalOre] + oreCount[(int)BlockType.IronOre] + oreCount[(int)BlockType.CopperOre] + oreCount[(int)BlockType.TinOre] + oreCount[(int)BlockType.CobaltineOre];

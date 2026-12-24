@@ -16,14 +16,20 @@ namespace Autonomia
     /// </summary>
     public sealed partial class Machines
     {
+        public static bool IsRefinery(BlockType t) => t == BlockType.Refinery || t == BlockType.TitaniumRefinery;
+        public static float RefineryW(BlockType t) => t == BlockType.TitaniumRefinery ? TitaniumSettings.RefineryW : IndustrialSettings.RefineryW;
+        public static float RefinerySeconds(BlockType t) => t == BlockType.TitaniumRefinery ? TitaniumSettings.RefinerySeconds : IndustrialSettings.RefinerySeconds;
+        /// <summary>Gasoline out of one batch of oil.</summary>
+        public static int RefineryGasoline(BlockType t) => t == BlockType.TitaniumRefinery ? TitaniumSettings.RefineryGasoline : IndustrialSettings.RefineryGasolinePerBatch;
+
         /// <summary>True if the refinery holds a batch of oil and its output slot has room for the gasoline.</summary>
         public static bool CanRefine(BlockEntity e)
         {
-            if (e == null || e.Type != BlockType.Refinery || e.Slots == null || e.Slots.Length < 1) return false;
+            if (e == null || !IsRefinery(e.Type) || e.Slots == null || e.Slots.Length < 1) return false;
             if (e.Fluid != BlockType.Oil || e.FluidAmount < IndustrialSettings.RefineryOilPerBatch - 0.001f) return false;
             var o = e.Slots[0];
             ushort gas = (ushort)ItemId.Gasoline;
-            return o.IsEmpty || (o.id == gas && o.wear == 0 && o.count + IndustrialSettings.RefineryGasolinePerBatch <= ItemInfo.MaxStackOf(gas));
+            return o.IsEmpty || (o.id == gas && o.wear == 0 && o.count + RefineryGasoline(e.Type) <= ItemInfo.MaxStackOf(gas));
         }
 
         /// <summary>Runs a refinery for this many seconds of full power (less when the network is short).</summary>
@@ -32,11 +38,11 @@ namespace Autonomia
             e.Running = work > 0f;
             if (work <= 0f) return;
             e.Progress += work;
-            if (e.Progress < IndustrialSettings.RefinerySeconds) return;
+            if (e.Progress < RefinerySeconds(e.Type)) return;
             e.Progress = 0f;
             if (!CanRefine(e)) return;
             TakeFluid(e, IndustrialSettings.RefineryOilPerBatch);
-            int n = IndustrialSettings.RefineryGasolinePerBatch;
+            int n = RefineryGasoline(e.Type);
             if (e.Slots[0].IsEmpty) e.Slots[0] = ItemStack.Of(ItemId.Gasoline, n);
             else e.Slots[0].count += n;
             Sfx.MachineComplete(e.Pos);
