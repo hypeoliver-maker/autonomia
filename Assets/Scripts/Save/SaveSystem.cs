@@ -35,6 +35,7 @@ namespace Autonomia
         public string oreLayout;           // frozen on first load, also included in the multiplayer world snapshot
         public string dungeonLayout;       // where the older, rarer dungeons stay (Structures/DungeonLayout.cs)
         public string detailLayout;        // where the caves stay without spikes, pillars, half blocks and pebbles (World/DetailLayout.cs)
+        public string groundLayout;        // where the land keeps its shape from before the flat stonelands and open lakes (World/GroundLayout.cs)
         public MapWaypoint[] waypoints;
         public bool hasHome;
         public float homeX, homeY, homeZ, homeYaw;
@@ -168,7 +169,7 @@ namespace Autonomia
             for (int i = 2; Directory.Exists(Path.Combine(Root, unique)); i++) unique = folder + " (" + i + ")";
             Directory.CreateDirectory(Path.Combine(Root, unique));
             long now = DateTime.UtcNow.Ticks;
-            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, difficulty = Difficulties.Pack(difficulty), oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current, detailLayout = DetailLayout.Current } };
+            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, difficulty = Difficulties.Pack(difficulty), oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current, detailLayout = DetailLayout.Current, groundLayout = GroundLayout.Current } };
             File.WriteAllText(FileOf(unique), JsonUtility.ToJson(info.Data));
             return info;
         }

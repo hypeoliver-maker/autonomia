@@ -54,7 +54,9 @@ namespace Autonomia
                             else if (roll < BiomeSettings.FlowerChance + BiomeSettings.TallGrassChance) Put(c, x, h + 1, z, BlockType.TallGrass);
                             break;
                         case Biome.Stonelands:
-                            if (top == BlockType.SoftStone && airAbove && col.Water < 0) Outcrop(c, outcrop, x, h, z, wx, wz);
+                            if (top != BlockType.SoftStone || !airAbove || col.Water >= 0) break;
+                            if (!col.Bare) Outcrop(c, outcrop, x, h, z, wx, wz);
+                            else if (!col.Shore) OrePatch(c, outcrop, x, h, z, wx, wz);
                             break;
                     }
                 }
@@ -100,6 +102,24 @@ namespace Autonomia
                 if (c.Blocks[Chunk.Index(x, y, z)] != (byte)BlockType.Air) break;
                 Put(c, x, y, z, BlockType.Cactus);
             }
+        }
+
+        /// <summary>A ragged patch of ore level with the ground, two blocks deep in its middle: at most one per square, never over the square's edge.</summary>
+        static void OrePatch(Chunk c, uint seed, int x, int h, int z, int wx, int wz)
+        {
+            int cell = BiomeSettings.PatchCell, cx = FloorDiv(wx, cell), cz = FloorDiv(wz, cell);
+            uint r = Hash(seed + 1u, cx, cz);
+            if (Unit(r) >= BiomeSettings.PatchChance) return;
+            uint a = Noise.Mix(r + 1u), b = Noise.Mix(r + 2u);
+            float px = cx * cell + 5 + a % (uint)(cell - 9), pz = cz * cell + 5 + b % (uint)(cell - 9);
+            float size = BiomeSettings.PatchRadiusMin + (BiomeSettings.PatchRadiusMax - BiomeSettings.PatchRadiusMin) * Unit(Noise.Mix(r + 3u));
+            float dx = wx - px, dz = wz - pz, d = (float)System.Math.Sqrt(dx * dx + dz * dz) / (size * (1f + 0.6f * Noise.Gradient(wx / 2.3f, wz / 2.3f, r)));
+            if (d > 1f) return;
+            int total = 0;
+            foreach (int w in BiomeSettings.PatchWeights) total += w;
+            int pick = (int)(Noise.Mix(r + 4u) % (uint)total), k = 0;
+            while ((pick -= BiomeSettings.PatchWeights[k]) >= 0) k++;
+            for (int y = h; y >= h - (d < 0.6f ? 1 : 0); y--) c.Blocks[Chunk.Index(x, y, z)] = (byte)BiomeSettings.PatchOres[k];
         }
 
         /// <summary>Iron, coal or copper sticking out of the stone: one block above the ground, more in it.</summary>

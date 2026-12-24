@@ -39,7 +39,7 @@ namespace Autonomia
         {
             if (gen != null) return gen;
             var live = VoxelWorld.Instance;
-            return gen = live != null && live.Generator?.Seed == save.seed ? live.Generator : new WorldGenerator(save.seed);
+            return gen = live != null && live.Generator?.Seed == save.seed ? live.Generator : new WorldGenerator(save.seed, save);
         }
 
         bool Air(int x, int y, int z)

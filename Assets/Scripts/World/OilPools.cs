@@ -170,7 +170,7 @@ namespace Autonomia
             foreach (var c in cells)
             {
                 var col = gen.Sample(c.x, c.z);
-                if (col.Ground != gy || col.Water >= 0 || col.Shore || gy <= WorldGenerator.WaterLevel) return false;
+                if (col.Ground != gy || col.Water >= 0 || col.Shore || col.Bare || gy <= WorldGenerator.WaterLevel) return false;
                 for (int d = 0; d < 4; d++)
                 {
                     int nx = c.x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = c.z + (d == 2 ? 1 : d == 3 ? -1 : 0);

@@ -13,6 +13,9 @@ namespace Autonomia
         public float TreeChance, Forest;
         /// <summary>How sure the main biome is: about 0.5 right on a border, 1 deep inside.</summary>
         public float Edge;
+        /// <summary>How much of the new flat stonelands is here (0..1), and whether they are the main biome.</summary>
+        public float Stone;
+        public bool Bare;
     }
 
     /// <summary>A volcano in the snow: a basalt cone with a crater on top.</summary>
@@ -35,17 +38,18 @@ namespace Autonomia
     public sealed class Biomes
     {
         // Noise layer ids for the biome map: own numbers, never reused.
-        const uint LayerCells = 400, LayerWarpX = 401, LayerWarpZ = 402, LayerVolcano = 403;
+        const uint LayerCells = 400, LayerWarpX = 401, LayerWarpZ = 402, LayerVolcano = 403, LayerBare = 404;
 
         readonly uint cellSeed, warpXSeed, warpZSeed, volcanoSeed;
         readonly int cells, size;          // cells per side (plus one ring outside the world), cell size
         readonly float[] centreX, centreZ;
         readonly Biome[] biome;
         readonly Volcano[] volcanoOf;      // per cell: its volcano, or null
+        readonly bool[] bare;              // per cell: the flat stonelands of 24 Dec 2026
 
         public readonly List<Volcano> Volcanoes = new List<Volcano>();
 
-        public Biomes(int seed)
+        public Biomes(int seed, GroundLayout ground = null)
         {
             cellSeed = Noise.SubSeed(seed, LayerCells);
             warpXSeed = Noise.SubSeed(seed, LayerWarpX);
@@ -80,6 +84,20 @@ namespace Autonomia
                 if (dx * dx + dz * dz > reach * reach) continue;
                 if (biome[k] == Biome.Mountains) biome[k] = Biome.OakForest;
                 else if (biome[k] == Biome.Stonelands) biome[k] = Biome.Plains;
+            }
+            // The flat stonelands: a cell shapes the land one cell further than its own, plus what the borders wobble.
+            bare = new bool[cells * cells];
+            uint bareSeed = Noise.SubSeed(seed, LayerBare);
+            for (int k = 0; k < biome.Length; k++)
+            {
+                float dx = centreX[k] - centreX[spawnCell], dz = centreZ[k] - centreZ[spawnCell];
+                bool turns = biome[k] == Biome.Stonelands || (biome[k] == Biome.Plains || biome[k] == Biome.OakForest) && dx * dx + dz * dz > reach * reach &&
+                             Unit(Noise.Mix(bareSeed ^ (uint)k * 0x9E3779B1u)) < BiomeSettings.BareChance;
+                if (!turns) continue;
+                int cx = k % cells - 1, cz = k / cells - 1;
+                float w = BiomeSettings.BorderWarp;
+                if (ground != null && !ground.New((cx - 1) * size - w, (cz - 1) * size - w, (cx + 2) * size + w, (cz + 2) * size + w)) continue;
+                biome[k] = Biome.Stonelands; bare[k] = true;
             }
         }
 
@@ -117,7 +135,7 @@ namespace Autonomia
             return table[0].b;
         }
 
-        static float Reach(Biome b) => b == Biome.Stonelands ? System.Math.Max(0.1f, BiomeSettings.StonelandsReach) : 1f;
+        float Reach(int k) => bare[k] ? BiomeSettings.BareReach : biome[k] == Biome.Stonelands ? System.Math.Max(0.1f, BiomeSettings.StonelandsReach) : 1f;
 
         void Warp(int x, int z, out float wx, out float wz)
         {
@@ -141,7 +159,7 @@ namespace Autonomia
                     int k = Index(ci + di, cj + dj);
                     if (k < 0) continue;
                     float dx = wx - centreX[k], dz = wz - centreZ[k];
-                    float d = (float)System.Math.Sqrt(dx * dx + dz * dz) / Reach(biome[k]);
+                    float d = (float)System.Math.Sqrt(dx * dx + dz * dz) / Reach(k);
                     if (d < best) { best = d; b = biome[k]; }
                 }
             return b;
@@ -161,6 +179,8 @@ namespace Autonomia
             int ci = FloorDiv(wx, size), cj = FloorDiv(wz, size);
             System.Span<float> dist = stackalloc float[9];
             System.Span<Biome> kind = stackalloc Biome[9];
+            System.Span<bool> flat = stackalloc bool[9];
+            bool mainBare = false;
             int n = 0;
             float best = float.MaxValue;
             Biome main = Biome.Plains;
@@ -170,24 +190,24 @@ namespace Autonomia
                     int k = Index(ci + di, cj + dj);
                     if (k < 0) continue;
                     float dx = wx - centreX[k], dz = wz - centreZ[k];
-                    float d = (float)System.Math.Sqrt(dx * dx + dz * dz) / Reach(biome[k]);
-                    dist[n] = d; kind[n] = biome[k]; n++;
-                    if (d < best) { best = d; main = biome[k]; }
+                    float d = (float)System.Math.Sqrt(dx * dx + dz * dz) / Reach(k);
+                    dist[n] = d; kind[n] = biome[k]; flat[n] = bare[k]; n++;
+                    if (d < best) { best = d; main = biome[k]; mainBare = bare[k]; }
                 }
-            var mix = new BiomeMix { Main = main };
+            var mix = new BiomeMix { Main = main, Bare = mainBare };
             float sum = 0f, width = System.Math.Max(1f, BiomeSettings.BlendWidth);
             for (int i = 0; i < n; i++)
             {
                 float w = (float)System.Math.Exp(-(dist[i] - best) / width);
                 int b = (int)kind[i];
                 sum += w;
-                mix.Rolling += w * BiomeSettings.Rolling[b];
-                mix.Mountain += w * BiomeSettings.MountainAmount[b];
+                mix.Rolling += w * (flat[i] ? BiomeSettings.BareRolling : BiomeSettings.Rolling[b]);
+                if (flat[i]) mix.Stone += w; else mix.Mountain += w * BiomeSettings.MountainAmount[b];
                 mix.TreeChance += w * BiomeSettings.TreeChance[b];
                 if (kind[i] == Biome.OakForest || kind[i] == Biome.SpruceForest) mix.Forest += w;
                 if (kind[i] == main) mix.Edge += w;
             }
-            mix.Rolling /= sum; mix.Mountain /= sum; mix.TreeChance /= sum; mix.Forest /= sum; mix.Edge /= sum;
+            mix.Stone /= sum; mix.Rolling /= sum; mix.Mountain /= sum; mix.TreeChance /= sum; mix.Forest /= sum; mix.Edge /= sum;
             return mix;
         }
 

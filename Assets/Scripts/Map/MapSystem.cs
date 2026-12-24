@@ -176,7 +176,9 @@ namespace Autonomia
             else
             {
                 int h = c.Ground - WorldGenerator.WaterLevel;
-                if (c.Shore || h <= 1) col = Sand;
+                if (c.Lava > 0) col = new Color(0.90f, 0.36f, 0.08f);
+                else if (c.Bare) col = Rock;
+                else if (c.Shore || h <= 1) col = Sand;
                 else if (c.Raised > 0) col = new Color(0.20f, 0.20f, 0.23f);                         // a volcano's basalt
                 else if (c.Biome == Biome.Snow) col = Snow;
                 else if (c.Biome == Biome.Desert) col = Sand;

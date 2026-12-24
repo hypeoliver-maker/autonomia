@@ -40,7 +40,7 @@ namespace Autonomia
         // Noise layer ids. Changing these changes every world, so only ever add new ones.
         const uint LayerRolling = 1, LayerHilliness = 2, LayerMountains = 3, LayerRidges = 4,
             LayerWarpX = 5, LayerWarpZ = 6, LayerRivers = 7, LayerPonds = 8, LayerClay = 9, LayerSnow = 10,
-            LayerStrataSoft = 11, LayerStrataHard = 12, LayerRegion = 13, LayerPebbles = 14, LayerWallOre = 15;
+            LayerStrataSoft = 11, LayerStrataHard = 12, LayerRegion = 13, LayerPebbles = 14, LayerWallOre = 15, LayerLavaLakes = 16;
 
         public readonly int Seed;
         readonly uint rollingSeed, hillinessSeed, mountainSeed, ridgeSeed, warpXSeed, warpZSeed, riverSeed, claySeed, snowSeed,
@@ -63,6 +63,14 @@ namespace Autonomia
         public readonly OilPools Oil;   // underground oil lakes, springs and seeps (World/OilPools.cs)
         public readonly OilLakes Lakes; // the rare tier 2 oil lake in a hidden domed cavern off a regular-stone cave (World/OilLakes.cs)
 
+        public readonly WaterLakes WaterLakes; // the water lakes under the ground in tier 1 (World/WaterLakes.cs)
+        /// <summary>Where the newest shape of the ground may come: only in land nobody had seen (World/GroundLayout.cs).</summary>
+        public readonly GroundLayout Ground;
+
+        // The lava lakes of the flat stonelands: ponds of lava, worked out the first time a square is needed.
+        readonly System.Collections.Generic.Dictionary<long, Pond> lavaLakes = new System.Collections.Generic.Dictionary<long, Pond>();
+        readonly uint lavaSeed;
+
         readonly int pondCellsPerSide;
         readonly Pond[] ponds;      // worked out the first time a square is needed (the world has 15,625 squares)
         readonly bool[] pondDone;
@@ -75,6 +83,8 @@ namespace Autonomia
             public bool Shore;   // right next to a pond (gets a sand rim)
             public Biome Biome;  // the biome this column belongs to
             public int Raised;   // blocks a volcano lifts this column (its basalt cone), 0 elsewhere
+            public int Lava;     // y of the top of a lava lake in the stonelands, 0 elsewhere (such a column is Shore too)
+            public bool Bare;    // the flat stonelands: ore patches level with the ground
         }
 
         readonly OreLayout oreLayout;
@@ -103,11 +113,49 @@ namespace Autonomia
             pondCellsPerSide = (WorldSettings.SizeBlocks + PondCell - 1) / PondCell;
             ponds = new Pond[pondCellsPerSide * pondCellsPerSide];
             pondDone = new bool[ponds.Length];
-            Biomes = new Biomes(seed);
+            lavaSeed = Noise.SubSeed(seed, LayerLavaLakes);
+            Ground = new GroundLayout(save);
+            Biomes = new Biomes(seed, Ground);
             Biomes.PlanVolcanoes(VolcanoFits);
             Caves = new Caves(this, seed);
             Oil = new OilPools(this);
             Lakes = new OilLakes(this);
+            WaterLakes = new WaterLakes(this);
+        }
+
+        Pond LavaLake(int cx, int cz)
+        {
+            long key = ((long)cx << 32) ^ (uint)cz;
+            if (lavaLakes.TryGetValue(key, out var p)) return p;
+            if (lavaLakes.Count > 8192) lavaLakes.Clear();
+            return lavaLakes[key] = PlaceLavaLake(cx, cz);
+        }
+
+        /// <summary>A lava lake lies wholly in the flat stonelands, in ground that is nearly level: its lava stands at the lowest point of the rim.</summary>
+        Pond PlaceLavaLake(int cx, int cz)
+        {
+            int cell = BiomeSettings.LavaLakeCell, margin = BiomeSettings.LavaLakeRadiusMax * 5 / 4 + 4;
+            uint a = Noise.Mix(lavaSeed ^ Noise.Mix((uint)cx * 0x8da6b343u ^ (uint)cz * 0xd8163841u)), b = Noise.Mix(a + 0x9E3779B9u), c = Noise.Mix(b + 0x9E3779B9u);
+            var p = new Pond { Shape = Noise.Mix(c ^ 0x5bd1e995u) };
+            if ((a & 0xFFFF) / 65536f >= BiomeSettings.LavaLakeChance) return p;
+            p.X = cx * cell + margin + (int)((a >> 16) % (uint)(cell - 2 * margin)); p.Z = cz * cell + margin + (int)((b >> 16) % (uint)(cell - 2 * margin));
+            p.Radius = BiomeSettings.LavaLakeRadiusMin + (int)(c % (uint)(BiomeSettings.LavaLakeRadiusMax - BiomeSettings.LavaLakeRadiusMin + 1));
+            p.Depth = BiomeSettings.LavaLakeDepth;
+            if (p.X >= WorldSettings.SizeBlocks - margin || p.Z >= WorldSettings.SizeBlocks - margin || Moon.Contains(p.X, p.Z)) return p;
+            if (!Biomes.Mix(p.X, p.Z).Bare) return p;
+            int low = int.MaxValue, high = int.MinValue;
+            for (int ring = 0; ring <= 2; ring++)
+                for (int i = 0; i < 24; i++)
+                {
+                    double way = i * System.Math.PI / 12.0, r = (p.Radius * 1.25 + 2.5) * ring / 2;
+                    int h = Round(LandHeight(p.X + Round((float)(System.Math.Cos(way) * r)), p.Z + Round((float)(System.Math.Sin(way) * r)), out var mix, out _));
+                    if (!mix.Bare || mix.Stone < 0.6f) return p;
+                    if (ring == 2 && h < low) low = h;
+                    if (h > high) high = h;
+                }
+            p.Level = low;
+            p.Active = high - low <= 4;
+            return p;
         }
 
         Pond GetPond(int cx, int cz)
@@ -189,6 +237,7 @@ namespace Autonomia
                 h += mountain * (10f + ridge * ridge * 42f);
             }
 
+            float whole = h;   // before any river cuts into it
             // River valley: the channel is cut below the water level, the banks slope down to just
             // above it. Wider valleys in hills and mountains, so rivers become gorges, not slots.
             float valley = 0.04f + 0.04f * hilly + 0.12f * mountain;
@@ -207,6 +256,12 @@ namespace Autonomia
                     float t = SmoothStep(RiverWidth, RiverWidth + valley, r);
                     h = bank + (h - bank) * t;
                 }
+            }
+            // No water in the flat stonelands: rivers and lakes end at a low bank of stone.
+            if (mix.Stone > 0f)
+            {
+                float dry = whole < WaterLevel + 3f ? WaterLevel + 3f : whole;
+                h += (dry - h) * SmoothStep(0.05f, 0.3f, mix.Stone);
             }
             // Volcanoes (snow biome only, never on a river): a basalt cone on top of the land.
             rise = Biomes.VolcanoRise(x, z);
@@ -237,7 +292,8 @@ namespace Autonomia
                 double a = i * System.Math.PI * 2.0 / 24.0;
                 int x = p.X + Round((float)(System.Math.Cos(a) * (p.Radius * 1.25f + 2.5f)));
                 int z = p.Z + Round((float)(System.Math.Sin(a) * (p.Radius * 1.25f + 2.5f)));
-                int h = Round(LandHeight(x, z));
+                int h = Round(LandHeight(x, z, out var mix, out _));
+                if (mix.Stone > 0.05f) return p;               // no ponds in or beside the flat stonelands
                 if (h < rimMin) rimMin = h;
                 if (h > rimMax) rimMax = h;
             }
@@ -255,7 +311,24 @@ namespace Autonomia
         {
             if (Moon.Contains(x, z)) return new Column { Ground = Moon.Height(Seed, x, z), Water = -1, Biome = Biome.Stonelands };
             int ground = Round(LandHeight(x, z, out var mix, out float rise));
-            var col = new Column { Ground = ground, Water = ground < WaterLevel ? WaterLevel : -1, Biome = mix.Main, Raised = rise >= 0.5f ? Round(rise) : 0 };
+            var col = new Column { Ground = ground, Water = ground < WaterLevel ? WaterLevel : -1, Biome = mix.Main, Raised = rise >= 0.5f ? Round(rise) : 0, Bare = mix.Bare };
+            if (mix.Bare)
+            {
+                var p = LavaLake(x / BiomeSettings.LavaLakeCell, z / BiomeSettings.LavaLakeCell);
+                if (p.Active)
+                {
+                    int dx = x - p.X, dz = z - p.Z;
+                    float d = (float)System.Math.Sqrt(dx * dx + dz * dz), radius = PondRadius(p, x, z);
+                    if (d < radius)
+                    {
+                        float f = d / radius;
+                        col.Ground = p.Level - Round(1f + (p.Depth - 1) * (1f - f * f));
+                        col.Lava = p.Level; col.Shore = true; col.Water = -1;
+                        return col;
+                    }
+                    if (d <= radius + 2.5f) { if (col.Ground < p.Level + 1) col.Ground = p.Level + 1; col.Shore = true; }
+                }
+            }
 
             int pcx = x / PondCell, pcz = z / PondCell;
             if (x >= 0 && z >= 0 && pcx < pondCellsPerSide && pcz < pondCellsPerSide)
@@ -440,13 +513,16 @@ namespace Autonomia
                     for (int y = h + 1; y <= col.Water; y++)
                         c.Blocks[Chunk.Index(x, y, z)] = (byte)BlockType.Water;
 
-                    int top = col.Water > h ? col.Water : h;
+                    for (int y = h + 1; y <= col.Lava; y++) c.Blocks[Chunk.Index(x, y, z)] = (byte)BlockType.Lava;
+
+                    int top = System.Math.Max(h, System.Math.Max(col.Water, col.Lava));
                     if (top > maxY) maxY = top;
                 }
             }
             c.MaxY = maxY;
 
             Caves.Carve(c, caveGround, colHard, colSoft);
+            WaterLakes.Stamp(c);
             Oil.Stamp(c);   // oil pools: only the parts sealed in by rock
             Lakes.Stamp(c); // the tier 2 oil lake: a cavern with its own passage into a regular-stone cave
             c.UpdateOpenSlices();
@@ -457,6 +533,18 @@ namespace Autonomia
             OreGenerator.Stamp(c, Seed, legacy);
             OreGenerator.StampCaveBonus(c, Seed, legacy);
             StoneDeposits.Stamp(c, Seed);   // marble and sandstone in the soft stone (World/StoneDeposits.cs)
+            // The flat stonelands stay pure stone on top: no marble or sandstone showing.
+            for (int z = 0; z < S; z++)
+                for (int x = 0; x < S; x++)
+                {
+                    var col = cols[(z + 1) * G + (x + 1)];
+                    if (!col.Bare) continue;
+                    for (int y = col.Ground - 4; y <= col.Ground; y++)
+                    {
+                        int k = Chunk.Index(x, y, z);
+                        if (c.Blocks[k] == (byte)BlockType.Marble || c.Blocks[k] == (byte)BlockType.Sandstone) c.Blocks[k] = (byte)BlockType.SoftStone;
+                    }
+                }
             TreePlacer.Stamp(c, this);
 
             ScatterPebbles(c, cols, G);
