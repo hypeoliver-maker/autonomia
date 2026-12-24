@@ -33,6 +33,7 @@ namespace Autonomia
             QualitySettings.vSyncCount = GameSettings.VSync ? 1 : 0;
             Application.targetFrameRate = GameSettings.VSync || GameSettings.FpsLimit == 0 ? -1 : GameSettings.FpsLimit;
             QualitySettings.antiAliasing = GameSettings.AntiAliasing;
+            QualitySettings.anisotropicFiltering = GameSettings.SlantTextures ? AnisotropicFiltering.ForceEnable : AnisotropicFiltering.Disable;
             cam.allowMSAA = GameSettings.AntiAliasing > 1;
             Shader.SetGlobalFloat("_CloudsOff", GameSettings.Clouds == CloudLevel.Off ? 1f : GameSettings.Clouds == CloudLevel.Simple ? 0.5f : 0f);
             Shader.SetGlobalFloat("_StandStill", GameSettings.Sway ? 0f : 1f);

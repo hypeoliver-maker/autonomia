@@ -5,13 +5,13 @@ namespace Autonomia
 {
     /// <summary>
     /// Draws what moves through pipes without a GameObject per thing: every item in an item pipe near the
-    /// player is one billboard quad in a single mesh (rebuilt each frame, only items within ItemViewRange),
+    /// player is one billboard quad in a single mesh (rebuilt each frame, only items within 1.6 times GameSettings.MachineRange),
     /// and the fluid in tanks and in the pipes of running fluid pumps is one mesh rebuilt only when a level
     /// changes (at most 10 times a second). Both are drawn with Graphics.DrawMesh.
     /// </summary>
     public sealed partial class Machines
     {
-        const float ItemViewRange = 48f, ItemSize = 0.32f;
+        const float ItemSize = 0.32f;
         const int MaxDrawnItems = 2048;
 
         Mesh itemMesh, fluidMesh;
@@ -46,6 +46,7 @@ namespace Autonomia
             Vector3 right = eye.right * (ItemSize * 0.5f), up = eye.up * (ItemSize * 0.5f), at = eye.position;
             float night = Shader.GetGlobalFloat("_NightDim");
             var tint = (Color32)Color.Lerp(Color.white, new Color(0.30f, 0.33f, 0.45f), night);
+            float far = GameSettings.MachineRange * 1.6f;   // 48 blocks unless changed
             foreach (var it in moving)
             {
                 if (mv.Count >= MaxDrawnItems * 4) break;
@@ -54,7 +55,7 @@ namespace Autonomia
                 var a = it.Path[seg];
                 if ((it.Path[seg + 1] - a).sqrMagnitude > 1) a = it.Path[seg + 1];   // joined by a teleport pipe: it is already there
                 var pos = Vector3.Lerp(a, it.Path[seg + 1], t) + Vector3.one * 0.5f;
-                if ((pos - at).sqrMagnitude > ItemViewRange * ItemViewRange) continue;
+                if ((pos - at).sqrMagnitude > far * far) continue;
                 if (!ItemIcons.TryGet(it.Stack.id, out var uv)) continue;
                 int start = mv.Count;
                 mv.Add(pos - right - up); mv.Add(pos - right + up); mv.Add(pos + right + up); mv.Add(pos + right - up);

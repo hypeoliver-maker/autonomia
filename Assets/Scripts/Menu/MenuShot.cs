@@ -138,11 +138,11 @@ namespace Autonomia
             foreach (var k in Classes.All) { c.Class = k; FigureStage.Swing(); yield return Shot("07-class-" + k, 1.2f); }
             Page("Options");
             OptionsMenu.Reset();
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 6; i++)
             {
                 OptionsMenu.Tab = (OptionsMenu.Page)i; OptionsMenu.Scroll = Vector2.zero;
                 yield return Shot("08-settings-" + OptionsMenu.Tab);
-                if (i == 1 || i == 4) continue;
+                if (i == 2 || i == 5) continue;
                 OptionsMenu.Scroll = new Vector2(0f, 9999f);
                 yield return Shot("08-settings-" + OptionsMenu.Tab + "-end");
             }

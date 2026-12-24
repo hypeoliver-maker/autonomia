@@ -32,6 +32,10 @@ namespace Autonomia
 
         /// <summary>As many as this computer can spare: two threads stay free for the game itself and the graphics card's driver.</summary>
         public static int Fitting => Mathf.Clamp(SystemInfo.processorCount - 2, 1, 8);
+        /// <summary>As many as the next world gets: the player's own number, else what fits.</summary>
+        public static int Wanted => GameSettings.Workers > 0 ? GameSettings.Workers : Fitting;
+        /// <summary>Pieces of work nobody has begun yet.</summary>
+        public int Waiting => meshes.Count + land.Count;
 
         public ChunkWorkers(int count, int seed, SaveData save)
         {

@@ -7,8 +7,8 @@ namespace Autonomia
     /// <summary>The settings screen, shared by the title menu and the in-game menu. Everything on it works at once and is remembered (Save/GameSettings.cs).</summary>
     public static class OptionsMenu
     {
-        public enum Page { Graphics, Screen, Sound, Controls, Interface }
-        static readonly string[] Tabs = { "Graphics", "Screen", "Sound", "Controls", "Interface" };
+        public enum Page { Graphics, Optimization, Screen, Sound, Controls, Interface }
+        static readonly string[] Tabs = { "Graphics", "Optimization", "Screen", "Sound", "Controls", "Interface" };
         /// <summary>The page that is open (the screenshots turn it).</summary>
         public static Page Tab;
         public static Vector2 Scroll;
@@ -22,9 +22,8 @@ namespace Autonomia
         public static bool StopWaiting() { if (waiting == null) return false; waiting = null; return true; }
 
         static readonly string[] Off_On = { "Off", "On" };
-        static readonly string[] Presets = { "Low", "Medium", "High", "Ultra" };
-        static readonly int[] Views = { 5, 6, 7, 8, 10, 12, 14, 16 }, Edges = { 0, 2, 4, 8 }, Limits = { 0, 30, 60, 75, 90, 120, 144, 165, 240 };
-        static readonly string[] ViewNames = Array.ConvertAll(Views, v => v * WorldSettings.ChunkSize + " blocks"), EdgeNames = { "Off", "2x", "4x", "8x" },
+        static readonly int[] Views = { 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 32, 40, 48 }, Edges = { 0, 2, 4, 8 }, Limits = { 0, 30, 60, 75, 90, 120, 144, 165, 240 };
+        static readonly string[] ViewNames = Array.ConvertAll(Views, v => v + " chunks"), EdgeNames = { "Off", "2x", "4x", "8x" },
             LimitNames = Array.ConvertAll(Limits, v => v == 0 ? "No limit" : v + " fps");
 
         static int Near(int[] list, int v) { int best = 0; for (int i = 1; i < list.Length; i++) if (Mathf.Abs(list[i] - v) < Mathf.Abs(list[best] - v)) best = i; return best; }
@@ -74,6 +73,7 @@ namespace Autonomia
             switch (Tab)
             {
                 case Page.Graphics: Graphics(ref line); break;
+                case Page.Optimization: Optimization(ref line); break;
                 case Page.Screen: Picture(ref line); break;
                 case Page.Sound: Sound(ref line); break;
                 case Page.Controls: Controls(ref line); break;
@@ -132,19 +132,27 @@ namespace Autonomia
 
         // ---- pages ----
 
-        static void Graphics(ref Rect line)
+        /// <summary>Potato, Standard, NASA Database: on top of both pages they change.</summary>
+        static void Presets(ref Rect line)
         {
             float s = UiKit.S;
-            Head(ref line, "QUALITY");
+            Head(ref line, "PRESET");
             var row = Next(ref line, 44f);
             var now = GameSettings.Preset;
-            float bw = (row.width - 3f * 10f * s) / 4f;
-            for (int i = 0; i < 4; i++)
-                if (MenuKit.Button(new Rect(row.x + i * (bw + 10f * s), row.y, bw, 40f * s), Presets[i], false, true, (int)now == i, 16f)) GameSettings.Preset = (GraphicsPreset)i;
-            Note(ref line, now == GraphicsPreset.Custom ? "Your own mix of the settings below." : "Sets everything below at once. High is how the game is meant to look; Low is for slower computers.");
+            float bw = (row.width - 2f * 10f * s) / 3f;
+            for (int i = 0; i < 3; i++)
+                if (MenuKit.Button(new Rect(row.x + i * (bw + 10f * s), row.y, bw, 40f * s), GameSettings.PresetNames[i], false, true, (int)now == i, 16f)) GameSettings.Preset = (GraphicsPreset)i;
+            Note(ref line, now == GraphicsPreset.Custom ? "Custom: your own mix. A preset sets everything on the pages Graphics and Optimization at once." :
+                now == GraphicsPreset.Potato ? "For slow computers: a short view and no shadows, but still grass, clouds and a sharp picture." :
+                now == GraphicsPreset.Standard ? "How the game is meant to look." : "For the strongest computers: 48 chunks of view, 960 blocks each way. Filling it takes a while, and about 1 GB of memory.");
+        }
+
+        static void Graphics(ref Rect line)
+        {
+            Presets(ref line);
 
             Head(ref line, "WORLD");
-            GameSettings.ViewChunks = Views[MenuKit.Option(Next(ref line), "View distance", ViewNames, Near(Views, GameSettings.ViewChunks), "How far you can see. Costs the most of all.")];
+            GameSettings.ViewChunks = Views[MenuKit.Option(Next(ref line), "View distance", ViewNames, Near(Views, GameSettings.ViewChunks), GameSettings.ViewChunks * WorldSettings.ChunkSize + " blocks each way. Costs the most of all.")];
             GameSettings.Fog = (FogLevel)MenuKit.Option(Next(ref line), "Haze", new[] { "Far away", "Normal", "Close" }, (int)GameSettings.Fog, "Where the distance fades out in clear weather");
             GameSettings.AntiAliasing = Edges[MenuKit.Option(Next(ref line), "Smooth edges", EdgeNames, Near(Edges, GameSettings.AntiAliasing), "Anti-aliasing (MSAA)")];
             GameSettings.GrassDistance = Step(MenuKit.Slider(Next(ref line), "Grass distance", GameSettings.GrassDistance, 0f, 100f, GameSettings.GrassDistance < 10f ? "None" : Mathf.RoundToInt(GameSettings.GrassDistance) + " blocks"), 4f);
@@ -164,6 +172,51 @@ namespace Autonomia
             GameSettings.WaterMirror = MenuKit.Switch(Next(ref line), "Water mirrors the sky", GameSettings.WaterMirror);
             GameSettings.Bloom = Step(MenuKit.Slider(Next(ref line), "Glow", GameSettings.Bloom, 0f, 2f, Pct(GameSettings.Bloom), "Light spilling out round bright things (bloom)"), 0.05f);
             GUI.enabled = old; GUI.color = tint;
+        }
+
+        static readonly int[] Distant = { 0, 8, 12, 16, 24, 32 }, Crew = { 0, 1, 2, 3, 4, 6, 8, 12, 16 };
+        static readonly string[] DistantNames = Array.ConvertAll(Distant, v => v == 0 ? "Never" : "From " + v + " chunks"), CrewNames = Array.ConvertAll(Crew, v => v == 0 ? "Automatic" : v == 1 ? "1 thread" : v + " threads");
+        static string stats = ""; static float statsAt; static int statsFrame;
+
+        /// <summary>What the game is doing right now, renewed twice a second.</summary>
+        static string Stats()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now - statsAt < 0.5f) return stats;
+            float fps = (Time.frameCount - statsFrame) / Mathf.Max(0.001f, now - statsAt);
+            bool first = now - statsAt > 2f;   // the page was closed for a while
+            statsAt = now; statsFrame = Time.frameCount;
+            var world = VoxelWorld.Instance;
+            stats = (first ? "" : Mathf.RoundToInt(fps) + " frames a second.  ") + "Memory: " + GC.GetTotalMemory(false) / 1048576 + " MB.";
+            if (world != null) stats += "  Pieces of land drawn: " + world.LoadedMeshCount + " near, " + world.FarCount.meshes + " far.  Being made: " + world.WaitingJobs + ".";
+            return stats;
+        }
+
+        static void Optimization(ref Rect line)
+        {
+            static int Chunks(Rect r, string name, int v, int min, int max, string hint) => Mathf.RoundToInt(MenuKit.Slider(r, name, v, min, max, v + (v == 1 ? " chunk" : " chunks"), hint));
+            Presets(ref line);
+            Head(ref line, "RIGHT NOW");
+            Note(ref line, Stats());
+
+            Head(ref line, "DISTANCES");
+            GameSettings.ViewChunks = Views[MenuKit.Option(Next(ref line), "View distance", ViewNames, Near(Views, GameSettings.ViewChunks), GameSettings.ViewChunks * WorldSettings.ChunkSize + " blocks each way")];
+            GameSettings.DistantLand = Distant[MenuKit.Option(Next(ref line), "Simpler land", DistantNames, Near(Distant, GameSettings.DistantLand), "Far land in coarser steps. Never = every block, much slower")];
+            GameSettings.CaveChunks = Chunks(Next(ref line), "Caves", GameSettings.CaveChunks, 2, 24, "How far away caves under the ground are drawn");
+            GameSettings.DetailChunks = Chunks(Next(ref line), "Small details", GameSettings.DetailChunks, 1, 24, "Lumps on ore, bark, pebbles, the shape of machines");
+            GameSettings.GrassDistance = Step(MenuKit.Slider(Next(ref line), "Grass", GameSettings.GrassDistance, 0f, 100f, GameSettings.GrassDistance < 10f ? "None" : Mathf.RoundToInt(GameSettings.GrassDistance) + " blocks"), 4f);
+            GameSettings.MachineRange = Step(MenuKit.Slider(Next(ref line), "Moving machines", GameSettings.MachineRange, 6f, 60f, Mathf.RoundToInt(GameSettings.MachineRange) + " blocks", "Fans, flames, items in pipes. Machines work at any distance"), 2f);
+
+            Head(ref line, "WORK");
+            GameSettings.SimulationChunks = Chunks(Next(ref line), "Living world", GameSettings.SimulationChunks, 4, 16, "How far round you the world is kept ready");
+            GameSettings.BuildTime = Step(MenuKit.Slider(Next(ref line), "Building land", GameSettings.BuildTime, 1f, 12f, GameSettings.BuildTime.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms", "Of every frame. More = land appears sooner, less = smoother"), 0.5f);
+            GameSettings.Workers = Crew[MenuKit.Option(Next(ref line), "Background workers", CrewNames, Near(Crew, GameSettings.Workers), "Make the land. Now " + ChunkWorkers.Wanted + "; counts from the next world you open")];
+
+            Head(ref line, "PICTURE");
+            GameSettings.SlantTextures = MenuKit.Switch(Next(ref line), "Sharp ground", GameSettings.SlantTextures, "Textures seen at a slant (anisotropic filtering)");
+            GameSettings.Particles = Step(MenuKit.Slider(Next(ref line), "Particles", GameSettings.Particles, 0f, 1f, Pct(GameSettings.Particles), "Rain, sparks, dust and flying chips"), 0.05f);
+            GameSettings.RenderScale = Step(MenuKit.Slider(Next(ref line), "Render scale", GameSettings.RenderScale, 0.5f, 1f, Pct(GameSettings.RenderScale), "Below 100%: faster, less sharp. Not part of the presets"), 0.05f);
+            Note(ref line, "Slow picture? Lower Shadows and Smooth edges on the page Graphics first, then the view distance. Stutter while exploring? Lower Building land.");
         }
 
         static List<Vector2Int> sizes;

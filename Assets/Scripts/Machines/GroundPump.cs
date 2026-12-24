@@ -48,7 +48,7 @@ namespace Autonomia
             if (world == null) return;
             groundPumps.Clear();
             litBeacons.Clear();
-            foreach (var e in entities.Values)
+            foreach (var e in With(Job.Oil))
             {
                 if (e.Type == BlockType.GroundPump) groundPumps.Add(e);
                 else if (e.Type == BlockType.BeaconLit) litBeacons.Add(e.Pos);

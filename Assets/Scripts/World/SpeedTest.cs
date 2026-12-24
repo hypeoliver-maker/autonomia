@@ -87,6 +87,8 @@ namespace Autonomia
                 Frames(what == "" ? "as set" : what, ms);
                 p?.SetValue(null, was);
             }
+            var picture = Arg("-speedshot");
+            if (picture != null) { ScreenCapture.CaptureScreenshot(picture); yield return new WaitForSeconds(1f); }
         }
 
         // ---- land ----

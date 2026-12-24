@@ -132,7 +132,7 @@ namespace Autonomia
 
             if (Machines.Instance != null)
             {
-                foreach (var e in Machines.Instance.AllEntities)
+                foreach (var e in Machines.Instance.With(Machines.Job.Shines))
                 {
                     if (BlockInfo.IsBeacon(e.Type))
                     {

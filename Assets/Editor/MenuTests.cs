@@ -165,13 +165,23 @@ namespace Autonomia.EditorTools
         static void Settings()
         {
             GameSettings.ResetAll();
-            Check(GameSettings.Preset == GraphicsPreset.High, "a new player starts with the look the game was made for", GameSettings.Preset);
-            foreach (GraphicsPreset p in new[] { GraphicsPreset.Low, GraphicsPreset.Medium, GraphicsPreset.Ultra, GraphicsPreset.High })
+            Check(GameSettings.Preset == GraphicsPreset.Standard, "a new player starts with the look the game was made for", GameSettings.Preset);
+            foreach (GraphicsPreset p in new[] { GraphicsPreset.Potato, GraphicsPreset.NasaDatabase, GraphicsPreset.Standard })
             {
                 int before = GameSettings.VideoVersion;
                 GameSettings.Preset = p;
                 Check(GameSettings.Preset == p && GameSettings.VideoVersion > before, "preset " + p, "view " + GameSettings.ViewChunks + ", shadows " + GameSettings.Shadows);
             }
+            Check(GameSettings.PresetNames.Length == Enum.GetValues(typeof(GraphicsPreset)).Length, "each preset has a name", string.Join(", ", GameSettings.PresetNames));
+            GameSettings.Preset = GraphicsPreset.NasaDatabase;
+            Check(GameSettings.ViewChunks == 48, "NASA Database sees 48 chunks", GameSettings.ViewChunks);
+            GameSettings.Preset = GraphicsPreset.Potato;
+            Check(GameSettings.Shadows == ShadowLevel.Off && GameSettings.GrassDistance >= 10f && GameSettings.Clouds == CloudLevel.Simple && GameSettings.FancyLook && GameSettings.RenderScale == 1f,
+                "Potato: no shadows, but some grass, simple clouds and a sharp picture", "view " + GameSettings.ViewChunks);
+            GameSettings.Preset = GraphicsPreset.Standard;
+            GameSettings.CaveChunks = 5;
+            Check(GameSettings.Preset == GraphicsPreset.Custom, "a change on the Optimization page makes it your own", GameSettings.Preset);
+            GameSettings.Preset = GraphicsPreset.Standard;
             GameSettings.Bloom = 0.35f;
             Check(GameSettings.Preset == GraphicsPreset.Custom, "one change makes it your own", GameSettings.Preset);
 
@@ -190,7 +200,7 @@ namespace Autonomia.EditorTools
             foreach (SoundGroup g in Enum.GetValues(typeof(SoundGroup))) { GameSettings.SetGroupVolume(g, 0.4f); Forget(); if (Mathf.Approximately(GameSettings.GroupVolume(g), 0.4f)) kept++; else lost.Add(g.ToString()); }
             Check(lost.Count == 0 && kept > 25, "every setting is remembered", kept + " kept" + (lost.Count > 0 ? ", lost: " + string.Join("; ", lost) : ""));
             GameSettings.ResetAll();
-            Check(GameSettings.Preset == GraphicsPreset.High && GameSettings.Fov == 70f && GameSettings.GroupVolume(SoundGroup.Weather) == 1f, "and back to how it was", "reset");
+            Check(GameSettings.Preset == GraphicsPreset.Standard && GameSettings.Fov == 70f && GameSettings.GroupVolume(SoundGroup.Weather) == 1f, "and back to how it was", "reset");
         }
 
         /// <summary>As after a restart: every value is read from the preferences again.</summary>

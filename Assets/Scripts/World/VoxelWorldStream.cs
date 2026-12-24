@@ -17,6 +17,8 @@ namespace Autonomia
         const int PackAfter = 4;
 
         ChunkWorkers workers;
+        /// <summary>Land and meshes still waiting for a worker (shown on the Optimization page).</summary>
+        public int WaitingJobs => workers == null ? 0 : workers.Waiting;
         int epoch;   // goes up with every world: results for an older one are thrown away
         readonly HashSet<int> making = new HashSet<int>();
         int meshing;
@@ -77,7 +79,7 @@ namespace Autonomia
         void StartWorkers(SaveData save)
         {
             StopWorkers();
-            if (Application.isPlaying) workers = new ChunkWorkers(GameSettings.Workers > 0 ? GameSettings.Workers : ChunkWorkers.Fitting, Seed, save);
+            if (Application.isPlaying) workers = new ChunkWorkers(ChunkWorkers.Wanted, Seed, save);
         }
 
         void StopWorkers(bool wait = false)

@@ -491,7 +491,7 @@ namespace Autonomia
             if (loopClips == null) loopClips = new AudioClip[8];
             Vector3 ear = Ear;
             near.Clear();
-            foreach (var e in Machines.Instance.AllEntities)
+            foreach (var e in Machines.Instance.With(Machines.Job.Hums))
             {
                 if (LoopFor(e) < 0) continue;
                 float d = (new Vector3(e.Pos.x + 0.5f, e.Pos.y + 0.5f, e.Pos.z + 0.5f) - ear).sqrMagnitude;

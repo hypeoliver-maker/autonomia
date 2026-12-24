@@ -70,9 +70,9 @@ namespace Autonomia
         {
             nextKept.Clear();
             nextHeight.Clear();
-            foreach (var e in entities.Values)
+            foreach (var e in With(Job.Totems))
             {
-                if (e.Type != BlockType.ChunkTotem || e.ChunkMask == 0) continue;
+                if (e.ChunkMask == 0) continue;
                 var home = ChunkOf(e.Pos);
                 for (int dz = -1; dz <= 1; dz++)
                     for (int dx = -1; dx <= 1; dx++)

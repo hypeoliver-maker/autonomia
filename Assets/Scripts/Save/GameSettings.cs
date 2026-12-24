@@ -6,7 +6,8 @@ namespace Autonomia
     public enum ShadowLevel { Off, Low, Medium, High }
     public enum CloudLevel { Off, Simple, Full }
     public enum FogLevel { Far, Normal, Near }
-    public enum GraphicsPreset { Low, Medium, High, Ultra, Custom }
+    /// <summary>Potato: slow computers. Standard: how the game is meant to look. NASA Database: the strongest ones.</summary>
+    public enum GraphicsPreset { Potato, Standard, NasaDatabase, Custom }
     /// <summary>What kind of sound something is: each has its own volume (Settings, Sound).</summary>
     public enum SoundGroup { Player, Creatures, Machines, Weather, Interface }
 
@@ -148,20 +149,30 @@ namespace Autonomia
         /// <summary>Threads that make land in the background, 0 = as many as suits this computer. Counts from the next world on.</summary>
         public static int Workers { get => workerCount.I; set => workerCount.I = value; }
 
-        // Low to Ultra. High is how the game was made to look.
+        static readonly Value machineFar = new Value("perf.machines", 30f, 6f, 60f, true), slant = new Value("perf.slant", 1f, 0f, 1f, true);
+        /// <summary>Fans, flames and hammers of machines move, and items show in pipes, this many blocks away (the items 1.6 times as far). The machines work everywhere.</summary>
+        public static float MachineRange { get => machineFar.V; set => machineFar.V = value; }
+        /// <summary>Textures seen at a slant stay sharp (anisotropic filtering).</summary>
+        public static bool SlantTextures { get => slant.On; set => slant.On = value; }
+
+        // Potato, Standard, NASA Database (Oliver, 24 Dec 2026). Standard is how the game was made to look.
         static readonly (Value v, float[] at)[] presets =
         {
-            (fancy, new[] { 0f, 1f, 1f, 1f }), (view, new[] { 6f, 7f, 8f, 12f }), (msaa, new[] { 0f, 0f, 2f, 4f }),
-            (shadows, new[] { 0f, 1f, 3f, 3f }), (shadowFar, new[] { 60f, 80f, 110f, 180f }), (shadowSoft, new[] { 0f, 0f, 1f, 1f }),
-            (clouds, new[] { 0f, 1f, 2f, 2f }), (bloom, new[] { 0f, 1f, 1f, 1f }), (water, new[] { 0f, 1f, 1f, 1f }),
-            (grass, new[] { 24f, 40f, 56f, 88f }), (grassThick, new[] { 0.5f, 0.75f, 1f, 1f }), (sway, new[] { 0f, 1f, 1f, 1f }), (bits, new[] { 0.4f, 0.75f, 1f, 1f }),
+            (fancy, new[] { 1f, 1f, 1f }), (view, new[] { 5f, 8f, 48f }), (msaa, new[] { 0f, 2f, 4f }),
+            (shadows, new[] { 0f, 3f, 3f }), (shadowFar, new[] { 60f, 110f, 240f }), (shadowSoft, new[] { 0f, 1f, 1f }),
+            (clouds, new[] { 1f, 2f, 2f }), (bloom, new[] { 0f, 1f, 1f }), (water, new[] { 0f, 1f, 1f }),
+            (grass, new[] { 24f, 56f, 100f }), (grassThick, new[] { 0.5f, 1f, 1f }), (sway, new[] { 0f, 1f, 1f }), (bits, new[] { 0.4f, 1f, 1f }),
+            (simulation, new[] { 5f, 8f, 10f }), (caveFar, new[] { 3f, 8f, 16f }), (detail, new[] { 2f, 6f, 12f }), (distant, new[] { 16f, 16f, 24f }),
+            (buildTime, new[] { 2f, 3f, 4f }), (machineFar, new[] { 14f, 30f, 60f }), (slant, new[] { 1f, 1f, 1f }),
         };
+        const int PresetCount = 3;
+        public static readonly string[] PresetNames = { "Potato", "Standard", "NASA Database", "Custom" };
 
         public static GraphicsPreset Preset
         {
             get
             {
-                for (int p = 0; p < 4; p++) if (Array.TrueForAll(presets, x => Mathf.Abs(x.v.V - x.at[p]) < 0.01f)) return (GraphicsPreset)p;
+                for (int p = 0; p < PresetCount; p++) if (Array.TrueForAll(presets, x => Mathf.Abs(x.v.V - x.at[p]) < 0.01f)) return (GraphicsPreset)p;
                 return GraphicsPreset.Custom;
             }
             set { if (value != GraphicsPreset.Custom) foreach (var x in presets) x.v.V = x.at[(int)value]; }

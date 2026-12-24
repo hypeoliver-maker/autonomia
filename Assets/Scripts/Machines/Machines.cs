@@ -140,8 +140,6 @@ namespace Autonomia
 
         void Awake() => Instance = this;
 
-        bool Take(Vector3Int p, out BlockEntity e) { lock (Guard) return entities.Remove(p, out e); }
-
         public static bool IsEntityBlock(BlockType t) =>
             t == BlockType.Anvil || Quarry.IsController(t) || t == BlockType.Windmill || IsChargingTable(t) || t == BlockType.ItemPump || Crates.IsCrate(t) || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
             t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
@@ -229,7 +227,7 @@ namespace Autonomia
             MachineMotion.ForgetAll();
             ClearTransport();
             RubberUse.Clear();
-            lock (Guard) entities.Clear();
+            EmptyTable();
             cropsDue.Clear();
             uprooted.Clear();
             networks.Clear();
@@ -245,7 +243,7 @@ namespace Autonomia
             if (!IsEntityBlock(t)) return null;
             if (entities.TryGetValue(p, out var e) && e.Type == t) return e;
             e = new BlockEntity { Pos = p, Type = t, Slots = new ItemStack[SlotCount(t)] };
-            lock (Guard) entities[p] = e;
+            Place(e);
             if (BlockInfo.IsLight(t)) e.Fuel = e.FuelMax = LightSystem.BurnSeconds(t);   // a new torch starts full
             if (IsPowerBlock(t)) networksDirty = true;
             return e;
@@ -257,7 +255,7 @@ namespace Autonomia
             if (entities.ContainsKey(p)) return;
             var slots = new ItemStack[SlotCount(BlockType.Crate)];
             Array.Copy(loot, slots, Mathf.Min(loot.Length, slots.Length));
-            lock (Guard) entities.Add(p, new BlockEntity { Pos = p, Type = BlockType.Crate, Slots = slots });
+            Place(new BlockEntity { Pos = p, Type = BlockType.Crate, Slots = slots });
         }
 
         /// <summary>Called by the world whenever a block changes.</summary>
@@ -341,7 +339,7 @@ namespace Autonomia
                 }
                 // A saved battery never holds more than its box takes (power audit: older saves held up to 1000 Wh).
                 if (IsBattery(t)) e.Energy = Mathf.Clamp(e.Energy, 0f, CapacityWh(t));
-                lock (Guard) entities[e.Pos] = e;
+                Place(e);
             }
         }
 
@@ -405,7 +403,7 @@ namespace Autonomia
             List<BlockEntity> grown = null;
             List<Vector3Int> ripe = null;
             taps.Clear();
-            foreach (var e in entities.Values)
+            foreach (var e in With(Job.Steps))
             {
                 if (e.Type == BlockType.Anvil) AnvilView.Refresh(e);
                 else if (e.Type == BlockType.Crank) CrankView.Refresh(e);
@@ -593,13 +591,18 @@ namespace Autonomia
             return d * (1f - 0.75f * WeatherSystem.Overcast); // clouds and storms cut solar power
         }
 
+        readonly List<BlockEntity> gridGenerators = new List<BlockEntity>(), gridFurnaces = new List<BlockEntity>(), gridBatteries = new List<BlockEntity>(),
+            gridPumps = new List<BlockEntity>(), gridProcessors = new List<BlockEntity>(), gridRefineries = new List<BlockEntity>(),
+            gridExtractors = new List<BlockEntity>(), gridFarms = new List<BlockEntity>(), gridMills = new List<BlockEntity>();
+        static List<BlockEntity> Emptied(List<BlockEntity> l) { l.Clear(); return l; }
+
         void TickNetwork(Network n, float dt)
         {
             float solar = 0f, demand = 0f, storage = 0f, stored = 0f, daylight = -1f;
-            var generators = new List<BlockEntity>();
-            var furnaces = new List<BlockEntity>();
-            var batteries = new List<BlockEntity>();
-            List<BlockEntity> pumps = null, processors = null, refineries = null, extractors = null, farms = null, mills = null;
+            // The same lists every time: hundreds of networks ten times a second would leave a lot for the garbage collector.
+            var generators = Emptied(gridGenerators); var furnaces = Emptied(gridFurnaces); var batteries = Emptied(gridBatteries);
+            var pumps = Emptied(gridPumps); var processors = Emptied(gridProcessors); var refineries = Emptied(gridRefineries);
+            var extractors = Emptied(gridExtractors); var farms = Emptied(gridFarms); var mills = Emptied(gridMills);
             foreach (var e in n.Members)
             {
                 e.PowerW = e.PowerWantW = 0f;   // the grid monitor's numbers (written below, never read by the grid)
@@ -614,7 +617,7 @@ namespace Autonomia
                         break;
                     case BlockType.Windmill:
                         e.PowerWantW = WindmillSettings.PeakW; e.PowerW = WindmillOutputW(e);
-                        solar += e.PowerW; (mills ??= new List<BlockEntity>()).Add(e);
+                        solar += e.PowerW; mills.Add(e);
                         break;
                     case BlockType.Generator:
                     case BlockType.GasolineGenerator: generators.Add(e); break;
@@ -625,33 +628,33 @@ namespace Autonomia
                         break;
                     case BlockType.Refinery:
                         // Like the furnace: asks for power only while it has oil to refine and room for the gasoline (Machines/Industrial.cs).
-                        if (CanRefine(e)) { demand += IndustrialSettings.RefineryW; (refineries ??= new List<BlockEntity>()).Add(e); e.PowerWantW = IndustrialSettings.RefineryW; }
+                        if (CanRefine(e)) { demand += IndustrialSettings.RefineryW; refineries.Add(e); e.PowerWantW = IndustrialSettings.RefineryW; }
                         else e.Progress = 0f;
                         break;
                     case BlockType.RubberExtractor:
                         // The same with liquid rubber and rubber (Machines/RubberLine.cs).
-                        if (CanExtract(e)) { demand += RubberSettings.ExtractorW; (extractors ??= new List<BlockEntity>()).Add(e); e.PowerWantW = RubberSettings.ExtractorW; }
+                        if (CanExtract(e)) { demand += RubberSettings.ExtractorW; extractors.Add(e); e.PowerWantW = RubberSettings.ExtractorW; }
                         else { e.Progress = 0f; SetFlowing(e, false); }
                         break;
                     case BlockType.AutoFarm:
                     case BlockType.IndustrialAutoFarm:
                     case BlockType.AdvancedAutoFarm:
                         // Asks for power only while there is something to pick or plant (Farming/FarmMachine.cs).
-                        if (FarmHasWork(e, dt)) { demand += FarmW(e.Type); (farms ??= new List<BlockEntity>()).Add(e); e.PowerWantW = FarmW(e.Type); }
+                        if (FarmHasWork(e, dt)) { demand += FarmW(e.Type); farms.Add(e); e.PowerWantW = FarmW(e.Type); }
                         else { e.Progress = 0f; e.Running = false; }
                         break;
                     case BlockType.Macerator:
                     case BlockType.IndustrialMacerator:
                     case BlockType.IngotSmasher:
                         // Like the furnace: asks for power only while it has work it can finish (Machines/Processing.cs).
-                        if (CanProcess(e)) { demand += ProcessW(e.Type); (processors ??= new List<BlockEntity>()).Add(e); e.PowerWantW = ProcessW(e.Type); }
+                        if (CanProcess(e)) { demand += ProcessW(e.Type); processors.Add(e); e.PowerWantW = ProcessW(e.Type); }
                         else e.Progress = 0f;
                         break;
                     case BlockType.FluidPump:
                     case BlockType.GroundPump:
                         // A pump only asks for power while it has something to move (see ItemTransport, FluidTransport).
                         float pumpW = PumpDemand(e, dt);
-                        if (pumpW > 0f) { demand += pumpW; (pumps ??= new List<BlockEntity>()).Add(e); e.PowerWantW = pumpW; }
+                        if (pumpW > 0f) { demand += pumpW; pumps.Add(e); e.PowerWantW = pumpW; }
                         else e.Running = false;
                         break;
                     case BlockType.BatteryBox:
@@ -671,7 +674,7 @@ namespace Autonomia
             float requested = demand + QuarryDemand(n);
             bool wanted = requested > solar || stored < storage - 0.01f;
             // A turbine only wears while something can take its power: a machine asking, or room in a battery.
-            if (mills != null && (requested > 0f || stored < storage - 0.01f)) foreach (var w in mills) WearTurbine(w, dt);
+            if (mills.Count > 0 && (requested > 0f || stored < storage - 0.01f)) foreach (var w in mills) WearTurbine(w, dt);
             float gen = 0f;
             foreach (var g in generators)
             {
@@ -731,18 +734,18 @@ namespace Autonomia
                 }
             }
             // Short of power, macerators, ingot smashers and pumps (like furnaces) run slower instead of stopping.
-            if (processors != null) foreach (var p in processors) RunProcessor(p, dt * share);
-            if (pumps != null) foreach (var p in pumps) RunPump(p, dt * share);
-            if (refineries != null) foreach (var r in refineries) RunRefinery(r, dt * share);
-            if (extractors != null) foreach (var x in extractors) RunExtractor(x, dt * share);
-            if (farms != null) foreach (var f in farms) { f.Running = share > 0f; RunFarm(f, dt * share); }
+            foreach (var p in processors) RunProcessor(p, dt * share);
+            foreach (var p in pumps) RunPump(p, dt * share);
+            foreach (var r in refineries) RunRefinery(r, dt * share);
+            foreach (var x in extractors) RunExtractor(x, dt * share);
+            foreach (var f in farms) { f.Running = share > 0f; RunFarm(f, dt * share); }
             // What each machine got, for the grid monitor: its share of what it asked for (these add up to the delivered power).
             foreach (var f in furnaces) f.PowerW = f.PowerWantW * share;
-            if (processors != null) foreach (var p in processors) p.PowerW = p.PowerWantW * share;
-            if (pumps != null) foreach (var p in pumps) p.PowerW = p.PowerWantW * share;
-            if (refineries != null) foreach (var r in refineries) r.PowerW = r.PowerWantW * share;
-            if (extractors != null) foreach (var x in extractors) x.PowerW = x.PowerWantW * share;
-            if (farms != null) foreach (var f in farms) f.PowerW = f.PowerWantW * share;
+            foreach (var p in processors) p.PowerW = p.PowerWantW * share;
+            foreach (var p in pumps) p.PowerW = p.PowerWantW * share;
+            foreach (var r in refineries) r.PowerW = r.PowerWantW * share;
+            foreach (var x in extractors) x.PowerW = x.PowerWantW * share;
+            foreach (var f in farms) f.PowerW = f.PowerWantW * share;
             foreach (var q in readyQuarries) q.PowerW *= share;
             n.SupplyW = made; n.LossW = made - supply; n.DemandW = requested; n.DeliveredW = delivered;
             n.StorageWh = storage;

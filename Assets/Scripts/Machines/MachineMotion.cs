@@ -15,7 +15,7 @@ namespace Autonomia
     /// </summary>
     public sealed class MachineMotion : MonoBehaviour
     {
-        const float Range = 30f;            // parts appear this close to the player, and go a little further away
+        // Parts appear GameSettings.MachineRange blocks from the player (30 unless changed), and go a little further away.
         const int Most = 40;                // never more machines than this at once (the nearest)
         const int FireFrames = 8, HeatSteps = 8;
 
@@ -440,10 +440,10 @@ namespace Autonomia
         {
             near.Clear();
             var world = VoxelWorld.Instance;
-            foreach (var e in Machines.Instance.AllEntities)
+            float range = GameSettings.MachineRange;
+            foreach (var e in Machines.Instance.With(Machines.Job.Moves))
             {
-                if (!Moves(e.Type)) continue;
-                float d = (e.Pos + Vector3.one * 0.5f - eye).sqrMagnitude, reach = rigs.ContainsKey(e) ? Range + 3f : Range;
+                float d = (e.Pos + Vector3.one * 0.5f - eye).sqrMagnitude, reach = rigs.ContainsKey(e) ? range + 3f : range;
                 if (d < reach * reach && world.IsLoaded(e.Pos.x / Chunk.S, e.Pos.z / Chunk.S)) near.Add((d, e));
             }
             if (near.Count > Most) { near.Sort((a, b) => a.d.CompareTo(b.d)); near.RemoveRange(Most, near.Count - Most); }

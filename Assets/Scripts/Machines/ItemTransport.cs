@@ -122,9 +122,8 @@ namespace Autonomia
         /// </summary>
         void TickItemPumps(float dt)
         {
-            foreach (var e in entities.Values)
+            foreach (var e in With(Job.Pumps))
             {
-                if (e.Type != BlockType.ItemPump) continue;
                 e.Running = false;
                 if (e.Mode != 0) { e.Progress = 0f; e.Job = null; continue; }   // switched off
                 float interval = PumpInterval(e);
@@ -136,7 +135,7 @@ namespace Autonomia
                 {
                     if ((e.Retry -= dt) > 0f) continue;
                     e.Job = job = FindJob(e);
-                    if (job == null) { e.Retry = 1f; continue; }
+                    if (job == null) { e.Retry = RetryAfter(e); continue; }
                 }
                 e.Running = true;
                 e.Progress = Mathf.Min(e.Progress + dt, interval);
@@ -145,11 +144,14 @@ namespace Autonomia
             }
         }
 
+        /// <summary>A waiting pump looks again within a second, each at a moment of its own: hundreds of them never all search in one tick.</summary>
+        static float RetryAfter(BlockEntity e) => 0.8f + 0.2f * BlockAtlas.Hash(e.Pos.x, e.Pos.z, e.Pos.y);
+
         void RunPumpJob(BlockEntity e)
         {
             // The source or the way may have changed since the job was picked: check, else look again now.
             if (e.Job == null || !Routing.StillGood(e.Job.Route, e.Job.Item)) e.Job = FindJob(e);
-            if (e.Job == null) { e.Retry = 1f; return; }
+            if (e.Job == null) { e.Retry = RetryAfter(e); return; }
             Dispatch(e.Job);
             e.Job = null;
             e.Retry = 0f;
