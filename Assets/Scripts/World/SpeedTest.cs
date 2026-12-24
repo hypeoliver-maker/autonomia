@@ -49,6 +49,7 @@ namespace Autonomia
                 if (part == "all" || part == "land") Land(seed);
                 if (seed == 12345)
                 {
+                    if (part == "check") yield return Check();
                     if (part == "all" || part == "walk" || part == "compare") yield return Walk();
                     if (part == "all" || part == "dig") yield return Dig();
                     if (part == "all" || part == "factory") yield return Factory();
@@ -59,7 +60,7 @@ namespace Autonomia
             }
             File.WriteAllText(Arg("-speedtest"), report.ToString());
             Debug.Log("[SpeedTest] FINISHED");
-            Application.Quit(0);
+            Application.Quit(report.ToString().Contains("FAIL") ? 1 : 0);
         }
 
         static void Set(string name, string value)
@@ -146,6 +147,54 @@ namespace Autonomia
             t.position = from;
             var picture = Arg("-speedshot");
             if (picture != null) { yield return new WaitForSeconds(3f); ScreenCapture.CaptureScreenshot(picture); yield return new WaitForSeconds(1f); }
+            gm.Player.enabled = true;
+        }
+
+        // ---- is the picture right? ----
+
+        IEnumerator Look(string after)
+        {
+            float from = Time.realtimeSinceStartup, still = 0f;
+            while (Time.realtimeSinceStartup - from < 40f && still < 1f) { yield return null; still = gm.World.Quiet ? still + Time.unscaledDeltaTime : 0f; }
+            string bad = still < 1f ? "never finished" : gm.World.Faults(out int looked) ?? null;
+            Say((bad == null ? "PASS " : "FAIL ") + after + (bad == null ? "" : ": " + bad) + $" ({Time.realtimeSinceStartup - from:0.0} s)");
+        }
+
+        /// <summary>Flies, digs and builds near and far, turns the settings, and each time compares the screen with the blocks.</summary>
+        IEnumerator Check()
+        {
+            var t = gm.Player.transform; var w = gm.World;
+            gm.Player.enabled = false;
+            GameSettings.ViewChunks = 18; GameSettings.DistantLand = 8;
+            var home = t.position + Vector3.up * 20f;
+            t.position = home;
+            yield return Look("at the start");
+            for (float s = 0; s < 6f; s += Time.unscaledDeltaTime) { t.position = home + new Vector3(s * 60f, 0f, s * 25f); yield return null; }
+            yield return Look("after flying 390 blocks");
+            for (float s = 0; s < 6f; s += Time.unscaledDeltaTime) { t.position = home + new Vector3((6f - s) * 60f, -s * 70f, (6f - s) * 25f); yield return null; }
+            yield return Look("deep under the start");
+            t.position = home;
+            yield return Look("back up");
+            int x0 = Mathf.FloorToInt(home.x) / Chunk.S * Chunk.S, z0 = Mathf.FloorToInt(home.z) / Chunk.S * Chunk.S;
+            for (int i = 0; i < 60; i++)   // along a corner of four chunks, down through two sections
+            {
+                int x = x0 + i % 3 - 1, z = z0 + i / 3 % 3 - 1, y = w.Generator.Height(x, z) - i;
+                w.SetBlock(x, y, z, i % 7 == 3 ? BlockType.Torch : BlockType.Air);
+                if (i % 5 == 0) w.SetBlock(x + 4, w.Generator.Height(x + 4, z) + 1 + i / 5, z, BlockType.Planks);
+                if (i % 2 == 0) yield return null;
+            }
+            yield return Look("after digging and building");
+            int fx = x0 + 11 * Chunk.S + 5, fz = z0 + 3;
+            for (int i = 1; i < 40; i++) w.SetBlock(fx, w.Generator.Height(fx, fz) + i, fz, BlockType.Stone);
+            yield return Look("after building far away");
+            w.BeginBatch();
+            for (int i = 0; i < 400; i++) w.SetBlock(x0 + 30 + i % 20, w.Generator.Height(x0 + 30 + i % 20, z0 + i / 20) + 3, z0 + i / 20, BlockType.Planks);
+            w.EndBatch();
+            t.position = new Vector3(fx, home.y, fz);
+            yield return Look("at what was built far away");
+            GameSettings.DetailChunks = 2; GameSettings.CaveChunks = 3; GameSettings.DistantLand = 0; GameSettings.ViewChunks = 10;
+            yield return Look("with other settings");
+            foreach (var p in new[] { GraphicsPreset.Potato, GraphicsPreset.Standard }) { GameSettings.Preset = p; yield return Look("preset " + p); }
             gm.Player.enabled = true;
         }
 

@@ -500,7 +500,12 @@ namespace Autonomia
             int pcz = Mathf.Clamp(Mathf.FloorToInt(viewer.position.z) / S, 0, Side - 1);
             int r = WorldSettings.RenderDistanceChunks;
 
-            if (workers == null) return;
+            if (workers == null)   // outside the running game (editor checks): nothing is drawn by itself, and the sweep goes round at once
+            {
+                middleX = pcx; middleZ = pcz;
+                do Tidy(pcx, pcz, r); while (sweep.Count > 0);
+                return;
+            }
             Stream(pcx, pcz, r);
             ShowBark(pcx, pcz);
 

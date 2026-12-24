@@ -209,7 +209,7 @@ namespace Autonomia
 
             Head(ref line, "WORK");
             GameSettings.SimulationChunks = Chunks(Next(ref line), "Living world", GameSettings.SimulationChunks, 4, 16, "How far round you the world is kept ready");
-            GameSettings.BuildTime = Step(MenuKit.Slider(Next(ref line), "Building land", GameSettings.BuildTime, 1f, 12f, GameSettings.BuildTime.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms", "Of every frame. More = land appears sooner, less = smoother"), 0.5f);
+            GameSettings.BuildTime = Step(MenuKit.Slider(Next(ref line), "Building land", GameSettings.BuildTime, 1f, 12f, GameSettings.BuildTime.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms", "Per frame. More = land sooner, less = smoother"), 0.5f);
             GameSettings.Workers = Crew[MenuKit.Option(Next(ref line), "Background workers", CrewNames, Near(Crew, GameSettings.Workers), "Make the land. Now " + ChunkWorkers.Wanted + "; counts from the next world you open")];
 
             Head(ref line, "PICTURE");

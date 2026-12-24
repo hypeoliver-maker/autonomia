@@ -146,6 +146,43 @@ namespace Autonomia
             regions.Clear(); stale.Clear(); farMaking = 0;
         }
 
+        /// <summary>For the speed test: nothing is being made and nothing waits to be made.</summary>
+        internal bool Quiet => workers != null && meshing == 0 && farMaking == 0 && making.Count == 0 && stale.Count == 0 && urgent.Count == 0 && ready.Count == 0 && workers.Waiting == 0;
+
+        /// <summary>For the speed test: compares what is on the screen with what the blocks say. Every section near by is made afresh and must have as many corners.</summary>
+        internal string Faults(out int looked)
+        {
+            looked = 0;
+            int missing = 0, wrong = 0, farWrong = 0, doubled = 0; string first = null;
+            foreach (var p in Circle(WorldSettings.RenderDistanceChunks))
+            {
+                int cx = middleX + p.x, cz = middleZ + p.y;
+                if (cx < 0 || cz < 0 || cx >= Side || cz >= Side) continue;
+                looked++;
+                if (!chunks.TryGetValue(Key(cx, cz), out var c)) { missing++; first ??= $"no chunk {cx},{cz}"; continue; }
+                int distance = DistanceTo(c), see = LevelAt(distance, c.FarOn ? c.FarLevel : ChunkMesher.NoDetails);
+                if (see >= ChunkMesher.Half)
+                {
+                    bool good = c.FarOn && c.FarLevel == see && c.FarVersion == c.Changes && (c.Far.Length == 0 || regions.TryGetValue(Key(cx / RegionChunks, cz / RegionChunks), out var r) && r.Mesh != null);
+                    if (!good) { farWrong++; first ??= $"far chunk {cx},{cz}"; }
+                    if (c.Object != null) { doubled++; first ??= $"near and far at once {cx},{cz}"; }
+                    continue;
+                }
+                if (c.FarOn) { doubled++; first ??= $"far and near at once {cx},{cz}"; }
+                if (distance > 5 && (cx * 7 + cz * 3) % 5 != 0) continue;   // all near by, one in five further off
+                for (int i = 0; i <= c.MaxY / Chunk.SectionHeight; i++)
+                {
+                    if (!Wanted(c, i, distance)) continue;
+                    var s = c.Sections[i];
+                    var made = ChunkMesher.Make(c, this, i * Chunk.SectionHeight, (i + 1) * Chunk.SectionHeight, s != null && s.Level != ChunkMesher.Full);
+                    int should = made == null ? 0 : made.Verts.Count, have = s?.Mesh == null ? 0 : s.Mesh.vertexCount;
+                    if (made != null) ChunkMesher.GiveBack(made);
+                    if (should != have) { wrong++; first ??= $"section {i} of {cx},{cz}: {have} corners, not {should}"; }
+                }
+            }
+            return missing + wrong + farWrong + doubled == 0 ? null : $"{missing} chunks missing, {wrong} sections wrong, {farWrong} far chunks wrong, {doubled} doubled; first: {first}";
+        }
+
         /// <summary>For the speed test: the meshes of far land, and their corners.</summary>
         internal (int meshes, long corners) FarCount { get { int n = 0; long k = 0; foreach (var r in regions.Values) if (r.Mesh != null) { n++; k += r.Mesh.vertexCount; } return (n, k); } }
     }

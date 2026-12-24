@@ -120,8 +120,10 @@ namespace Autonomia
         /// Item pumps (no power): switched on, a pump takes one item out of the blocks around it (not out of its front) every
         /// interval and sends it down the pipe at its front. A pump from an older save has no front: it uses every side as before.
         /// </summary>
+        const int MostMisses = 48;   // searches for nothing in one tick; the other waiting pumps look a tick (at most a second) later
         void TickItemPumps(float dt)
         {
+            int misses = 0;
             foreach (var e in With(Job.Pumps))
             {
                 e.Running = false;
@@ -133,9 +135,9 @@ namespace Autonomia
                     e.Job = job = null;
                 if (job == null)
                 {
-                    if ((e.Retry -= dt) > 0f) continue;
+                    if ((e.Retry -= dt) > 0f || misses >= MostMisses && e.Retry > -1f) continue;
                     e.Job = job = FindJob(e);
-                    if (job == null) { e.Retry = RetryAfter(e); continue; }
+                    if (job == null) { misses++; e.Retry = 1f; continue; }
                 }
                 e.Running = true;
                 e.Progress = Mathf.Min(e.Progress + dt, interval);
@@ -144,14 +146,11 @@ namespace Autonomia
             }
         }
 
-        /// <summary>A waiting pump looks again within a second, each at a moment of its own: hundreds of them never all search in one tick.</summary>
-        static float RetryAfter(BlockEntity e) => 0.8f + 0.2f * BlockAtlas.Hash(e.Pos.x, e.Pos.z, e.Pos.y);
-
         void RunPumpJob(BlockEntity e)
         {
             // The source or the way may have changed since the job was picked: check, else look again now.
             if (e.Job == null || !Routing.StillGood(e.Job.Route, e.Job.Item)) e.Job = FindJob(e);
-            if (e.Job == null) { e.Retry = RetryAfter(e); return; }
+            if (e.Job == null) { e.Retry = 1f; return; }
             Dispatch(e.Job);
             e.Job = null;
             e.Retry = 0f;
