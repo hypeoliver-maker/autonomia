@@ -105,6 +105,9 @@ Days are in-game days, each as long as a Minecraft day (20 real minutes).
 - Decide early how blocks and chunks are stored, because pipes and machines are painful to fix later. Tell Claude Code this up front.
 - Get save and load working early, since the world has a timer and test worlds will otherwise be lost.
 - Performance: render distance limit and fog for big open caves.
+- The world is drawn in pieces of 20 x 20 x 32 blocks, only their visible sides. Background threads make the land and the pieces; far land is drawn in coarser steps and its blocks are kept packed.
+- Pipes and machines are data, worked through ten times a second; only what is near the player gets moving parts.
+- Settings have three presets: Potato (slow computers), Standard (how the game is meant to look) and NASA Database (48 chunks of view). The page Optimization has every distance and work limit.
 
 ## Suggested build order
 1. A block world you can walk around in.
