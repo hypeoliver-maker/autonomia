@@ -510,6 +510,19 @@ namespace Autonomia
                     Put(px, w, ox + x, oy + y, c);
                     filled[x, y] = true;
                 }
+            // Tier 3 machines wear a violet rim, as their bodies in the world do: at this size the panels alone look like any other machine.
+            if (Titanium.IsMade(type))
+                for (int y = 0; y < Cell; y++)
+                    for (int x = 0; x < Cell; x++)
+                    {
+                        if (!filled[x, y]) continue;
+                        bool rim = false;
+                        for (int k = 1; k <= 2 && !rim; k++) rim = x < k || x >= Cell - k || y < k || y >= Cell - k || !filled[x - k, y] || !filled[x + k, y] || !filled[x, y - k] || !filled[x, y + k];
+                        Color was = px[(oy + y) * w + ox + x];
+                        float grey = was.r * .3f + was.g * .5f + was.b * .2f;
+                        var c = rim ? new Color(.46f, .40f, .86f) * (.55f + grey * .9f) : Color.Lerp(was, new Color(grey * .98f, grey * 1.02f, grey * 1.3f), .45f);
+                        c.a = 1f; Put(px, w, ox + x, oy + y, c);
+                    }
             // A dark outline round the cube so it reads on any slot background.
             for (int y = 0; y < Cell; y++)
                 for (int x = 0; x < Cell; x++)
