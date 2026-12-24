@@ -9,11 +9,10 @@ namespace Autonomia
     /// far from the player is simply dropped and regenerated later. Save/load (step 4) must
     /// keep edited chunks instead of dropping them.
     /// </summary>
-    public sealed class VoxelWorld : MonoBehaviour
+    public sealed partial class VoxelWorld : MonoBehaviour
     {
         const int S = WorldSettings.ChunkSize;
         const int Side = WorldSettings.ChunksPerSide;
-        const int MeshesPerFrame = 2;
 
         public static VoxelWorld Instance { get; private set; }
 
@@ -26,13 +25,6 @@ namespace Autonomia
         Material waterMaterial;
         Material[] materials;
         Transform viewer;
-
-        // Caves are only meshed near the player's height (see ChunkMesher.Build). The view moves in
-        // steps of ViewStep blocks; when it moves, nearby chunks are rebuilt, nearest first.
-        const int ViewStep = 24, ViewReach = 48;
-        int viewStep = int.MinValue;
-        int viewLo = WorldSettings.Height, viewHi = WorldSettings.Height;
-        int unloadCountdown;
 
         // Player edits (mined / placed blocks), kept per chunk so they survive the chunk being dropped and
         // regenerated, and so they can be saved. chunk key -> (local block index -> block id).
@@ -67,6 +59,7 @@ namespace Autonomia
         public void Init(int seed, Material mat, SaveData save = null)
         {
             Instance = this;
+            StopWorkers();
             foreach (var c in chunks.Values) ReleaseObject(c);
             chunks.Clear();
             edits.Clear();
@@ -80,6 +73,7 @@ namespace Autonomia
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.Clear();
             generator = new WorldGenerator(seed, save);
             Details = save == null ? null : new CaveDetails(generator, Sites, save);
+            StartWorkers(save);
             material = mat;
             // Water uses its own see-through shader with the same block atlas.
             var waterShader = Resources.Load<Shader>("VoxelWater");
@@ -112,15 +106,21 @@ namespace Autonomia
             {
                 c = new Chunk(cx, cz);
                 generator.Fill(c);
-                Sites?.Stamp(c, key, edits.ContainsKey(key));
-                Details?.Stamp(c);
-                // Mushrooms grow only where nobody had been before they came, as with the mazes: a cave you know does not change.
-                if (Sites != null && Sites.Dungeons.Layout.Mazes(cx, cz)) MushroomPatches.Stamp(c, generator);
-                ApplyEdits(c, key);
-                chunks[key] = c;
-                if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnChunkLoaded(cx, cz); // liquid that waited for this chunk flows on
+                Settle(c, key);
             }
             return c;
+        }
+
+        /// <summary>Everything that comes on top of the bare land: structures, cave details and what players changed. Main thread only.</summary>
+        void Settle(Chunk c, int key)
+        {
+            Sites?.Stamp(c, key, edits.ContainsKey(key));
+            Details?.Stamp(c);
+            // Mushrooms grow only where nobody had been before they came, as with the mazes: a cave you know does not change.
+            if (Sites != null && Sites.Dungeons.Layout.Mazes(c.X, c.Z)) MushroomPatches.Stamp(c, generator);
+            ApplyEdits(c, key);
+            chunks[key] = c;
+            if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnChunkLoaded(c.X, c.Z); // liquid that waited for this chunk flows on
         }
 
         /// <summary>Block at world coordinates. Outside the fixed world it is air; below it is solid.</summary>
@@ -153,7 +153,7 @@ namespace Autonomia
             if (!IsLoaded(cx,cz)) return false;
             if (kept.Contains(Key(cx, cz))) return true;   // a chunk totem keeps it running
             if (viewer == null) return true;
-            int radius = WorldSettings.RenderDistanceChunks + 2;
+            int radius = SimChunks + 2;
             if (Mathf.Abs(cx - Mathf.FloorToInt(viewer.position.x) / S) <= radius &&
                 Mathf.Abs(cz - Mathf.FloorToInt(viewer.position.z) / S) <= radius) return true;
             return NearRemotePlayer(cx, cz, RemoteRadius + 1);
@@ -208,11 +208,11 @@ namespace Autonomia
         {
             int cx = x / S, cz = z / S, lx = x - cx * S, lz = z - cz * S;
             if (!chunks.TryGetValue(Key(cx, cz), out var c)) return;
-            Rebuild(c);
-            if (lx == 0) TouchNeighbour(cx - 1, cz, y, BlockType.Stone);
-            if (lx == S - 1) TouchNeighbour(cx + 1, cz, y, BlockType.Stone);
-            if (lz == 0) TouchNeighbour(cx, cz - 1, y, BlockType.Stone);
-            if (lz == S - 1) TouchNeighbour(cx, cz + 1, y, BlockType.Stone);
+            Redraw(c, y, false);
+            if (lx == 0) TouchNeighbour(cx - 1, cz, y, BlockType.Stone, false);
+            if (lx == S - 1) TouchNeighbour(cx + 1, cz, y, BlockType.Stone, false);
+            if (lz == 0) TouchNeighbour(cx, cz - 1, y, BlockType.Stone, false);
+            if (lz == S - 1) TouchNeighbour(cx, cz + 1, y, BlockType.Stone, false);
         }
 
         internal bool HasEdit(Vector3Int p) =>
@@ -313,7 +313,7 @@ namespace Autonomia
             else if (y - 1 < c.MinY) c.MinY = Mathf.Max(0, y - 1);
             if (type == BlockType.Air || !BlockInfo.IsOpaque(type) || BlockInfo.IsLiquid(type)) c.Open[y] = true; // the mesher skips closed slices
 
-            Rebuild(c);
+            Redraw(c, y, true);
             if (lx == 0) TouchNeighbour(cx - 1, cz, y, type);
             if (lx == S - 1) TouchNeighbour(cx + 1, cz, y, type);
             if (lz == 0) TouchNeighbour(cx, cz - 1, y, type);
@@ -354,16 +354,16 @@ namespace Autonomia
             return list;
         }
 
-        void TouchNeighbour(int cx, int cz, int y, BlockType type)
+        void TouchNeighbour(int cx, int cz, int y, BlockType type, bool now = true)
         {
             if (cx < 0 || cz < 0 || cx >= Side || cz >= Side) return;
             if (!chunks.TryGetValue(Key(cx, cz), out var n)) return;   // not loaded: it will see the edit when generated
             if (type == BlockType.Air && y - 1 < n.MinY) n.MinY = Mathf.Max(0, y - 1);
-            Rebuild(n);
+            Redraw(n, y, now);
         }
 
         int batchDepth;
-        readonly HashSet<Chunk> batchDirty = new HashSet<Chunk>();
+        readonly Dictionary<Chunk, HashSet<int>> batchDirty = new Dictionary<Chunk, HashSet<int>>();   // chunk -> its changed sections
 
         /// <summary>
         /// Changes many blocks at once (a falling tree): call SetBlock as often as needed between
@@ -375,17 +375,12 @@ namespace Autonomia
         {
             if (--batchDepth > 0) return;
             batchDepth = 0;
-            var list = new List<Chunk>(batchDirty);
+            foreach (var kv in batchDirty)
+            {
+                foreach (int i in kv.Value) kv.Key.SectionAt(i).Want++;
+                Later(kv.Key);
+            }
             batchDirty.Clear();
-            foreach (var c in list) Rebuild(c);
-        }
-
-        void Rebuild(Chunk c)
-        {
-            if (batchDepth > 0) { batchDirty.Add(c); return; }
-            if (!c.HasMesh) return;
-            c.HasMesh = false;
-            EnsureMesh(c.X, c.Z);
         }
 
         /// <summary>All edits as packed numbers, for saving. Pass them back to ImportEdits after Init.</summary>
@@ -426,34 +421,7 @@ namespace Autonomia
 
         /// <summary>For the speed check (ShapeShot.cs): the built chunks, and one's mesh made anew without showing it.</summary>
         internal IEnumerable<Chunk> Built { get { foreach (var c in chunks.Values) if (c.HasMesh && c.Object != null) yield return c; } }
-        internal Mesh MeshOf(Chunk c) => ChunkMesher.Build(c, this, viewLo, viewHi);
-
-        /// <summary>Builds (or rebuilds) the mesh for one chunk right now.</summary>
-        public Chunk EnsureMesh(int cx, int cz)
-        {
-            var c = GetChunk(cx, cz);
-            if (c.HasMesh) return c;
-
-            var mesh = ChunkMesher.Build(c, this, viewLo, viewHi);
-            if (c.Object == null)
-            {
-                c.Object = new GameObject($"Chunk {cx},{cz}");
-                c.Object.transform.SetParent(transform, false);
-                c.Object.transform.position = new Vector3(cx * S, 0, cz * S);
-                c.Object.AddComponent<MeshFilter>();
-                c.Object.AddComponent<MeshRenderer>();
-            }
-            var mf = c.Object.GetComponent<MeshFilter>();
-            var oldMesh = mf.sharedMesh;
-            mf.sharedMesh = mesh;
-            if (oldMesh != null) Destroy(oldMesh);
-            var mr = c.Object.GetComponent<MeshRenderer>();
-            mr.sharedMaterials = materials;
-            c.HasMesh = true;
-            c.BarkOld = true;
-            if (c.Bark != null) RaiseBark(c);   // the player is right here: a felled log takes its bark along at once
-            return c;
-        }
+        internal Mesh MeshOf(Chunk c) => ChunkMesher.Build(c, this, 0, c.MaxY);
 
         // ---- raised bark (ChunkMesherShapes.cs) --------------------------------------------------------------
         // Only for the chunks round the player, one new chunk a frame: from further away nobody can see it, and a forest is full of logs.
@@ -464,6 +432,9 @@ namespace Autonomia
         void RaiseBark(Chunk c)
         {
             c.BarkOld = false;
+            var logs = new List<ChunkMesher.LogFace>();
+            foreach (var s in c.Sections) if (s?.Logs != null) logs.AddRange(s.Logs);
+            c.Logs = logs.ToArray();
             var mesh = ChunkMesher.BuildBark(c.Logs);
             if (c.Bark == null)
             {
@@ -504,7 +475,7 @@ namespace Autonomia
                 for (int dx = -BarkChunks; dx <= BarkChunks; dx++)
                 {
                     if (pcx + dx < 0 || pcz + dz < 0 || pcx + dx >= Side || pcz + dz >= Side) continue;
-                    if (!chunks.TryGetValue(Key(pcx + dx, pcz + dz), out var c) || !c.BarkOld || c.Object == null || c.Logs == null) continue;
+                    if (!chunks.TryGetValue(Key(pcx + dx, pcz + dz), out var c) || !c.BarkOld || c.Object == null) continue;
                     RaiseBark(c);
                     return;
                 }
@@ -515,30 +486,9 @@ namespace Autonomia
         /// <summary>Chunks still missing there (counted once a frame), and how many more than usual are built in a frame.</summary>
         public static int AheadLeft { get; private set; }
         public static int Boost;
-        bool aheadTurn;
 
         bool NearAhead(Chunk c, int reach) =>
             Ahead.HasValue && Mathf.Max(Mathf.Abs(c.X - Mathf.FloorToInt(Ahead.Value.x) / S), Mathf.Abs(c.Z - Mathf.FloorToInt(Ahead.Value.z) / S)) <= reach;
-
-        void BuildAhead(int r)
-        {
-            AheadLeft = 0;
-            if (!Ahead.HasValue) return;
-            int ax = Mathf.FloorToInt(Ahead.Value.x) / S, az = Mathf.FloorToInt(Ahead.Value.z) / S, bestX = -1, bestZ = -1, bestD = int.MaxValue;
-            for (int dz = -r; dz <= r; dz++)
-                for (int dx = -r; dx <= r; dx++)
-                {
-                    int d = dx * dx + dz * dz, cx = ax + dx, cz = az + dz;
-                    if (d > r * r || cx < 0 || cz < 0 || cx >= Side || cz >= Side) continue;
-                    if (chunks.TryGetValue(Key(cx, cz), out var c) && c.HasMesh) continue;
-                    AheadLeft++;
-                    if (d < bestD) { bestD = d; bestX = cx; bestZ = cz; }
-                }
-            aheadTurn = !aheadTurn;
-            if (bestX >= 0 && aheadTurn) EnsureMesh(bestX, bestZ);   // every other frame: the scene on the screen must stay smooth
-        }
-
-        float mazeTime;
 
         void Update()
         {
@@ -548,58 +498,11 @@ namespace Autonomia
             int pcz = Mathf.Clamp(Mathf.FloorToInt(viewer.position.z) / S, 0, Side - 1);
             int r = WorldSettings.RenderDistanceChunks;
 
-            int step = Mathf.FloorToInt(viewer.position.y / ViewStep);
-            if (step != viewStep)
-            {
-                viewStep = step;
-                viewLo = step * ViewStep - ViewReach;
-                viewHi = step * ViewStep + ViewStep + ViewReach;
-                // Rebuild everything in view (the old meshes stay up until their replacement is ready).
-                foreach (var ch in chunks.Values) ch.HasMesh = false;
-            }
-
-            // Mesh the nearest chunks that are still missing, a couple per frame so there are no hitches.
-            for (int built = 0; built < MeshesPerFrame + Boost; built++)
-            {
-                int bestX = -1, bestZ = -1, bestD = int.MaxValue;
-                for (int dz = -r; dz <= r; dz++)
-                {
-                    for (int dx = -r; dx <= r; dx++)
-                    {
-                        int d = dx * dx + dz * dz;
-                        if (d > r * r || d >= bestD) continue;
-                        int cx = pcx + dx, cz = pcz + dz;
-                        if (cx < 0 || cz < 0 || cx >= Side || cz >= Side) continue;
-                        if (chunks.TryGetValue(Key(cx, cz), out var existing) && existing.HasMesh) continue;
-                        bestD = d; bestX = cx; bestZ = cz;
-                    }
-                }
-                if (bestX < 0) break;
-                EnsureMesh(bestX, bestZ);
-            }
-
-            BuildAhead(r);
-            // A bit costs about as much as making a chunk, so only a few a second: a region of 160 x 160 blocks needs some ten of them.
-            if (Time.unscaledTime >= mazeTime) { mazeTime = Time.unscaledTime + 0.25f; Sites?.Dungeons.Mazes.Ahead(pcx, pcz, r + 4); }
+            if (workers == null) return;
+            Stream(pcx, pcz, r);
             ShowBark(pcx, pcz);
 
-            // Occasionally drop chunks that are well outside the view.
-            if (--unloadCountdown <= 0)
-            {
-                unloadCountdown = 30;
-                List<int> remove = null;
-                foreach (var kv in chunks)
-                {
-                    var c = kv.Value;
-                    if (Mathf.Max(Mathf.Abs(c.X - pcx), Mathf.Abs(c.Z - pcz)) <= r + 2 || NearAhead(c, r + 2)) continue;
-                    // A totem, or a joined friend standing nearby, keeps the data (and so the machines) but not the mesh.
-                    if (kept.Contains(kv.Key) || NearRemotePlayer(c.X, c.Z, RemoteRadius + 1)) { ReleaseObject(c); c.HasMesh = false; continue; }
-                    ReleaseObject(c);
-                    (remove ?? (remove = new List<int>())).Add(kv.Key);
-                }
-                if (remove != null)
-                    foreach (var k in remove) { Sites?.Unload(k); chunks.Remove(k); }
-            }
+            Tidy(pcx, pcz, r);
             if (RemoteViewers.Count > 0) LoadAroundRemotePlayers();
         }
 
@@ -607,11 +510,7 @@ namespace Autonomia
         {
             if (c.Object == null) return;
             DropBark(c);
-            var mf = c.Object.GetComponent<MeshFilter>();
-            if (mf != null && mf.sharedMesh != null)
-            {
-                if (Application.isPlaying) Destroy(mf.sharedMesh); else DestroyImmediate(mf.sharedMesh);
-            }
+            HideAll(c);
             if (Application.isPlaying) Destroy(c.Object); else DestroyImmediate(c.Object);
             c.Object = null;
         }

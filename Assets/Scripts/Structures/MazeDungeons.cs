@@ -28,6 +28,22 @@ namespace Autonomia
 
         public MazeDungeons(SaveData save, DungeonLayout layout, CaveWalkways ways) { this.save = save; this.layout = layout; this.ways = ways; }
 
+        /// <summary>
+        /// The same planner once more, for a worker thread (World/ChunkWorkers.cs): the plan of a region follows from the seed alone, so it
+        /// comes out the same there. Everything it remembers is its own.
+        /// </summary>
+        internal static MazeDungeons Apart(SaveData save, WorldGenerator generator)
+        {
+            var layout = new DungeonLayout(save);
+            var ways = new CaveWalkways(save, layout, generator);
+            return new MazeDungeons(save, layout, ways) { gen = generator, Details = new CaveDetails(generator, null, save, ways) };
+        }
+
+        static int Id(int rx, int rz, bool deep) => (rx * Side + rz) * 2 + (deep ? 1 : 0);
+        internal static int RegionOf(int chunk) => chunk / Region;
+        internal bool Knows(int rx, int rz, bool deep) => plans.ContainsKey(Id(rx, rz, deep));
+        internal void Learn(int rx, int rz, bool deep, Plan p) { int id = Id(rx, rz, deep); open.Remove(id); plans[id] = p; }
+
         public sealed class Plan
         {
             public Vector3Int Door, Right, Forward;
@@ -55,6 +71,16 @@ namespace Autonomia
             return plans[id];
         }
 
+        /// <summary>PlanFor that gives up as soon as 'ending' says so.</summary>
+        internal bool TryPlan(int rx, int rz, bool deep, System.Func<bool> ending, out Plan p)
+        {
+            p = null;
+            if (rx < 0 || rz < 0 || rx * Region >= Side || rz * Region >= Side) return true;
+            int id = Id(rx, rz, deep);
+            while (!plans.TryGetValue(id, out p)) { if (ending()) return false; Step(id, rx, rz, deep); }
+            return true;
+        }
+
         // Planning one region means making some of its chunks to look at them, far too much for one frame. It is done one chunk at a time, ahead
         // of the players (Ahead); a region needed at once is simply finished on the spot, with the same result.
         readonly Dictionary<int, IEnumerator<Plan>> open = new Dictionary<int, IEnumerator<Plan>>();
@@ -70,7 +96,7 @@ namespace Autonomia
             if (work.MoveNext() && work.Current == null) return false;
             var found = work.Current;
             open.Remove(id);
-            if (plans.Count > 160) plans.Clear();
+            if (plans.Count > 4000) plans.Clear();
             plans[id] = found;
             return true;
         }

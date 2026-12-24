@@ -100,6 +100,7 @@ namespace Autonomia
 
         IEnumerator Start()
         {
+            VoxelWorld.KeepReadable = true;
             while (GameManager.Instance == null) yield return null;
             yield return null;
             gm = GameManager.Instance;
@@ -248,8 +249,8 @@ namespace Autonomia
             world.SetBlock(spot.x, spot.y, spot.z, type);
             yield return new WaitForSeconds(.3f);
             var chunk = world.GetChunk(spot.x / Chunk.S, spot.z / Chunk.S);
-            var mesh = chunk.Object.GetComponent<MeshFilter>().sharedMesh;
-            var cv = mesh.vertices; var cu = mesh.uv; var cc = mesh.colors32;
+            var meshes = chunk.Meshes.ToList();
+            var cv = meshes.SelectMany(m => m.vertices).ToArray(); var cu = meshes.SelectMany(m => m.uv).ToArray(); var cc = meshes.SelectMany(m => m.colors32).ToArray();
             var at = new Vector3(spot.x - chunk.X * Chunk.S + .5f, spot.y, spot.z - chunk.Z * Chunk.S + .5f);
             int same = 0, drawn = 0;
             for (int f = 0; f < 6; f++)

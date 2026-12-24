@@ -24,6 +24,8 @@ namespace Autonomia
 
         public CaveWalkways(SaveData save, DungeonLayout layout) { this.save = save; this.layout = layout; }
 
+        internal CaveWalkways(SaveData save, DungeonLayout layout, WorldGenerator generator) : this(save, layout) { gen = generator; }
+
         sealed class Plan
         {
             public Vector3Int Start, D, R;     // the middle of the deck, along it, and to its right
@@ -54,7 +56,7 @@ namespace Autonomia
             if (rx < 0 || rz < 0 || rx * Region >= Side || rz * Region >= Side) return null;
             int id = rx * Side + rz;
             if (plans.TryGetValue(id, out var p)) return p;
-            if (plans.Count > 600) plans.Clear();   // the mazes ask for a wide ring round every player
+            if (plans.Count > 6000) plans.Clear();   // the mazes ask for a wide ring round every player
             return plans[id] = Make(rx, rz);
         }
 

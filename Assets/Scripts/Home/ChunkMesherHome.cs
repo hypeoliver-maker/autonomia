@@ -5,9 +5,9 @@ namespace Autonomia
     /// <summary>Building pieces and furniture in the chunk mesh: the forms are in HomeShapes.cs, this adds the light of the place.</summary>
     public static partial class ChunkMesher
     {
-        static HomeMesh homeMesh;
+        [System.ThreadStatic] static HomeMesh homeMesh;
 
-        static void AddHome(Chunk c, VoxelWorld world, int x, int y, int z, int viewLo, int viewHi)
+        static void AddHome(Chunk c, Around world, int x, int y, int z, int viewLo, int viewHi)
         {
             int wx = c.X * S + x, wz = c.Z * S + z;
             ushort state = Home.Get(wx, y, wz);

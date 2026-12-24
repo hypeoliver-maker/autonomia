@@ -6,10 +6,11 @@ namespace Autonomia
     public static partial class ChunkMesher
     {
         const int SpikeSides = 6;
-        static readonly Vector3[] RingA = new Vector3[SpikeSides], RingB = new Vector3[SpikeSides];
+        static Vector3[] RingA => My.RingA;
+        static Vector3[] RingB => My.RingB;
 
         /// <summary>One block of a hanging spike. Its outline runs on from the block above to the block below.</summary>
-        static void AddSpike(Chunk c, VoxelWorld world, int x, int y, int z, int depth)
+        static void AddSpike(Chunk c, Around world, int x, int y, int z, int depth)
         {
             int above = 0, below = 0;
             while (above < RoofSpikes.Longest && y + above + 1 < Chunk.H && c.Blocks[Chunk.Index(x, y + above + 1, z)] == (byte)BlockType.RoofSpike) above++;

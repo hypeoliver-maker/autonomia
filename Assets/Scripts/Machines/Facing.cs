@@ -22,8 +22,10 @@ namespace Autonomia
         }
 
         /// <summary>The facing of the machine at pos, zero if none was stored (older saves, blocks without a front).</summary>
-        public Vector3Int FacingAt(Vector3Int pos) =>
-            entities.TryGetValue(pos, out var e) ? e.Facing : Vector3Int.zero;
+        public Vector3Int FacingAt(Vector3Int pos)
+        {
+            lock (Guard) return entities.TryGetValue(pos, out var e) ? e.Facing : Vector3Int.zero;
+        }
 
         /// <summary>
         /// The mesher face (2 +x, 3 -x, 4 +z, 5 -z) that shows this block's front, or -1 for the old look.

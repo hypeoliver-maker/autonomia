@@ -21,12 +21,14 @@ namespace Autonomia
 
         readonly WorldGenerator gen;
         readonly WorldSites sites;
+        readonly CaveWalkways walkways;
         readonly DetailLayout layout;
         readonly int seed;
         readonly uint spikeSeed, pillarSeed, halfSeed, pebbleSeed;
 
-        public CaveDetails(WorldGenerator gen, WorldSites sites, SaveData save)
+        public CaveDetails(WorldGenerator gen, WorldSites sites, SaveData save, CaveWalkways ways = null)
         {
+            walkways = ways ?? sites?.Dungeons.Walkways;
             this.gen = gen; this.sites = sites;
             if (sites != null) sites.Dungeons.Mazes.Details = this;
             seed = gen.Seed;
@@ -306,7 +308,7 @@ namespace Autonomia
         {
             long key = (long)px << 32 ^ (uint)pz;
             if (plans.TryGetValue(key, out var p)) return p;
-            if (plans.Count > 512) plans.Clear();
+            if (plans.Count > 8192) plans.Clear();
             return plans[key] = Plan(px, pz);
         }
 
@@ -367,7 +369,7 @@ namespace Autonomia
             for (int cz = (z - reach) / S; cz <= (z + reach) / S; cz++)
                 for (int cx = (x - reach) / S; cx <= (x + reach) / S; cx++)
                     if (DungeonPlacer.Pick(seed, cx, cz, out _)) return true;   // a mineshaft or hideout keeps its chunk
-            if (sites != null && sites.Dungeons.Walkways.Reaches(x, z, reach + 2)) return true;
+            if (walkways != null && walkways.Reaches(x, z, reach + 2)) return true;
             int mx = x / S / TierTwoMines.Region, mz = z / S / TierTwoMines.Region, wide = 3 * S + reach + 6;
             for (int a = -1; a <= 1; a++)
                 for (int b = -1; b <= 1; b++)

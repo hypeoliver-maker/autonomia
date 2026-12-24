@@ -40,7 +40,7 @@ namespace Autonomia
                 foreach (var e in cropsDue)
                 {
                     var p = e.Pos;
-                    if (world.GetBlock(p.x, p.y, p.z) != e.Type) { entities.Remove(p); continue; }   // cannot happen: the block and its entity change together
+                    if (world.GetBlock(p.x, p.y, p.z) != e.Type) { Take(p, out _); continue; }   // cannot happen: the block and its entity change together
                     float left = e.Progress - Crops.StageSeconds(e.Type, p);
                     if (!world.SetBlock(p.x, p.y, p.z, e.Type + 1)) continue;
                     if (Crops.IsGrowing(e.Type + 1)) Get(p).Progress = left;   // time it already waited counts toward the next stage

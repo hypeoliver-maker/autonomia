@@ -51,7 +51,7 @@ namespace Autonomia
     {
         // Taper only exposed rock edges. Every face sharing a corner gets the same
         // offset, and corners against the ground or a player block stay on the grid.
-        static Vector3 RockCorner(Chunk c, VoxelWorld world, Vector3 p)
+        static Vector3 RockCorner(Chunk c, Around world, Vector3 p)
         {
             int x = (int)p.x, y = (int)p.y, z = (int)p.z;
             int dx = 0, dz = 0, count = 0, over = 0;

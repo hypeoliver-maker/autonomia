@@ -20,7 +20,11 @@ namespace Autonomia
         static long Key(int x, int y, int z) => ((long)x << 34) | ((long)(uint)z << 12) | (uint)y;   // y < 4096, z < 4 million
         static Vector3Int At(long k) => new Vector3Int((int)(k >> 34), (int)(k & 4095), (int)((k >> 12) & 0x3FFFFF));
 
-        public static ushort Get(int x, int y, int z) => y >= 0 && x >= 0 && z >= 0 && states.TryGetValue(Key(x, y, z), out var s) ? s : (ushort)0;
+        public static ushort Get(int x, int y, int z)
+        {
+            if (y < 0 || x < 0 || z < 0) return 0;
+            lock (states) return states.TryGetValue(Key(x, y, z), out var s) ? s : (ushort)0;   // the mesh workers ask too (World/ChunkWorkers.cs)
+        }
         public static ushort Get(Vector3Int p) => Get(p.x, p.y, p.z);
         public static HomeDef DefAt(Vector3Int p) { var s = Get(p); return s == 0 ? null : HomeBlocks.Def(s); }
         public static int Count => states.Count;
@@ -50,7 +54,7 @@ namespace Autonomia
             if (d.Shape == HomeShape.Pot && flag > 0 && flag < HomeShapes.PotBlocks.Length) into.Add(ItemStack.Of(HomeShapes.PotBlocks[flag]));
         }
 
-        public static void Clear() { states.Clear(); Lit.Clear(); Live.Clear(); gone.Clear(); }
+        public static void Clear() { lock (states) states.Clear(); Lit.Clear(); Live.Clear(); gone.Clear(); }
 
         /// <summary>Only for VoxelWorld.</summary>
         public static ushort Set(int x, int y, int z, ushort state)
@@ -61,11 +65,11 @@ namespace Autonomia
             if (before == state) return before;
             if (state == 0)
             {
-                states.Remove(k);
+                lock (states) states.Remove(k);
                 gone.Enqueue((p, before));
                 if (gone.Count > 64) gone.Dequeue();
             }
-            else states[k] = state;
+            else lock (states) states[k] = state;
             Note(p, state);
             Changed?.Invoke(p, before, state);
             return before;
@@ -99,7 +103,7 @@ namespace Autonomia
                 ushort s = (ushort)(v & 0xFFFF);
                 if (HomeBlocks.Def(s) == null) continue;
                 var p = new Vector3Int((int)(v >> 42), (int)((v >> 16) & 4095), (int)((v >> 28) & 0x3FFF));
-                states[Key(p.x, p.y, p.z)] = s;
+                lock (states) states[Key(p.x, p.y, p.z)] = s;
                 Note(p, s);
             }
         }

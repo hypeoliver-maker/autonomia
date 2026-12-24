@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -565,7 +566,7 @@ namespace Autonomia.EditorTools
 
             // Chunk border: mesh a chunk next to another one and the world edge.
             var c = world.EnsureMesh(WorldSettings.ChunksPerSide / 2, WorldSettings.ChunksPerSide / 2);
-            int verts = c.Object.GetComponent<MeshFilter>().sharedMesh.vertexCount;
+            int verts = c.Meshes.Sum(m => m.vertexCount);
             Check(verts > 1000 && verts % 4 == 0, "centre chunk mesh built (" + verts + " vertices)");
             // Caves are only meshed near the player's height: the surface-only mesh must stay small.
             {
@@ -669,9 +670,8 @@ namespace Autonomia.EditorTools
                     var ch = world.GetChunk(cx, cz);
                     if (HasSurfaceWater(world, cx, cz)) wet = world.EnsureMesh(cx, cz);
                 }
-            Check(wet != null && wet.Object.GetComponent<MeshFilter>().sharedMesh.subMeshCount == 2
-                  && wet.Object.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(1) > 0
-                  && wet.Object.GetComponent<MeshRenderer>().sharedMaterials.Length == 2,
+            Check(wet != null && wet.Meshes.Any(m => m.subMeshCount == 2 && m.GetIndexCount(1) > 0)
+                  && wet.Object.GetComponentInChildren<MeshRenderer>().sharedMaterials.Length == 2,
                   "water chunk has a water submesh and two materials");
             var waterShader = Resources.Load<Shader>("VoxelWater");
             Check(waterShader != null && waterShader.isSupported, "VoxelWater shader loads and is supported");

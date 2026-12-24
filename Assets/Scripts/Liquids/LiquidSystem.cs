@@ -47,7 +47,7 @@ namespace Autonomia
 
         public void Clear()
         {
-            levels.Clear(); fresh.Clear(); due.Clear(); queued.Clear(); parked.Clear();
+            lock (levels) levels.Clear(); fresh.Clear(); due.Clear(); queued.Clear(); parked.Clear();
             tick = 0; nextTick = 1; clock = 0f;
         }
 
@@ -62,7 +62,7 @@ namespace Autonomia
         {
             var me = Instance;
             if (me == null || me.levels.Count == 0) return 0;
-            return me.levels.TryGetValue(Pack(x, y, z), out var v) ? v : (byte)0;
+            lock (me.levels) return me.levels.TryGetValue(Pack(x, y, z), out var v) ? v : (byte)0;   // the mesh workers ask too (World/ChunkWorkers.cs)
         }
 
         /// <summary>How high the top of a liquid block is drawn (0..1), when no liquid of its kind is above it.</summary>
@@ -90,6 +90,7 @@ namespace Autonomia
             return world.TryGetBlock(x, y, z, out var b) ? b : BlockType.Stone;
         }
 
+        bool Drop(long k) { lock (levels) return levels.Remove(k); }
         byte Raw(int x, int y, int z) => levels.TryGetValue(Pack(x, y, z), out var v) ? v : (byte)0;
 
         // ---- queue ------------------------------------------------------------------------------
@@ -101,7 +102,7 @@ namespace Autonomia
             if (!BlockInfo.IsLiquid(after))
             {
                 long k = Pack(x, y, z);
-                levels.Remove(k);
+                Drop(k);
                 if (fresh.Remove(k) && after == BlockType.Air) world?.ForgetEdit(x, y, z); // back to the generated air
             }
             if (Net.IsClient) return;   // a friend's copy never flows itself: the host sends the levels
@@ -229,7 +230,7 @@ namespace Autonomia
             long k = Pack(x, y, z);
             byte old = levels.TryGetValue(k, out var o) ? o : (byte)0;
             var before = Get(x, y, z);
-            if (BlockInfo.IsLiquid(t) && raw != 0) levels[k] = raw; else levels.Remove(k);
+            if (BlockInfo.IsLiquid(t) && raw != 0) lock (levels) levels[k] = raw; else Drop(k);
             byte now = BlockInfo.IsLiquid(t) ? raw : (byte)0;
             if (old != now) LevelSet?.Invoke(x, y, z, now);   // host: joined friends near it get the new level (Net/NetServer.cs)
             if (before == BlockType.Air && BlockInfo.IsLiquid(t) && !world.HasEdit(new Vector3Int(x, y, z))) fresh.Add(k);
@@ -371,7 +372,7 @@ namespace Autonomia
         {
             world = VoxelWorld.Instance;
             if (world == null) return;
-            if (levels.Remove(Pack(x, y, z))) LevelSet?.Invoke(x, y, z, 0);
+            if (Drop(Pack(x, y, z))) LevelSet?.Invoke(x, y, z, 0);
             if (world.GetBlock(x, y, z) == BlockType.Air && !world.HasEdit(new Vector3Int(x, y, z))) fresh.Add(Pack(x, y, z));
             world.SetBlock(x, y, z, t);
             ScheduleAround(x, y, z);
@@ -383,7 +384,7 @@ namespace Autonomia
             world = VoxelWorld.Instance;
             var t = Get(x, y, z);
             if (!BlockInfo.IsLiquid(t)) return BlockType.Air;
-            levels.Remove(Pack(x, y, z));
+            Drop(Pack(x, y, z));
             world.SetBlock(x, y, z, BlockType.Air);
             return t;
         }
@@ -422,7 +423,7 @@ namespace Autonomia
             if (world == null) world = VoxelWorld.Instance;
             foreach (var k in drop)
             {
-                levels.Remove(k);
+                Drop(k);
                 Unpack(k, out int x, out int y, out int z);
                 world?.MarkChanged(x, y, z);
             }
@@ -435,7 +436,7 @@ namespace Autonomia
             if (world == null || !world.TryGetBlock(x, y, z, out var b)) return;
             long k = Pack(x, y, z);
             byte old = levels.TryGetValue(k, out var o) ? o : (byte)0;
-            if (raw != 0 && BlockInfo.IsLiquid(b)) levels[k] = raw; else levels.Remove(k);
+            if (raw != 0 && BlockInfo.IsLiquid(b)) lock (levels) levels[k] = raw; else Drop(k);
             byte now = levels.TryGetValue(k, out var v) ? v : (byte)0;
             if (old != now) world.MarkChanged(x, y, z);
         }
@@ -463,7 +464,7 @@ namespace Autonomia
                 foreach (var v in savedLevels)
                 {
                     byte raw = (byte)(v & 0xBF);
-                    if (raw != 0) levels[v >> 8] = raw;
+                    if (raw != 0) lock (levels) levels[v >> 8] = raw;
                     if ((v & FreshFlag) != 0) fresh.Add(v >> 8);
                 }
             if (savedQueue != null) foreach (var k in savedQueue) Enqueue(k, 1);

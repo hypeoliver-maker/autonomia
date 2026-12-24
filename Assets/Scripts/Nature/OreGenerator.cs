@@ -89,10 +89,24 @@ namespace Autonomia
         };
 
         // The vein being built, in chunk-local block coordinates.
-        static readonly List<Vector3Int> vein = new List<Vector3Int>(32);
-        static readonly HashSet<Vector3Int> veinSet = new HashSet<Vector3Int>();
-        static readonly List<Vector3Int> frontier = new List<Vector3Int>(64);
-        static readonly List<Vector3Int> trunk = new List<Vector3Int>(16);
+        // Every thread has its own: land is made by several workers at once (World/ChunkWorkers.cs).
+        sealed class Scratch
+        {
+            public readonly List<Vector3Int> vein = new List<Vector3Int>(32), frontier = new List<Vector3Int>(64), trunk = new List<Vector3Int>(16);
+            public readonly HashSet<Vector3Int> veinSet = new HashSet<Vector3Int>();
+            public readonly List<Vector3Int> lavaNear = new List<Vector3Int>(256), lavaNearAway = new List<Vector3Int>(256);
+            public readonly List<Vector3Int> lavaWall = new List<Vector3Int>(256), lavaWallAway = new List<Vector3Int>(256);
+        }
+        [System.ThreadStatic] static Scratch scratch;
+        static Scratch My => scratch ??= new Scratch();
+        static List<Vector3Int> vein => My.vein;
+        static HashSet<Vector3Int> veinSet => My.veinSet;
+        static List<Vector3Int> frontier => My.frontier;
+        static List<Vector3Int> trunk => My.trunk;
+        static List<Vector3Int> lavaNear => My.lavaNear;
+        static List<Vector3Int> lavaNearAway => My.lavaNearAway;
+        static List<Vector3Int> lavaWall => My.lavaWall;
+        static List<Vector3Int> lavaWallAway => My.lavaWallAway;
 
         static bool Usable(OreSettings cfg, OreSettings.OreEntry e) =>
             e != null && cfg.VeinsOf(e) > 0f && e.MaxSize >= 1 && e.MaxY >= e.MinY && BlockInfo.IsOre(e.Ore);
@@ -328,8 +342,8 @@ namespace Autonomia
 
         // ---- vein shapes -------------------------------------------------------------------------------
 
-        static byte curOre, curRich;
-        static OreSettings.OreEntry curEntry;
+        [System.ThreadStatic] static byte curOre, curRich;
+        [System.ThreadStatic] static OreSettings.OreEntry curEntry;
 
         /// <summary>
         /// A block a vein may take: this layer's stone, inside this chunk with one block to spare (so veins in
@@ -667,10 +681,8 @@ namespace Autonomia
 
         // ---- lava ores ------------------------------------------------------------------------------
 
-        static bool lavaFound;
+        [System.ThreadStatic] static bool lavaFound;
         /// <summary>Stone blocks of this chunk next to lava: (x, y, z) and the direction from the lava into the stone.</summary>
-        static readonly List<Vector3Int> lavaNear = new List<Vector3Int>(256), lavaNearAway = new List<Vector3Int>(256);
-        static readonly List<Vector3Int> lavaWall = new List<Vector3Int>(256), lavaWallAway = new List<Vector3Int>(256);
 
         /// <summary>Collects the regular stone blocks touching lava (Near) and those with lava right beside them (Wall).</summary>
         static void FindLava(Chunk c)

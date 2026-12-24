@@ -265,23 +265,26 @@ namespace Autonomia
             double makeNow = 0, makeFlat = 0; long cornersNow = 0, cornersFlat = 0;
             foreach (var c in new List<Chunk>(world.Built))
             {
-                var logs = c.Logs;
-                var mf = c.Object.GetComponent<MeshFilter>();
-                bool first = both.Count % 2 == 0;
-                Mesh flat = null, again = null;
-                for (int k = 0; k < 2; k++)
+                for (int i = 0; i < c.Sections.Length; i++)
                 {
-                    ChunkMesher.Flat = first == (k == 0);
-                    var watch = System.Diagnostics.Stopwatch.StartNew();
-                    var m = world.MeshOf(c);
-                    double ms = watch.Elapsed.TotalMilliseconds;
-                    if (ChunkMesher.Flat) { flat = m; makeFlat += ms; } else { again = m; makeNow += ms; }
+                    var section = c.Sections[i];
+                    if (section?.Mesh == null) continue;
+                    bool first = both.Count % 2 == 0;
+                    Mesh flat = null;
+                    for (int k = 0; k < 2; k++)
+                    {
+                        bool plain = first == (k == 0);
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        var made = ChunkMesher.Make(c, world, i * Chunk.SectionHeight, (i + 1) * Chunk.SectionHeight, plain);
+                        var m = new Mesh();
+                        if (made != null) { ChunkMesher.Fill(m, made, false); ChunkMesher.GiveBack(made); }
+                        double ms = watch.Elapsed.TotalMilliseconds;
+                        if (plain) { flat = m; makeFlat += ms; } else { makeNow += ms; Destroy(m); }
+                    }
+                    cornersNow += section.Mesh.vertexCount; cornersFlat += flat.vertexCount;
+                    both.Add((section.Object.GetComponent<MeshFilter>(), section.Mesh, flat));
                 }
-                ChunkMesher.Flat = false; c.Logs = logs;
-                cornersNow += again.vertexCount; cornersFlat += flat.vertexCount;
-                Destroy(again);
-                both.Add((mf, mf.sharedMesh, flat));
-                if (both.Count % 12 == 0) yield return null;
+                yield return null;
             }
             var bark = new List<GameObject>(); long barkCorners = 0;
             foreach (var c in world.Built) if (c.Bark != null) { bark.Add(c.Bark); barkCorners += c.Bark.GetComponent<MeshFilter>().sharedMesh.vertexCount; }

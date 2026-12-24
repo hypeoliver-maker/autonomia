@@ -103,7 +103,7 @@ namespace Autonomia
 
         // ---- graphics ----
         static readonly Value fancy = new Value("video.fancy", 1f, 0f, 1f, true);
-        static readonly Value view = new Value("video.view", 8f, 5f, 16f, true), msaa = new Value("video.msaa", 2f, 0f, 8f, true);
+        static readonly Value view = new Value("video.view", 8f, 4f, 48f, true), msaa = new Value("video.msaa", 2f, 0f, 8f, true);
         static readonly Value shadows = new Value("video.shadows", 3f, 0f, 3f, true), shadowFar = new Value("video.shadowFar", 110f, 40f, 240f, true), shadowSoft = new Value("video.shadowSoft", 1f, 0f, 1f, true);
         static readonly Value clouds = new Value("video.clouds", 2f, 0f, 2f, true), bloom = new Value("video.bloom", 1f, 0f, 2f, true), water = new Value("video.water", 1f, 0f, 1f, true);
         static readonly Value grass = new Value("video.grass", () => fancy.On ? 56f : 30f, 0f, 100f, true), grassThick = new Value("video.grassThick", 1f, 0.25f, 1f, true), sway = new Value("video.sway", 1f, 0f, 1f, true);
@@ -130,6 +130,20 @@ namespace Autonomia
         public static FogLevel Fog { get => (FogLevel)fog.I; set => fog.I = (int)value; }
         /// <summary>Rain drops, chips, smoke and sparks: how many of them.</summary>
         public static float Particles { get => bits.V; set => bits.V = value; }
+
+        // ---- how the world is brought in (World/VoxelWorldStream.cs) ----
+        static readonly Value simulation = new Value("perf.simulation", 8f, 4f, 16f, true), caveFar = new Value("perf.caves", 8f, 2f, 24f, true), detail = new Value("perf.detail", 6f, 1f, 24f, true);
+        static readonly Value buildTime = new Value("perf.buildTime", 3f, 1f, 12f, true), workerCount = new Value("perf.workers", 0f, 0f, 16f);
+        /// <summary>Machines, crops and liquids run this many chunks round every player, also when the view goes further.</summary>
+        public static int SimulationChunks { get => simulation.I; set => simulation.I = value; }
+        /// <summary>Caves are drawn this many chunks away.</summary>
+        public static int CaveChunks { get => caveFar.I; set => caveFar.I = value; }
+        /// <summary>Ore lumps, raised machine parts, pebbles and sticks are drawn this many chunks away.</summary>
+        public static int DetailChunks { get => detail.I; set => detail.I = value; }
+        /// <summary>At most this many milliseconds of a frame go to putting finished chunks into the world.</summary>
+        public static float BuildTime { get => buildTime.V; set => buildTime.V = value; }
+        /// <summary>Threads that make land in the background, 0 = as many as suits this computer. Counts from the next world on.</summary>
+        public static int Workers { get => workerCount.I; set => workerCount.I = value; }
 
         // Low to Ultra. High is how the game was made to look.
         static readonly (Value v, float[] at)[] presets =

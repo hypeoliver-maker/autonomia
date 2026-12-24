@@ -14,10 +14,10 @@ namespace Autonomia
         const float RowA = 0.25f, RowB = 0.75f, RidgeHigh = 0.075f;
 
         // The plant being drawn (the mesher runs on one thread).
-        static int cropTile;
-        static float cropTileW, cropPad;
-        static Vector3 cropCell;
-        static uint cropHash;
+        [System.ThreadStatic] static int cropTile;
+        [System.ThreadStatic] static float cropTileW, cropPad;
+        [System.ThreadStatic] static Vector3 cropCell;
+        [System.ThreadStatic] static uint cropHash;
 
         /// <summary>The next random number 0..1 of this plant.</summary>
         static float Roll() { cropHash = Noise.Mix(cropHash + 0x9E3779B9u); return ((cropHash >> 6) & 0xFFFF) / 65535f; }
@@ -258,7 +258,7 @@ namespace Autonomia
         // ---- tilled soil --------------------------------------------------------------------------------------
 
         /// <summary>Two rounded ridges on top of a block of tilled soil (the block itself is drawn as a normal cube).</summary>
-        static void AddFurrows(Chunk c, VoxelWorld world, int x, int y, int z, float tileW, float pad)
+        static void AddFurrows(Chunk c, Around world, int x, int y, int z, float tileW, float pad)
         {
             if (y + 1 >= Chunk.H || BlockInfo.IsOpaque(Neighbour(c, world, x, y + 1, z))) return;
             int depth = DepthAt(c, x, y + 1, z);

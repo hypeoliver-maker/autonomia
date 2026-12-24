@@ -63,7 +63,7 @@ namespace Autonomia
             else { Tris.Add(start); Tris.Add(start + 1); Tris.Add(start + 2); Tris.Add(start); Tris.Add(start + 2); Tris.Add(start + 3); }
         }
 
-        static void AddWoodPiece(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        static void AddWoodPiece(Chunk c, Around world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
             int tile = BlockInfo.Tile(type, 0);
             if (type == BlockType.WoodFence) AddFence(c, world, tile, x, y, z, tileW, pad);
@@ -75,7 +75,7 @@ namespace Autonomia
         /// <summary>Fences and gates join other fences and gates, and lean on whole blocks.</summary>
         static bool FenceJoins(BlockType n) => n == BlockType.WoodFence || BlockInfo.IsGate(n) || BlockInfo.IsOpaque(n);
 
-        static void AddFence(Chunk c, VoxelWorld world, int tile, int x, int y, int z, float tileW, float pad)
+        static void AddFence(Chunk c, Around world, int tile, int x, int y, int z, float tileW, float pad)
         {
             const float p0 = 6 * Px, p1 = 10 * Px;
             WoodBox(tile, x, y, z, p0, 0f, p0, p1, 1f, p1, tileW, pad);
@@ -98,7 +98,7 @@ namespace Autonomia
         }
 
         /// <summary>Does this door or gate span along x (true) or along z? It lines up with what is beside it.</summary>
-        static bool SpansX(Chunk c, VoxelWorld world, int x, int y, int z, bool fence)
+        static bool SpansX(Chunk c, Around world, int x, int y, int z, bool fence)
         {
             bool Joins(BlockType n) => fence ? FenceJoins(n) : BlockInfo.IsOpaque(n);
             bool xs = Joins(Neighbour(c, world, x + 1, y, z)) || Joins(Neighbour(c, world, x - 1, y, z));
@@ -120,7 +120,7 @@ namespace Autonomia
             else WoodBox(tile, x, y, z, p0, y0, a0, p1, y1, a1, tileW, pad);
         }
 
-        static void AddGate(Chunk c, VoxelWorld world, BlockType type, int tile, int x, int y, int z, float tileW, float pad)
+        static void AddGate(Chunk c, Around world, BlockType type, int tile, int x, int y, int z, float tileW, float pad)
         {
             bool sx = SpansX(c, world, x, y, z, true);
             const float q0 = 7 * Px, q1 = 9 * Px;
@@ -146,7 +146,7 @@ namespace Autonomia
             }
         }
 
-        static void AddDoor(Chunk c, VoxelWorld world, BlockType type, int tile, int x, int y, int z, float tileW, float pad)
+        static void AddDoor(Chunk c, Around world, BlockType type, int tile, int x, int y, int z, float tileW, float pad)
         {
             bool sx = SpansX(c, world, x, y, z, false);
             bool open = BlockInfo.IsOpenWoodPiece(type), top = BlockInfo.IsDoorTop(type);

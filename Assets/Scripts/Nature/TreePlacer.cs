@@ -36,9 +36,9 @@ namespace Autonomia
         const float GroveRadius = 13f;
 
         // Per-world values, worked out once when a new generator shows up.
-        static WorldGenerator cachedGen;
-        static uint forestSeed, bareSeed, speciesSeed, treeSeed, groveSeed;
-        static int spawnX, spawnZ;
+        [System.ThreadStatic] static WorldGenerator cachedGen;   // each worker has its own generator (World/ChunkWorkers.cs)
+        [System.ThreadStatic] static uint forestSeed, bareSeed, speciesSeed, treeSeed, groveSeed;
+        [System.ThreadStatic] static int spawnX, spawnZ;
 
         static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);
 

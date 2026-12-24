@@ -131,12 +131,16 @@ namespace Autonomia
         public static float FurnaceSpeedOf(BlockType t) => t == BlockType.IndustrialElectricFurnace ? IndustrialSettings.SpeedFactor : 1f;
 
         readonly Dictionary<Vector3Int, BlockEntity> entities = new Dictionary<Vector3Int, BlockEntity>();
+        /// <summary>Held while an entity is added or removed, and by the mesh workers while they look one up (World/ChunkWorkers.cs).</summary>
+        internal static readonly object Guard = new object();
         readonly List<Network> networks = new List<Network>();
         bool networksDirty = true;
         DayNightCycle sky;
         readonly List<BlockEntity> taps = new List<BlockEntity>();
 
         void Awake() => Instance = this;
+
+        bool Take(Vector3Int p, out BlockEntity e) { lock (Guard) return entities.Remove(p, out e); }
 
         public static bool IsEntityBlock(BlockType t) =>
             t == BlockType.Anvil || Quarry.IsController(t) || t == BlockType.Windmill || IsChargingTable(t) || t == BlockType.ItemPump || Crates.IsCrate(t) || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
@@ -225,7 +229,7 @@ namespace Autonomia
             MachineMotion.ForgetAll();
             ClearTransport();
             RubberUse.Clear();
-            entities.Clear();
+            lock (Guard) entities.Clear();
             cropsDue.Clear();
             uprooted.Clear();
             networks.Clear();
@@ -241,7 +245,7 @@ namespace Autonomia
             if (!IsEntityBlock(t)) return null;
             if (entities.TryGetValue(p, out var e) && e.Type == t) return e;
             e = new BlockEntity { Pos = p, Type = t, Slots = new ItemStack[SlotCount(t)] };
-            entities[p] = e;
+            lock (Guard) entities[p] = e;
             if (BlockInfo.IsLight(t)) e.Fuel = e.FuelMax = LightSystem.BurnSeconds(t);   // a new torch starts full
             if (IsPowerBlock(t)) networksDirty = true;
             return e;
@@ -253,7 +257,7 @@ namespace Autonomia
             if (entities.ContainsKey(p)) return;
             var slots = new ItemStack[SlotCount(BlockType.Crate)];
             Array.Copy(loot, slots, Mathf.Min(loot.Length, slots.Length));
-            entities.Add(p, new BlockEntity { Pos = p, Type = BlockType.Crate, Slots = slots });
+            lock (Guard) entities.Add(p, new BlockEntity { Pos = p, Type = BlockType.Crate, Slots = slots });
         }
 
         /// <summary>Called by the world whenever a block changes.</summary>
@@ -265,7 +269,7 @@ namespace Autonomia
             if (Crates.IsCrate(before) && Crates.IsCrate(after) &&
                 entities.TryGetValue(p, out var kept) && kept.Type == after) return;
             TransportBlockChanged(p, before, after);
-            if (IsEntityBlock(before) && before != after && entities.Remove(p, out var removed))
+            if (IsEntityBlock(before) && before != after && Take(p, out var removed))
             {
                 if (Crates.IsCrate(before))
                     DroppedItems.SpawnAll(new List<ItemStack>(removed.Slots), p + Vector3.one * .5f, true);
@@ -337,7 +341,7 @@ namespace Autonomia
                 }
                 // A saved battery never holds more than its box takes (power audit: older saves held up to 1000 Wh).
                 if (IsBattery(t)) e.Energy = Mathf.Clamp(e.Energy, 0f, CapacityWh(t));
-                entities[e.Pos] = e;
+                lock (Guard) entities[e.Pos] = e;
             }
         }
 
@@ -550,8 +554,10 @@ namespace Autonomia
         }
 
         // Meshing must not create entities or generate the neighbouring chunk.
-        public Vector3Int TapOffset(Vector3Int pos) =>
-            entities.TryGetValue(pos, out var tap) ? tap.TapSupport : Vector3Int.zero;
+        public Vector3Int TapOffset(Vector3Int pos)
+        {
+            lock (Guard) return entities.TryGetValue(pos, out var tap) ? tap.TapSupport : Vector3Int.zero;
+        }
 
         Vector3Int? TapTree(VoxelWorld world, Vector3Int pos)
         {

@@ -11,8 +11,8 @@ namespace Autonomia
     public static partial class ChunkMesher
     {
         // The face being built: where its lower left corner is, and which way right, up and out are.
-        static Vector3 faceAt, faceRight, faceUp, faceOut;
-        static Color32 faceLight;       // white under the light of this place
+        [System.ThreadStatic] static Vector3 faceAt, faceRight, faceUp, faceOut;
+        [System.ThreadStatic] static Color32 faceLight;       // white under the light of this place
 
         static Vector3 CornerOf(int f, int k) => new Vector3(Corners[f, k, 0], Corners[f, k, 1], Corners[f, k, 2]);
 
@@ -201,7 +201,6 @@ namespace Autonomia
             public Color32 Light;
         }
 
-        static readonly List<LogFace> Logs = new List<LogFace>(512);
 
         static void NoteLog(int x, int y, int z, int f, int tile, int column, int row, Color32 light) =>
             Logs.Add(new LogFace { X = (byte)x, Y = (short)y, Z = (byte)z, F = (byte)f, Tile = (byte)tile, Column = (byte)(column & 15), Row = (byte)(row & 15), Light = light });

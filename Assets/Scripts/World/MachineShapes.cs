@@ -143,8 +143,9 @@ namespace Autonomia
         {
             if (shaped == null)
             {
-                shaped = new bool[256];
-                for (int i = 0; i < 256; i++) shaped[i] = Make((BlockType)i, 3) != null || Make((BlockType)i, 0) != null;
+                var all = new bool[256];
+                for (int i = 0; i < 256; i++) all[i] = Make((BlockType)i, 3) != null || Make((BlockType)i, 0) != null;
+                shaped = all;   // only once it is complete
             }
             return shaped[(byte)type];
         }
@@ -154,8 +155,11 @@ namespace Autonomia
         {
             if (!Shaped(type)) return null;
             int key = (int)type * 4 + kind;
-            if (!made.TryGetValue(key, out var quads)) made[key] = quads = Make(type, kind);
-            return quads;
+            lock (made)   // several mesh workers can ask at once
+            {
+                if (!made.TryGetValue(key, out var quads)) made[key] = quads = Make(type, kind);
+                return quads;
+            }
         }
 
         static Quad[] Make(BlockType type, int kind)

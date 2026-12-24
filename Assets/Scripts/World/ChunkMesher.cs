@@ -12,11 +12,27 @@ namespace Autonomia
     {
         const int S = Chunk.S;
 
-        static readonly List<Vector3> Verts = new List<Vector3>(8192);
-        static readonly List<Vector2> Uvs = new List<Vector2>(8192);
-        static readonly List<Color32> Colors = new List<Color32>(8192);
-        static readonly List<int> Tris = new List<int>(16384);
-        static readonly List<int> WaterTris = new List<int>(4096);
+        /// <summary>What one mesh is put together in. Every thread has its own, so the workers (ChunkWorkers.cs) can build side by side.</summary>
+        internal sealed class Scratch
+        {
+            public readonly List<Vector3> Verts = new List<Vector3>(8192), ShardPts = new List<Vector3>(16);
+            public readonly List<Vector2> Uvs = new List<Vector2>(8192);
+            public readonly List<Color32> Colors = new List<Color32>(8192);
+            public readonly List<int> Tris = new List<int>(16384), WaterTris = new List<int>(4096);
+            public readonly List<LogFace> Logs = new List<LogFace>(512);
+            public Bounds Box;
+            public void Clear() { Verts.Clear(); Uvs.Clear(); Colors.Clear(); Tris.Clear(); WaterTris.Clear(); Logs.Clear(); }
+            public readonly float[] WireLo = new float[3], WireHi = new float[3], WireP = new float[3];
+            public readonly Vector3[] RingA = new Vector3[SpikeSides], RingB = new Vector3[SpikeSides];
+        }
+        [System.ThreadStatic] static Scratch scratch;
+        static Scratch My => scratch ??= new Scratch();
+        static List<Vector3> Verts => My.Verts;
+        static List<Vector2> Uvs => My.Uvs;
+        static List<Color32> Colors => My.Colors;
+        static List<int> Tris => My.Tris;
+        static List<int> WaterTris => My.WaterTris;
+        static List<LogFace> Logs => My.Logs;
 
         /// <summary>Water surface sits a little below the top of its block, like a real pond.</summary>
         const float WaterSurface = 0.875f;
@@ -40,7 +56,7 @@ namespace Autonomia
         static readonly Vector2[] QuadUv = { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
         static readonly float[] Shade = { 1f, 0.5f, 0.8f, 0.8f, 0.65f, 0.65f };
 
-        static BlockType Neighbour(Chunk c, VoxelWorld world, int x, int y, int z)
+        static BlockType Neighbour(Chunk c, Around world, int x, int y, int z)
         {
             if (y < 0) return BlockType.Stone;      // nothing is drawn under the world
             if (y >= Chunk.H) return BlockType.Air;
@@ -49,7 +65,7 @@ namespace Autonomia
             return world.GetBlock(c.X * S + x, y, c.Z * S + z);
         }
 
-        static Chunk NeighbourChunk(VoxelWorld world, int cx, int cz)
+        static Chunk NeighbourChunk(Around world, int cx, int cz)
         {
             if (cx < 0 || cz < 0 || cx >= WorldSettings.ChunksPerSide || cz >= WorldSettings.ChunksPerSide) return null;
             return world.GetChunk(cx, cz);
@@ -102,7 +118,7 @@ namespace Autonomia
 
         // Soft contact shade where a floor meets a wall. Read the four cardinal
         // neighbours only, matching the chunks invalidated by boundary edits.
-        static int FloorEdges(Chunk c, VoxelWorld world, int x, int y, int z)
+        static int FloorEdges(Chunk c, Around world, int x, int y, int z)
         {
             int mask = 0;
             if (BlockInfo.IsOpaque(Neighbour(c, world, x - 1, y, z))) mask |= 1;
@@ -216,7 +232,7 @@ namespace Autonomia
             }
         }
 
-        static readonly List<Vector3> ShardPts = new List<Vector3>(16);
+        static List<Vector3> ShardPts => My.ShardPts;
 
         /// <summary>
         /// A flint flake (Oliver's reference: knapped flint blades): one thin, flat, sharp piece lying on the ground,
@@ -298,8 +314,8 @@ namespace Autonomia
             Tris.Add(start); Tris.Add(start + 1); Tris.Add(start + 2);
         }
 
-        static int CurX, CurY, CurZ;   // the cell AddFlintShard is building in (Facet adds it to every corner)
-        static float CurTint = 1f;     // this flake's shade
+        [System.ThreadStatic] static int CurX, CurY, CurZ;   // the cell AddFlintShard is building in (Facet adds it to every corner)
+        [System.ThreadStatic] static float CurTint;     // this flake's shade
 
         static void AddPebble(BlockType type, int x, int y, int z, float tileW, float pad)
         {
@@ -405,7 +421,7 @@ namespace Autonomia
         /// The tree tap: a copper spout that comes out of the rubber log, bends down and drips into a gray
         /// bucket that hangs below it, with a little sap in the bottom. Turned to face away from the log.
         /// </summary>
-        static void AddTap(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        static void AddTap(Chunk c, Around world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
             int dx = 0, dz = -1;   // direction from the tap to the log
             var pos = new Vector3Int(c.X * S + x, y, c.Z * S + z);
@@ -447,7 +463,7 @@ namespace Autonomia
         /// Automatic tree tap: a clamp and a copper spout on the log, a closed steel canister with a gauge of liquid rubber,
         /// and a short pipe from the canister to every waterproof pipe, tank or extractor next to it.
         /// </summary>
-        static void AddAutoTap(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        static void AddAutoTap(Chunk c, Around world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
             int dx = 0, dz = -1;   // direction from the tap to the log
             var support = Machines.Instance?.TapOffset(new Vector3Int(c.X * S + x, y, c.Z * S + z)) ?? Vector3Int.zero;
@@ -503,7 +519,7 @@ namespace Autonomia
         }
 
         /// <summary>A thin cable: a small core plus an arm toward every neighbour it joins (like Tekkit's cables).</summary>
-        static void AddCable(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        static void AddCable(Chunk c, Around world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
             if (!BlockInfo.IsFramePipe(type)) { AddWire(c, world, type, x, y, z, tileW, pad); return; }
             float lo = ThinShape.LoOf(type), hi = 1f - lo, inset = 0f;   // the same numbers aiming uses (Machines/ThinShape.cs)
@@ -554,7 +570,9 @@ namespace Autonomia
         /// <summary>Axis a face looks along, in x, y, z order (0 = x, 1 = y, 2 = z).</summary>
         static int FaceAxis(int f) => f < 2 ? 1 : f < 4 ? 0 : 2;
 
-        static readonly float[] WireLo = new float[3], WireHi = new float[3], WireP = new float[3];
+        static float[] WireLo => My.WireLo;
+        static float[] WireHi => My.WireHi;
+        static float[] WireP => My.WireP;
 
         /// <summary>
         /// A wire: a thin core plus an arm toward every neighbour it joins. The sides read the tile with x
@@ -562,7 +580,7 @@ namespace Autonomia
         /// block to block; y runs across it. A dead end shows the cut end (a small square at the bottom of the
         /// tile, see BlockAtlas). Faces inside the wire or pressed against what it joins are left out.
         /// </summary>
-        static void AddWire(Chunk c, VoxelWorld world, BlockType type, int x, int y, int z, float tileW, float pad)
+        static void AddWire(Chunk c, Around world, BlockType type, int x, int y, int z, float tileW, float pad)
         {
             // 6 px thick (insulated wire, golden power cable) or 4 px (bare copper wire).
             float lo = type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable ? 5f / 16f : 6f / 16f, hi = 1f - lo;
@@ -627,10 +645,76 @@ namespace Autonomia
         /// </summary>
         public static Mesh Build(Chunk c, VoxelWorld world, int viewLo, int viewHi)
         {
+            My.Clear();
+            Gather(c, world, 0, Chunk.H, viewLo, viewHi, Flat);
+            c.Logs = Logs.Count > 0 ? Logs.ToArray() : null;
+            var mesh = new Mesh { name = $"Chunk {c.X},{c.Z}" };
+            Finish(My);
+            Fill(mesh, My, false);
+            return mesh;
+        }
+
+        static readonly System.Collections.Concurrent.ConcurrentBag<Scratch> pool = new System.Collections.Concurrent.ConcurrentBag<Scratch>();
+
+        /// <summary>
+        /// Any thread: everything to see between two heights (highEnd not included), or null if there is nothing. Fill puts it in a
+        /// mesh on the main thread, and GiveBack returns the lists for the next one.
+        /// </summary>
+        internal static Scratch Make(Chunk c, Around world, int low, int highEnd, bool plain)
+        {
+            var was = scratch;
+            scratch = pool.TryTake(out var own) ? own : new Scratch();
+            try
+            {
+                Gather(c, world, low, highEnd, -Chunk.H, 2 * Chunk.H, plain);
+                var made = scratch;
+                if (made.Verts.Count == 0) { GiveBack(made); return null; }
+                Finish(made);
+                return made;
+            }
+            finally { scratch = was; }
+        }
+
+        internal static void GiveBack(Scratch s) { s.Clear(); if (pool.Count < 48) pool.Add(s); }
+
+        static void Finish(Scratch s)
+        {
+            // All model helpers still supply local V in row zero.
+            var uvs = s.Uvs;
+            for (int i = 0; i < uvs.Count; i++) uvs[i] = new Vector2(uvs[i].x, uvs[i].y / BlockAtlas.Rows);
+            if (s.Verts.Count == 0) { s.Box = default; return; }
+            Vector3 lo = s.Verts[0], hi = lo;
+            foreach (var v in s.Verts)
+            {
+                if (v.x < lo.x) lo.x = v.x; else if (v.x > hi.x) hi.x = v.x;
+                if (v.y < lo.y) lo.y = v.y; else if (v.y > hi.y) hi.y = v.y;
+                if (v.z < lo.z) lo.z = v.z; else if (v.z > hi.z) hi.z = v.z;
+            }
+            s.Box = new Bounds((lo + hi) * 0.5f, hi - lo);
+        }
+
+        const MeshUpdateFlags Quick = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+
+        /// <summary>Main thread. onlyCard: the mesh keeps no copy in ordinary memory (nobody reads it back).</summary>
+        internal static void Fill(Mesh mesh, Scratch s, bool onlyCard)
+        {
+            mesh.indexFormat = s.Verts.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            mesh.SetVertices(s.Verts, 0, s.Verts.Count, Quick);
+            mesh.SetUVs(0, s.Uvs, 0, s.Uvs.Count, Quick);
+            mesh.SetColors(s.Colors, 0, s.Colors.Count, Quick);
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(s.Tris, 0, false);
+            mesh.SetTriangles(s.WaterTris, 1, false);
+            mesh.bounds = s.Box;
+            if (onlyCard) mesh.UploadMeshData(true);
+        }
+
+        /// <summary>Puts every visible face between two heights in this thread's lists. plain: far away, so without the 3D details and small things nobody could see.</summary>
+        static void Gather(Chunk c, Around world, int low, int highEnd, int viewLo, int viewHi, bool plain)
+        {
             int minSurface = int.MaxValue;
             foreach (short gy in c.Ground) if (gy < minSurface) minSurface = gy;
 
-            Verts.Clear(); Uvs.Clear(); Colors.Clear(); Tris.Clear(); WaterTris.Clear(); Logs.Clear();
             const float pad = 0.01f; // less than half a texel on the detailed 32 px panels
             float tileW = 1f / BlockInfo.TileCount;
 
@@ -640,7 +724,9 @@ namespace Autonomia
             var nW = NeighbourChunk(world, c.X - 1, c.Z);
             var nN = NeighbourChunk(world, c.X, c.Z + 1);
             var nS = NeighbourChunk(world, c.X, c.Z - 1);
-            for (int y = 0; y <= top; y++)
+            var blocks = c.Blocks;
+            var verts = Verts; var uvs = Uvs; var colors = Colors; var tris0 = Tris; var tris1 = WaterTris;   // looked up once: they belong to the thread
+            for (int y = low; y <= top && y < highEnd; y++)
             {
                 // Skip slices of solid rock where nothing next to them is open: no face can show.
                 bool visible = c.Open[y] || (y > 0 && c.Open[y - 1]) || (y + 1 < Chunk.H && c.Open[y + 1])
@@ -652,10 +738,11 @@ namespace Autonomia
                 {
                     for (int x = 0; x < S; x++)
                     {
-                        var type = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
+                        var type = (BlockType)blocks[Chunk.Index(x, y, z)];
                         if (type == BlockType.Air) continue;
                         if (Rockets.IsRocket(type)) continue;   // the model is Rocket/RocketView.cs
                         if (type == BlockType.Anvil) { AddAnvil(x,y,z,tileW,pad); continue; }
+                        if (plain && (type == BlockType.LooseStick || type == BlockType.Wildflowers || BlockInfo.IsPebble(type) || BlockInfo.IsStonePebble(type))) continue;
                         if (type == BlockType.LooseStick) { AddLooseStick(x, y, z, tileW, pad); continue; }
                         if (type == BlockType.RoofSpike || BlockInfo.IsStonePebble(type))
                         {
@@ -673,10 +760,10 @@ namespace Autonomia
                         if (BlockInfo.IsWoodPiece(type)) { AddWoodPiece(c, world, type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsBerryBush(type)) { AddBerryBush(type, x, y, z, tileW, pad); continue; }
                         if (BlockInfo.IsCable(type)) { AddCable(c, world, type, x, y, z, tileW, pad); continue; }
-                        if (type == BlockType.Torch && !Flat) { AddTorch(c, x, y, z, tileW); continue; }
-                        if (type == BlockType.Lantern && !Flat) { AddLantern(c, x, y, z, tileW); continue; }
-                        if (Flat && type == BlockType.Torch) { AddBox(type, x, y, z, 0.43f, 0f, 0.43f, 0.57f, 0.62f, 0.57f, tileW, pad); continue; }
-                        if (Flat && type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
+                        if (type == BlockType.Torch && !plain) { AddTorch(c, x, y, z, tileW); continue; }
+                        if (type == BlockType.Lantern && !plain) { AddLantern(c, x, y, z, tileW); continue; }
+                        if (plain && type == BlockType.Torch) { AddBox(type, x, y, z, 0.43f, 0f, 0.43f, 0.57f, 0.62f, 0.57f, tileW, pad); continue; }
+                        if (plain && type == BlockType.Lantern) { AddBox(type, x, y, z, 0.3f, 0f, 0.3f, 0.7f, 0.5f, 0.7f, tileW, pad); continue; }
                         if (BlockInfo.IsBeacon(type)) { AddBox(type, x, y, z, 0.36f, 0f, 0.36f, 0.64f, 0.45f, 0.64f, tileW, pad); continue; }
                         if (type == BlockType.TreeTapBlock) { AddTap(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.AutoTreeTap) { AddAutoTap(c, world, type, x, y, z, tileW, pad); continue; }
@@ -748,9 +835,9 @@ namespace Autonomia
                             int ny = half && f == 0 ? y : y + Dir[f, 1];
                             int depth = DepthAt(c, x + Dir[f, 0], ny, z + Dir[f, 2]);
                             if (depth >= 3 && (ny < viewLo || ny > viewHi)) continue; // a cave face out of view
-                            if (f != 1 && !Flat && MachineShapes.Shaped(type) && AddShapedFace(c, type, f, front, n, x, y, z, depth, tile, tileW)) continue;   // machines and tables (MachineShapes.cs)
+                            if (f != 1 && !plain && MachineShapes.Shaped(type) && AddShapedFace(c, type, f, front, n, x, y, z, depth, tile, tileW)) continue;   // machines and tables (MachineShapes.cs)
                             var col = FaceColour(c, type, f, x, y, z, ny, depth);
-                            if (Flat) { }
+                            if (plain) { }
                             else if (BlockInfo.IsOre(type) && !BlockInfo.IsLiquid(n))   // nothing pokes through the surface of water
                             {
                                 if (type == BlockType.Voltite) AddCrystals(f, x, y, z, tile, tileW);
@@ -781,13 +868,13 @@ namespace Autonomia
                                 if (f == 0) turn = (int)(variation & 3);
                             }
 
-                            int start = Verts.Count;
+                            int start = verts.Count;
                             for (int k = 0; k < 4; k++)
                             {
                                 var point = new Vector3(x + Corners[f, k, 0], y + (Corners[f, k, 1] == 1 ? topY : bottomY), z + Corners[f, k, 2]);
-                                Verts.Add(type == BlockType.MossyRock ? RockCorner(c, world, point) : point);
+                                verts.Add(type == BlockType.MossyRock ? RockCorner(c, world, point) : point);
                                 var uv = QuadUv[(k + turn) & 3];
-                                Uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), row + Mathf.Lerp(inset, 1f - inset, Mathf.Lerp(vLo, vHi, uv.y))));
+                                uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), row + Mathf.Lerp(inset, 1f - inset, Mathf.Lerp(vLo, vHi, uv.y))));
                                 int cx = wx + Corners[f, k, 0], cy = y + Corners[f, k, 1], cz = wz + Corners[f, k, 2];
                                 var colour = col;
                                 if (type == BlockType.Grass && f == 0 && depth < 1)
@@ -820,9 +907,9 @@ namespace Autonomia
                                 if (baseShade && Corners[f, k, 1] == 0)
                                     colour = new Color32((byte)(colour.r * .76f), (byte)(colour.g * .79f),
                                         (byte)(colour.b * .84f), colour.a);
-                                Colors.Add(colour);
+                                colors.Add(colour);
                             }
-                            var tris = water || glass ? WaterTris : Tris;
+                            var tris = water || glass ? tris1 : tris0;
                             tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);
                             tris.Add(start); tris.Add(start + 2); tris.Add(start + 3);
                         }
@@ -830,19 +917,6 @@ namespace Autonomia
                 }
             }
 
-            c.Logs = Logs.Count > 0 ? Logs.ToArray() : null;
-            var mesh = new Mesh { name = $"Chunk {c.X},{c.Z}", indexFormat = IndexFormat.UInt32 };
-            mesh.SetVertices(Verts);
-            // All model helpers still supply local V in row zero.
-            for (int i = 0; i < Uvs.Count; i++)
-                Uvs[i] = new Vector2(Uvs[i].x, Uvs[i].y / BlockAtlas.Rows);
-            mesh.SetUVs(0, Uvs);
-            mesh.SetColors(Colors);
-            mesh.subMeshCount = 2;
-            mesh.SetTriangles(Tris, 0);
-            mesh.SetTriangles(WaterTris, 1);
-            mesh.RecalculateBounds();
-            return mesh;
         }
     }
 }
