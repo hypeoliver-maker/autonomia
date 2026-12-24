@@ -75,7 +75,7 @@ namespace Autonomia
 
         void Quiet()
         {
-            foreach (var c in new MonoBehaviour[] { gm.GetComponent<GoblinSpawner>(), gm.GetComponent<WildlifeDirector>(), gm.GetComponent<WildlifeSpawner>(), gm.GetComponent<NatureManager>(), gm.GetComponent<AnimalSpawner>(), gm.GetComponent<GolemSpawner>(), gm.GetComponent<LavaFrogs>() })
+            foreach (var c in new MonoBehaviour[] { gm.GetComponent<GoblinSpawner>(), gm.GetComponent<WildlifeDirector>(), gm.GetComponent<WildlifeSpawner>(), gm.GetComponent<NatureManager>(), gm.GetComponent<AnimalSpawner>(), gm.GetComponent<GolemSpawner>(), gm.GetComponent<LavaFrogs>(), gm.GetComponent<Blindhorns>() })
                 if (c != null) c.enabled = false;
         }
 

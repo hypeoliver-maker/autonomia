@@ -39,6 +39,8 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 - Macerator (or similar) to double ore production.
 
 ### Tier 3: Hard stone
+- Two ores of its own and no others: titanium, and in the lower half diamonds. The least ore of all tiers: about 230 blocks of tunnel from find to find, but 6 to 10 ores in every vein. Only a tier 3 drill digs them.
+- Titanium machines: electric furnace, macerator, smasher, battery box, solar panel, gasoline turbine, refinery, rubber extractor, charging table, cable and crate (324 slots). They need titanium and diamond circuits. The diamond drill digs twice as fast as the Voltite drill; the diamond sword is the strongest. All numbers are in `Tier3/Titanium.cs`.
 - Uranium is found here and the player starts building nuclear reactors.
 - Heavy industry tier leading up to space. The rest is open. Idea (not confirmed): a rare, dangerous glowing ore needed for the rocket engine.
 
@@ -66,6 +68,7 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 - Balance goal: without armor and with a flint axe, a lone goblin is a fair fight and everything else (wolf pack, elite, goblin party, bear, spider, nest) kills you. Iron armor wins most fights against one enemy, but a bear, a wolf pack or a warband can still kill you; a nest needs ruby or better. Every number is in `Combat/CombatSettings.cs`; `-combattest duel ENEMY` in a built game lets a bot fight it in every armor and prints how often it dies.
 - Goblin mazes: behind some mineshafts (tier 1) and at the end of some wooden cave walkways (tier 2) lies a maze full of goblins, with a guarded treasure room at the far end and small crates in some dead ends. Tier 2 mazes have two floors. Only in parts of a world nobody has seen yet.
 - Lava frog: very rare, in the tier 2 lava lakes. It lies still with only its face out, close to the shore. Stand in front of it and its tongue pulls you into the lava. Low health, not clever.
+- Blindhorn: only in tier 1 caves, semi-rare. A plated beast without eyes that hunts by sound: sprinting is loud, walking less, sneaking nearly silent, and standing still it cannot find you. It charges what it hears in a straight line. Its plates stop almost every blow, but when it runs into a wall it is stuck for a few seconds with its back open, and hits count double. Throw a flint (right click) and it charges that instead; it also runs over goblins. It leaves meat, ores and rubies.
 - Cave mushrooms: rare, in big groups on the cave floors of tier 1 and tier 2. Eat them raw or roast them in a furnace.
 - Farming: five crops grow wild in small, rare patches, each in its own biome: beetroot (hills), kale (spruce forest), onion (mountains), beans (oak forest), wheat (plains). Right click picks one and gives its seeds. Till grass or dirt with a hoe, plant the seeds; every crop has three stages and takes 4 to 6 minutes. No water needed. Wheat cannot be eaten raw: three make dough, and a furnace bakes it into bread.
 - Automatic farming block (tier 1), Industrial automatic farming block (tier 2) and Advanced automatic farming block (tier 3): powered; each harvests every ripe crop in a radius (9 x 9, 15 x 15 and 23 x 23 blocks) and plants it again. The harvest leaves by item pump and pipes. The seeds it needs are in a locked store: they can go in, but only come out when the block is broken.
@@ -98,6 +101,8 @@ Days are in-game days, each as long as a Minecraft day (20 real minutes).
 - About 500 blocks deep, deeper than Minecraft.
 - Layer split: soft stone about 100, regular stone about 250 (biggest), hard stone about 150 (smallest). Soft stone is a thin crust on top, hard stone goes all the way down.
 - Caves exist in every layer, but never cross between different rock types. Deeper layers can only be reached by digging through.
+- Stonelands: a barren biome, rarer than the mountains: only stone, no grass, wood or water, with coal, copper, tin and iron on the surface and lakes of lava.
+- Underground lakes: a big cave with a lake of oil in tier 2 (rare, not very rare), and one of water in tier 1 (rarer). Like the stonelands they only appear in parts of a world nobody has seen yet.
 - Biomes: plains in the middle, ice in the north, desert in the south. Only these three for now. Trees and rubber trees can be found in the ice and desert too.
 
 ## Technical notes

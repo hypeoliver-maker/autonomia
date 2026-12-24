@@ -128,6 +128,7 @@ namespace Autonomia
             gameObject.AddComponent<AnimalSpawner>();   // goats, pigs, deer and foxes (Assets/Scripts/Animals/)
             gameObject.AddComponent<AnimalFarm>();      // your own goats, pigs and chickens: feeding, babies, saving
             gameObject.AddComponent<GolemSpawner>();    // shy wood and stone golems (Assets/Scripts/Golems/)
+            gameObject.AddComponent<Blindhorns>();      // the special enemy of the tier 1 caves (Assets/Scripts/Wildlife/Blindhorn.cs)
             gameObject.AddComponent<LavaFrogs>();       // very rare frogs in the tier 2 lava lakes (Assets/Scripts/Wildlife/LavaFrog.cs)
             gameObject.AddComponent<CombatHud>();
             gameObject.AddComponent<SkillTicker>();     // experience from running, sneaking and stamina (Assets/Scripts/Skills/)
@@ -363,6 +364,7 @@ namespace Autonomia
                     foreach (var m in World.Sites.Dungeons.Mazes.Near(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z), 2, deep)) if (near == null || (m.Door - p).sqrMagnitude < (near.Value - p).sqrMagnitude) near = m.Door;
                     if (near != null) text += "Goblin maze, tier " + (deep ? 2 : 1) + ", door at " + near.Value.x + " " + (near.Value.y + 1) + " " + near.Value.z + "\n";
                 }
+            foreach (var b in Blindhorn.All) text += "Blindhorn at " + Mathf.FloorToInt(b.transform.position.x) + " " + Mathf.FloorToInt(b.transform.position.y) + " " + Mathf.FloorToInt(b.transform.position.z) + "\n";
             foreach (var f in LavaFrog.All) text += "Lava frog at " + f.Cell.x + " " + (f.Cell.y + 1) + " " + f.Cell.z + "\n";
             foreach (bool deep in new[] { false, true })
                 if (MushroomPatches.Nearest(World.Generator, Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z), deep, out var patch)) text += "Mushrooms, tier " + (deep ? 2 : 1) + ", near " + patch.x + " " + patch.y + " " + patch.z + "\n";

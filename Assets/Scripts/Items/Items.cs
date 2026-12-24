@@ -844,6 +844,7 @@ namespace Autonomia
             string food = Meals.Describe(id);
             if (food != null) s = s == null ? food : s + "\n" + food;
             if (id == (ushort)ItemId.Dough) s = "Bake it in a kiln or furnace";
+            if (id == (ushort)ItemId.Flint) s = "Right-click to throw it: it makes a noise where it lands";
             if (id == (ushort)ItemId.WindTurbine) s = "Fit it in a windmill. It wears out as it spins";
             if (id == (ushort)BlockType.Windmill) s = "Up to " + WindmillSettings.PeakW.ToString("0") + " W, best " + WindmillSettings.FullHeight + " blocks above the ground\nNeeds a wind turbine";
             if (Machines.IsChargingTable((BlockType)Mathf.Min(id, 255))) s = "Stand on it or put a tool in it to charge fast\nStores " + Machines.CapacityWh((BlockType)id).ToString("0") + " Wh";

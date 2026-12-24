@@ -579,6 +579,11 @@ namespace Autonomia
                     float d = (frog.transform.position - p.Position).sqrMagnitude;
                     if (d <= MobRange * MobRange) mobBuffer.Add((d, frog));
                 }
+                foreach (var horn in Blindhorn.All)
+                {
+                    float d = (horn.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, horn));
+                }
                 if (mobBuffer.Count > MobsPerMessage) { mobBuffer.Sort((a, b) => a.d.CompareTo(b.d)); mobBuffer.RemoveRange(MobsPerMessage, mobBuffer.Count - MobsPerMessage); }
                 Send(p.ClientId, Msg.Mobs, w =>
                 {
@@ -662,6 +667,16 @@ namespace Autonomia
                             w.Write((byte)Mathf.Clamp(frog.Health, 0, 255));
                             w.Write((byte)Mathf.RoundToInt(frog.Gape * 250f));   // how far its mouth is open, in the fuse byte
                         }
+                        else if (m is Blindhorn horn)
+                        {
+                            if (horn.NetId == 0) horn.NetId = nextMobId++;
+                            w.Write(horn.NetId);
+                            w.Write(MobBlind);
+                            w.Write(t.position); w.Write(t.eulerAngles.y);
+                            w.Write((byte)horn.Mood);
+                            w.Write((byte)Mathf.Clamp(horn.Health, 0, 255));
+                            w.Write((byte)0);
+                        }
                         else
                         {
                             var c = (Chicken)m;
@@ -684,6 +699,7 @@ namespace Autonomia
         public const MobEv WebShot = (MobEv)4, SpiderVoice = (MobEv)5;
         public const byte MobScout = 18;     // the small hunting spider
         public const byte MobFrog = 19;      // the lava frog (Wildlife/LavaFrog.cs)
+        public const byte MobBlind = 202;    // the blindhorn (Wildlife/Blindhorn.cs)
         public const MobEv FrogTongue = (MobEv)6;   // its tongue shoots out; extra = where to
 
         /// <summary>What is broken in each spider nest near a friend. State, not news: someone who comes later gets it too.</summary>

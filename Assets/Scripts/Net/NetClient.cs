@@ -420,6 +420,7 @@ namespace Autonomia
                     if (kind == NetServer.MobWoodGolem || kind == NetServer.MobStoneGolem)   // first: their numbers are above the animals'
                         m = Golem.SpawnRemote(id, kind == NetServer.MobWoodGolem ? GolemKind.Wood : GolemKind.Stone, pos, (BlockType)health);
                     else if (kind == NetServer.MobFrog) m = LavaFrog.SpawnRemote(id, pos, yaw);
+                    else if (kind == NetServer.MobBlind) m = Blindhorn.SpawnRemote(id, pos, yaw);
                     else if (kind >= NetServer.MobAnimal)
                         m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
                     else if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos, flags);
@@ -435,6 +436,7 @@ namespace Autonomia
                 else if (m is SpiderNestView || m is Campfire) { }
                 else if (m is Golem golem) golem.ApplyRemote(t, pos, yaw, flags, health, fuse);
                 else if (m is LavaFrog frog) frog.ApplyRemote(t, pos, yaw, health, fuse);
+                else if (m is Blindhorn horn) horn.ApplyRemote(t, pos, yaw, flags, health);
                 else if (m is WildAnimal climber && spider) climber.ApplyRemoteSpider(t, pos, turn, flags, health, fuse);
                 else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, flags, health, fuse);
                 else if (m is Animal beast) beast.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health);
@@ -496,12 +498,14 @@ namespace Autonomia
                     if (m is Goblin g) g.RemoteHurt();
                     else if (m is Chicken c) c.RemoteHurt();
                     else if (m is LavaFrog sore) sore.Ouch();
+                    else if (m is Blindhorn struck) struck.Ouch();
                     else if (m is Animal hurt) hurt.HurtSound();
                     else if (m is WildAnimal beast) { beast.Flinch(); beast.Splat(false); }
                     break;
                 case MobEv.Died:
                     if (m is Goblin gone) { Sfx.GoblinDie(at + Vector3.up); gone.Splat(true); }
                     else if (m is LavaFrog lost) lost.Gone();
+                    else if (m is Blindhorn fallen) fallen.Gone();
                     else if (m is WildAnimal dead) { dead.Splat(true); dead.DropCorpse(); }
                     else if (m is Animal beastDead) beastDead.HurtSound();
                     else Sfx.ChickenHurt(at + Vector3.up * 0.3f);

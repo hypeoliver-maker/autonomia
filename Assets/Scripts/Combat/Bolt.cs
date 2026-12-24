@@ -112,6 +112,43 @@ namespace Autonomia
             return b;
         }
 
+        public const float TossSpeed = 15f;
+        ItemStack tossed;   // what a player threw: it lies there afterwards
+        bool toss;
+
+        /// <summary>A player throws something small (single player or host). It hardly hurts, but it makes a noise where it lands.</summary>
+        public static Bolt Toss(Vector3 from, Vector3 velocity, ItemStack what)
+        {
+            var b = MakeRock(from, velocity);
+            b.transform.localScale = Vector3.one * .6f;
+            b.toss = true;
+            b.tossed = what;
+            b.NetId = nextId++;
+            All.Add(b);
+            return b;
+        }
+
+        /// <summary>A thrown thing meets a creature.</summary>
+        bool Bumps(Vector3 q)
+        {
+            foreach (var g in Goblin.All)
+                if (g != null && g.Health > 0 && (g.transform.position + Vector3.up * .8f - q).sqrMagnitude < .64f) { g.Hurt(1, velocity.normalized * 2f); return true; }
+            foreach (var a in WildAnimal.All)
+                if (a != null && a.Health > 0 && a.Fish == null && (a.transform.position + Vector3.up * .5f - q).sqrMagnitude < .5f) { a.Hurt(1); return true; }
+            foreach (var h in Blindhorn.All)
+                if ((h.transform.position + Vector3.up * .8f - q).sqrMagnitude < .9f) return true;
+            return false;
+        }
+
+        void Land(Vector3 q)
+        {
+            transform.position = q;
+            Sfx.Break(BlockType.SoftStone, q);
+            Blindhorn.Noise(q, Blindhorn.ItemHeard);
+            if (!tossed.IsEmpty) DroppedItems.Spawn(tossed, q - velocity.normalized * .3f);
+            Destroy(gameObject);
+        }
+
         /// <summary>Casts a real ball of magic (single player or host): whoever it hits is slowed for 'slow' seconds.</summary>
         public static Bolt Cast(Vector3 from, Vector3 velocity, int damage, float slow)
         {
@@ -231,6 +268,7 @@ namespace Autonomia
                 Vector3 q = p + step * (i / (float)n);
                 if (HalfBlocks.Blocks(world.GetBlock(Mathf.FloorToInt(q.x), Mathf.FloorToInt(q.y), Mathf.FloorToInt(q.z)), Mathf.FloorToInt(q.y), q.y))
                 {
+                    if (toss) { Land(p + step * ((i - 1) / (float)n)); return; }
                     transform.position = q;
                     if (Kind == BoltKind.Magic) Spark.Burst(q - velocity.normalized * 0.2f, GoblinLook.Magic, 12, 2.5f);
                     if (Rock || gravity == 0f) { Destroy(gameObject); return; }   // a rock breaks where it lands
@@ -239,6 +277,7 @@ namespace Autonomia
                     life = Mathf.Min(life, 3f);
                     return;
                 }
+                if (toss) { if (Bumps(q)) { Land(q); return; } continue; }
                 if (HitsPlayer(q)) { transform.position = q; if (Kind == BoltKind.Magic) Spark.Burst(q, GoblinLook.Magic, 12, 2.5f); Destroy(gameObject); return; }
             }
             transform.position = p + step;
