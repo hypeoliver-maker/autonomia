@@ -569,7 +569,10 @@ namespace Autonomia
             {
                 for (int x = 0; x < Size / Chunk.S; x++) for (int z = 0; z < Size / Chunk.S; z++)
                     if (!world.IsStreamed(square.x * Size / Chunk.S + x, square.y * Size / Chunk.S + z)) return false;
-                known[square] = spot = Find(world, square); searched = true;
+                // A few milliseconds a frame, until this square is done.
+                if (looking != square) { looking = square; looked = 0; }
+                if (!Find(world, square, ref looked, 1.5f, out spot)) { next = 0f; return true; }
+                known[square] = spot; looking = new Vector2Int(-1, -1); searched = true;
             }
             if (spot == null) return searched;
             var c = spot.Value; var at = new Vector3(c.x + .5f, c.y + .01f, c.z + .5f);
@@ -604,6 +607,13 @@ namespace Autonomia
             return true;
         }
 
+        // From the chunk alone: asking the generator how high the ground is takes many milliseconds the first time.
+        static bool Roofed(Chunk c, int x, int y, int z)
+        {
+            for (int up = 2; up <= 24; up++) if (BlockInfo.IsSolid((BlockType)c.Blocks[Chunk.Index(x, y + up, z)])) return true;
+            return false;
+        }
+
         static bool Lit(VoxelWorld w, Vector3Int c)
         {
             for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) for (int y = -2; y <= 5; y++)
@@ -626,12 +636,22 @@ namespace Autonomia
         }
 
         /// <summary>The spot of this square: deep enough in a tier 1 cave, with room to charge. Its chunks must be loaded.</summary>
-        internal static Vector3Int? Find(VoxelWorld w, Vector2Int square)
+        internal static Vector3Int? Find(VoxelWorld w, Vector2Int square) { int from = 0; Find(w, square, ref from, 9999f, out var spot); return spot; }
+
+        Vector2Int looking = new Vector2Int(-1, -1);
+        int looked;
+
+        /// <summary>The same in bits of so many milliseconds: false while it is not done, 'at' is how far it got.</summary>
+        internal static bool Find(VoxelWorld w, Vector2Int square, ref int at, float milliseconds, out Vector3Int? spot)
         {
+            spot = null;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int began = at;
             int all = Size * Size, first = (int)(Roll(w.Generator.Seed + 91, square) % (uint)all);
-            for (int i = 0; i < all; i++)
+            for (; at < all; at++)
             {
-                int k = (first + i * 7) % all;
+                if ((at & 7) == 0 && at != began && clock.Elapsed.TotalMilliseconds > milliseconds) return false;
+                int k = (first + at * 7) % all;
                 int x = square.x * Size + k % Size, z = square.y * Size + k / Size;
                 var chunk = w.GetChunk(x / Chunk.S, z / Chunk.S);
                 int col = x % Chunk.S + z % Chunk.S * Chunk.S, bottom = chunk.SoftBottom[col] + 2, top = chunk.GroundAt(x % Chunk.S, z % Chunk.S) - 9;
@@ -639,11 +659,11 @@ namespace Autonomia
                 {
                     if (chunk.Blocks[Chunk.Index(x % Chunk.S, y, z % Chunk.S)] != 0 || chunk.Blocks[Chunk.Index(x % Chunk.S, y - 1, z % Chunk.S)] == 0) continue;
                     var c = new Vector3Int(x, y, z);
-                    if (!Fits(w, c) || !GolemSpot.InCave(w, c)) continue;
-                    foreach (var d in GolemSpot.Sides) if (Run(w, c, d) >= Room) return c;
+                    if (!Fits(w, c) || !Roofed(chunk, x % Chunk.S, y, z % Chunk.S)) continue;
+                    foreach (var d in GolemSpot.Sides) if (Run(w, c, d) >= Room) { spot = c; return true; }
                 }
             }
-            return null;
+            return true;
         }
     }
 

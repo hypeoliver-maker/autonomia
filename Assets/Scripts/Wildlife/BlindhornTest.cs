@@ -245,16 +245,22 @@ namespace Autonomia
             DroppedItems.ClearAll();
 
             // ---- where they live, in a real world ---------------------------------------------------------------------
-            var gen = world.Generator; int homes = 0, looked = 0, wrong = 0; Vector2Int where = default; double worst = 0;
+            var gen = world.Generator; int homes = 0, looked = 0, wrong = 0; Vector2Int where = default; var bits = new List<double>();
             for (int s = 0; s < 4000 && looked < 14; s++)
             {
                 var sq = new Vector2Int(60 + s % 40, 60 + s / 40);
                 if (!Blindhorns.Lives(gen.Seed, sq)) continue;
                 looked++;
                 for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) { world.GetChunk(sq.x * 3 + x, sq.y * 3 + z); yield return null; }
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                var found = Blindhorns.Find(world, sq);
-                worst = System.Math.Max(worst, clock.Elapsed.TotalMilliseconds);
+                for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) world.GetChunk(sq.x * 3 + x, sq.y * 3 + z);   // far away ones may be gone again by now
+                int from = 0; Vector3Int? found; bool done;
+                do
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    done = Blindhorns.Find(world, sq, ref from, 1.5f, out found);
+                    bits.Add(clock.Elapsed.TotalMilliseconds);
+                } while (!done);
+                if (found != Blindhorns.Find(world, sq)) wrong++;
                 if (found == null) continue;
                 homes++; where = sq;
                 var c = world.GetChunk(found.Value.x / Chunk.S, found.Value.z / Chunk.S);
@@ -263,7 +269,8 @@ namespace Autonomia
             }
             float share = homes / (float)Mathf.Max(1, looked);
             Check(homes > 0 && wrong == 0, $"{homes} of {looked} chosen squares have a cave for one, all in soft stone: one per {60f / Mathf.Sqrt(Blindhorns.Chance * Mathf.Max(.01f, share)):0} x same blocks");
-            Check(worst < 25, $"looking for a home takes {worst:0.0} ms at most");
+            bits.Sort();
+            Check(bits[bits.Count * 19 / 20] < 3, $"looking for a home: {bits.Count} bits, 19 of 20 under {bits[bits.Count * 19 / 20]:0.0} ms, the longest {bits[bits.Count - 1]:0.0} ms");
             if (homes == 0) yield break;
             var place = Blindhorns.Find(world, where).Value;
             gm.SetDevMode(true);
