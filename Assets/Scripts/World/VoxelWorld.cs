@@ -80,6 +80,7 @@ namespace Autonomia
             if (waterMaterial == null && waterShader != null) waterMaterial = new Material(waterShader);
             if (waterMaterial != null && mat != null) waterMaterial.mainTexture = mat.mainTexture;
             ApplyWaterLook(fancyWater);
+            solidOnly = null;
             materials = waterMaterial != null ? new[] { material, waterMaterial } : new[] { material, material };
         }
 
@@ -377,6 +378,7 @@ namespace Autonomia
             batchDepth = 0;
             foreach (var kv in batchDirty)
             {
+                kv.Key.Changes++;
                 foreach (int i in kv.Value) kv.Key.SectionAt(i).Want++;
                 Later(kv.Key);
             }

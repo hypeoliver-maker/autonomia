@@ -36,12 +36,13 @@ namespace Autonomia
             public int Epoch;
             public Chunk Chunk;
             public Around World;
-            public bool Plain;
+            public int Level;
+            public readonly List<Chunk.Section> Targets = new List<Chunk.Section>(4);   // thrown away meanwhile? Then so is the result
             public readonly List<int> Sections = new List<int>(4), Versions = new List<int>(4);
             public readonly List<ChunkMesher.Scratch> Made = new List<ChunkMesher.Scratch>(4);
             public override void Run(ChunkWorkers.Mind own)
             {
-                foreach (int s in Sections) Made.Add(ChunkMesher.Make(Chunk, World, s * Chunk.SectionHeight, (s + 1) * Chunk.SectionHeight, Plain));
+                foreach (int s in Sections) Made.Add(ChunkMesher.Make(Chunk, World, s * Chunk.SectionHeight, (s + 1) * Chunk.SectionHeight, Level != ChunkMesher.Full));
             }
         }
 
@@ -82,7 +83,7 @@ namespace Autonomia
         void StopWorkers(bool wait = false)
         {
             workers?.Stop(wait); workers = null;
-            epoch++; meshing = 0; making.Clear(); planning.Clear(); unplanned.Clear(); urgent.Clear(); scan = 0; aheadScan = 0;
+            epoch++; meshing = 0; ClearRegions(); making.Clear(); planning.Clear(); unplanned.Clear(); urgent.Clear(); scan = 0; aheadScan = 0;
         }
 
         void OnDestroy() => StopWorkers(true);
@@ -106,36 +107,45 @@ namespace Autonomia
             return d;
         }
 
-        /// <summary>Plain (no 3D details) from here on. One chunk of give, so walking to and fro does not redraw the same chunks.</summary>
-        static bool PlainAt(int distance, bool now) => distance > GameSettings.DetailChunks + (now ? 0 : 1);
+        /// <summary>How detailed a chunk is drawn this far away (ChunkMesher.Full to Quarter). One chunk of give, so walking to and fro does not redraw the same chunks.</summary>
+        static int LevelAt(int distance, int now)
+        {
+            int far = GameSettings.DistantLand;
+            if (far > 0 && distance > far * 2 + (now >= ChunkMesher.Quarter ? 0 : 1)) return ChunkMesher.Quarter;
+            if (far > 0 && distance > far + (now >= ChunkMesher.Half ? 0 : 1)) return ChunkMesher.Half;
+            return distance > GameSettings.DetailChunks + (now >= ChunkMesher.NoDetails ? 0 : 1) ? ChunkMesher.NoDetails : ChunkMesher.Full;
+        }
 
         /// <summary>Queues what this chunk still lacks. True when nothing is missing any more.</summary>
         bool Serve(int cx, int cz)
         {
             if (!chunks.TryGetValue(Key(cx, cz), out var c)) { AskLand(cx, cz); return false; }
             int distance = DistanceTo(c);
+            int see = LevelAt(distance, c.FarOn ? c.FarLevel : ChunkMesher.NoDetails);
+            if (see >= ChunkMesher.Half) return c.HasMesh = ServeFar(c, see);
             MeshJob job = null;
             bool all = true;
             for (int i = c.MaxY / Chunk.SectionHeight; i >= 0; i--)
             {
                 if (!Wanted(c, i, distance)) continue;
                 var s = c.SectionAt(i);
-                bool plain = PlainAt(distance, s.Plain);
-                if (s.Has == s.Want && s.Plain == plain) continue;
+                int level = Mathf.Min(LevelAt(distance, s.Level), ChunkMesher.NoDetails);
+                if (s.Has == s.Want && s.Level == level) continue;
                 all = false;
-                if (s.Asked == s.Want && s.AskedPlain == plain) continue;   // being made
+                if (s.Asked == s.Want && s.AskedLevel == level) continue;   // being made
                 if (job == null)
                 {
                     if (meshing >= workers.Count * 4) return false;
                     var near = Neighbourhood(cx, cz);
                     if (near == null) return false;
-                    job = new MeshJob { Epoch = epoch, Chunk = c, Plain = plain, World = new Around(near, cx, cz) };
+                    job = new MeshJob { Epoch = epoch, Chunk = c, Level = level, World = new Around(near, cx, cz) };
                 }
-                if (job.Plain != plain) continue;   // the next look takes it
-                s.Asked = s.Want; s.AskedPlain = plain;
-                job.Sections.Add(i); job.Versions.Add(s.Want);
+                if (job.Level != level) continue;   // the next look takes it
+                s.Asked = s.Want; s.AskedLevel = level;
+                job.Sections.Add(i); job.Versions.Add(s.Want); job.Targets.Add(s);
             }
             if (job != null) { job.World.Hold(); meshing++; workers.Mesh(job); }
+            if (all && c.FarOn) { c.FarOn = false; c.Far = null; Stale(c); }   // the near picture is up
             c.HasMesh = all;
             return all;
         }
@@ -203,6 +213,8 @@ namespace Autonomia
                 for (int i = unplanned.Count - 1; i >= 0; i--)
                     if (MazesKnown(unplanned[i].X, unplanned[i].Z)) { ready.Enqueue(unplanned[i]); unplanned.RemoveAt(i); }
             }
+            else if (job is FarJob far) AcceptFar(far);
+            else if (job is RegionJob region) AcceptRegion(region);
             else if (job is MeshJob mesh)
             {
                 mesh.World.Release();
@@ -213,7 +225,8 @@ namespace Autonomia
                 for (int i = 0; i < mesh.Sections.Count; i++)
                 {
                     var made = i < mesh.Made.Count ? mesh.Made[i] : null;
-                    if (here && mesh.Failed == null) Show(c, mesh.Sections[i], made, mesh.Versions[i], mesh.Plain);
+                    if (here && c.Sections[mesh.Sections[i]] != mesh.Targets[i]) { }
+                    else if (here && mesh.Failed == null) Show(c, mesh.Sections[i], made, mesh.Versions[i], mesh.Level);
                     else if (here) c.SectionAt(mesh.Sections[i]).Has = mesh.Versions[i];   // reported above; do not try for ever
                     if (made != null) ChunkMesher.GiveBack(made);
                 }
@@ -222,13 +235,13 @@ namespace Autonomia
         }
 
         /// <summary>Puts one section on the screen. An older picture than the one that is up is not used.</summary>
-        void Show(Chunk c, int index, ChunkMesher.Scratch made, int version, bool plain)
+        void Show(Chunk c, int index, ChunkMesher.Scratch made, int version, int level)
         {
             var s = c.SectionAt(index);
             if (version < s.Has) return;
-            s.Has = version; s.Plain = plain;
+            s.Has = version; s.Level = level;
             var had = s.Logs;
-            s.Logs = made != null && made.Logs.Count > 0 && !plain ? made.Logs.ToArray() : null;
+            s.Logs = made != null && made.Logs.Count > 0 && level == ChunkMesher.Full ? made.Logs.ToArray() : null;
             if (had != null || s.Logs != null) c.BarkOld = true;
             if (made == null) { Hide(s); return; }
             if (c.Object == null)
@@ -242,15 +255,19 @@ namespace Autonomia
                 s.Object = new GameObject("Section " + index);
                 s.Object.transform.SetParent(c.Object.transform, false);
                 s.Object.AddComponent<MeshFilter>();
-                s.Object.AddComponent<MeshRenderer>().sharedMaterials = materials;
+                s.Object.AddComponent<MeshRenderer>();
             }
             // A new mesh every time: the old one may still be on its way to the screen, and one without a copy in memory cannot be changed.
             var old = s.Mesh;
             s.Mesh = new Mesh { name = "Section" };
             ChunkMesher.Fill(s.Mesh, made, !KeepReadable && Application.isPlaying);
             s.Object.GetComponent<MeshFilter>().sharedMesh = s.Mesh;
+            Dress(s.Object.GetComponent<MeshRenderer>(), s.Mesh);
             if (old != null) Dispose(old);
         }
+
+        void Dress(Renderer r, Mesh m) { if (m.subMeshCount == 2) r.sharedMaterials = materials; else r.sharedMaterials = solidOnly ??= new[] { material }; }
+        Material[] solidOnly;
 
         /// <summary>For tests that look at the corners of a mesh.</summary>
         public static bool KeepReadable;
@@ -277,6 +294,7 @@ namespace Autonomia
         /// </summary>
         void Redraw(Chunk c, int y, bool now)
         {
+            c.Changes++;
             if (batchDepth > 0) { if (!batchDirty.TryGetValue(c, out var list)) batchDirty[c] = list = new HashSet<int>(); list.Add(y / Chunk.SectionHeight); foreach (int far in new[] { y - 12, y - 1, y + 1, y + RoofSpikes.Longest }) list.Add(Mathf.Clamp(far, 0, Chunk.H - 1) / Chunk.SectionHeight); return; }
             int own = y / Chunk.SectionHeight;
             int low = Mathf.Max(0, y - 12) / Chunk.SectionHeight, high = Mathf.Min(Chunk.H - 1, y + RoofSpikes.Longest) / Chunk.SectionHeight;
@@ -295,14 +313,22 @@ namespace Autonomia
             if (workers == null && c.Object != null) EnsureMesh(c.X, c.Z);
         }
 
+        readonly Stopwatch drawClock = new Stopwatch();
+        double drawMake, drawShow; int drawn;
+        /// <summary>For the speed test.</summary>
+        internal string[] DrawTimes() => new[] { drawn + " sections", (drawMake / System.Math.Max(1, drawn)).ToString("0.00") + " ms making", (drawShow / System.Math.Max(1, drawn)).ToString("0.00") + " ms showing" };
+
         void DrawNow(Chunk c, int section)
         {
-            if (c.Object == null && !c.HasMesh || !Wanted(c, section, DistanceTo(c))) return;
+            if (c.FarOn || c.Object == null && !c.HasMesh || !Wanted(c, section, DistanceTo(c))) return;
             var s = c.SectionAt(section);
-            bool plain = PlainAt(DistanceTo(c), s.Plain);
-            var made = ChunkMesher.Make(c, this, section * Chunk.SectionHeight, (section + 1) * Chunk.SectionHeight, plain);
-            s.Asked = s.Want; s.AskedPlain = plain;
-            Show(c, section, made, s.Want, plain);
+            int level = Mathf.Min(LevelAt(DistanceTo(c), s.Level), ChunkMesher.NoDetails);
+            drawClock.Restart();
+            var made = ChunkMesher.Make(c, this, section * Chunk.SectionHeight, (section + 1) * Chunk.SectionHeight, level != ChunkMesher.Full);
+            s.Asked = s.Want; s.AskedLevel = level;
+            drawMake += drawClock.Elapsed.TotalMilliseconds; drawClock.Restart();
+            Show(c, section, made, s.Want, level);
+            drawShow += drawClock.Elapsed.TotalMilliseconds; drawn++;
             if (made != null) ChunkMesher.GiveBack(made);
         }
 
@@ -317,8 +343,8 @@ namespace Autonomia
                 if (!Wanted(c, i, distance)) continue;
                 var s = c.SectionAt(i);
                 if (s.Has == s.Want) continue;
-                var made = ChunkMesher.Make(c, this, i * Chunk.SectionHeight, (i + 1) * Chunk.SectionHeight, PlainAt(distance, s.Plain));
-                Show(c, i, made, s.Want, PlainAt(distance, s.Plain));
+                var made = ChunkMesher.Make(c, this, i * Chunk.SectionHeight, (i + 1) * Chunk.SectionHeight, Mathf.Min(LevelAt(distance, s.Level), ChunkMesher.NoDetails) != ChunkMesher.Full);
+                Show(c, i, made, s.Want, Mathf.Min(LevelAt(distance, s.Level), ChunkMesher.NoDetails));
                 if (made != null) ChunkMesher.GiveBack(made);
             }
             c.HasMesh = true;
@@ -376,6 +402,7 @@ namespace Autonomia
                 int dx = c.X - pcx, dz = c.Z - pcz;
                 if (dx * dx + dz * dz > r * r && !NearAhead(c, r) || Serve(c.X, c.Z)) urgent.RemoveAt(i);
             }
+            BuildRegions();
             Look(pcx, pcz, r, ref scan);
             AheadLeft = 0;
             if (Ahead.HasValue)
@@ -388,11 +415,14 @@ namespace Autonomia
         bool Complete(Chunk c)
         {
             int distance = DistanceTo(c);
+            int see = LevelAt(distance, c.FarOn ? c.FarLevel : ChunkMesher.NoDetails);
+            if (see >= ChunkMesher.Half) return c.FarOn && c.FarLevel == see && c.FarVersion == c.Changes;
+            if (c.FarOn) return false;
             for (int i = c.MaxY / Chunk.SectionHeight; i >= 0; i--)
             {
                 if (!Wanted(c, i, distance)) continue;
                 var s = c.Sections[i];
-                if (s == null || s.Has != s.Want || s.Plain != PlainAt(distance, s.Plain)) return false;
+                if (s == null || s.Has != s.Want || s.Level != Mathf.Min(LevelAt(distance, s.Level), ChunkMesher.NoDetails)) return false;
             }
             return true;
         }
@@ -404,7 +434,7 @@ namespace Autonomia
         {
             if (sweep.Count == 0) sweep.AddRange(chunks.Keys);
             int packs = 0, drops = 0;
-            for (int n = Mathf.Max(20, chunks.Count / 60); n > 0 && sweep.Count > 0 && drops < 12 && packs < 4; n--)
+            for (int n = Mathf.Max(20, chunks.Count / 60); n > 0 && sweep.Count > 0 && drops < 12 && packs < 10; n--)
             {
                 int key = sweep[sweep.Count - 1];
                 sweep.RemoveAt(sweep.Count - 1);
@@ -414,8 +444,9 @@ namespace Autonomia
                 bool runs = kept.Contains(key) || NearRemotePlayer(c.X, c.Z, RemoteRadius + 1);
                 if (away > r + 2 && !NearAhead(c, r + 2))
                 {
-                    if (c.Object != null) drops++;
+                    if (c.Object != null || c.FarOn) drops++;
                     ReleaseObject(c); c.HasMesh = false;
+                    if (c.FarOn) { c.FarOn = false; c.Far = null; Stale(c); }
                     if (runs || c.Readers > 0) continue;
                     Sites?.Unload(key); chunks.Remove(key); c.Forget();
                     continue;

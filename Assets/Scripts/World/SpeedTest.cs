@@ -32,6 +32,12 @@ namespace Autonomia
             AudioListener.volume = 0f;
             QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
             string part = Arg("-speedpart") ?? "all";
+            GameSettings.Trial = true;
+            if (int.TryParse(Arg("-speedview"), out int view)) GameSettings.ViewChunks = view;
+            if (System.Enum.TryParse(Arg("-speedpreset"), out GraphicsPreset preset)) GameSettings.Preset = preset;
+            // Any setting by name, for example -speedset Shadows=0,DetailChunks=3
+            foreach (var one in (Arg("-speedset") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries)) Set(one.Split('=')[0], one.Split('=')[1]);
+            Say("processor threads " + SystemInfo.processorCount + ", " + SystemInfo.graphicsDeviceName);
             gm = GameManager.Instance;
             foreach (int seed in new[] { 12345, 777 })
             {
@@ -43,7 +49,7 @@ namespace Autonomia
                 if (part == "all" || part == "land") Land(seed);
                 if (seed == 12345)
                 {
-                    if (part == "all" || part == "walk") yield return Walk();
+                    if (part == "all" || part == "walk" || part == "compare") yield return Walk();
                     if (part == "all" || part == "dig") yield return Dig();
                     if (part == "all" || part == "factory") yield return Factory();
                 }
@@ -54,6 +60,33 @@ namespace Autonomia
             File.WriteAllText(Arg("-speedtest"), report.ToString());
             Debug.Log("[SpeedTest] FINISHED");
             Application.Quit(0);
+        }
+
+        static void Set(string name, string value)
+        {
+            var p = typeof(GameSettings).GetProperty(name);
+            float f = float.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            p.SetValue(null, p.PropertyType == typeof(bool) ? f > 0.5f : p.PropertyType.IsEnum ? System.Enum.ToObject(p.PropertyType, (int)f) : p.PropertyType == typeof(int) ? (object)(int)f : f);
+        }
+
+        /// <summary>One view, one setting after the other changed and put back: what does each cost?</summary>
+        IEnumerator Compare(Vector3 from)
+        {
+            var t = gm.Player.transform;
+            long corners = 0; int parts = 0;
+            foreach (var c in gm.World.Built) foreach (var m in c.Meshes) { corners += m.vertexCount; parts++; }
+            var far = gm.World.FarCount;
+            Say($"{parts} near meshes, {corners / 1000}k corners; {far.meshes} far meshes, {far.corners / 1000}k corners");
+            foreach (var what in new[] { "", "Shadows=0", "FancyLook=0", "", "GrassDistance=0", "AntiAliasing=0", "WaterMirror=0", "" })
+            {
+                object was = null; System.Reflection.PropertyInfo p = null;
+                if (what != "") { p = typeof(GameSettings).GetProperty(what.Split('=')[0]); was = p.GetValue(null); Set(what.Split('=')[0], what.Split('=')[1]); }
+                for (float s = 0; s < .6f; s += Time.unscaledDeltaTime) { t.position = from; yield return null; }
+                var ms = new List<float>();
+                for (float s = 0; s < 1.5f; s += Time.unscaledDeltaTime) { t.position = from; yield return null; ms.Add(Time.unscaledDeltaTime * 1000f); }
+                Frames(what == "" ? "as set" : what, ms);
+                p?.SetValue(null, was);
+            }
         }
 
         // ---- land ----
@@ -83,9 +116,9 @@ namespace Autonomia
         void Frames(string name, List<float> ms)
         {
             ms.Sort();
-            float sum = 0; foreach (float f in ms) sum += f;
+            float middle = ms[ms.Count / 2], sum = 0; foreach (float f in ms) sum += f;
             int slow = 0; foreach (float f in ms) if (f > 33.4f) slow++;
-            Say($"{name}: {ms.Count} frames, average {sum / ms.Count:0.00} ms ({1000f * ms.Count / sum:0} fps), 99% under {ms[(int)(ms.Count * .99f)]:0.0} ms, worst {ms[ms.Count - 1]:0.0} ms, over 33 ms: {slow}");
+            Say($"{name}: {ms.Count} frames, middle {middle:0.00} ms, average {sum / ms.Count:0.00} ms ({1000f * ms.Count / sum:0} fps), 99% under {ms[(int)(ms.Count * .99f)]:0.0} ms, worst {ms[ms.Count - 1]:0.0} ms, over 33 ms: {slow}");
         }
 
         IEnumerator Walk()
@@ -95,8 +128,9 @@ namespace Autonomia
             var from = t.position + Vector3.up * 25f;
             t.position = from;
             float wait = Time.realtimeSinceStartup; int last = -1, still = 0;
-            while (Time.realtimeSinceStartup - wait < 90f && still < 60) { int n = gm.World.LoadedMeshCount; still = n == last ? still + 1 : 0; last = n; yield return null; }
+            while (Time.realtimeSinceStartup - wait < 50f && still < 200) { int n = gm.World.LoadedMeshCount; still = n == last ? still + 1 : 0; last = n; yield return null; }
             Say($"view {GameSettings.ViewChunks} chunks: {last} meshes, ready after {Time.realtimeSinceStartup - wait:0.0} s, memory {System.GC.GetTotalMemory(false) / 1048576} MB managed, {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB Unity");
+            if (Arg("-speedpart") == "compare") { yield return Compare(from); gm.Player.enabled = true; yield break; }
             var ms = new List<float>();
             for (float s = 0; s < 8f; s += Time.unscaledDeltaTime) { t.position = from; yield return null; ms.Add(Time.unscaledDeltaTime * 1000f); }
             Frames("standing still", ms);
@@ -108,6 +142,8 @@ namespace Autonomia
             for (float s = 0; s < 20f; s += Time.unscaledDeltaTime) { t.position = there + Vector3.down * (s * 20f); yield return null; ms.Add(Time.unscaledDeltaTime * 1000f); }
             Frames("falling 400 blocks through the ground", ms);
             t.position = from;
+            var picture = Arg("-speedshot");
+            if (picture != null) { yield return new WaitForSeconds(3f); ScreenCapture.CaptureScreenshot(picture); yield return new WaitForSeconds(1f); }
             gm.Player.enabled = true;
         }
 
@@ -125,6 +161,7 @@ namespace Autonomia
                 yield return null;
             }
             Frames("digging one block", ms);
+            Say("sections made on the spot: " + string.Join(", ", gm.World.DrawTimes()));
         }
 
         // ---- machines ----

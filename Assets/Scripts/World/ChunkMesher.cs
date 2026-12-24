@@ -702,9 +702,10 @@ namespace Autonomia
             mesh.SetVertices(s.Verts, 0, s.Verts.Count, Quick);
             mesh.SetUVs(0, s.Uvs, 0, s.Uvs.Count, Quick);
             mesh.SetColors(s.Colors, 0, s.Colors.Count, Quick);
-            mesh.subMeshCount = 2;
+            // Without water it is one part, drawn once.
+            mesh.subMeshCount = s.WaterTris.Count > 0 ? 2 : 1;
             mesh.SetTriangles(s.Tris, 0, false);
-            mesh.SetTriangles(s.WaterTris, 1, false);
+            if (s.WaterTris.Count > 0) mesh.SetTriangles(s.WaterTris, 1, false);
             mesh.bounds = s.Box;
             if (onlyCard) mesh.UploadMeshData(true);
         }

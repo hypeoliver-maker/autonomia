@@ -19,6 +19,8 @@ namespace Autonomia
         /// <summary>Goes up whenever a picture setting changed.</summary>
         public static int VideoVersion { get; private set; } = 1;
         static Action forget;
+        /// <summary>For speed tests: changes count, but are not kept, so the player's own settings stay as they are.</summary>
+        public static bool Trial;
 
         /// <summary>One remembered number (switches are 0 and 1, lists are their position).</summary>
         sealed class Value
@@ -41,8 +43,7 @@ namespace Autonomia
                     value = Mathf.Clamp(value, min, max);
                     if (read && value == now) return;
                     now = value; read = true;
-                    PlayerPrefs.DeleteKey(key);   // it may be there as the other kind
-                    PlayerPrefs.SetFloat(key, value);
+                    if (!Trial) { PlayerPrefs.DeleteKey(key); PlayerPrefs.SetFloat(key, value); }   // deleted first: it may be there as the other kind
                     if (video) VideoVersion++;
                 }
             }
@@ -132,7 +133,7 @@ namespace Autonomia
         public static float Particles { get => bits.V; set => bits.V = value; }
 
         // ---- how the world is brought in (World/VoxelWorldStream.cs) ----
-        static readonly Value simulation = new Value("perf.simulation", 8f, 4f, 16f, true), caveFar = new Value("perf.caves", 8f, 2f, 24f, true), detail = new Value("perf.detail", 6f, 1f, 24f, true);
+        static readonly Value simulation = new Value("perf.simulation", 8f, 4f, 16f, true), caveFar = new Value("perf.caves", 8f, 2f, 24f, true), detail = new Value("perf.detail", 6f, 1f, 24f, true), distant = new Value("perf.distant", 16f, 0f, 48f, true);
         static readonly Value buildTime = new Value("perf.buildTime", 3f, 1f, 12f, true), workerCount = new Value("perf.workers", 0f, 0f, 16f);
         /// <summary>Machines, crops and liquids run this many chunks round every player, also when the view goes further.</summary>
         public static int SimulationChunks { get => simulation.I; set => simulation.I = value; }
@@ -140,6 +141,8 @@ namespace Autonomia
         public static int CaveChunks { get => caveFar.I; set => caveFar.I = value; }
         /// <summary>Ore lumps, raised machine parts, pebbles and sticks are drawn this many chunks away.</summary>
         public static int DetailChunks { get => detail.I; set => detail.I = value; }
+        /// <summary>From this many chunks on land is drawn in steps of 2 blocks, and from twice as far in steps of 4. 0 = every block, however far.</summary>
+        public static int DistantLand { get => distant.I; set => distant.I = value; }
         /// <summary>At most this many milliseconds of a frame go to putting finished chunks into the world.</summary>
         public static float BuildTime { get => buildTime.V; set => buildTime.V = value; }
         /// <summary>Threads that make land in the background, 0 = as many as suits this computer. Counts from the next world on.</summary>

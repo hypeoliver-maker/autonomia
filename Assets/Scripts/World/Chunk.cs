@@ -136,9 +136,16 @@ namespace Autonomia
             public GameObject Object;            // null while there is nothing to see in it
             public Mesh Mesh;
             public int Want = 1, Has, Asked;     // how often its blocks changed; of which of those the mesh is; which one is being made
-            public bool Plain, AskedPlain;       // without the 3D details, for far away
+            public int Level, AskedLevel;        // how detailed it is drawn (ChunkMesher.Full to Quarter)
             public ChunkMesher.LogFace[] Logs;
         }
+        /// <summary>Seen from far away: its sides in big steps, and whether the mesh of its region has them (World/FarLand.cs).</summary>
+        internal ChunkMesher.FarQuad[] Far;
+        internal bool FarOn;
+        internal int FarLevel, FarVersion, FarAsked, FarAskedLevel;
+        /// <summary>Goes up with every changed block.</summary>
+        internal int Changes = 1;
+
         internal readonly Section[] Sections = new Section[SectionCount];
         internal Section SectionAt(int i) => Sections[i] ??= new Section();
 
