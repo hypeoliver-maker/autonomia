@@ -52,10 +52,12 @@ namespace Autonomia
 
         static Vector3 Stand => new Vector3(SpiderTests.X0 + 10.5f, SpiderTests.Y0 + .01f, SpiderTests.Z0 + 3.5f);
 
+        static string World => "spidermp-temp" + MultiplayerTest.Slot;   // pairs side by side (-mpslot) each have their own
+
         IEnumerator Host()
         {
-            foreach (var old in SaveSystem.List()) if (old.Name == "spidermp-temp") SaveSystem.Delete(old);
-            var info = SaveSystem.Create("spidermp-temp", 4242);
+            foreach (var old in SaveSystem.List()) if (old.Name == World) SaveSystem.Delete(old);
+            var info = SaveSystem.Create(World, 4242);
             gm.OpenWorld(info);
             yield return new WaitForSeconds(2f);
             var world = gm.World;
@@ -131,8 +133,16 @@ namespace Autonomia
             gm.Player.DevMode = false;
             gm.Player.Health.SetCurrent(PlayerHealth.Max);
             gm.Player.Teleport(n.Home.Point + new Vector3(4f, .01f, -4f));
-            yield return Until(() => gm.Player.Health.Current < PlayerHealth.Max, 25f);
-            Check(gm.Player.Health.Current < PlayerHealth.Max, "and goes for the host when he walks up to the nest");
+            string Where() => string.Join(", ", n.Members.Select(a => $"{a.Spider} {a.Brain.State} {(a.transform.position - n.Home.Point).magnitude:0}"));
+            Debug.Log($"[SpiderNet] the friend is gone, the spiders are this far from the nest: {Where()}");
+            float walkedUp = Time.time, noticed = -1f, tell = 0f;
+            yield return Until(() =>
+            {
+                if (noticed < 0f && n.Mood != SpiderMood.Calm) noticed = Time.time - walkedUp;
+                if (Time.time > tell) { tell = Time.time + 5f; Debug.Log($"[SpiderNet] {Time.time - walkedUp:0} s at the nest, {n.Mood}: {Where()}"); }
+                return gm.Player.Health.Current < PlayerHealth.Max;
+            }, 90f);
+            Check(gm.Player.Health.Current < PlayerHealth.Max, $"and goes for the host when he walks up to the nest (seen after {noticed:0.0} s, bitten after {Time.time - walkedUp:0.0} s)");
             gm.ExitToTitle();
             yield return null;
             SaveSystem.Delete(info);

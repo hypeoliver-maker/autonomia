@@ -512,7 +512,7 @@ namespace Autonomia
                 var swingAngles = new List<float>();
                 var swingTimes = new List<float>();
                 int seen = g.Swings;
-                float minA = 999f, maxA = -999f, unwrapped = 0f, lastA = Around(centre, g.transform.position);
+                float round = 0f, unwrapped = 0f, lastA = Around(centre, g.transform.position);
                 float circleSum = 0f, circleTime = 0f;
                 int circleFrames = 0;
                 yield return Run(16f, g, null, t =>
@@ -522,8 +522,9 @@ namespace Autonomia
                     states.See(t, s);
                     Vector3 p = g.transform.position;
                     float a = Around(centre, p);
-                    unwrapped += Mathf.DeltaAngle(lastA, a); lastA = a;
-                    minA = Mathf.Min(minA, unwrapped); maxA = Mathf.Max(maxA, unwrapped);
+                    float turn = Mathf.DeltaAngle(lastA, a);
+                    unwrapped += turn; lastA = a;
+                    if (s == "circle") round += Mathf.Abs(turn);   // it picks a new way round each time: those must not cancel out
                     if (s == "circle") { circleSum += Flat(p, centre); circleTime += Dt; circleFrames++; }
                     if (g.Swings != seen) { seen = g.Swings; swingAngles.Add(unwrapped); swingTimes.Add(t); }
                 });
@@ -537,7 +538,7 @@ namespace Autonomia
                 string tag = $"elite run {run + 1}:";
                 Check(states.Count("circle") >= 1 && circleTime >= 1.5f, $"{tag} circles you ({circleTime:0.0} s of circling; {states})");
                 Check(circleTime == 0f || (circleDist >= 2.3f && circleDist <= 4.2f), $"{tag} circles within striking range (on average {circleDist:0.0} blocks)");
-                Check(maxA - minA >= 120f, $"{tag} moves round you ({maxA - minA:0} degrees)");
+                Check(round >= 120f, $"{tag} moves round you ({round:0} degrees of circling)");
                 Check(swingAngles.Count >= 3 && spread >= 45f, $"{tag} attacks from different directions ({swingAngles.Count} swings, {spread:0} degrees apart at most)");
                 Check(minGap >= CombatSettings.Elite.Every - 0.02f, $"{tag} swings no faster than its cooldown (closest {minGap:0.00} s)");
                 Check(damage > 0, $"{tag} its swings hurt ({damage} half-hearts)");
