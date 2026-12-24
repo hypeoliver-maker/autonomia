@@ -17,14 +17,16 @@ namespace Autonomia
     /// </summary>
     public sealed partial class Machines
     {
-        public static bool IsChargingTable(BlockType t) => t >= BlockType.ChargingTable && t <= BlockType.AdvancedChargingTable;
+        public static bool IsChargingTable(BlockType t) => t >= BlockType.ChargingTable && t <= BlockType.AdvancedChargingTable || t == BlockType.TitaniumChargingTable;
 
         /// <summary>The battery box whose size and power limit a charging table shares (and is crafted from).</summary>
         public static BlockType ChargerBattery(BlockType t) =>
+            t == BlockType.TitaniumChargingTable ? BlockType.TitaniumBatteryBox :
             t == BlockType.AdvancedChargingTable ? BlockType.AdvancedIndustrialBatteryBox :
             t == BlockType.IndustrialChargingTable ? BlockType.IndustrialBatteryBox : BlockType.BatteryBox;
 
         public static float ChargeWhPerSecond(BlockType t) =>
+            t == BlockType.TitaniumChargingTable ? TitaniumSettings.ChargeWhPerSecond :
             t == BlockType.AdvancedChargingTable ? ChargingSettings.AdvancedWhPerSecond :
             t == BlockType.IndustrialChargingTable ? ChargingSettings.IndustrialWhPerSecond :
             t == BlockType.ChargingTable ? ChargingSettings.BasicWhPerSecond : 0.5f;   // 0.5: a battery box's own slot

@@ -1,0 +1,155 @@
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Tier 3 machines (Oliver, 24 Dec 2026), every number in one place. Each titanium machine is the best machine of tier 2 built
+    /// up with titanium: it runs through the same code and is only faster, bigger or thriftier. Where titanium and diamonds lie,
+    /// and how much of them, is with the other ores in Resources/OreSettings.asset (Nature/OreSettings.cs).
+    /// </summary>
+    public static class TitaniumSettings
+    {
+        // ---- machines: [tier 2 machine] -> titanium ------------------------------------------------------------
+        /// <summary>Electric furnace: 4 x the plain one (industrial: 2 x at 3000 W), a little less energy for each item.</summary>
+        public static float FurnaceSpeed = 4f, FurnaceW = 5000f;
+        /// <summary>Macerator: three dusts from an ore (the others: two), in 5 s (industrial: 10 s at 2000 W).</summary>
+        public static float MaceratorW = 5000f, MaceratorSeconds = 5f;
+        public static int MaceratorDust = 3;
+        /// <summary>Ingot smasher: a plate every 2 s (plain: 6 s at 1000 W).</summary>
+        public static float SmasherW = 2500f, SmasherSeconds = 2f;
+        /// <summary>Battery box: 6000 Wh (advanced industrial: about 2230), and it takes in and gives out four times as fast.</summary>
+        public static float BatteryWh = 6000f, BatteryRateW = 16000f;
+        /// <summary>Solar panel: made from this many Industrial Solar Panels, and makes this much more than them together.</summary>
+        public static int SolarPanels = 2;
+        public static float SolarBonus = 1.25f;
+        public static float SolarW => IndustrialSettings.AdvancedIndustrialSolarW * SolarPanels * SolarBonus;
+        /// <summary>Gasoline turbine: 2.5 x the gasoline generator, and a third more energy out of each gasoline (133 Wh, not 100).</summary>
+        public static float GeneratorW = 15000f, GasolineSeconds = 32f;
+        /// <summary>Refinery: 6 gasoline from the same 100 L (the other: 4), in 4 s (10 s at 1000 W).</summary>
+        public static float RefineryW = 3000f, RefinerySeconds = 4f;
+        public static int RefineryGasoline = 6;
+        /// <summary>Rubber extractor: the same rubber from the same litres, 4 x as fast (20 s at 500 W).</summary>
+        public static float ExtractorW = 1800f, ExtractorSeconds = 5f;
+        /// <summary>Charging table: watt-hours a second into tools (gold: 60).</summary>
+        public static float ChargeWhPerSecond = 150f;
+        /// <summary>Titanium power cable: 4 x golden cable, and it loses next to nothing.</summary>
+        public static float CableW = 256000f, CableLossPerBlock = 0.0002f;
+        public static int CableMade = 8;   // from 3 titanium ingots and 3 rubber
+        /// <summary>Titanium crate: 12 rows of 27 (gold: 9 rows).</summary>
+        public const int CrateSlots = 324;
+
+        // ---- diamond tools --------------------------------------------------------------------------------------
+        /// <summary>The diamond drill: tier 3 like the Voltite drill, but it digs this many times faster and holds more.</summary>
+        public static float DrillSpeed = 2f;
+        public static int DrillCapacityWh = 1000, DrillCostWh = 3;
+        public static int SwordDamage = 16, SwordDurability = 900;
+    }
+
+    /// <summary>What the titanium blocks and items are called and look like, asked from Items/Items.cs.</summary>
+    public static class Titanium
+    {
+        /// <summary>The ores of hard stone. Only a tier 3 drill digs them.</summary>
+        public static bool IsOre(BlockType t) => t == BlockType.TitaniumOre || t == BlockType.DiamondOre;
+
+        /// <summary>The titanium machines, cable and crate.</summary>
+        public static bool IsMade(BlockType t) => t >= BlockType.TitaniumFurnace && t <= BlockType.TitaniumCrate;
+
+        public static string Name(BlockType t)
+        {
+            switch (t)
+            {
+                case BlockType.TitaniumFurnace: return "Titanium electric furnace";
+                case BlockType.TitaniumSmasher: return "Titanium ingot smasher";
+                case BlockType.TitaniumGenerator: return "Titanium gasoline turbine";
+                case BlockType.TitaniumCable: return "Titanium power cable";
+                case BlockType.TitaniumExtractor: return "Titanium rubber extractor";
+                default: return null;   // the rest are named after their id ("Titanium battery box")
+            }
+        }
+
+        public static string Name(ItemId id)
+        {
+            switch (id)
+            {
+                case ItemId.TitaniumOreChunk: return "Titanium ore";
+                case ItemId.TitaniumDust: return "Titanium dust";
+                case ItemId.TitaniumIngot: return "Titanium ingot";
+                case ItemId.TitaniumPlate: return "Titanium plate";
+                case ItemId.TitaniumCasing: return "Titanium machine casing";
+                case ItemId.TitaniumCircuit: return "Titanium electronic circuit";
+                case ItemId.DiamondCircuit: return "Diamond electronic circuit";
+                case ItemId.TitaniumCoil: return "Titanium coil";
+                case ItemId.TitaniumBatteryCell: return "Titanium battery cell";
+                case ItemId.DiamondDrill: return "Diamond drill";
+                case ItemId.DiamondSword: return "Diamond sword";
+                case ItemId.TitaniumCrateUpgrade: return "Titanium crate upgrade";
+                default: return null;   // Diamond
+            }
+        }
+
+        static readonly Color Metal = new Color(0.72f, 0.77f, 0.88f), Violet = new Color(0.47f, 0.42f, 0.80f), Gem = new Color(0.62f, 0.93f, 0.98f);
+
+        public static Color? Colour(BlockType t)
+        {
+            if (t == BlockType.TitaniumOre) return new Color(0.42f, 0.44f, 0.54f);
+            if (t == BlockType.DiamondOre) return new Color(0.42f, 0.62f, 0.66f);
+            if (t == BlockType.TitaniumSolarPanel) return new Color(0.28f, 0.28f, 0.62f);
+            return IsMade(t) ? Metal : (Color?)null;
+        }
+
+        public static Color? Colour(ItemId id)
+        {
+            switch (id)
+            {
+                case ItemId.Diamond: case ItemId.DiamondDrill: case ItemId.DiamondSword: return Gem;
+                case ItemId.TitaniumCircuit: case ItemId.DiamondCircuit: case ItemId.TitaniumCoil: case ItemId.TitaniumBatteryCell: return Violet;
+                default: return id >= ItemId.TitaniumOreChunk && id <= ItemId.TitaniumCrateUpgrade ? Metal : (Color?)null;
+            }
+        }
+
+        public static string Code(ItemId id)
+        {
+            switch (id)
+            {
+                case ItemId.TitaniumOreChunk: case ItemId.TitaniumIngot: return "Ti";
+                case ItemId.TitaniumDust: return "Ti.";
+                case ItemId.TitaniumPlate: return "TiP";
+                case ItemId.Diamond: return "Di";
+                case ItemId.TitaniumCasing: return "TC";
+                case ItemId.TitaniumCircuit: return "TE";
+                case ItemId.DiamondCircuit: return "DE";
+                case ItemId.TitaniumCoil: return "Tc";
+                case ItemId.TitaniumBatteryCell: return "TB";
+                case ItemId.DiamondDrill: return "DD";
+                case ItemId.DiamondSword: return "DS";
+                case ItemId.TitaniumCrateUpgrade: return "TU";
+                default: return null;
+            }
+        }
+
+        /// <summary>Tooltip lines, or null.</summary>
+        public static string Info(ushort id)
+        {
+            if (id == (ushort)ItemId.DiamondDrill) return "Mines hard stone, " + TitaniumSettings.DrillSpeed.ToString("0.#") + " times as fast as the Voltite drill";
+            if (id == (ushort)ItemId.TitaniumOreChunk || id == (ushort)ItemId.TitaniumDust) return "Only an electric furnace gets hot enough for it";
+            if (id == (ushort)ItemId.Diamond) return "From the lower half of the hard stone";
+            if (!ItemInfo.IsBlock(id)) return null;
+            string W(float w) => w.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " W";
+            switch ((BlockType)id)
+            {
+                case BlockType.TitaniumOre: case BlockType.DiamondOre: return "Needs a tier 3 drill";
+                case BlockType.TitaniumFurnace: return "Smelts " + TitaniumSettings.FurnaceSpeed.ToString("0.#") + " times as fast as an electric furnace\nUses " + W(TitaniumSettings.FurnaceW);
+                case BlockType.TitaniumMacerator: return TitaniumSettings.MaceratorDust + " dusts from every ore\nUses " + W(TitaniumSettings.MaceratorW);
+                case BlockType.TitaniumSmasher: return "A plate every " + TitaniumSettings.SmasherSeconds.ToString("0.#") + " seconds\nUses " + W(TitaniumSettings.SmasherW);
+                case BlockType.TitaniumBatteryBox: return "Stores " + TitaniumSettings.BatteryWh.ToString("0") + " Wh";
+                case BlockType.TitaniumSolarPanel: return "Up to " + W(TitaniumSettings.SolarW) + " in full sun";
+                case BlockType.TitaniumGenerator: return "Burns gasoline, makes " + W(TitaniumSettings.GeneratorW);
+                case BlockType.TitaniumRefinery: return TitaniumSettings.RefineryGasoline + " gasoline from every " + IndustrialSettings.RefineryOilPerBatch.ToString("0") + " L of oil\nUses " + W(TitaniumSettings.RefineryW);
+                case BlockType.TitaniumExtractor: return "Uses " + W(TitaniumSettings.ExtractorW);
+                case BlockType.TitaniumCable: return "Carries " + W(TitaniumSettings.CableW);
+                case BlockType.TitaniumCrate: return TitaniumSettings.CrateSlots + " slots";
+                default: return null;
+            }
+        }
+    }
+}

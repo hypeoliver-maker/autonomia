@@ -160,6 +160,9 @@ namespace Autonomia
             // pine logs sit in the room the log ends leave free
             sheets[BlockInfo.PineLogTile] = new Sheet(180, 9, 4);
             sheets[BlockInfo.PineLogTopTile] = new Sheet(176, 13, 4);
+            // the two ores of hard stone, right of the others
+            sheets[BlockInfo.TitaniumTile] = new Sheet(184, 1, 8);
+            sheets[BlockInfo.DiamondTile] = new Sheet(184, 9, 8);
             return sheets;
         }
 

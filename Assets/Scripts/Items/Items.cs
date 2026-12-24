@@ -154,6 +154,10 @@ namespace Autonomia
         // Gears beyond iron, and the windmill's part (Oliver, 22 Dec 2026). Ids from 440: 405-439 are left to other branches.
         WoodenGear = 440, BronzeGear = 441, GoldGear = 442, SapphireGear = 443,
         WindTurbine = 444,         // goes in a windmill and wears out as it spins (Machines/Windmill.cs)
+        // Tier 3 (Oliver, 24 Dec 2026; Tier3/Titanium.cs). Kept together: 420-432.
+        TitaniumOreChunk = 420, TitaniumDust = 421, TitaniumIngot = 422, TitaniumPlate = 423, Diamond = 424,
+        TitaniumCasing = 425, TitaniumCircuit = 426, DiamondCircuit = 427, TitaniumCoil = 428, TitaniumBatteryCell = 429,
+        DiamondDrill = 430, DiamondSword = 431, TitaniumCrateUpgrade = 432,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -169,6 +173,7 @@ namespace Autonomia
         {
             if (IsBlock(id)) return BlockName((BlockType)id);
             if (HomeBlocks.OfItem(id) is HomeDef piece) return piece.Name;
+            if (Titanium.Name((ItemId)id) is string made) return made;
             switch ((ItemId)id)
             {
                 case ItemId.IronSaw: return "Iron saw";
@@ -280,6 +285,7 @@ namespace Autonomia
 
         static string BlockName(BlockType b)
         {
+            if (Titanium.Name(b) is string made) return made;
             switch (b)
             {
                 case BlockType.Crate: return "Crate";
@@ -371,6 +377,7 @@ namespace Autonomia
         public static Color Colour(ushort id)
         {
             if (IsBlock(id)) return BlockColour((BlockType)id);
+            if (Titanium.Colour((ItemId)id) is Color metal) return metal;
             switch ((ItemId)id)
             {
                 case ItemId.RecipeBook: return new Color(0.55f, 0.25f, 0.15f);
@@ -485,6 +492,7 @@ namespace Autonomia
             if (HalfBlocks.IsHalf(b)) b = HalfBlocks.FullOf(b);
             if (b == BlockType.RoofSpike || b == BlockType.RegularStonePebble) b = BlockType.Stone;
             if (b == BlockType.HardStonePebble) b = BlockType.HardStone;
+            if (Titanium.Colour(b) is Color metal) return metal;
             switch (b)
             {
                 case BlockType.Grass: return new Color(0.35f, 0.65f, 0.2f);
@@ -598,6 +606,7 @@ namespace Autonomia
         {
             var worn = Armor.CodeOf(id);
             if (worn != null) return worn;
+            if (Titanium.Code((ItemId)id) is string made) return made;
             switch ((ItemId)id)
             {
                 case ItemId.RecipeBook: return "Bk";
@@ -715,7 +724,7 @@ namespace Autonomia
         // ---- tools ------------------------------------------------------------------------------
 
         public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap ||
-            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword || id == (ushort)ItemId.Chisel || id == (ushort)ItemId.Hammer ||
+            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword || id == (ushort)ItemId.DiamondSword || id == (ushort)ItemId.Chisel || id == (ushort)ItemId.Hammer ||
             id == (ushort)ItemId.Hoe || IsCraftingTool(id);
 
         /// <summary>Tools that sit in the crafting grid and wear a little each craft instead of being used up.</summary>
@@ -733,6 +742,7 @@ namespace Autonomia
                 case ItemId.BasicDrill:
                 case ItemId.IndustrialDrill:
                 case ItemId.VoltiteDrill:
+                case ItemId.DiamondDrill:
                 case ItemId.RubyPickaxe:
                 case ItemId.IronPickaxe: return ToolKind.Pickaxe;
                 case ItemId.QuantumDrill: return ToolKind.Drill;
@@ -752,15 +762,16 @@ namespace Autonomia
                 case ItemId.IronPickaxe: return 1;
                 case ItemId.Chainsaw:
                 case ItemId.IndustrialDrill: return 2;
+                case ItemId.DiamondDrill:
                 case ItemId.VoltiteDrill: return 3;
                 case ItemId.QuantumDrill: return 9;
                 default: return 0;
             }
         }
 
-        public static int CapacityWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 :
+        public static int CapacityWh(ushort id) => id == (ushort)ItemId.DiamondDrill ? TitaniumSettings.DrillCapacityWh : id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 :
                                                    id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCapacityWh : id == (ushort)ItemId.Chainsaw ? Chainsaw.CapacityWh : Packs.CapacityWh(id);
-        public static int MiningCostWh(ushort id) => id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 :
+        public static int MiningCostWh(ushort id) => id == (ushort)ItemId.DiamondDrill ? TitaniumSettings.DrillCostWh : id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 :
                                                      id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCostWh : id == (ushort)ItemId.Chainsaw ? Chainsaw.CutWh : 0;
         public static bool IsPoweredTool(ushort id) => CapacityWh(id) > 0;
 
@@ -776,6 +787,7 @@ namespace Autonomia
                 case ItemId.RubyAxe: return 420;
                 case ItemId.RubyPickaxe: return 420;
                 case ItemId.RubySword: return 350;
+                case ItemId.DiamondSword: return TitaniumSettings.SwordDurability;
                 case ItemId.Hammer: return 90;
                 case ItemId.Chisel: return 160;
                 case ItemId.TreeTap: return 40;
@@ -836,6 +848,7 @@ namespace Autonomia
             if (id == (ushort)BlockType.Windmill) s = "Up to " + WindmillSettings.PeakW.ToString("0") + " W, best " + WindmillSettings.FullHeight + " blocks above the ground\nNeeds a wind turbine";
             if (Machines.IsChargingTable((BlockType)Mathf.Min(id, 255))) s = "Stand on it or put a tool in it to charge fast\nStores " + Machines.CapacityWh((BlockType)id).ToString("0") + " Wh";
             if (id == (ushort)BlockType.AdvancedQuarry) s = Quarry.AdvancedWidth + " x " + Quarry.AdvancedWidth + ", mines stone and tier 2 ores\nUses " + Quarry.AdvancedWatts.ToString("0") + " W";
+            if (Titanium.Info(id) is string more) s = s == null ? more : s + "\n" + more;
             float burn = FuelSeconds(id);
             if (burn > 0f) s = (s == null ? "" : s + "\n") + "Burn time " + burn.ToString("0.#") + "s";
             return s;

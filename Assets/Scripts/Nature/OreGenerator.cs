@@ -607,7 +607,7 @@ namespace Autonomia
                         if (air == null) continue;
                         int wx = c.X * S + x, wz = c.Z * S + z;
                         uint r = Hash(seed, wx, y, wz);
-                        float chance = layer == StoneLayer.Regular ? cfg.CaveWallChanceRegular : cfg.CaveWallChance;
+                        float chance = layer == StoneLayer.Hard ? 0f : layer == StoneLayer.Regular ? cfg.CaveWallChanceRegular : cfg.CaveWallChance;   // nothing extra in hard stone
                         // Thin whole eligible veins independently of the ore-specific roll.
                         if (exposure < 1f && Unit(Noise.Mix(r ^ 0xDC1974ABu)) >= exposure) continue;
                         if (Unit(r) >= chance * maxCave) continue;

@@ -212,9 +212,9 @@ namespace Autonomia
         public static void Draw(GameManager gm, ref ItemStack held, float s)
         {
             var type = gm.Screen == UiScreen.Machine ? gm.ScreenEntity?.Type : null;
-            bool wide = type == BlockType.GoldCrate;
+            bool wide = type == BlockType.GoldCrate || type == BlockType.TitaniumCrate;
             float width = wide ? GoldColumns * GoldPitch + 40 : 508;
-            float h = wide ? 378 + 9 * GoldPitch : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.CraftingTable4 ? 582 :
+            float h = wide ? 378 + Crates.Capacity(type.Value) / GoldColumns * GoldPitch : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.CraftingTable4 ? 582 :
                 type != null && Quarry.IsController(type.Value) ? 666 : type == BlockType.GridMonitor ? 846 :
                 type != null && Machines.IsAutoFarm(type.Value) ? 482 + FarmSettings.OutputSlots[Machines.FarmTier(type.Value)] / 9 * 52 : 542;
 
@@ -259,6 +259,7 @@ namespace Autonomia
             if (gm.Screen == UiScreen.RecipeBook) { gm.SetInventoryOpen(false); return; }   // the book item: its × closes it
 
             bool quarry = machine != null && Quarry.IsController(machine.Type);
+            bool titanium = machine != null && Titanium.IsMade(machine.Type);
             bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
                 machine?.Type == BlockType.IndustrialSolarPanel || machine?.Type == BlockType.Macerator ||
                 machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery || machine?.Type == BlockType.RubberExtractor ||
@@ -273,6 +274,7 @@ namespace Autonomia
             var accent = advanced ? Glass.Orange : powered ? Glass.Green : machine!=null && Crates.IsCrate(machine.Type) ? Glass.Violet : Glass.Cyan;
             if (machine?.Type==BlockType.BronzeCrate) accent=Glass.Orange;
             if (machine?.Type==BlockType.GoldCrate) accent=Glass.Gold;
+            if (titanium) accent=Glass.Violet;   // tier 3
             if (machine?.Type==BlockType.ClayKiln) accent=Glass.Orange;
 
             float invY=h-268;
@@ -473,7 +475,7 @@ namespace Autonomia
         static void DrawCrate(BlockEntity crate, Rect area, ref ItemStack held, float s)
         {
             var slots = crate.Slots;
-            bool wide = crate.Type==BlockType.GoldCrate;
+            bool wide = crate.Type==BlockType.GoldCrate || crate.Type==BlockType.TitaniumCrate;
             int columns = wide ? GoldColumns : 9;
             int pitch = wide ? GoldPitch : 52;
             var deposit=At(area,columns*pitch-216,1,124,27);
@@ -539,7 +541,7 @@ namespace Autonomia
 
         static void OwnPower(BlockEntity m,Rect r)
         {
-            float want=m.PowerWantW>0?m.PowerWantW:Machines.IsProcessor(m.Type)?Machines.ProcessW(m.Type):m.Type==BlockType.Refinery?IndustrialSettings.RefineryW:m.Type==BlockType.RubberExtractor?RubberSettings.ExtractorW:Machines.FurnaceDrawW(m.Type);
+            float want=m.PowerWantW>0?m.PowerWantW:Machines.IsProcessor(m.Type)?Machines.ProcessW(m.Type):Machines.IsRefinery(m.Type)?Machines.RefineryW(m.Type):Machines.IsExtractor(m.Type)?Machines.ExtractorW(m.Type):Machines.FurnaceDrawW(m.Type);
             Text(At(r,0,0,160,24),m.PowerWantW>0?$"Power in   {m.PowerW:0} W":"Power in   idle",14,Muted,-1);
             Meter(At(r,160,5,r.width/Workshop.Scale-160,14),m.PowerW/want);
         }
@@ -617,12 +619,12 @@ namespace Autonomia
             }
             switch (m.Type)
             {
-                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate:
+                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.TitaniumCrate: case BlockType.GoldCrate:
                     DrawCrate(m,top,ref held,s);
                     break;
                 case BlockType.ClayKiln:
                 case BlockType.ElectricFurnace:
-                case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
                     bool electric=Machines.IsElectricFurnace(m.Type);
                     Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
                     Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
@@ -642,7 +644,7 @@ namespace Autonomia
                     }
                     break;
                 case BlockType.Generator:
-                case BlockType.GasolineGenerator:
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator:
                     float genW=Machines.GeneratorOutputW(m.Type);
                     Text(At(top,9,13,80,24),"Fuel",14,Ink,0,true);
                     Slot(At(top,24,44,50,50),m.Slots,0,ref held,s);
@@ -653,8 +655,8 @@ namespace Autonomia
                     break;
                 case BlockType.Grinder:
                 case BlockType.Macerator:
-                case BlockType.IndustrialMacerator:
-                case BlockType.IngotSmasher:
+                case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator:
+                case BlockType.TitaniumSmasher: case BlockType.IngotSmasher:
                 {
                     // Machines/Processing.cs. The grinder is turned by its crank; the other two run on power.
                     bool grinder=m.Type==BlockType.Grinder;
@@ -680,7 +682,7 @@ namespace Autonomia
                 }
                 case BlockType.BatteryBox:
                 case BlockType.IndustrialBatteryBox:
-                case BlockType.AdvancedIndustrialBatteryBox:
+                case BlockType.TitaniumBatteryBox: case BlockType.AdvancedIndustrialBatteryBox:
                     float boxWh=Machines.CapacityWh(m.Type);
                     Text(At(top,0,8,106,23),"Charge tool",14,Ink,0,true);
                     Slot(At(top,26,38,54,54),m.Slots,0,ref held,s);
@@ -702,13 +704,13 @@ namespace Autonomia
                     break;
                 case BlockType.ChargingTable:
                 case BlockType.IndustrialChargingTable:
-                case BlockType.AdvancedChargingTable:
+                case BlockType.TitaniumChargingTable: case BlockType.AdvancedChargingTable:
                     Slot(At(top,26,38,54,54),m.Slots,0,ref held,s);
                     ChargingPanel.Draw(m,top);
                     break;
                 case BlockType.SolarPanel:
                 case BlockType.IndustrialSolarPanel:
-                case BlockType.AdvancedIndustrialSolarPanel:
+                case BlockType.TitaniumSolarPanel: case BlockType.AdvancedIndustrialSolarPanel:
                     Icon(At(top,23,26,80,80),(ushort)m.Type);
                     Text(At(top,122,22,330,30),$"Peak generation   {Machines.PeakSolarW(m.Type):0} W",18,Ink,-1,true);
                     Text(At(top,122,60,330,30),"Output varies with daylight and cloud cover.",14,Muted,-1);
@@ -724,7 +726,7 @@ namespace Autonomia
                 case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:   // the tier 2 pipes (Machines/PipeUI.cs)
                     TransportUI.Draw(m,At(top,0,5,468,144),s,text,held);
                     break;
-                case BlockType.Refinery:
+                case BlockType.TitaniumRefinery: case BlockType.Refinery:
                 {
                     // Oil in from the waterproof pipes, gasoline out (Machines/Industrial.cs).
                     Text(At(top,6,4,300,22),$"Oil   {Mathf.RoundToInt(m.FluidAmount):N0} / {Tier2Settings.RefineryLitres:N0} L",14,Ink,-1,true);
@@ -732,14 +734,14 @@ namespace Autonomia
                     Meter(At(top,21,34,280,18),Mathf.Clamp01(m.FluidAmount/Tier2Settings.RefineryLitres),false);
                     Arrow(At(top,315,34,38,36));
                     Slot(At(top,397,32,50,50),m.Slots,0,ref held,s);
-                    Meter(At(top,21,62,280,12),Mathf.Clamp01(m.Progress/IndustrialSettings.RefinerySeconds),false);
-                    Text(At(top,4,90,460,24),$"{IndustrialSettings.RefineryOilPerBatch:0} L oil to {IndustrialSettings.RefineryGasolinePerBatch} gasoline   /   {IndustrialSettings.RefinerySeconds:0.#} s at {IndustrialSettings.RefineryW:0} W",14,Moss,0,true);
+                    Meter(At(top,21,62,280,12),Mathf.Clamp01(m.Progress/Machines.RefinerySeconds(m.Type)),false);
+                    Text(At(top,4,90,460,24),$"{IndustrialSettings.RefineryOilPerBatch:0} L oil to {Machines.RefineryGasoline(m.Type)} gasoline   /   {Machines.RefinerySeconds(m.Type):0.#} s at {Machines.RefineryW(m.Type):0} W",14,Moss,0,true);
                     OwnPower(m,At(top,21,118,426,24));
                     string state=Machines.CanRefine(m)?"Refining":m.Fluid!=BlockType.Oil||m.FluidAmount<IndustrialSettings.RefineryOilPerBatch?"Needs oil from waterproof pipes":"Take the gasoline out: the output is full";
                     Text(At(top,4,146,460,22),state,14,Muted,0);
                     break;
                 }
-                case BlockType.RubberExtractor:
+                case BlockType.TitaniumExtractor: case BlockType.RubberExtractor:
                 {
                     // Liquid rubber in from its tanks, rubber out (Machines/RubberLine.cs).
                     Text(At(top,6,4,340,22),$"Liquid rubber   {Mathf.FloorToInt(m.FluidAmount):N0} / {RubberSettings.ExtractorLitres:N0} L",14,Ink,-1,true);
@@ -747,8 +749,8 @@ namespace Autonomia
                     Meter(At(top,21,34,280,18),Mathf.Clamp01(m.FluidAmount/RubberSettings.ExtractorLitres),false);
                     Arrow(At(top,315,34,38,36));
                     Slot(At(top,397,32,50,50),m.Slots,0,ref held,s);
-                    Meter(At(top,21,62,280,12),Mathf.Clamp01(m.Progress/RubberSettings.ExtractorSeconds),false);
-                    Text(At(top,4,90,460,24),$"{RubberSettings.ExtractorLitresPerBatch:0} L to {RubberSettings.ExtractorRubberPerBatch} rubber   /   {RubberSettings.ExtractorSeconds:0.#} s at {RubberSettings.ExtractorW:0} W",14,Moss,0,true);
+                    Meter(At(top,21,62,280,12),Mathf.Clamp01(m.Progress/Machines.ExtractorSeconds(m.Type)),false);
+                    Text(At(top,4,90,460,24),$"{RubberSettings.ExtractorLitresPerBatch:0} L to {RubberSettings.ExtractorRubberPerBatch} rubber   /   {Machines.ExtractorSeconds(m.Type):0.#} s at {Machines.ExtractorW(m.Type):0} W",14,Moss,0,true);
                     OwnPower(m,At(top,21,118,426,24));
                     string doing=Machines.CanExtract(m)?(m.PowerW>0f?"Extracting":"Needs power"):m.FluidAmount<RubberSettings.ExtractorLitresPerBatch-0.001f?"Needs liquid rubber from a tank":"Take the rubber out: the output is full";
                     Text(At(top,4,146,460,22),doing,14,Muted,0);

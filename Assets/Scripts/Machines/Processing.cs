@@ -32,6 +32,11 @@ namespace Autonomia
                     made = MacerateResult(input);
                     count = IndustrialSettings.IndustrialMaceratorDust;
                     break;
+                case BlockType.TitaniumMacerator:
+                    made = MacerateResult(input);
+                    count = TitaniumSettings.MaceratorDust;
+                    break;
+                case BlockType.TitaniumSmasher:
                 case BlockType.IngotSmasher:
                     made = Anvil.Plate(input);
                     count = PowerSettings.SmasherPlates;
@@ -50,6 +55,7 @@ namespace Autonomia
             ItemId.TinIngot => ItemId.TinDust,
             ItemId.BronzeIngot => ItemId.BronzeDust,
             ItemId.RefinedIronIngot => ItemId.RefinedIronDust,
+            ItemId.TitaniumIngot => ItemId.TitaniumDust,
             ItemId.Coal => ItemId.CoalDust,
             _ => ItemId.None
         };
@@ -61,20 +67,23 @@ namespace Autonomia
             ItemId.IronPebble => ItemId.IronDust,
             ItemId.CopperOreChunk => ItemId.CopperDust,
             ItemId.TinOreChunk => ItemId.TinDust,
+            ItemId.TitaniumOreChunk => ItemId.TitaniumDust,
             ItemId.Coal => ItemId.CoalDust,
             _ => ItemId.None
         };
 
         public static bool IsProcessor(BlockType t) => t == BlockType.Grinder || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
-                                                       t == BlockType.IndustrialMacerator;
+                                                       t == BlockType.IndustrialMacerator || t == BlockType.TitaniumMacerator || t == BlockType.TitaniumSmasher;
 
         /// <summary>Watts a powered processing machine draws at full speed (0 for the grinder).</summary>
         public static float ProcessW(BlockType t) =>
+            t == BlockType.TitaniumMacerator ? TitaniumSettings.MaceratorW : t == BlockType.TitaniumSmasher ? TitaniumSettings.SmasherW :
             t == BlockType.IndustrialMacerator ? IndustrialSettings.IndustrialMaceratorW :
             t == BlockType.Macerator ? PowerSettings.MaceratorW : t == BlockType.IngotSmasher ? PowerSettings.SmasherW : 0f;
 
         /// <summary>Seconds of full power for one item.</summary>
         public static float ProcessSeconds(BlockType t) =>
+            t == BlockType.TitaniumMacerator ? TitaniumSettings.MaceratorSeconds : t == BlockType.TitaniumSmasher ? TitaniumSettings.SmasherSeconds :
             t == BlockType.IndustrialMacerator ? IndustrialSettings.IndustrialMaceratorSeconds :
             t == BlockType.Macerator ? PowerSettings.MaceratorSeconds : t == BlockType.IngotSmasher ? PowerSettings.SmasherSeconds : 1f;
 

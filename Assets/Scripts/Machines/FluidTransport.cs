@@ -50,10 +50,10 @@ namespace Autonomia
         public static float TankRoom(BlockEntity tank, BlockType fluid)
         {
             // The refinery (Machines/GroundPump.cs) takes oil only.
-            if (tank.Type == BlockType.Refinery)
+            if (IsRefinery(tank.Type))
                 return fluid != BlockType.Oil ? 0f : Mathf.Max(0f, Tier2Settings.RefineryLitres - tank.FluidAmount);
             // The rubber extractor (Machines/RubberLine.cs) takes liquid rubber only.
-            if (tank.Type == BlockType.RubberExtractor)
+            if (IsExtractor(tank.Type))
                 return fluid != BlockType.LiquidRubber ? 0f : Mathf.Max(0f, RubberSettings.ExtractorLitres - tank.FluidAmount);
             return tank.Fluid != BlockType.Air && tank.Fluid != fluid && tank.FluidAmount > 0f ? 0f : TankLitres - tank.FluidAmount;
         }
@@ -92,7 +92,7 @@ namespace Autonomia
                     // Tanks touching the pump are what it pumps out of, never where it pumps to.
                     // (An automatic tree tap or rubber extractor has no such side: a tank touching it is joined to it.)
                     if ((JoinsTanksDirectly(pump.Type) || cell != pump.Pos && (q - pump.Pos).sqrMagnitude > 1) && entities.TryGetValue(q, out var t) &&
-                        (t.Type == BlockType.FluidTank || t.Type == BlockType.Refinery || t.Type == BlockType.RubberExtractor) && !r.Tanks.Contains(t))
+                        (t.Type == BlockType.FluidTank || IsRefinery(t.Type) || IsExtractor(t.Type)) && !r.Tanks.Contains(t))
                         r.Tanks.Add(t);
                 }
             }

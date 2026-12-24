@@ -66,10 +66,10 @@ namespace Autonomia
             Done(w + 2);
 
             // ---- charging tables ----
-            int[] coil = { 0xd66a38, 0x8fb4c8, 0xffc539 }, coilDark = { 0x793020, 0x41607a, 0x955015 }, body = { 0x5d5048, 0x4a5662, 0x55492f };
-            for (int tier = 0; tier < 3; tier++)
+            int[] coil = { 0xd66a38, 0x8fb4c8, 0xffc539, 0xb9c4da }, coilDark = { 0x793020, 0x41607a, 0x955015, 0x5e52b0 }, body = { 0x5d5048, 0x4a5662, 0x55492f, 0x464a68 };
+            for (int tier = 0; tier < 4; tier++)   // the fourth is titanium (Tier3/Titanium.cs)
             {
-                int t = BlockInfo.ChargerTileStart + tier * 2;
+                int t = tier == 3 ? BlockInfo.TitaniumChargerTile : BlockInfo.ChargerTileStart + tier * 2;
                 Panel(body[tier], coil[tier], 0x161b20);                     // lid: the coil you stand on
                 Ring(13f, 11.5f, coil[tier]); Ring(11.5f, 10f, coilDark[tier]);
                 Ring(9f, 7.5f, coil[tier]); Ring(7.5f, 6f, coilDark[tier]);

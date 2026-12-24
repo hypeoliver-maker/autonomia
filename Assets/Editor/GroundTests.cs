@@ -102,7 +102,7 @@ namespace Autonomia.EditorTools
         static uint Hash(Chunk c)
         {
             uint h = 2166136261;
-            foreach (byte b in c.Blocks) h = (h ^ b) * 16777619;
+            foreach (byte b in c.Blocks) h = (h ^ (b == (byte)BlockType.TitaniumOre || b == (byte)BlockType.DiamondOre ? (byte)BlockType.HardStone : b)) * 16777619;   // tier 3 ores came to every hard stone, seen or not
             return h;
         }
 

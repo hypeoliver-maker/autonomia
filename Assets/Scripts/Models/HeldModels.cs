@@ -21,7 +21,7 @@ namespace Autonomia
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
 
-        public static bool IsBlade(ushort id) => id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword;
+        public static bool IsBlade(ushort id) => id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword || id == (ushort)ItemId.DiamondSword;
         public static bool IsKnife(ushort id) => id == (ushort)ItemId.FlintKnife;
 
         /// <summary>Builds a model of its own for this item into m. False if it has none (then: a block, or its icon).</summary>
@@ -30,7 +30,11 @@ namespace Autonomia
             switch (id < 256 ? ItemId.None : (ItemId)id)
             {
                 case ItemId.IronSword: IronSword(m); return true;
-                case ItemId.RubySword: RubySword(m); return true;
+                case ItemId.RubySword: GemSword(m, Ruby, RubyDark, RubyEdge, Gold, GoldDark, new Color(1f, 0.70f, 0.74f)); return true;
+                case ItemId.DiamondSword:   // the same blade, clear as ice, in titanium
+                    GemSword(m, new Color(0.45f, 0.80f, 0.88f), new Color(0.20f, 0.48f, 0.60f), new Color(0.82f, 0.98f, 1f), new Color(0.72f, 0.77f, 0.88f), new Color(0.37f, 0.32f, 0.69f), Color.white);
+                    return true;
+                case ItemId.TitaniumIngot: Ingot(m, new Color(0.72f, 0.77f, 0.88f)); return true;
                 case ItemId.FlintKnife: FlintKnife(m); return true;
                 case ItemId.FlintSaw: FlintSaw(m); return true;
                 case ItemId.IronSaw: Saw(m, Iron, IronDark, IronEdge); return true;
@@ -120,7 +124,7 @@ namespace Autonomia
         }
 
         /// <summary>Cut from one great gem: a broad leaf-shaped blade in facets, set in a gold guard like a pair of wings.</summary>
-        static void RubySword(ModelBuilder m)
+        static void GemSword(ModelBuilder m, Color Ruby, Color RubyDark, Color RubyEdge, Color Gold, Color GoldDark, Color glint)
         {
             Grip(m, new Color(0.16f, 0.09f, 0.13f), Gold, GoldDark);
             m.Box(V(0f, -0.110f, 0f), V(0.040f, 0.026f, 0.046f), GoldDark);
@@ -146,7 +150,7 @@ namespace Autonomia
                 m.Box(V(0f, y, 0f), V(th * 1.25f, part + 0.002f, w * 0.34f), i % 2 == 0 ? RubyDark : RubyDark * 1.35f);   // the dark heart
                 foreach (int k in new[] { -1, 1 })
                     ToolView.Seg(m, V(0f, y - part * 0.5f, k * a * 0.86f), V(0f, y + part * 0.5f, k * b * 0.86f), th * 0.60f, Mathf.Max(0.006f, w * 0.30f), RubyEdge, 0.004f);
-                if (i % 3 == 1) m.Box(V(0f, y, w * 0.38f), V(th * 1.15f, part * 0.62f, 0.008f), Quaternion.Euler(24f, 0f, 0f), new Color(1f, 0.70f, 0.74f));   // light caught in a facet
+                if (i % 3 == 1) m.Box(V(0f, y, w * 0.38f), V(th * 1.15f, part * 0.62f, 0.008f), Quaternion.Euler(24f, 0f, 0f), glint);   // light caught in a facet
             }
             m.Box(V(0f, y0 + part * 10.05f, 0f), V(0.005f, 0.011f, 0.011f), Quaternion.Euler(45f, 0f, 0f), RubyEdge);
         }

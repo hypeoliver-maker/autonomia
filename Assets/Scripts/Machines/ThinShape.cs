@@ -29,7 +29,7 @@ namespace Autonomia
         /// <summary>Where the core of this thin block starts (it ends at 1 minus this).</summary>
         public static float LoOf(BlockType t)
         {
-            if (t == BlockType.InsulatedCopperWire || t == BlockType.GoldCable) return 5f / 16f;
+            if (t == BlockType.InsulatedCopperWire || t == BlockType.GoldCable || t == BlockType.TitaniumCable) return 5f / 16f;
             if (t == BlockType.CopperWire) return 6f / 16f;
             return t == BlockType.FluidPipe ? FluidPipeLo : ItemPipeLo;
         }

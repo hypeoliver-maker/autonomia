@@ -804,7 +804,7 @@ namespace Autonomia
                 if (!Dev && gm.Inventory.Slots[s].ChargeWh >= Chainsaw.HitWh) gm.Inventory.Slots[s].ChargeWh -= Chainsaw.HitWh;
                 return;
             }
-            if (!Dev && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
+            if (!Dev && (held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.DiamondSword || held == (ushort)ItemId.FlintKnife || ItemInfo.Tool(held) == ToolKind.Axe) && gm.Inventory.WearSelected(1))
                 ToolBroke(held);
         }
 
@@ -1091,7 +1091,7 @@ namespace Autonomia
                 gm.OpenScreen(UiScreen.Machine, Machines.Instance.Get(cell));
                 return true;
             }
-            if ((type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable) && Machines.Instance != null)
+            if ((type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TitaniumCable) && Machines.Instance != null)
             {
                 var n = Machines.Instance.NetworkAt(cell);
                 Message(n == null ? "Wire: not connected to any machine"

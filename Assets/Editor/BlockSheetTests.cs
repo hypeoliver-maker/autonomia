@@ -26,7 +26,7 @@ namespace Autonomia.EditorTools
             BlockType[] real = { BlockType.Grass, BlockType.Dirt, BlockType.Stone, BlockType.SoftStone, BlockType.HardStone, BlockType.Water, BlockType.Log, BlockType.RubberLog,
                 BlockType.Planks, BlockType.Leaves, BlockType.LeavesLight, BlockType.PineNeedles, BlockType.BerryBush, BlockType.OilStone, BlockType.CoalOre, BlockType.IronOre, BlockType.CopperOre,
                 BlockType.TinOre, BlockType.ZincOre, BlockType.NickelOre, BlockType.GoldOre, BlockType.CobaltineOre, BlockType.UraniumOre, BlockType.RubyOre, BlockType.CoalOreT2, BlockType.IronOreT2,
-                BlockType.CopperOreT2, BlockType.TinOreT2, BlockType.RubyOreT2, BlockType.BauxiteOre, BlockType.SapphireOre };
+                BlockType.CopperOreT2, BlockType.TinOreT2, BlockType.RubyOreT2, BlockType.BauxiteOre, BlockType.SapphireOre, BlockType.TitaniumOre, BlockType.DiamondOre };
             string missing = "";
             foreach (var b in real) for (int f = 0; f < 4; f++) if (!BlockSheets.Has(BlockInfo.Tile(b, f))) missing += " " + b;
             Check(missing == "", "every ground, rock, ore, wood and leaf block has its picture" + missing);

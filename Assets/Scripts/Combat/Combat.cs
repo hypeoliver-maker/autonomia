@@ -17,6 +17,7 @@ namespace Autonomia
         {
             switch ((ItemId)held)
             {
+                case ItemId.DiamondSword: return TitaniumSettings.SwordDamage;
                 case ItemId.RubySword: return 14;
                 case ItemId.IronSword: return 12;
                 case ItemId.RubyAxe: return 11;

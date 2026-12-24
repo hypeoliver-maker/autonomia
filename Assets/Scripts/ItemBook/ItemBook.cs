@@ -91,11 +91,11 @@ namespace Autonomia
             switch ((BlockType)id)
             {
                 case BlockType.ClayKiln: case BlockType.Generator: case BlockType.ElectricFurnace: case BlockType.BlastFurnace:
-                case BlockType.Anvil: case BlockType.Quarry: case BlockType.AdvancedQuarry: case BlockType.Windmill: case BlockType.ChargingTable: case BlockType.IndustrialChargingTable: case BlockType.AdvancedChargingTable: case BlockType.SolarPanel: case BlockType.BatteryBox: case BlockType.Grinder: case BlockType.ItemPump:
+                case BlockType.Anvil: case BlockType.Quarry: case BlockType.AdvancedQuarry: case BlockType.Windmill: case BlockType.ChargingTable: case BlockType.IndustrialChargingTable: case BlockType.TitaniumChargingTable: case BlockType.AdvancedChargingTable: case BlockType.SolarPanel: case BlockType.BatteryBox: case BlockType.Grinder: case BlockType.ItemPump:
                 case BlockType.FluidPipe: case BlockType.FluidPump: case BlockType.FluidTank:
                 case BlockType.AutoTreeTap:   // the extractor is a power block
                 case BlockType.RocketPad: case BlockType.Rocket:
-                case BlockType.Refinery: case BlockType.Crank: case BlockType.Beacon: case BlockType.BeaconLit:
+                case BlockType.TitaniumRefinery: case BlockType.Refinery: case BlockType.Crank: case BlockType.Beacon: case BlockType.BeaconLit:
                 case BlockType.CopperWire: case BlockType.InsulatedCopperWire: case BlockType.TransportPipe:
                 case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.GoldPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:
                 case BlockType.CraftingTable: case BlockType.Torch: case BlockType.Lantern:

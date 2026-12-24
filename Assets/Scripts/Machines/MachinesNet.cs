@@ -320,7 +320,7 @@ namespace Autonomia
                     case BlockType.FluidPump:
                     case BlockType.GroundPump:
                     case BlockType.AutoTreeTap:
-                    case BlockType.RubberExtractor:
+                    case BlockType.TitaniumExtractor: case BlockType.RubberExtractor:
                         if (e.Running) ReachOf(e);   // the pipes it fills, for drawing the fluid in them
                         break;
                 }

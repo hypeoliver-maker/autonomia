@@ -18,7 +18,11 @@ namespace Autonomia
     public sealed partial class Machines
     {
         /// <summary>Machines that fill or empty tanks without a pump: a tank right next to them counts as joined.</summary>
-        static bool JoinsTanksDirectly(BlockType t) => t == BlockType.AutoTreeTap || t == BlockType.RubberExtractor;
+        static bool JoinsTanksDirectly(BlockType t) => t == BlockType.AutoTreeTap || IsExtractor(t);
+
+        public static bool IsExtractor(BlockType t) => t == BlockType.RubberExtractor || t == BlockType.TitaniumExtractor;
+        public static float ExtractorW(BlockType t) => t == BlockType.TitaniumExtractor ? TitaniumSettings.ExtractorW : RubberSettings.ExtractorW;
+        public static float ExtractorSeconds(BlockType t) => t == BlockType.TitaniumExtractor ? TitaniumSettings.ExtractorSeconds : RubberSettings.ExtractorSeconds;
 
         /// <summary>The fluid drawn in the pipes a running machine fills or empties.</summary>
         BlockType PipeFluid(BlockEntity e)
@@ -101,7 +105,7 @@ namespace Autonomia
         /// <summary>True if the extractor holds a batch of liquid rubber and its output slot has room.</summary>
         public static bool CanExtract(BlockEntity e)
         {
-            if (e == null || e.Type != BlockType.RubberExtractor || e.Slots == null || e.Slots.Length < 1) return false;
+            if (e == null || !IsExtractor(e.Type) || e.Slots == null || e.Slots.Length < 1) return false;
             if (e.Fluid != BlockType.LiquidRubber || e.FluidAmount < RubberSettings.ExtractorLitresPerBatch - 0.001f) return false;
             var o = e.Slots[0];
             ushort rubber = (ushort)ItemId.Rubber;
@@ -114,7 +118,7 @@ namespace Autonomia
             SetFlowing(e, work > 0f);
             if (work <= 0f) return;
             e.Progress += work;
-            if (e.Progress < RubberSettings.ExtractorSeconds) return;
+            if (e.Progress < ExtractorSeconds(e.Type)) return;
             e.Progress = 0f;
             if (!CanExtract(e)) return;
             TakeFluid(e, RubberSettings.ExtractorLitresPerBatch);

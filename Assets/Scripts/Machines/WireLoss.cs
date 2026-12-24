@@ -21,6 +21,7 @@ namespace Autonomia
                 case BlockType.CopperWire: return PowerSettings.CopperLossPerBlock;
                 case BlockType.InsulatedCopperWire: return PowerSettings.InsulatedLossPerBlock;
                 case BlockType.GoldCable: return PowerSettings.GoldLossPerBlock;
+                case BlockType.TitaniumCable: return TitaniumSettings.CableLossPerBlock;
                 default: return 0f;
             }
         }

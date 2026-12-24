@@ -397,3 +397,45 @@ MonoBehaviour:
     AwayFromLava: 0
     RateBoost: 1
     CaveChance: 1
+  - Note: 'Titanium (tier 3): few veins, 6-10 in each'
+    Ore: 200
+    Layer: 2
+    Shape: 0
+    VeinsPerChunk: 9
+    MinSize: 6
+    MaxSize: 10
+    AverageSize: 8
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 237
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+    CaveChance: 1
+  - Note: 'Diamond (tier 3): fewer still, lower half of the hard stone, 6-10 in each'
+    Ore: 201
+    Layer: 2
+    Shape: 0
+    VeinsPerChunk: 3.5
+    MinSize: 6
+    MaxSize: 10
+    AverageSize: 8
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 238
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 0.5
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+    CaveChance: 1

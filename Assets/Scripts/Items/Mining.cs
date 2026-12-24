@@ -63,7 +63,7 @@ namespace Autonomia
             b == BlockType.GoldCable || b == BlockType.AdvancedIndustrialBatteryBox || b == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
             b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator ||
             b == BlockType.RubberExtractor || Machines.IsAutoFarm(b) ||
-            b == BlockType.Windmill || Machines.IsChargingTable(b) || b == BlockType.AdvancedQuarry;
+            b == BlockType.Windmill || Machines.IsChargingTable(b) || b == BlockType.AdvancedQuarry || Titanium.IsMade(b);
 
         /// <summary>Seconds to break one block of a roof spike, whatever you hold.</summary>
         public const float SpikeSeconds = 0.6f;
@@ -95,7 +95,7 @@ namespace Autonomia
                 case BlockType.CraftingTable:
                 case BlockType.LargeCraftingTable:
                 case BlockType.AutoCraftingTable:
-                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.GoldCrate: return 2f;
+                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.TitaniumCrate: case BlockType.GoldCrate: return 2f;
                 case BlockType.ClayKiln: return 1.5f;
                 case BlockType.RuinBrick:
                 case BlockType.MoonRock: case BlockType.Rocket: case BlockType.RocketHull:
@@ -135,22 +135,24 @@ namespace Autonomia
             {
                 if (b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
                 // The hard stone layer is tier 3: only the Voltite drill digs it (the iron pickaxe still can, very slowly).
-                if (b == BlockType.HardStone && tier < 3) { why = "Too hard: needs a Voltite drill"; return false; }
+                if ((b == BlockType.HardStone || Titanium.IsOre(b)) && tier < 3) { why = "Too hard: needs a Voltite drill"; return false; }
                 if (tier < 2 && BlockInfo.IsTier2Rock(b))   // regular stone and every tier 2 ore
                 {
                     why = "Requires an advanced drill";
                     return false;
                 }
                 if (NeedsPickaxe(b) || IsMachine(b))
-                    seconds = b == BlockType.HardStone ? Tier3Settings.DrillHardStoneSeconds
+                    seconds = b == BlockType.HardStone || Titanium.IsOre(b) ? Tier3Settings.DrillHardStoneSeconds
                             : b == BlockType.Stone ? (tier >= 3 ? Tier3Settings.DrillStoneSeconds : 1.4f)
                             : seconds / (tier >= 3 ? 4f : tier == 2 ? 3f : 1.9f);
                 else if (IsLooseGround(b)) seconds /= tier >= 3 ? 5f : tier == 2 ? 4f : 2.5f;   // dirt, sand and the like: faster than by hand
+                if (held == (ushort)ItemId.DiamondDrill) seconds /= TitaniumSettings.DrillSpeed;
                 return true;
             }
 
             if (NeedsPickaxe(b))
             {
+                if (Titanium.IsOre(b)) { why = "Too hard: needs a Voltite drill"; return false; }
                 if (tool != ToolKind.Pickaxe || tier < 1) { why = "Too hard: needs an iron pickaxe"; return false; }
                 // Tier 2 (Oliver, 19 Dec 2026): tier 1 tools dig regular stone and its ores Tier2Settings.Tier1ToolSlowdown (25)
                 // times slower than soft stone and its ores. The industrial drill (above) is the tool for it.
@@ -226,6 +228,8 @@ namespace Autonomia
                 case BlockType.CobaltineOre: drops.Add(ItemStack.Of(ItemId.Cobaltine, yield)); return;
                 case BlockType.RubyOre: drops.Add(ItemStack.Of(ItemId.Ruby)); return;   // a gem: no smelting
                 case BlockType.SapphireOre: drops.Add(ItemStack.Of(ItemId.Sapphire)); return;   // a gem, like ruby
+                case BlockType.TitaniumOre: drops.Add(ItemStack.Of(ItemId.TitaniumOreChunk)); return;
+                case BlockType.DiamondOre: drops.Add(ItemStack.Of(ItemId.Diamond)); return;
                 case BlockType.Voltite: drops.Add(ItemStack.Of(ItemId.Voltite)); return;     // freed by a charge (Tier3/ExplosiveCharge.cs)
                 case BlockType.BeaconLit: drops.Add(ItemStack.Of(BlockType.Beacon)); return;
                 case BlockType.LiquidRubber: return;   // never a block in the world

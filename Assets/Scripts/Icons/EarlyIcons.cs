@@ -31,6 +31,7 @@ namespace Autonomia
                 // the iron tool pictures, in ruby red
                 case "RubyPickaxe": look = new Look(Pickaxe, RubyC, RubyLight, Wood); return true;
                 case "RubyAxe": look = new Look(Axe, RubyC, RubyLight, Wood); return true;
+                case "DiamondSword": look = new Look(Sword, C(0.62f, 0.93f, 0.98f), C(0.49f, 0.42f, 0.84f), Wood); return true;
                 case "RubySword": look = new Look(Sword, RubyC, C(0.62f, 0.46f, 0.18f), Wood); return true;
             }
             look = default;

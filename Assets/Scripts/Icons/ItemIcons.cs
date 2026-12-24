@@ -251,6 +251,7 @@ namespace Autonomia
                 case (ushort)ItemId.QuantumDrill: look = new Look(Drill, C(0.50f, 0.25f, 0.75f), Steel, C(0.30f, 0.95f, 0.95f)); return true;
                 case (ushort)BlockType.CopperWire: look = new Look(CableCoil, CopperC, Steel, Color.white); return true;
                 case (ushort)BlockType.InsulatedCopperWire: look = new Look(CableCoil, C(0.13f, 0.13f, 0.14f), C(0.86f, 0.50f, 0.18f), Color.white); return true;
+                case (ushort)BlockType.TitaniumCable: look = new Look(CableCoil, C(0.37f, 0.32f, 0.69f), C(0.76f, 0.81f, 0.92f), Color.white); return true;
                 case (ushort)BlockType.GoldCable: look = new Look(CableCoil, C(0.70f, 0.48f, 0.08f), C(0.98f, 0.76f, 0.24f), Color.white); return true;
                 case (ushort)BlockType.TransportPipe: look = new Look(PipeShape, C(0.36f, 0.40f, 0.44f), C(0.66f, 0.80f, 0.84f), CopperC); return true;
                 case (ushort)BlockType.ValvePipe: look = new Look(PipeShape, C(0.22f, 0.36f, 0.58f), C(0.66f, 0.80f, 0.92f), C(0.96f, 0.58f, 0.18f)); return true;
