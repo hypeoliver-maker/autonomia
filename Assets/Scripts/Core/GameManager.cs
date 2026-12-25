@@ -195,7 +195,7 @@ namespace Autonomia
             Local.ClearUi();
             // Stamina usage is a per-world counter. A new host starts counting from zero.
             Local.StaminaUsed = Local.StaminaCounted = 0f;
-            SharedClock.Seconds = d.worldSeconds;
+            SharedClock.Seconds = d.worldSeconds; SharedClock.Slept = d.sleptSeconds;
             World.Init(d.seed, material, d);
             Home.Import(d.home);
             Sleep.Load(d);

@@ -137,6 +137,7 @@ namespace Autonomia
             yield return new WaitForSeconds(0.5f);
             var sky = FindAnyObjectByType<DayNightCycle>();
             Check(sky.timeOfDay > 0.25f && sky.timeOfDay < 0.32f, "wakes up in the morning (" + sky.timeOfDay.ToString("0.000") + ")");
+            Check(SharedClock.Slept > 300 && Asteroid.TotalDays == 240 && Asteroid.DaysLeft <= 240, "the slept night counts for the asteroid here too (" + SharedClock.Slept.ToString("0") + " s, " + Asteroid.DaysLeft + " days left)");
             Check(me.Health.Current >= Mathf.Min(PlayerHealth.Max, hurt + 8), $"rested ({hurt} -> {me.Health.Current})");
             Check(Sleep.WakePoint() != null && me.transform.position.y < 600.3f, "beside a bed that is theirs");
             Mark("awake");

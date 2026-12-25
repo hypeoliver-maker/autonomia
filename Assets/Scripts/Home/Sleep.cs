@@ -114,6 +114,7 @@ namespace Autonomia
             if (!Night) { WakeAll(gm, false); return; }
             if (asleep < Everyone) return;
             foreach (var p in All(gm)) if (Time.time - p.SleepSince < Needed) return;
+            SharedClock.Slept += Mathf.Repeat(Morning - Sky.timeOfDay, 1f) * DayNightCycle.DaySeconds;   // the asteroid came closer meanwhile
             Sky.timeOfDay = Morning;
             NetServer.Instance?.ClockChanged();
             WakeAll(gm, true);

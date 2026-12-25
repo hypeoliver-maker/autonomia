@@ -22,6 +22,8 @@ Shader "Autonomia/SkyGradient"
             #include "UnityCG.cginc"
             #include "CaveFog.cginc"
             #include "Look.cginc"
+            #define ASTEROID_ROCK
+            #include "Asteroid.cginc"
 
             fixed4 _Horizon;
             fixed4 _Zenith;
@@ -152,6 +154,7 @@ Shader "Autonomia/SkyGradient"
                     float at;
                     float3 e = Earth(d, at);
                     c.rgb = lerp(Stars(d, 34.0, 0.13, 0.07, 0.0) * 1.1 + Stars(d, 78.0, 0.20, 0.10, 100.0) * 0.6 + e, e, at);
+                    c.rgb = SkyAsteroid(c.rgb, d, 1.0);
                 }
                 else if (_Look > 0.5)
                 {
@@ -176,10 +179,13 @@ Shader "Autonomia/SkyGradient"
                         c.rgb += (exp(-r * 0.55) * 0.45 + exp(-r * 0.14) * 0.10) * lerp(float3(1.0, 0.93, 0.78), _SkyGlow.rgb, _SkyGlow.a) * up;
                         if (m < 1.0) c.rgb = lerp(c.rgb, float3(2.6, 2.35, 1.75), up);
                     }
+                    c.rgb = SkyAsteroid(c.rgb, d, 1.0);
                     float4 cl = SkyClouds(d, _CloudsOff > 0.2 ? 5 : 14, CaveHash(float3(i.pos.xy, 3.0)));
                     c.rgb = c.rgb * (1.0 - cl.a) + cl.rgb;
+                    c.rgb = SkyAsteroid(c.rgb, d, cl.a * _AsteroidLook.y * 0.45);   // at night it still shines through a cloud
                     c.rgb += (CaveHash(float3(i.pos.xy, 7.0)) - 0.5) / 255.0;
                 }
+                else c.rgb = SkyAsteroid(c.rgb, d, 1.0);
                 if (_Look > 0.5) c.rgb *= 1.0 - _SkyDeep;
                 c.rgb = CaveFogSky(c.rgb, i.rel, i.pos.xy);
                 c.a = 1;
