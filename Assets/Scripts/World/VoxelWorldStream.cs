@@ -113,7 +113,8 @@ namespace Autonomia
 
         void StopWorkers(bool wait = false)
         {
-            workers?.Stop(wait); workers = null;
+            workers?.Stop(); workers = null;
+            if (wait) ChunkWorkers.WaitForStopped();
             epoch++; meshing = 0; ClearRegions(); making.Clear(); planning.Clear(); planningBig.Clear(); unplanned.Clear(); urgent.Clear(); scan = 0; aheadScan = 0;
         }
 

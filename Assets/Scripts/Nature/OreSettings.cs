@@ -187,7 +187,9 @@ namespace Autonomia
         {
             get
             {
-                if (current == null)
+                // not "== null": Unity calls what it has destroyed null, as it does while the game closes, and a chunk worker
+                // asking then would load it off the main thread and crash the game
+                if (ReferenceEquals(current, null))
                 {
                     current = Resources.Load<OreSettings>("OreSettings");
                     if (current == null) current = CreateDefault();
