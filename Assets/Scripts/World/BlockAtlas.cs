@@ -1047,7 +1047,6 @@ namespace Autonomia
             for (int tile = 0; tile < BlockInfo.BaseTileCount; tile++)
                 if (!MachinePanels.IsFront(tile) && !BlockSheets.Has(tile)) painter.Paint(tile, pixels);
             MachinePanels.PaintInto(pixels);
-            QuarryRig.PaintController(pixels);
             for (int i = 0; i < BlockInfo.TransportTiles; i++) PaintTransport(BlockInfo.TransportTileStart + i, pixels);
             for (int i = 0; i < BlockInfo.StoneTiles; i++) painter.Paint(BlockInfo.StoneTileStart + i, pixels);
             painter.Paint(BlockInfo.BerryBushTile, pixels);
@@ -1061,7 +1060,7 @@ namespace Autonomia
             FarmArt.PaintInto(pixels, Size);      // tilled soil and the crop sheets (Farming/FarmArt.cs)
             PipeArt.PaintInto(pixels, Size);      // valve, sorting, gold and teleport pipes (Machines/PipeArt.cs)
             ShapeArt.PaintInto(pixels, Size);     // metal, wood and embers for the 3D parts (World/ShapeArt.cs)
-            WindChargeArt.PaintInto(pixels);      // windmill, charging tables, advanced quarry (Machines/WindChargeArt.cs)
+            MachineArt.PaintSmall(pixels);        // every machine, half size (World/MachineArt.cs)
             // Four horizontal swatches for cast steel, black scale, polished face and copper.
             for (int y=0;y<Size;y++)
             for (int x=0;x<Size;x++)
@@ -1120,6 +1119,7 @@ namespace Autonomia
             }
             BlockSheets.PaintFull(data, width, size);
             HomeArt.PaintInto(data, width, size);   // the building pieces (Resources/Home)
+            MachineArt.PaintFull(data, width, size);
             BlockSheets.Close();
             for (int level = 1; level < levels; level++) Smaller(tex.GetPixelData<Color32>(level - 1), tex.GetPixelData<Color32>(level), width >> (level - 1));
             tex.Apply(false, Application.isPlaying);   // the game never reads it back

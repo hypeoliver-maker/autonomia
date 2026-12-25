@@ -92,14 +92,18 @@ namespace Autonomia
             e.Type == BlockType.FluidTank || e.Type == BlockType.FluidPump || e.Type == BlockType.GroundPump ||
             JoinsTanksDirectly(e.Type) || SoundManager.Hums(e.Type) || MachineMotion.Moves(e.Type);
 
+        // Machines that move and also tell which liquid runs through them, for the pipes.
+        static bool TellsFluid(BlockType t) => t == BlockType.FluidPump || t == BlockType.GroundPump || JoinsTanksDirectly(t);
+
         static int LookHash(BlockEntity e)
         {
             unchecked
             {
                 int h = (int)e.Type * 7919;
                 if (MachineMotion.Moves(e.Type)) h = h * 31 + (Works(e) ? 1 : 0);
+                if (MachineMotion.Gauged(e.Type)) h = h * 31 + ChargeOf(e);
                 if (SoundManager.Hums(e.Type)) return h * 31 + SoundManager.LoopFor(e);
-                if (MachineMotion.Moves(e.Type)) return h;
+                if (MachineMotion.Moves(e.Type) && !TellsFluid(e.Type)) return h;
                 switch (e.Type)
                 {
                     case BlockType.Anvil: h = h * 31 + e.Slots[0].id; h = h * 31 + Mathf.RoundToInt(e.Progress); break;
@@ -136,8 +140,9 @@ namespace Autonomia
                 w.Write(e.Pos.x); w.Write(e.Pos.y); w.Write(e.Pos.z);
                 w.Write((byte)e.Type);
                 if (MachineMotion.Moves(e.Type)) w.Write(Works(e));
+                if (MachineMotion.Gauged(e.Type)) w.Write((byte)ChargeOf(e));
                 if (SoundManager.Hums(e.Type)) { w.Write((sbyte)SoundManager.LoopFor(e)); continue; }
-                if (MachineMotion.Moves(e.Type)) continue;
+                if (MachineMotion.Moves(e.Type) && !TellsFluid(e.Type)) continue;
                 switch (e.Type)
                 {
                     case BlockType.Anvil: w.Write(e.Slots[0].id); w.Write(e.Progress); break;
@@ -199,13 +204,18 @@ namespace Autonomia
                     bool busy = r.ReadBoolean();
                     if (here) e.Busy = busy;
                 }
+                if (MachineMotion.Gauged(type))
+                {
+                    int charge = r.ReadByte();
+                    if (here) e.Charge = charge;
+                }
                 if (SoundManager.Hums(type))
                 {
                     int hum = r.ReadSByte();
                     if (here) e.Hum = hum;
                     continue;
                 }
-                if (moves) continue;
+                if (moves && !TellsFluid(type)) continue;
                 switch (type)
                 {
                     case BlockType.Anvil:

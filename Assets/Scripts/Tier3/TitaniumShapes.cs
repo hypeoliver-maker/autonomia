@@ -4,8 +4,8 @@ namespace Autonomia
 {
     /// <summary>
     /// The 3D bodies of the titanium machines, in the measure of World/MachineShapes.cs (pixels, 32 to a block, y down). All of
-    /// them share one build: a pale plinth and corner posts, violet bands, and a strip of ice blue light, so tier 3 is known at a
-    /// glance. The moving parts are in Tier3/TitaniumMotion.cs.
+    /// them share one build: the casing of the other machines with pale posts, a violet head rail, and a strip of ice blue light, so
+    /// tier 3 is known at a glance. The moving parts are in Machines/MachineMotion.cs.
     /// </summary>
     static class TitaniumShapes
     {
@@ -16,18 +16,18 @@ namespace Autonomia
             return (kind == 0 ? Lid(r, type) : kind == 3 ? Side(r, type) : Front(r, type)).Done();
         }
 
-        // Posts at the four corners, and a violet band along the foot with a line of light over it.
-        static MachineShapes.Relief Posts(MachineShapes.Relief r, bool foot)
+        // A violet head rail, a dark foot and two posts.
+        static MachineShapes.Relief Posts(MachineShapes.Relief r)
         {
-            foreach (float x in new[] { 0.6f, 28.4f })
-                r.Box(x, 1f, x + 3f, 31f, 0f, 1.1f, Pale).Box(x + 0.6f, 4f, x + 2.4f, 7f, 1.1f, 1.5f, Violet);
-            if (foot) r.Box(3.6f, 29.2f, 28.4f, 31f, 0f, 1f, Violet);
+            // The casing of all machines, with posts of pale metal to it.
+            r.Box(0.4f, 0.3f, 31.6f, 3f, 0f, 1.2f, Violet).Box(0.4f, 28.6f, 31.6f, 31.7f, 0f, 1.3f, TitaniumDark);
+            foreach (float x in new[] { 0.4f, 29.2f }) r.Box(x, 3f, x + 2.4f, 28.6f, 0f, 1f, Pale);
             return r;
         }
 
         static MachineShapes.Relief Side(MachineShapes.Relief r, BlockType type)
         {
-            Posts(r, true);
+            Posts(r);
             if (type == BlockType.TitaniumChargingTable) return Cells(r);
             r.Sink(6, 8, 26, 25, 2f, TitaniumDark, 0.8f);
             if (type == BlockType.TitaniumRefinery || type == BlockType.TitaniumExtractor)
@@ -56,7 +56,7 @@ namespace Autonomia
                 return r.Frame(3, 3, 29, 29, 1.6f, 0.9f, Pale);
             }
             foreach (float x in new[] { 1f, 26f })
-                foreach (float y in new[] { 1f, 26f }) r.Box(x, y, x + 5, y + 5, 0f, 0.9f, Pale);
+                foreach (float y in new[] { 1f, 26f }) r.Box(x, y, x + 5, y + 5, 0f, 0.9f, Violet, 0.9f);
             switch (type)
             {
                 case BlockType.TitaniumFurnace:   // a grate over the glow, between two thick coils
@@ -68,14 +68,9 @@ namespace Autonomia
                         for (int i = 0; i < 3; i++) r.Box(9f + i * 5.5f, y - 0.5f, 11f + i * 5.5f, y + 3.9f, 0f, 3.2f, Pale);
                     }
                     return r;
-                case BlockType.TitaniumMacerator:   // a hopper with three rollers set with diamond teeth
+                case BlockType.TitaniumMacerator:   // a hopper over the rollers set with diamond (they turn: Machines/MachineMotion.cs)
                     r.Sink(8, 8, 24, 24, 7f, Black, 0.8f, TitaniumDark).Frame(8, 8, 24, 24, 2.4f, 3.4f, Pale).Frame(8, 8, 24, 24, 0.8f, 3.9f, Violet);
-                    for (int k = 0; k < 3; k++)
-                    {
-                        float y = 8.5f + k * 5.2f;
-                        r.Box(8, y, 24, y + 4.6f, -7f, -3f, TitaniumDark);
-                        for (int i = 0; i < 5; i++) r.Box(8.9f + i * 3.1f, y + 1.2f, 10.5f + i * 3.1f, y + 3.4f, -3f, -1.6f, Ice, 0.9f);
-                    }
+                    foreach (float y in new[] { 12.6f, 19.4f }) r.Box(8, y - 1.8f, 24, y + 1.8f, -5.8f, -2.2f, TitaniumDark);
                     return r;
                 case BlockType.TitaniumSmasher:   // the press cylinder, held by four bolts (the ram's rod comes up through it)
                     r.Disc(16, 16, 9.5f, 0f, 1.8f, TitaniumDark).Disc(16, 16, 7f, 1.8f, 5f, Pale).Disc(16, 16, 3.2f, 5f, 6f, Violet);
@@ -99,15 +94,13 @@ namespace Autonomia
 
         static MachineShapes.Relief Front(MachineShapes.Relief r, BlockType type)
         {
-            if (type == BlockType.TitaniumChargingTable) return Cells(Posts(r, true));
+            if (type == BlockType.TitaniumChargingTable) return Cells(Posts(r));
             if (type == BlockType.TitaniumSmasher)   // the plain smasher's press, so the same ram fits (Machines/MachineMotion.cs)
             {
-                r.Sink(4, 3, 28, 28, 11f, Black, 1.5f, TitaniumDark).Frame(4, 3, 28, 28, 1.4f, 1.4f, Pale);
-                r.Box(5.5f, 3, 8, 23, -8f, -4.5f, Pale, 0.9f).Box(24, 3, 26.5f, 23, -8f, -4.5f, Pale, 0.9f);
-                r.Box(4, 23, 28, 28, -11f, -1.5f, TitaniumDark).Box(9, 21.8f, 23, 23, -9.5f, -2.8f, Violet, 0.95f);
+                MachineShapes.PressFrame(Posts(r), Violet, Pale);
                 return r.Box(6, 25, 26, 26, -1.5f, -1.1f, Ice, 1f, true);
             }
-            Posts(r, true);
+            Posts(r);
             switch (type)
             {
                 case BlockType.TitaniumFurnace:   // a wide oven with four rods of white heat, a screen over it
@@ -115,11 +108,9 @@ namespace Autonomia
                     r.Sink(5, 12, 27, 27, 9f, VioletDark, 0.6f, TitaniumDark).Frame(5, 12, 27, 27, 1.1f, 1.4f, Violet);
                     for (int i = 0; i < 4; i++) r.Box(7.1f + i * 4.9f, 12, 9.3f + i * 4.9f, 27, -7f, -4.8f, TitaniumDark, 0.7f);
                     return r;
-                case BlockType.TitaniumMacerator:   // jaws with diamond teeth
-                    r.Sink(5, 6, 27, 21, 6f, Black, 1.2f, TitaniumDark).Frame(5, 6, 27, 21, 1.1f, 1.4f, Violet);
-                    r.Box(5, 6, 27, 9, -6f, -1.6f, Pale, 0.9f).Box(5, 18, 27, 21, -6f, -1.6f, Pale, 0.9f);
-                    for (int i = 0; i < 5; i++)
-                        r.Box(6.2f + i * 4.2f, 9, 8.6f + i * 4.2f, 12.8f, -5f, -2f, Ice, 0.95f).Box(8.3f + i * 3.8f, 14.4f, 10.5f + i * 3.8f, 18, -5f, -2f, Ice, 0.85f);
+                case BlockType.TitaniumMacerator:   // two rollers set with diamond (Machines/MachineMotion.cs), here their axles
+                    r.Sink(5, 6, 27, 21, 8f, Black, 1.2f, TitaniumDark).Frame(5, 6, 27, 21, 1.3f, 1.8f, Violet);
+                    foreach (float y in new[] { 9.6f, 17.4f }) r.Box(5, y - 1.7f, 27, y + 1.7f, -6f, -2.6f, Pale, 0.8f);
                     return r.Box(7, 24, 25, 25.6f, 0f, 0.8f, Ice, 1f, true);
                 case BlockType.TitaniumBatteryBox:   // six cells behind a violet frame
                     r.Sink(5, 5, 27, 25, 2.6f, VioletDark, 0.8f).Frame(5, 5, 27, 25, 1f, 1.2f, Pale);
@@ -141,8 +132,7 @@ namespace Autonomia
                     return r.Box(12, 7, 20, 9, 1.2f, 2.8f, Violet).Box(12, 13, 20, 15, 1.2f, 2.8f, Violet).Box(7, 25, 19, 26.4f, 0f, 0.6f, Ice, 1f, true).Box(22, 24.4f, 25, 27.4f, 0f, 1.2f, Violet);
                 default:   // rubber extractor: the sight glass over two rollers
                     return r.Sink(5, 4, 27, 15, 1.6f, Own, 1f).Frame(5, 4, 27, 15, 0.9f, 1.2f, Violet).Sink(5, 17, 27, 28, 4f, TitaniumDark, 0.7f)
-                        .Disc(10.8f, 22.5f, 4.4f, -4f, -0.2f, Pale).Disc(21.2f, 22.5f, 4.4f, -4f, -0.2f, Pale)
-                        .Disc(10.8f, 22.5f, 1.6f, -0.2f, 0.6f, Violet).Disc(21.2f, 22.5f, 1.6f, -0.2f, 0.6f, Violet);
+                        .Disc(10.7f, 22.5f, 3f, -4f, -1.4f, Pale).Disc(21.3f, 22.5f, 3f, -4f, -1.4f, Pale);
             }
         }
 

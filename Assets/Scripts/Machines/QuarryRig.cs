@@ -10,28 +10,6 @@ namespace Autonomia
             Copper = new Color32(183,94,46,255), Edge = new Color32(235,152,70,255),
             Coal = new Color32(26,32,34,255), Warning = new Color32(232,176,49,255);
 
-        internal static void PaintController(Color32[] pixels)
-        {
-            const int n = BlockAtlas.Size;
-            for (int y=0;y<n;y++)
-            for (int x=0;x<n;x++)
-            {
-                int a = Mathf.Min(x,31-x), b = Mathf.Min(y,31-y);
-                Color c = b==0 || a==0 ? Coal : b==1 || a==1 ? Steel : Iron;
-                if (a<5 && b>2) c = a==3 ? Edge : Copper;
-                if (a==3 && (b==4 || b==11)) c = Coal;
-                if (a>5 && y>=5 && y<=8) c = (x+y)%8 < 4 ? Warning : Coal;
-                if (a>6 && y>=11 && y<26) c = a==7 || y==25 || y==11 ? Steel : Coal;
-                if (y>=15 && y<=21 && Mathf.Abs(x-16)<= (y-14)/2)
-                    c = (x+y)%3==0 ? Copper : Edge;
-                if (y==22 && a>=11 || y==23 && a>=13) c = Steel;
-                if (y==28 && a>=9) c = x<14 ? Edge : Coal;
-                float light = .92f + .12f*BlockAtlas.Hash(x,y,64);
-                pixels[(y*BlockInfo.TileCount+BlockInfo.QuarryTile)*n+x] =
-                    new Color(c.r*light,c.g*light,c.b*light,1);
-            }
-        }
-
         Quarry quarry;
         Material metal, fracture;
         Transform bridge, motor, rod, head, damage;
