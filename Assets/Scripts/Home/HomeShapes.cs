@@ -82,7 +82,16 @@ namespace Autonomia
                 case HomeShape.Wall: Wall(m, t); break;
                 case HomeShape.Arch: Arch(m, t); break;
                 case HomeShape.Pillar: Pillar(m, d); break;
-                case HomeShape.Roof: Roof(m, d); break;
+                case HomeShape.Rough: GoblinShapes.Rough(m, d, HiddenFlat(m)); break;
+                case HomeShape.Tuft: GoblinShapes.Tuft(m, d); break;
+                case HomeShape.CrookedPost: GoblinShapes.Post(m); break;
+                case HomeShape.Bones: GoblinShapes.Bones(m, flag); break;
+                case HomeShape.Junk: GoblinShapes.Junk(m, flag); break;
+                case HomeShape.SkullPole: GoblinShapes.SkullPole(m, flag); break;
+                case HomeShape.Roof:
+                    if (d.Kind == 2 && (flag & 2) != 0) { RoofHeights(m, out float r00, out _, out float r01, out float r11); GoblinShapes.Steep(m, d, (flag & 1) != 0, r00 == 0 && r01 == 0, r00 == 0 && r11 == 0); }
+                    else Roof(m, d);
+                    break;
                 case HomeShape.Ridge: Ridge(m, d); break;
                 case HomeShape.Bed: Bed(m, d, flag); break;
                 case HomeShape.Armchair: Armchair(m, d); break;
@@ -187,6 +196,8 @@ namespace Autonomia
 
         // Which faces of a full-width block are covered by the blocks around it.
         static int Hidden(HomeMesh m) => (m.Opaque(0, 1, 0) ? 1 : 0) | (m.Opaque(0, -1, 0) ? 2 : 0) | (m.Opaque(1, 0, 0) ? 4 : 0) | (m.Opaque(-1, 0, 0) ? 8 : 0) | (m.Opaque(0, 0, 1) ? 16 : 0) | (m.Opaque(0, 0, -1) ? 32 : 0);
+
+        static int HiddenFlat(HomeMesh m) { m.Rot = 0; return Hidden(m); }
 
         static void Cube(HomeMesh m, int tile) { m.Rot = 0; m.Box(tile, 0, 0, 0, 16, 16, 16, Hidden(m)); }
 
@@ -341,6 +352,7 @@ namespace Autonomia
             if (h00 == 0 && h10 == 0 && h01 == 16 && h11 == 16) m.Quad(t, A, C, D, B, U(0, 0), U(0, 1), U(1, 1), U(1, 0), P(0, 1, -1), cu, cv, false, 0.93f);
             else if (h01 == 0 && h11 == 16 || h10 == 16 && h00 == 0) { Half(A, C, D); Half(A, D, B); }   // folded from the near left to the far right
             else { Half(B, D, C); Half(B, C, A); }
+            if (d.Kind != 0) { GoblinShapes.Slope(m, d, h00, h10, h01, h11); return; }
             if (!m.Opaque(0, -1, 0)) m.Box(wood, 0, 0, 0, 16, 1, 16, 61);
             // the closed sides: gable ends and the high back
             void Side(int x, int z, Vector3 p, Vector3 q, float hp, float hq)
@@ -408,6 +420,7 @@ namespace Autonomia
             }
             if (!m.Opaque(0, -1, 0)) m.Box(d.Tile2, 0, 0, 0, 16, 1, 16, 61);
             m.Bar(d.Tile, 0, 7.2f, 6.6f, 16, 8.7f, 9.4f, 12);
+            if (d.Kind == 1) GoblinShapes.RidgeLocks(m, d.Tile);
         }
 
         // ---- doors, windows, fences -----------------------------------------------------------------------------------------
@@ -604,6 +617,7 @@ namespace Autonomia
         static void Chimney(HomeMesh m, HomeDef d)
         {
             m.Rot = 0;
+            if (d.Kind == 2) { GoblinShapes.TentPoles(m); return; }
             bool up = m.Near(0, 1, 0, out _)?.Shape == HomeShape.Chimney;
             m.Box(d.Tile, 2, 0, 2, 14, 16, 5, up ? 1 : 0); m.Box(d.Tile, 2, 0, 11, 14, 16, 14, up ? 1 : 0); m.Box(d.Tile, 2, 0, 5, 5, 16, 11, up ? 1 : 0); m.Box(d.Tile, 11, 0, 5, 14, 16, 11, up ? 1 : 0);
             if (up) return;
@@ -614,6 +628,7 @@ namespace Autonomia
 
         static void Hearth(HomeMesh m, HomeDef d, int flag)
         {
+            if (d.Kind == 1) { GoblinShapes.FirePit(m, flag); return; }
             int t = d.Tile; bool lit = flag == 1 || !m.InWorld;
             m.Box(t, 0, 0, 0, 3, 13, 16); m.Box(t, 13, 0, 0, 16, 13, 16); m.Box(t, 3, 0, 13, 13, 13, 16); m.Box(t, 3, 11, 0, 13, 13, 13); m.Box(t, 3, 0, 0, 13, 1, 13);
             m.Bar(d.Tile2, -0.8f, 13, -1, 16.8f, 15.2f, 16); m.Box(t, 0, 15.2f, 3, 16, 16, 16);
@@ -963,14 +978,26 @@ namespace Autonomia
                 case HomeShape.Roof:
                 {
                     RoofHeights(m, out float a, out float b, out float c, out float e);
+                    float Under(float top) => d.Kind == 0 ? 0 : Mathf.Max(0, top - 9);   // straw and hides are thin: you can stand below them
+                    if (d.Kind == 2 && (flag & 2) != 0)
+                    {
+                        bool left = a == 0 && c == 0, right = a == 0 && e == 0;
+                        for (int i = 0; i < 16; i++)
+                        {
+                            float x0 = i % 4 * 4, z0 = i / 4 * 4, top = GoblinShapes.SteepHeight(x0 + 2, z0 + 2, (flag & 1) != 0, left, right) + 4;
+                            if (top > 0 && top - 10 < 16) B(x0, Mathf.Max(0, top - 10), z0, x0 + 4, Mathf.Min(16, top), z0 + 4);
+                        }
+                        return;
+                    }
                     for (int i = 0; i < 4; i++)   // four steps up the slope
                         for (int j = 0; j < 4; j++)
                         {
                             float u = (j + 0.5f) / 4f, v = (i + 0.5f) / 4f, h;
-                            if (a == b && c == e) { if (j > 0) break; h = 16 * (i + 1) / 4f; B(0, 0, i * 4, 16, h, i * 4 + 4); break; }
+                            if (a == b && c == e) { if (j > 0) break; h = 16 * (i + 1) / 4f; B(0, Under(h), i * 4, 16, h, i * 4 + 4); break; }
                             bool main = c == 0 && e == 16 || b == 16 && a == 0;
                             h = main ? (v > u ? a + (c - a) * (v - u) + (e - a) * u : a + (b - a) * (u - v) + (e - a) * v) : (u + v > 1 ? e + (c - e) * (1 - u) + (b - e) * (1 - v) : a + (b - a) * u + (c - a) * v);
-                            B(j * 4, 0, i * 4, j * 4 + 4, Mathf.Clamp(h + 2, 1, 16), i * 4 + 4);
+                            h = Mathf.Clamp(h + 2, 1, 16);
+                            B(j * 4, Under(h), i * 4, j * 4 + 4, h, i * 4 + 4);
                         }
                     return;
                 }
@@ -995,7 +1022,13 @@ namespace Autonomia
                     return;
                 }
                 case HomeShape.Pillar: B(3, 0, 3, 13, 16, 13); return;
-                case HomeShape.Chimney: B(1, 0, 1, 15, 16, 15); return;
+                case HomeShape.Chimney: if (d.Kind == 2) B(4, 0, 4, 12, 14, 12); else B(1, 0, 1, 15, 16, 15); return;
+                case HomeShape.Hearth: if (d.Kind != 1) goto default; B(1, 0, 1, 15, 3.4f, 15); if (!solid) B(4, 3.4f, 4, 12, 10, 12); return;
+                case HomeShape.Tuft: B(1, 0, 1, 15, 9, 15); return;
+                case HomeShape.CrookedPost: B(4.5f, 0, 4.5f, 11.5f, 16, 11.5f); return;
+                case HomeShape.Bones: B(2, 0, 2, 14, 6, 14); return;
+                case HomeShape.Junk: B(2, 2, 4, 14, 16, 12); return;
+                case HomeShape.SkullPole: B(5, 0, 5, 11, 16, 11); return;
                 case HomeShape.ZipAnchor: B(0, 0, 4, 16, 16, 12); return;
                 case HomeShape.GlassTank: B(1, 0, 1, 15, 16, 15); return;
                 case HomeShape.Table: B(0, 13.8f, 0, 16, 16, 16); if (!solid) B(1, 0, 1, 15, 13.8f, 15); else B(3, 0, 3, 13, 13.8f, 13); return;

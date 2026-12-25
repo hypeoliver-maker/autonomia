@@ -8,7 +8,7 @@ namespace Autonomia
     {
         None, Item, Cube, Beam, Timber, Post, Stairs, Slab, Brace, Door, Fence, Gate, Window, Shutter, Ladder, Table, Chair, Shelf, Cabinet, Bookshelf, Screen,
         Wall, Arch, Pillar, Roof, Ridge, Bed, Armchair, Curtain, Rug, BearRug, Mat, Painting, Chandelier, Candles, WallLantern, Pot, Planter, Barrel, Hearth, Chimney,
-        Ivy, Skep, Weathervane, Fish, GoblinHead, GoblinStatue, Duck, Dartboard, Clock, ZipAnchor, GlassTank,
+        Ivy, Skep, Weathervane, Fish, GoblinHead, GoblinStatue, Duck, Dartboard, Clock, ZipAnchor, GlassTank, Rough, Tuft, CrookedPost, Bones, Junk, SkullPole,
     }
 
     /// <summary>What it is made of: how long it takes to break, which tool, and how it sounds.</summary>
@@ -65,14 +65,14 @@ namespace Autonomia
             int flag = FlagOf(state);
             switch (d.Shape)
             {
-                case HomeShape.Cube: case HomeShape.Beam: case HomeShape.Timber: case HomeShape.Bookshelf: return BlockType.HomeCube;
+                case HomeShape.Cube: case HomeShape.Beam: case HomeShape.Timber: case HomeShape.Bookshelf: case HomeShape.Rough: return BlockType.HomeCube;
                 case HomeShape.Slab: return flag == 2 ? BlockType.HomeCube : BlockType.HomeShape;
                 case HomeShape.Door: return (flag & 2) != 0 ? BlockType.HomeDecor : BlockType.HomeShape;
                 case HomeShape.Gate: return (flag & 1) != 0 ? BlockType.HomeDecor : BlockType.HomeShape;
                 case HomeShape.Shutter: case HomeShape.Ladder: case HomeShape.Shelf: case HomeShape.Curtain: case HomeShape.Rug: case HomeShape.BearRug:
                 case HomeShape.Mat: case HomeShape.Painting: case HomeShape.Chandelier: case HomeShape.Candles: case HomeShape.WallLantern: case HomeShape.Pot:
                 case HomeShape.Ivy: case HomeShape.Weathervane: case HomeShape.Fish: case HomeShape.GoblinHead: case HomeShape.Duck: case HomeShape.Dartboard:
-                case HomeShape.Clock: case HomeShape.Brace: case HomeShape.ZipAnchor: return BlockType.HomeDecor;
+                case HomeShape.Clock: case HomeShape.Brace: case HomeShape.ZipAnchor: case HomeShape.Bones: case HomeShape.Junk: case HomeShape.SkullPole: return BlockType.HomeDecor;
                 default: return BlockType.HomeShape;
             }
         }
@@ -116,6 +116,9 @@ namespace Autonomia
         public const int ZipAnchor = 350, Concrete = 351, HazardFloor = 352, LabTile = 353, SteelPlating = 354, Catwalk = 355, SteelStairs = 356,
             SteelRailing = 357, SteelGirder = 358, SteelColumn = 359, FactoryWindow = 360, SteelDoor = 361, SteelLadder = 362, FactoryLamp = 363,
             FactoryChimney = 364, GlassTank = 365, LabBench = 366;
+        // What goblins build with (25 Dec 2026): GoblinShapes.cs draws them, the huts are made of them (Structures/GoblinHuts.cs)
+        public const int MudWall = 370, CrookedBoards = 371, ShaggyRoof = 372, ShaggyRidge = 373, StrawTop = 374, HideRoof = 375, TentPoles = 376, CrookedPost = 377,
+            HideFlap = 378, FirePit = 379, Bones = 380, HangingJunk = 381, SkullPole = 382, ShaggyStraw = 383;
         public static readonly string[] Colours = { "Red", "Blue", "Green", "Cream" };
 
         /// <summary>The planks item of each wood (oak planks are the ordinary planks block).</summary>
@@ -261,7 +264,26 @@ namespace Autonomia
             Add(FactoryChimney, "Factory chimney", HomeShape.Chimney, stone, T(HomeTile.RedBricks), iron, HomePlace.Any, "Stack them high: the top one always smokes", 1);
             Add(GlassTank, "Specimen tank", HomeShape.GlassTank, HomeStuff.Glass, T(HomeTile.Tank), plate, HomePlace.Floor, "Stack them for a taller tank");
             Add(LabBench, "Laboratory bench", HomeShape.Table, stone, lab, iron, tip: "Benches next to each other join up", kind: 1);
+
+            // what goblins build with
+            int shaggy = T(HomeTile.ShaggyStraw), hide = T(HomeTile.Hide), beam = BeamTile(3);
+            const string more = "Right click to change what it is";
+            Add(MudWall, "Goblin mud wall", HomeShape.Rough, HomeStuff.Plaster, T(HomeTile.MudWall), beam);
+            Add(CrookedBoards, "Crooked boards", HomeShape.Rough, wood, T(HomeTile.CrookedBoards), beam, kind: 1);
+            Add(ShaggyRoof, "Shaggy straw roof", HomeShape.Roof, HomeStuff.Plant, shaggy, beam, tip: "Rises the way you look. Corners come by themselves", kind: 1);
+            Add(ShaggyRidge, "Shaggy straw roof ridge", HomeShape.Ridge, HomeStuff.Plant, shaggy, shaggy, tip: "The top of a roof where two slopes meet", kind: 1);
+            Add(StrawTop, "Straw topknot", HomeShape.Tuft, HomeStuff.Plant, shaggy, 0, HomePlace.Any, "The very top of a pointed roof");
+            Add(HideRoof, "Hide tent side", HomeShape.Roof, HomeStuff.Cloth, hide, beam, tip: "Rises the way you look. Corners come by themselves\nRight click for a steep tent: a lower and an upper half", kind: 2);
+            Add(TentPoles, "Crossed tent poles", HomeShape.Chimney, wood, beam, 0, HomePlace.Any, "The top of a tent. Smokes when there is a fire right below it", 2);
+            Add(CrookedPost, "Crooked post", HomeShape.CrookedPost, wood, OakBark, 0);
+            Add(HideFlap, "Hide door flap", HomeShape.Curtain, HomeStuff.Cloth, hide, beam, HomePlace.Wall, "Right click to draw it", 4);
+            Add(FirePit, "Fire pit", HomeShape.Hearth, stone, T(HomeTile.Cobble), beam, HomePlace.Floor, "Right click to light it. You heal faster beside a lit fire", 1);
+            Add(Bones, "Pile of bones", HomeShape.Bones, HomeStuff.Plaster, HomeArt.Swatch(3), 0, HomePlace.Floor, more);
+            Add(HangingJunk, "Hanging junk", HomeShape.Junk, HomeStuff.Cloth, T(HomeTile.PotClay), 0, HomePlace.Ceiling, more);
+            Add(SkullPole, "Skull on a pole", HomeShape.SkullPole, wood, beam, 0, HomePlace.Floor, more);
+            Add(ShaggyStraw, "Shaggy straw block", HomeShape.Cube, HomeStuff.Plant, shaggy);
         }
+        const int OakBark = 20;   // the bark of the block atlas
 
         // ---- recipes ----------------------------------------------------------------------------------------------------
 
@@ -420,6 +442,23 @@ namespace Autonomia
             Make(FactoryChimney, 6, new[] { "RPR", "R.R", "R.R" }, 'R', Cube(8), 'P', sheet);
             Make(GlassTank, 3, new[] { "PPP", "GGG", "PPP" }, 'P', sheet, 'G', glass);
             Make(LabBench, 2, new[] { "LLL", "I.I" }, 'L', ItemOf(LabTile), 'I', steel);
+
+            // what goblins build with: mud, straw, sticks and old cloth
+            ushort dirt = B(BlockType.Dirt), pole = ItemOf(Wood(0, Post));
+            Mix(ItemOf(MudWall), 4, dirt, dirt, G, S);
+            Make(CrookedBoards, 4, new[] { "PSP", "PXP" }, 'P', PlanksOf(0), 'S', S, 'X', X);
+            Make(ShaggyRoof, 4, new[] { "G..", "GG.", "SGG" }, 'G', G, 'S', S);
+            Make(ShaggyRidge, 4, new[] { ".G.", "GSG" }, 'G', G, 'S', S);
+            Make(StrawTop, 1, new[] { ".G.", "GSG", "GGG" }, 'G', G, 'S', S);
+            Mix(ItemOf(ShaggyStraw), 1, G, G, G, S);
+            Make(HideRoof, 4, new[] { "L..", "SL.", ".SL" }, 'L', cloth, 'S', S);
+            Make(TentPoles, 1, new[] { "S.S", ".L.", "S.S" }, 'S', S, 'L', cloth);
+            Mix(ItemOf(CrookedPost), 2, X, B(BlockType.Log), S);
+            Make(HideFlap, 2, new[] { "SS", "LL", "LL" }, 'S', S, 'L', cloth);
+            Make(FirePit, 1, new[] { ".S.", "RTR", "RRR" }, 'R', soft, 'S', S, 'T', B(BlockType.Torch));
+            Mix(ItemOf(Bones), 1, I(ItemId.RawMeat), S);
+            Make(HangingJunk, 2, new[] { "SSS", "G.L" }, 'S', S, 'G', G, 'L', cloth);
+            Make(SkullPole, 1, new[] { "K", "S", "S" }, 'K', ItemOf(Bones), 'S', S);
 
             Recipes.AddSmelt(B(BlockType.Clay), ItemOf(Terracotta), 1, 0.4f);
             Recipes.AddSmelt(B(BlockType.PineLog), I(ItemId.Charcoal), 1, 1f);

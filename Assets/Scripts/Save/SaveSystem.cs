@@ -24,6 +24,7 @@ namespace Autonomia
         public int difficulty;         // Difficulties.Pack; 0 in older saves: Normal. Sets the days until the asteroid hits
         public Meal[] meals;           // eaten food and seconds left (Items/Meals.cs); null in older saves
         public List<int> sites, defeatedGuards;
+        public List<int> newHuts;      // those of 'sites' that are one of the three newer huts (Structures/GoblinHuts); null in older saves
         public List<GuardRoster> guardRosters;   // one fixed crew per generated site, including cleared sites
         public List<int> dungeonSites;     // chunks holding a fort, ship crash, mineshaft or hideout (Structures/DungeonSites)
         public List<ItemStack> pendingReturns; // cursor and grid items that did not fit when the panel closed

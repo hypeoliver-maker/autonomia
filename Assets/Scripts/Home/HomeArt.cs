@@ -13,7 +13,8 @@ namespace Autonomia
     public static class HomeArt
     {
         public const int AtlasRows = 2, FirstRow = 17;
-        const int Across = 16, SheetPx = 128;   // of the picture file
+        const int Across = 16, SheetPx = 128, SheetRows = 5;   // of the picture file
+        const float ItemRows = SheetRows * 2 + 1;   // of the small texture: the sheets, and the borrowed tiles above them
 
         public static int Sheet(HomeTile t) => 1000 + (int)t;
         public static int Quarter(HomeTile t, int q) => 2000 + (int)t * 4 + q;
@@ -33,7 +34,7 @@ namespace Autonomia
                 if (!world)
                 {
                     int i = Mathf.Max(0, System.Array.IndexOf(Borrowed, tile));
-                    return new Vector2((i + u) / (Across * 2f), (8f + v) / 9f);   // the row above the sheets
+                    return new Vector2((i + u) / (Across * 2f), (SheetRows * 2 + v) / ItemRows);   // the row above the sheets
                 }
                 var s = BlockAtlas.Terrain[tile];
                 return s.Span == 0 ? new Vector2((tile + u) / BlockInfo.TileCount, v)
@@ -44,7 +45,7 @@ namespace Autonomia
             else if (tile < 3000) { int q = tile - 2000; sheet = q / 4; x = (q & 1) + u; y = ((q & 2) == 0 ? 1 : 0) + v; }
             else { int i = tile - 3000; sheet = (int)HomeTile.Swatches; x = (i % 8 + 0.5f) / 4f; y = (7 - i / 8 + 0.5f) / 4f; }
             if (world) return new Vector2((sheet * 2 + x) / BlockInfo.TileCount, FirstRow + y);
-            return new Vector2((sheet % Across * 2 + x) / (Across * 2f), ((3 - sheet / Across) * 2 + y) / 9f);
+            return new Vector2((sheet % Across * 2 + x) / (Across * 2f), ((SheetRows - 1 - sheet / Across) * 2 + y) / ItemRows);
         }
 
         static Color32[] Read(out int w, out int h)
@@ -99,17 +100,18 @@ namespace Autonomia
             if (itemPixels == null)
             {
                 const int b = 32;
-                itemW = Across * 2 * b; itemH = 9 * b;
+                const int top = SheetRows * 2 * b;   // where the borrowed tiles start
+                itemW = Across * 2 * b; itemH = top + b;
                 itemPixels = new Color32[itemW * itemH];
                 var px = Read(out int pw, out int ph);
                 if (px != null)
                     for (int y = 0; y < ph / 2; y++)
-                        for (int x = 0; x < itemW; x++) itemPixels[(y + 8 * b - ph / 2) * itemW + x] = At(px, pw, x * 2, y * 2, 2);
+                        for (int x = 0; x < itemW; x++) itemPixels[(y + top - ph / 2) * itemW + x] = At(px, pw, x * 2, y * 2, 2);
                 var atlas = BlockAtlas.Create();   // 16 px a tile
                 var ap = atlas.GetPixels32();
                 for (int i = 0; i < Borrowed.Length; i++)
                     for (int y = 0; y < b; y++)
-                        for (int x = 0; x < b; x++) itemPixels[(8 * b + y) * itemW + i * b + x] = ap[y / 2 * atlas.width + Borrowed[i] * 16 + x / 2];
+                        for (int x = 0; x < b; x++) itemPixels[(top + y) * itemW + i * b + x] = ap[y / 2 * atlas.width + Borrowed[i] * 16 + x / 2];
                 Drop(atlas);
             }
             w = itemW; h = itemH;

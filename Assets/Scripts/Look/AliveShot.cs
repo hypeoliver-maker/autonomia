@@ -43,6 +43,7 @@ namespace Autonomia
             string part = Arg("-alivepart");
             if (part == null || part == "water") yield return Water();
             if (part == null || part == "plants") yield return Plants();
+            if (part == null || part == "huts") yield return Huts();
             GameSettings.FancyLook = had; GameSettings.ShowDebug = debug; GameSettings.Save();
             gm.ExitToTitle(); SaveSystem.Delete(info);
             Debug.Log("[Alive] FINISHED, failed " + failed);

@@ -166,6 +166,38 @@ add('grate', () => { const g = H((u, v, x, y) => { const bar = x % 16 < 4 || y %
 // a tank of green specimen liquid behind glass: bubbles and glints
 add('tank', () => S((u, v, x, y) => { let q = mix(hex(0x1c5a3a), hex(0x5cc47e), clamp(noise(u, v, 3, 5, 952) * 0.7 + noise(u, v, 8, 3, 953) * 0.3)); for (let i = 0; i < 26; i++) { const bx = hash(i, 1, 950) * w, by = hash(i, 2, 950) * w, r = 1.5 + hash(i, 3, 950) * hash(i, 4, 950) * 6, dx = mod(x - bx + n, w) - n, dy = mod(y - by + n, w) - n, d = Math.hypot(dx, dy); if (d < r) q = mix(q, hex(0xe2ffee), d > r - 1.4 ? 0.75 : Math.hypot(dx + r * 0.35, dy - r * 0.35) < r * 0.3 ? 0.9 : 0.18); } if (Math.abs(mod(x, n) - 10) < 3) q = mix(q, hex(0xf0fff6), 0.3); return mul(q, 0.95 + hash(x, y, 954) * 0.1); }), 1);
 
+// the goblin huts
+// mud smeared by hand over woven sticks: straw in it, cracks, and places where it has fallen off
+add('mudWall', () => {
+  const gone = (u, v) => smooth(0.69, 0.71, fbm(u, v, 3, 3, 964, 4, 0.55) + (noise(u, v, 20, 20, 965) - 0.5) * 0.09), crack = (u, v) => worley(u + 0.03 * noise(u, v, 7, 7, 966), v + 0.03 * noise(u, v, 7, 7, 967), 5, 5, 968, 0.9).edge;
+  const stick = (x, y) => { const up = x % 32, over = (Math.floor(x / 32) + Math.floor(y / 10)) % 2 === 0, r = Math.sin(((y % 10) + 0.5) / 10 * Math.PI), s = up > 12 && up < 19 ? Math.sin((up - 12) / 7 * Math.PI) : 0; return s > 0 && !over ? { h: 0.2 + s * 0.5, id: 90 + Math.floor(x / 32) } : { h: r * 0.6, id: Math.floor(y / 10) }; };
+  const straws = []; { const r = rng(969); for (let i = 0; i < 85; i++) straws.push([r() * w, r() * w, (r() - 0.5) * 2.4, 4 + r() * 9]); }
+  const straw = new Float32Array(w * w); for (const [x, y, a, l] of straws) for (let i = 0; i < l; i += 0.5) straw[Math.floor(mod(y + Math.sin(a) * i, w)) * w + Math.floor(mod(x + Math.cos(a) * i, w))] = 1;
+  const g = H((u, v, x, y) => { const q = gone(u, v); return lerp(1.1 + fbm(u, v, 5, 5, 960, 4, 0.6) * 0.9 + noise(u + 0.1 * noise(u, v, 3, 3, 963), v, 5, 26, 961) * 0.45 - smooth(0.05, 0.0, crack(u, v)) * 0.4 * smooth(0.55, 0.7, noise(u, v, 4, 4, 970)) + straw[y * w + x] * 0.12, stick(x, y).h, q); });
+  return relief(g, 1.7, (u, v, x, y, h) => { if (gone(u, v) > 0.5) { const s = stick(x, y); return mul(mix(hex(0x3a2818), hex(0x8a6a44), clamp(s.h * 1.2)), 0.75 + hash(s.id, 3, 971) * 0.35); }
+    let c = mix(mix(hex(0x6b4e34), hex(0xb08a60), clamp(h * 0.75 - 0.75)), hex(0x7d6a50), smooth(0.5, 0.75, fbm(u, v, 3, 3, 972, 3)) * 0.5); if (straw[y * w + x]) c = mix(c, hex(0xd0b06c), 0.55); return mul(c, 0.93 + hash(x, y, 973) * 0.1); });
+}, 0.92);
+// old boards of all widths, nailed up badly
+add('crookedBoards', () => {
+  const cuts = [0, 17, 30, 49, 64, 77, 97, 111, 128], wave = (i, x) => 1.7 * Math.sin((x / w + hash(i % 8, 1, 980)) * Math.PI * 2) + 0.6 * Math.sin((x / w * 2 + hash(i % 8, 2, 980)) * Math.PI * 2);
+  const at = (x, y) => { for (let i = 0; i < 9; i++) { const lo = cuts[i % 8] + (i === 8 ? w : 0) + wave(i, x), hi = cuts[i % 8 + 1] + (i === 8 ? w : 0) + wave(i + 1, x); if (y >= lo && y < hi) return { i: i % 8, a: y - lo, b: hi - lo }; } return { i: 7, a: y + w - cuts[7] - wave(7, x), b: 17 }; };
+  const joint = i => Math.floor(hash(i, 4, 981) * w), side = (i, x) => mod(x - joint(i), w);
+  const g = H((u, v, x, y) => { const p = at(x, y), e = Math.min(p.a, p.b - p.a), j = side(p.i, x), nail = Math.min(Math.hypot(j - 5, p.a - p.b * 0.3), Math.hypot(j - 5, p.a - p.b * 0.7), Math.hypot(j - w + 5, p.a - p.b * 0.5)); return grain(u, v + p.i * 0.13, 982 + p.i, 56) * 0.9 + noise(u, v, 9, 9, 983) * 0.3 - smooth(2.4, 0.4, e) * 1.1 - (j < 1.5 ? 0.9 : 0) + smooth(2.2, 0.8, nail) * 0.4; });
+  return relief(g, 1.8, (u, v, x, y, h) => { const p = at(x, y), e = Math.min(p.a, p.b - p.a), j = side(p.i, x), k = hash(p.i, 5, 984), nail = Math.min(Math.hypot(j - 5, p.a - p.b * 0.3), Math.hypot(j - 5, p.a - p.b * 0.7), Math.hypot(j - w + 5, p.a - p.b * 0.5)); if (e < 1.1 || j < 1.5) return hex(0x1b130d); let c = mix(mix(hex(0x4c3826), hex(0x9a7a52), clamp(h * 0.75)), hex(0x837a6a), 0.15 + k * 0.45); if (nail < 1.6) c = hex(0x34302e); else if (nail < 3 && p.a > p.b * 0.3) c = mul(c, 0.72); return mul(c, 0.78 + k * 0.38); });
+}, 0.9);
+// skins of all kinds sewn together with gut
+add('hide', () => {
+  const cell = (u, v) => worley(u + 0.09 * (noise(u, v, 4, 4, 990) - 0.5), v + 0.09 * (noise(u, v, 4, 4, 991) - 0.5), 2, 2, 992, 0.62), tone4 = [[0x5b3d27, 0x9a6c45], [0x7a5b3c, 0xbb9468], [0x473326, 0x7c5a40], [0x8b7355, 0xc7ac84], [0x6a4027, 0xa8683f]];
+  const g = H((u, v, x, y) => { const c = cell(u, v); return (0.55 + 0.35 * smooth(0.0, 0.07, c.edge)) + fbm(u, v, 12, 9, 993, 4, 0.6) * 0.5 + noise(u, v, 64, 22, 994) * 0.35; });
+  return relief(g, 1.5, (u, v, x, y, h) => { const c = cell(u, v), t = tone4[Math.floor(hash(c.id, 1, 995) * 5) % 5]; let q = mix(hex(t[0]), hex(t[1]), clamp((h - 0.75) * 1.1)); const spot = hash(c.id, 2, 995) > 0.62 ? smooth(0.6, 0.66, noise(u, v, 11, 11, 996)) : 0; q = mix(q, hex(0x2f2018), spot * 0.6); if (c.edge < 0.014) return mix(q, hex(0x2a1b12), 0.7); if (c.edge < 0.05 && (x * 2 + y * 3) % 17 < 4) return mul(hex(0xdcc9a0), 0.85 + hash(x, y, 997) * 0.2); return mul(q, 0.92 + hash(x, y, 998) * 0.13); });
+}, 0.9);
+// straw thrown on in heaps: long uneven strands, dark hollows, a little green
+add('shaggyStraw', () => {
+  const lean = (u, v) => 0.012 * Math.sin(v * 12.566 + 6 * noise(u, v, 4, 2, 1000)) + 0.02 * (noise(u, v, 5, 3, 1001) - 0.5), drop = (u, y) => mod(y + noise(u, 0.5, 18, 2, 1002) * 26 + noise(u, 0.5, 50, 2, 1003) * 10, 64);
+  const g = H((u, v, x, y) => { const b = drop(u, y); return noise(mod(u + lean(u, v), 1), v, 60, 3, 1004) * 1.1 + noise(mod(u + lean(u, v), 1), v, 30, 5, 1005) * 0.5 + (b > 58 ? -0.8 : b / 64 * 0.6); });
+  return relief(g, 2.1, (u, v, x, y, h) => { const b = drop(u, y); let c = mix(hex(0x5d4620), hex(0xd8b566), clamp(h * 0.62 - 0.08)); c = mix(c, hex(0x77803f), smooth(0.6, 0.75, fbm(u, v, 3, 3, 1006, 3)) * 0.4); if (hash(x, Math.floor(y / 9), 1007) > 0.95) c = mix(c, hex(0xf0d791), 0.7); return b > 58 ? mul(c, 0.42) : b < 5 ? mul(c, 0.7) : c; });
+}, 0.88);
+
 const rows = Math.ceil(all.length / ACROSS), W = ACROSS * w, px = new Uint8Array(W * rows * w * 4);
 all.forEach(([name, make, lift], i) => {
   const s = make(), ox = i % ACROSS * w, oy = Math.floor(i / ACROSS) * w;

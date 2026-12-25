@@ -123,7 +123,7 @@ namespace Autonomia
                 case HomeShape.Chandelier: return flag == 1 ? default : (13f, Soft * 1.7f, new Vector3(0.5f, 0.3f, 0.5f));
                 case HomeShape.Candles: return flag == 1 ? default : (6.5f, Soft * 1.1f, new Vector3(0.5f, 0.6f, 0.5f));
                 case HomeShape.WallLantern: return (10f, Soft * 1.45f, new Vector3(0.5f, 0.4f, 0.5f));
-                case HomeShape.Hearth: return flag == 1 ? (12f, Flame * 1.75f, new Vector3(0.5f, 0.35f, 0.5f)) : default;
+                case HomeShape.Hearth: return (flag & 1) != 0 ? (12f, Flame * 1.75f, new Vector3(0.5f, d.Kind == 1 ? 0.6f : 0.35f, 0.5f)) : default;
                 default: return default;
             }
         }

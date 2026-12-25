@@ -300,10 +300,11 @@ namespace Autonomia
                 }
                 case HomeShape.Gate: case HomeShape.Shutter: case HomeShape.Curtain: case HomeShape.Chandelier: case HomeShape.Candles: case HomeShape.Hearth: case HomeShape.BearRug:
                     return Turn(flag ^ 1);
+                case HomeShape.Roof: if (HomeBlocks.Def(s).Kind != 2) return false; return Turn(flag == 0 ? 2 : flag == 2 ? 3 : 0);   // a hide: slanted, or the lower or upper half of a steep side
                 case HomeShape.Fish: case HomeShape.GoblinHead: case HomeShape.Duck: return Turn(flag ^ 1);   // the change itself sets them off (HomeLive)
                 case HomeShape.Painting: return Turn((flag + 1) % 8);
                 case HomeShape.Shelf: return Turn((flag + 1) % HomeShapes.ShelfLooks);
-                case HomeShape.Mat: case HomeShape.Planter: case HomeShape.GoblinStatue: return Turn((flag + 1) % 4);
+                case HomeShape.Mat: case HomeShape.Planter: case HomeShape.GoblinStatue: case HomeShape.Bones: case HomeShape.Junk: case HomeShape.SkullPole: return Turn((flag + 1) % 4);
                 case HomeShape.Dartboard:
                 {
                     int dart = Random.Range(1, 15);
