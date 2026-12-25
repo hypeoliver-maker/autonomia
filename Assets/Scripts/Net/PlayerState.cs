@@ -56,6 +56,9 @@ namespace Autonomia
         public bool Thrusting;
         /// <summary>In a rocket: 0 no, 1 sitting in a standing one, 2 flying (Rocket/RocketRide.cs).</summary>
         public byte Ride;
+        /// <summary>The anchor this player's next zip line cable starts from (ZipLine/), and what a friend was last told.</summary>
+        public Vector3Int? ZipStart, SentZipStart;
+        public int SentZips;
         /// <summary>Host: this friend is on the way in a rocket. They are saved here, beside where it lands.</summary>
         public Vector3? FlightTo;
         public float PackClock, ThrustTime;   // host side: time since the pack was last charged, and thrust time in that window

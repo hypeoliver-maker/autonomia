@@ -57,6 +57,7 @@ namespace Autonomia
             ItemId.RefinedIronIngot => ItemId.RefinedIronDust,
             ItemId.TitaniumIngot => ItemId.TitaniumDust,
             ItemId.UraniumIngot => ItemId.UraniumDust,
+            ItemId.SteelIngot => ItemId.SteelDust,
             ItemId.Coal => ItemId.CoalDust,
             _ => ItemId.None
         };

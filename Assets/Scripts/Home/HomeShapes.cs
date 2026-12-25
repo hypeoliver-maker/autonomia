@@ -108,6 +108,8 @@ namespace Autonomia
                     break;
                 case HomeShape.Hearth: Hearth(m, d, flag); break;
                 case HomeShape.Chimney: Chimney(m, d); break;
+                case HomeShape.ZipAnchor: ZipGantry(m, t, t2); break;
+                case HomeShape.GlassTank: GlassTank(m, t, t2); break;
                 case HomeShape.Ivy: Ivy(m, t); break;
                 case HomeShape.Skep:
                     m.Bar(t2, 1.5f, 3, 1.5f, 14.5f, 4.4f, 14.5f); foreach (float x in new[] { 2.2f, 12f }) foreach (float z in new[] { 2.2f, 12f }) m.Bar(t2, x, 0, z, x + 1.8f, 3, z + 1.8f);
@@ -361,6 +363,35 @@ namespace Autonomia
                     m.Rod(d.Id >= HomeBlocks.RoofOf(3, 0) && d.Id < HomeBlocks.RoofOf(4, 0) ? t : HomeArt.Sheet(HomeTile.DarkBeam), P(at, -0.9f, 0), P(at, 15.1f, 16), 2.2f);
                 }
             }
+        }
+
+        // A steel gantry, two and a half blocks high: the cable hangs from the middle of its beam and you pass between the posts.
+        static void ZipGantry(HomeMesh m, int plate, int iron)
+        {
+            const float top = ZipSettings.Height * 16f;
+            int yellow = HomeArt.Swatch(12), dark = HomeArt.Swatch(0);
+            foreach (float x in new[] { 0.4f, 13.2f })
+            {
+                m.Bar(plate, x, 1, 6.6f, x + 2.4f, top + 1.6f, 9.4f);
+                m.Bar(iron, x - 0.4f, 0, 5, x + 2.8f, 1, 11);                       // the foot plate
+                for (int i = 0; i < 4; i++) m.Bar(i % 2 == 0 ? yellow : dark, x - 0.1f, 4 + i * 2, 6.5f, x + 2.5f, 6 + i * 2, 9.5f);   // warning stripes
+            }
+            m.Bar(plate, 0, top + 0.6f, 6.4f, 16, top + 3.4f, 9.6f);                // the beam
+            m.Rod(iron, new Vector3(2.4f, top - 6f, 8), new Vector3(6.2f, top + 1f, 8), 1.1f);
+            m.Rod(iron, new Vector3(13.6f, top - 6f, 8), new Vector3(9.8f, top + 1f, 8), 1.1f);
+            m.Bar(dark, 6.6f, top - 1.2f, 6.2f, 9.4f, top + 1f, 9.8f);              // the clamp that holds the cable
+            m.Bar(yellow, 7.2f, top + 3.4f, 7.2f, 8.8f, top + 4.6f, 8.8f);
+        }
+
+        // A tall glass tank of something green, on a steel foot with a steel lid.
+        static void GlassTank(HomeMesh m, int liquid, int plate)
+        {
+            bool under = m.Near(0, -1, 0, out _)?.Shape == HomeShape.GlassTank, over = m.Near(0, 1, 0, out _)?.Shape == HomeShape.GlassTank;
+            float y0 = under ? 0 : 2.5f, y1 = over ? 16 : 13.5f;
+            if (!under) m.Box(plate, 1, 0, 1, 15, 2.5f, 15);
+            if (!over) { m.Box(plate, 1, 13.5f, 1, 15, 16, 15); m.Bar(HomeArt.Swatch(1), 6, 15.5f, 6, 10, 17, 10); }
+            m.Box(liquid, 2.4f, y0, 2.4f, 13.6f, y1, 13.6f, 3);
+            foreach (int x in new[] { 1, 14 }) foreach (int z in new[] { 1, 14 }) m.Bar(plate, x, y0, z, x + 1, y1, z + 1);
         }
 
         // Two short slopes that meet in the middle, half a block high. It runs along local x.
@@ -965,6 +996,8 @@ namespace Autonomia
                 }
                 case HomeShape.Pillar: B(3, 0, 3, 13, 16, 13); return;
                 case HomeShape.Chimney: B(1, 0, 1, 15, 16, 15); return;
+                case HomeShape.ZipAnchor: B(0, 0, 4, 16, 16, 12); return;
+                case HomeShape.GlassTank: B(1, 0, 1, 15, 16, 15); return;
                 case HomeShape.Table: B(0, 13.8f, 0, 16, 16, 16); if (!solid) B(1, 0, 1, 15, 13.8f, 15); else B(3, 0, 3, 13, 13.8f, 13); return;
                 case HomeShape.Chair: B(2.5f, 0, 2.5f, 13.5f, 8.8f, 13.5f); B(2.5f, 8.8f, 11.7f, 13.5f, 16, 13.5f); return;
                 case HomeShape.Armchair: B(0, 0, 1.4f, 16, 8, 15.5f); B(0, 8, 11.4f, 16, 16, 15.5f); return;

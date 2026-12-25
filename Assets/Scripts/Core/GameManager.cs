@@ -146,6 +146,8 @@ namespace Autonomia
             gameObject.AddComponent<WeatherSystem>(); // rain, dry thunderstorm, fog (Assets/Scripts/Weather/)
             gameObject.AddComponent<NatureManager>(); // day/night sky, grass and chickens (Assets/Scripts/Nature/)
             gameObject.AddComponent<RocketRide>();    // the rocket to the moon (Assets/Scripts/Rocket/)
+            gameObject.AddComponent<ZipRide>();       // zip lines (Assets/Scripts/ZipLine/)
+            gameObject.AddComponent<ZipView>();
             gameObject.AddComponent<RocketView>();
             gameObject.AddComponent<HomeLive>();      // moving parts, sounds and smoke of the furniture, sleeping (Assets/Scripts/Home/)
             gameObject.AddComponent<MapSystem>();     // minimap, M map, waypoints, home (Assets/Scripts/Map/)
@@ -198,6 +200,7 @@ namespace Autonomia
             SharedClock.Seconds = d.worldSeconds;
             World.Init(d.seed, material, d);
             Home.Import(d.home);
+            ZipLines.Import(d.zips);
             Sleep.Load(d);
             World.ImportEdits(d.edits);
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
@@ -451,7 +454,7 @@ namespace Autonomia
 
         void Update()
         {
-            if (!MenuScenes.Running) cam.fieldOfView = GameSettings.Fov - SneakView.Narrower + (Player != null ? Player.DashWiden : 0f);
+            if (!MenuScenes.Running) cam.fieldOfView = GameSettings.Fov - SneakView.Narrower + (Player != null ? Player.DashWiden : 0f) + ZipRide.Widen;
             if (Input.GetKeyDown(Keys.Of(KeyCode.F11))) GameSettings.Fullscreen = !GameSettings.Fullscreen;
 
             if (!InGame) return;
@@ -506,7 +509,7 @@ namespace Autonomia
             System.Array.Copy(Player.Food.Meals, Local.Meals, Meals.Slots);
             Local.Drill = DrillModes.Current;
             Local.Dead = Dead;
-            Local.Ride = RocketRide.State;
+            Local.Ride = ZipRide.State;
             Local.Thrusting = Player.Thrusting;
             if (Net.IsAuthority && InGame) Packs.Tick(Local, Time.deltaTime);   // a joined game's host does this for it
             if (Net.IsAuthority && (!Paused || Net.Online)) SharedClock.Seconds += Time.deltaTime;   // a paused host keeps the world going for friends

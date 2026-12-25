@@ -8,6 +8,7 @@ namespace Autonomia
         PlasterRose, Cobble, MossyCobble, StoneBricks, MossyBricks, Polished, DarkBricks, DarkCobble, DarkPolished,
         RedBricks, WhiteBricks, Paving, Checker, Carved, Terracotta, Shingle, DarkShingle, MossyShingle, Thatch,
         ClayTile, Slate, ClothRed, ClothBlue, ClothGreen, ClothCream, Quilt, Rugs, ArtA, ArtB, Dials, Mats, Ivy,
-        Straw, Hay, Iron, Brass, PotClay, Swatches, Glass, Fur
+        Straw, Hay, Iron, Brass, PotClay, Swatches, Glass, Fur, Concrete, Hazard, LabTiles, SteelPlating, Grate,
+        Tank
     }
 }

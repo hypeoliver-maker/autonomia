@@ -149,7 +149,7 @@ namespace Autonomia
             if (gm == null || rig == null || blocks == null) return;
             float dt = Time.deltaTime;
             ushort held = gm.Inventory.SelectedId;
-            bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !RocketRide.Riding;
+            bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !RocketRide.Riding && !ZipRide.Riding;
             bool show = playing && !ToolView.IsSwingTool(held) && held != (ushort)ItemId.Chainsaw && !DrillModes.IsDrill(held);
             if (rig.gameObject.activeSelf != show) { rig.gameObject.SetActive(show); arm.gameObject.SetActive(show); }
             if (!show) { equip = 0f; blow = -1f; haveLast = false; lastSwing = 0f; return; }

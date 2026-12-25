@@ -277,7 +277,7 @@ namespace Autonomia
             hitCooldown -= Time.deltaTime;
             messageCooldown -= Time.deltaTime;
 
-            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding && !Sleep.Lying;
+            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding && !ZipRide.Riding && !Sleep.Lying;
             var world = VoxelWorld.Instance;
             if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); HideModeHighlights(); ResetBreak(); return; }
 
@@ -294,6 +294,9 @@ namespace Autonomia
 
             if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist) || TryHitNest(origin, dir, blockDist))) { ResetBreak(); return; }
             if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
+
+            // A zip line: take hold (ZipLine/ZipRide.cs). Your own game does that.
+            if (Input.GetMouseButtonDown(1) && ZipRide.Instance.TryGrab(world, origin, dir, hitBlock, cell, blockDist)) { pebbleClick = true; ResetBreak(); return; }
 
             if (!hitBlock)
             {

@@ -101,6 +101,8 @@ namespace Autonomia
             else if (d.Place == HomePlace.Floor && !Solid(world, at + Vector3Int.down)) { if (firstClick) Message("This has to stand on something"); return true; }
             else if (d.Place == HomePlace.Floor && OnHalf(world, at)) { if (firstClick) Message("It needs a whole block under it"); return true; }
 
+            if (d.Shape == HomeShape.ZipAnchor) { PlaceAnchor(world, at, d, look); return true; }
+
             var cells = new List<(Vector3Int at, ushort state)> { (first, HomeBlocks.State(d.Id, rot, flag)) };
             if (d.Shape == HomeShape.Door) cells.Add((at + Vector3Int.up, HomeBlocks.State(d.Id, rot, flag | 1)));
             if (d.Shape == HomeShape.Bed)
@@ -116,6 +118,44 @@ namespace Autonomia
             finally { world.EndBatch(); }
             Placed(at);
             return true;
+        }
+
+        /// <summary>Whoever is placing or using: a friend the host is acting for, or you.</summary>
+        PlayerState Who => gm.Acting ?? gm.Local;
+
+        /// <summary>
+        /// A zip line anchor. The first one waits; the next one you put down is joined to it with a cable, if there is room to ride
+        /// between them (ZipLine/ZipLines.cs).
+        /// </summary>
+        void PlaceAnchor(VoxelWorld world, Vector3Int at, HomeDef d, int look)
+        {
+            if (!Open(world, at)) return;
+            if (!Open(world, at + Vector3Int.up) || !Open(world, at + Vector3Int.up * 2)) { Message("An anchor needs 3 blocks of room"); return; }
+            var p = Who;
+            Vector3Int? start = p.ZipStart is Vector3Int s && ZipLines.IsAnchor(s) && s != at ? s : (Vector3Int?)null;
+            if (start is Vector3Int far && Vector3.Distance(far, at) > ZipSettings.MaxLength) { Message("Too far from the first anchor: this one starts a new cable"); start = null; }
+            int rot = look;
+            if (start is Vector3Int from)
+            {
+                var no = ZipLines.Check(world, from, at);
+                if (no != null) { messageCooldown = 0f; Message(no); return; }   // nothing is placed
+                rot = Home.RotTo(at - from);
+            }
+            if (!world.SetHome(at, HomeBlocks.State(d.Id, rot))) return;
+            if (start is Vector3Int a)
+            {
+                ZipLines.Add(a, at);
+                // the first gantry turns to face along its cable, unless it holds another already
+                if (ZipLines.CountAt(a) == 1) world.SetHome(a, HomeBlocks.State(d.Id, rot));
+                p.ZipStart = null;
+                messageCooldown = 0f; Message("Zip line strung: " + Mathf.RoundToInt(Vector3.Distance(a, at)) + " blocks. Right click an anchor to ride");
+            }
+            else
+            {
+                p.ZipStart = at;
+                messageCooldown = 0f; Message("First anchor set. Place a second one to string the cable");
+            }
+            Placed(at);
         }
 
         /// <summary>A ridge goes on from the ridge beside it, or lies along the top of the roof under it, whichever way you look.</summary>
@@ -187,6 +227,33 @@ namespace Autonomia
             return false;
         }
 
+        /// <summary>Right click with an anchor in hand on an anchor: join it to your first one, or start a cable here.</summary>
+        bool UseAnchor(VoxelWorld world, Vector3Int cell, ushort held)
+        {
+            if (!ZipLines.IsAnchorItem(held)) return false;   // riding is ZipRide's, on your own game
+            var p = Who;
+            messageCooldown = 0f;
+            if (p.ZipStart is Vector3Int from && from != cell && ZipLines.IsAnchor(from))
+            {
+                var no = ZipLines.Check(world, from, cell);
+                if (no != null) Message(no);
+                else
+                {
+                    ZipLines.Add(from, cell);
+                    p.ZipStart = null;
+                    Sfx.Place(world.GetBlock(cell.x, cell.y, cell.z), cell + Vector3.one * 0.5f);
+                    Message("Zip line strung: " + Mathf.RoundToInt(Vector3.Distance(from, cell)) + " blocks");
+                }
+            }
+            else
+            {
+                p.ZipStart = cell;
+                Message("The next cable starts here. Place or click the other anchor");
+            }
+            pebbleClick = true; cooldown = PlaceRepeat;
+            return true;
+        }
+
         // ---- right click on a piece -----------------------------------------------------------------------------------------
 
         /// <summary>True if this right click was for the piece (it is used up then).</summary>
@@ -196,6 +263,7 @@ namespace Autonomia
             var d = HomeBlocks.Def(s);
             if (s == 0 || d == null) return false;
             int flag = HomeBlocks.FlagOf(s);
+            if (d.Shape == HomeShape.ZipAnchor) return UseAnchor(world, cell, held);
             bool Turn(int to) { world.SetHome(cell, HomeBlocks.WithFlag(s, to)); return Used(); }
 
             if (HomeBlocks.IsSaw(held) && d.Shape == HomeShape.Timber)

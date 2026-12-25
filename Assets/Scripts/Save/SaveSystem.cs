@@ -45,6 +45,7 @@ namespace Autonomia
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
         public List<AnimalSave> animals;   // your goats, pigs and chickens (Animals/AnimalFarm.cs)
         public long[] home;                // which building piece or piece of furniture stands where (Home/Home.cs)
+        public int[] zips;                 // zip lines: the two anchors of each cable (ZipLine/ZipLines.cs)
         public bool hasBed;                // the bed you wake up in after dying (Home/Sleep.cs)
         public int bedX, bedY, bedZ;
     }
@@ -194,6 +195,7 @@ namespace Autonomia
             d.playerClass = (int)gm.Local.Class;
             d.edits = gm.World.ExportEdits();
             d.home = Home.Export();
+            d.zips = ZipLines.Export();
             Sleep.Store(d);
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;

@@ -230,7 +230,7 @@ namespace Autonomia
                 case HomeShape.Chimney:
                     if (t < e.Next) break;
                     e.Next = t + 2f;
-                    if (Home.DefAt(e.At + Vector3Int.up) != null || !Smoking(e.At)) break;
+                    if (Home.DefAt(e.At + Vector3Int.up) != null || e.Def.Kind != 1 && !Smoking(e.At)) break;   // a factory chimney always smokes
                     e.Next = t + Random.Range(0.35f, 0.6f);
                     Emit(false, new Vector3(e.At.x + 0.5f, e.At.y + 1.05f, e.At.z + 0.5f), new Vector3(Random.Range(-0.08f, 0.08f), Random.Range(0.6f, 0.9f), Random.Range(-0.08f, 0.08f)), Random.Range(3f, 4.6f), Random.Range(0.24f, 0.36f));
                     break;

@@ -156,6 +156,7 @@ namespace Autonomia
         WindTurbine = 444,         // goes in a windmill and wears out as it spins (Machines/Windmill.cs)
         // Tier 3 (Oliver, 24 Dec 2026; Tier3/Titanium.cs). Kept together: 420-432.
         UraniumOreChunk = 465, UraniumDust = 466, UraniumIngot = 467, UraniumRod = 468,   // tier 3 uranium
+        SteelDust = 470, SteelIngot = 471, SteelPlate = 472,   // refined iron with more carbon: zip lines and factory pieces
         TitaniumOreChunk = 420, TitaniumDust = 421, TitaniumIngot = 422, TitaniumPlate = 423, Diamond = 424,
         TitaniumCasing = 425, TitaniumCircuit = 426, DiamondCircuit = 427, TitaniumCoil = 428, TitaniumBatteryCell = 429,
         DiamondDrill = 430, DiamondSword = 431, TitaniumCrateUpgrade = 432,
@@ -177,6 +178,9 @@ namespace Autonomia
             if (Titanium.Name((ItemId)id) is string made) return made;
             switch ((ItemId)id)
             {
+                case ItemId.SteelDust: return "Steel dust";
+                case ItemId.SteelIngot: return "Steel ingot";
+                case ItemId.SteelPlate: return "Steel plate";
                 case ItemId.IronSaw: return "Iron saw";
                 case ItemId.SapphireSaw: return "Sapphire saw";
                 case ItemId.RubySaw: return "Ruby saw";
@@ -464,6 +468,9 @@ namespace Autonomia
                 case ItemId.BronzeCrateUpgrade:
                 case ItemId.BronzePlate: return new Color(0.72f, 0.50f, 0.24f);
                 case ItemId.RefinedIronPlate: return new Color(0.58f, 0.63f, 0.72f);
+                case ItemId.SteelDust: return new Color(0.34f, 0.37f, 0.40f);
+                case ItemId.SteelIngot: return new Color(0.66f, 0.69f, 0.71f);
+                case ItemId.SteelPlate: return new Color(0.55f, 0.59f, 0.62f);
                 case ItemId.BronzeCasing: return new Color(0.55f, 0.38f, 0.18f);
                 case ItemId.IndustrialCircuit: return new Color(0.50f, 0.30f, 0.12f);
                 case ItemId.ThinCarbonPlating: return new Color(0.10f, 0.10f, 0.12f);
@@ -658,6 +665,9 @@ namespace Autonomia
                 case ItemId.RefinedIronIngot: return "RF";
                 case ItemId.BronzePlate: return "BrP";
                 case ItemId.RefinedIronPlate: return "RFP";
+                case ItemId.SteelDust: return "St.";
+                case ItemId.SteelIngot: return "St";
+                case ItemId.SteelPlate: return "StP";
                 case ItemId.BronzeCasing: return "BC";
                 case ItemId.IndustrialCircuit: return "IC";
                 case ItemId.ThinCarbonPlating: return "CP";
