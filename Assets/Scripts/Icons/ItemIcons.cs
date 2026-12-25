@@ -486,7 +486,8 @@ namespace Autonomia
         static Color Texel(Color32[] blockPx, int blockW, int tile, float u, float v, float shade)
         {
             int tx = Mathf.Clamp((int)(u * 16f), 0, 15), ty = Mathf.Clamp((int)(v * 16f), 0, 15);
-            Color c = blockPx[ty * blockW + tile * 16 + tx];
+            BlockAtlas.Spot(tile, BlockAtlas.PlainRows, out int column, out int row);
+            Color c = blockPx[(row * 16 + ty) * blockW + column * 16 + tx];
             return new Color(c.r * shade, c.g * shade, c.b * shade, 1f);
         }
 
@@ -511,7 +512,7 @@ namespace Autonomia
                     filled[x, y] = true;
                 }
             // Tier 3 machines wear a violet rim, as their bodies in the world do: at this size the panels alone look like any other machine.
-            if (Titanium.IsMade(type))
+            if (Titanium.IsMade(type) || DeepItems.IsMachine(type) && type != BlockType.AutoCraftingTable4)
                 for (int y = 0; y < Cell; y++)
                     for (int x = 0; x < Cell; x++)
                     {

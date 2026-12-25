@@ -9,7 +9,7 @@ namespace Autonomia
     /// </summary>
     static class FigureGear
     {
-        struct Style { public Color Plate, Trim, Gem, Under; public bool Woven, Glow; }
+        struct Style { public Color Plate, Trim, Gem, Under; public bool Woven, Glow, Power; }
 
         static Style Of(int tier)
         {
@@ -21,6 +21,7 @@ namespace Autonomia
                 case 4: return new Style { Plate = Rgb(0x343a45), Trim = Rgb(0x596272), Gem = Rgb(0x8c98aa), Under = Rgb(0x1f2329), Woven = true };
                 case 5: return new Style { Plate = Rgb(0x55637c), Trim = Rgb(0x262c38), Gem = Rgb(0x45d6c8), Under = Rgb(0x1f2530), Woven = true, Glow = true };
                 case 6: return new Style { Plate = Rgb(0xd5dfea), Trim = Rgb(0x8d9bad), Gem = Rgb(0x59e6ff), Under = Rgb(0x39424f), Glow = true };
+                case Armor.PowerTier: return new Style { Plate = Rgb(0x35425a), Trim = Rgb(0x151b26), Gem = Rgb(0x6ff0ff), Under = Rgb(0x10141c), Glow = true, Power = true };
                 default: return new Style { Plate = Rgb(0xa3a9b3), Trim = Rgb(0x6a4a30), Gem = Rgb(0xd3d8de), Under = Rgb(0x4a4038) };
             }
         }
@@ -31,6 +32,7 @@ namespace Autonomia
             Color c = s.Woven ? Lit(Cloth(s.Plate, t, 0.3f), (t.U / 2 + t.V / 2) % 2 == 0 ? 0.92f : 1.06f) : Metal(s.Plate, t);
             if (!t.Across || t.W < 8 || t.H < 5) return c;
             if (t.Edge) return Metal(s.Trim, t);
+            if (s.Power) return t.V == t.H / 2 && t.W > 10 ? Lit(s.Trim, 1f) : t.V == t.H - 2 ? Lit(c, 1.35f) : c;   // clean panels with one seam
             if ((t.U == 2 || t.U == t.W - 3) && (t.V == 2 || t.V == t.H - 3)) return Lit(s.Gem, 1.05f);
             return c;
         };
@@ -85,6 +87,18 @@ namespace Autonomia
             foreach (int k in Sides) m.Box(k * 15f, 13f, -5f, k * 16.4f, 19f, 1f, OfMetal(s.Trim));
             if (tier == 1 || tier == 3)   // a crest for the gem tiers
                 for (int i = 0; i < 5; i++) m.Box(-1.1f, 31f, 8f - i * 4.6f, 1.1f, 35.5f - Mathf.Abs(i - 1.5f) * 1.1f, 11f - i * 4.6f, t => Lit(s.Gem, 0.7f + 0.09f * t.V));
+            if (s.Power)                 // one closed visor that glows, lamps at the temples and a fin on both sides
+            {
+                m.Box(-13.8f, 9.6f, 14.4f, 13.8f, 18.4f, 16.2f, t => t.Edge ? Lit(s.Trim, 1f) : Lit(s.Gem, t.V > t.H * 0.6f ? 1.15f : 0.72f + 0.02f * (t.U % 5)));
+                m.Box(-11f, 3f, 13.4f, 11f, 9.6f, 15.8f, Plate(s));
+                foreach (int k in Sides)
+                {
+                    m.Box(k * 15f, 11f, -7f, k * 17.6f, 21f, 3f, OfMetal(s.Trim));
+                    m.Box(k * 17.2f, 13f, -4.6f, k * 18.2f, 19f, 0.6f, t => Lit(s.Gem, t.Edge ? 0.7f : 1.1f));
+                    m.Box(k * 15.4f, 20f, -11f, k * 17f, 32f, -5f, Plate(s));
+                }
+                return;
+            }
             if (tier >= 5)               // a see-through visor across the eyes
                 m.Box(-13.6f, 11f, 14.6f, 13.6f, 18f, 15.8f, t => t.Front && !t.Edge && (t.U + t.V) % 9 > 1 && t.V > 0 && t.V < t.H - 1 ? ((t.U + t.V) % 2 == 0 ? Hole : Lit(s.Gem, 0.75f)) : Lit(s.Trim, 0.8f));
         }
@@ -111,6 +125,18 @@ namespace Autonomia
             m.Box(-9.4f, 34.8f, -d + 1f, 9.4f, 38.2f, d - 1f, OfMetal(s.Trim));                                        // gorget
             m.Box(-2.6f, 25f, front + 0.8f, 2.6f, 30.4f, front + 2f, t => Lit(s.Gem, t.Edge ? 0.7f : 1.15f));
             if (s.Glow) foreach (int k in Sides) m.Box(k * 6f, 20f, front + 0.8f, k * 7.4f, 31f, front + 1.4f, t => Lit(s.Gem, 1.1f));
+            if (s.Power)   // the round core on the breast, and two jets on the back
+            {
+                m.Box(-4.6f, 23f, front + 0.8f, 4.6f, 32.2f, front + 2.2f, OfMetal(s.Trim));
+                m.Box(-3.2f, 24.4f, front + 2f, 3.2f, 30.8f, front + 3.2f, t => Lit(s.Gem, t.Edge ? 0.75f : 1.2f));
+                foreach (int k in Sides)
+                {
+                    m.Box(k * 2.4f, 14f, -d - 6f, k * 10f, 33f, -d, plate);
+                    m.Box(k * 3.4f, 10.4f, -d - 5.4f, k * 9f, 14f, -d - 0.8f, OfMetal(s.Trim));
+                    m.Box(k * 4f, 9.4f, -d - 5f, k * 8.4f, 10.6f, -d - 1.2f, t => Lit(s.Gem, 1.1f));
+                    m.Box(k * 5.6f, 17f, -d - 6.8f, k * 6.8f, 30f, -d - 5.8f, t => Lit(s.Gem, 1f));
+                }
+            }
             foreach (int k in Sides)
             {
                 // Shoulders in two layers, and a plate on the lower arm.
@@ -137,6 +163,11 @@ namespace Autonomia
                 shin.Box(-w - 0.6f, -5f, w - 0.4f, w + 0.6f, 4.4f, w + 3f, OfMetal(s.Trim));                                        // knee
                 shin.Box(-2f, -2.4f, w + 2.8f, 2f, 1.8f, w + 3.8f, t => Lit(s.Gem, t.Edge ? 0.75f : 1.1f));
                 shin.Box(-w - 1.4f, -28f, -w - 1.6f, w + 1.4f, -20f, w + 7.4f, plate);                                                // foot
+                if (s.Power)   // a strip of light down the shin, and the motor at the back of the knee
+                {
+                    shin.Box(-0.9f, -19f, w + 1.6f, 0.9f, -7f, w + 2.6f, t => Lit(s.Gem, 1.05f));
+                    shin.Box(-w - 0.4f, -12f, -w - 4f, w + 0.4f, -2f, -w - 1.4f, OfMetal(s.Trim));
+                }
             }
             // A skirt of plates round the hips.
             float hip = b.Hip + 1.4f, d = b.Deep + 1.4f;

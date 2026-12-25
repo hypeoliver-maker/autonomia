@@ -116,10 +116,10 @@ namespace Autonomia
 
         void Before(Camera cam)
         {
-            if (cam != view || applied || amount <= 0f) return;
+            if (cam != view || applied || amount <= 0f && LightSystem.Dark <= 0f) return;
             background = cam.backgroundColor;
             float a = Mathf.SmoothStep(0f, 1f, amount);
-            cam.backgroundColor = Color.Lerp(background, Thick, a);   // gaps behind the world are fog too, not sky
+            cam.backgroundColor = Color.Lerp(Color.Lerp(background, Thick, a), Color.black, LightSystem.Dark);   // gaps behind the world are fog too, not sky
             Shader.SetGlobalFloat(Amount, a);
             applied = true;
         }

@@ -49,6 +49,7 @@ namespace Autonomia
             Register(m, Msg.Poses, OnPoses);
             Register(m, Msg.Toast, r => GameManager.Instance.ShowToast(r.ReadString()));
             Register(m, Msg.Tier, r => TierProgress.Hear(r.ReadByte()));
+            Register(m, Msg.Research, Research.Hear);
             Register(m, Msg.Open, OnOpen);
             Register(m, Msg.Vitals, OnVitals);
             Register(m, Msg.Clock, OnClock);
@@ -68,7 +69,7 @@ namespace Autonomia
             Register(m, Msg.Sound, r => Sfx.PlayOwn((SfxId)r.ReadByte()));
         }
 
-        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills, Msg.Webs, Msg.Tier };
+        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills, Msg.Webs, Msg.Tier, Msg.Research };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {
@@ -134,7 +135,7 @@ namespace Autonomia
             w.Write((byte)gm.Local.Inventory.Selected);
             w.Write((byte)DrillModes.Current);
             w.Write(me.StaminaUsed);
-            w.Write(gm.Player != null && gm.Player.Blocking);
+            w.Write((byte)((gm.Player != null && gm.Player.Blocking ? 1 : 0) | (me.NightSight ? 2 : 0)));
         }
 
         /// <summary>Asks the host to break, use or place at a block (BlockInteraction on a joined game).</summary>
@@ -264,6 +265,7 @@ namespace Autonomia
             r.ReadStacksInto(me.Grid2);
             r.ReadStacksInto(me.Grid3);
             r.ReadStacksInto(me.Grid4);
+            r.ReadStacksInto(me.Grid5);
             r.ReadStacksInto(me.Equip);
         }
 
@@ -421,6 +423,7 @@ namespace Autonomia
                     if (kind == NetServer.MobWoodGolem || kind == NetServer.MobStoneGolem)   // first: their numbers are above the animals'
                         m = Golem.SpawnRemote(id, kind == NetServer.MobWoodGolem ? GolemKind.Wood : GolemKind.Stone, pos, (BlockType)health);
                     else if (kind == NetServer.MobFrog) m = LavaFrog.SpawnRemote(id, pos, yaw);
+                    else if (DeepMob.IsKind(kind)) m = DeepMob.SpawnRemote(kind, id, pos, yaw, fuse);
                     else if (kind == NetServer.MobBlind) m = Blindhorn.SpawnRemote(id, pos, yaw);
                     else if (kind >= NetServer.MobAnimal && kind != NetServer.MobDire)
                         m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
@@ -437,6 +440,7 @@ namespace Autonomia
                 else if (m is SpiderNestView || m is Campfire) { }
                 else if (m is Golem golem) golem.ApplyRemote(t, pos, yaw, flags, health, fuse);
                 else if (m is LavaFrog frog) frog.ApplyRemote(t, pos, yaw, health, fuse);
+                else if (m is DeepMob deep) deep.ApplyRemote(t, pos, yaw, flags, health, fuse);
                 else if (m is Blindhorn horn) horn.ApplyRemote(t, pos, yaw, flags, health);
                 else if (m is WildAnimal climber && spider) climber.ApplyRemoteSpider(t, pos, turn, flags, health, fuse);
                 else if (m is WildAnimal animal) animal.ApplyRemote(t, pos, yaw, flags, health, fuse);
@@ -499,6 +503,7 @@ namespace Autonomia
                     if (m is Goblin g) g.RemoteHurt();
                     else if (m is Chicken c) c.RemoteHurt();
                     else if (m is LavaFrog sore) sore.Ouch();
+                    else if (m is DeepMob sting) sting.Ouch();
                     else if (m is Blindhorn struck) struck.Ouch();
                     else if (m is Animal hurt) hurt.HurtSound();
                     else if (m is WildAnimal beast) { beast.Flinch(); beast.Splat(false); }
@@ -506,6 +511,7 @@ namespace Autonomia
                 case MobEv.Died:
                     if (m is Goblin gone) { Sfx.GoblinDie(at + Vector3.up); gone.Splat(true); }
                     else if (m is LavaFrog lost) lost.Gone();
+                    else if (m is DeepMob slain) slain.Gone();
                     else if (m is Blindhorn fallen) fallen.Gone();
                     else if (m is WildAnimal dead) { dead.Splat(true); dead.DropCorpse(); }
                     else if (m is Animal beastDead) beastDead.HurtSound();
@@ -514,6 +520,12 @@ namespace Autonomia
                     break;
                 case NetServer.WebShot:
                     SpiderWeb.Fire(at,extra);
+                    break;
+                case NetServer.MeteorComes:
+                    Meteor.Fall(at, false);
+                    break;
+                case NetServer.DeepVoice:
+                    DeepSound.Say((DeepNoise)Mathf.Clamp((int)extra.x, 0, (int)DeepNoise.Alarm), at);
                     break;
                 case NetServer.FrogTongue:
                     if (m is LavaFrog frog) frog.Shoot(extra);

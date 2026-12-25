@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>Which full-screen panel is open (all of them free the mouse and freeze the player).</summary>
-    public enum UiScreen { None, Inventory, CraftingTable, Machine, RecipeBook, Map, CraftingTable4, Trade }   // CraftingTable4: the 4x4 table (new values only at the end: the byte goes over the network)
+    public enum UiScreen { None, Inventory, CraftingTable, Machine, RecipeBook, Map, CraftingTable4, Trade, CraftingTable5 }   // CraftingTable4: the 4x4 table (new values only at the end: the byte goes over the network)
 
     /// <summary>
     /// Sets the whole game up at runtime (world, player, camera, HUD), so an empty scene is enough.
@@ -130,6 +130,10 @@ namespace Autonomia
             gameObject.AddComponent<GolemSpawner>();    // shy wood and stone golems (Assets/Scripts/Golems/)
             gameObject.AddComponent<Blindhorns>();      // the special enemy of the tier 1 caves (Assets/Scripts/Wildlife/Blindhorn.cs)
             gameObject.AddComponent<KingdomLife>();     // the last dwarf, and the spiders in his kingdom (Assets/Scripts/Kingdom/)
+            gameObject.AddComponent<JungleLife>();      // the glowing animals and the hunters of the jungle in the hard stone (Assets/Scripts/DeepDark/)
+            gameObject.AddComponent<Stalkers>();        // what stands in the dark down there
+            gameObject.AddComponent<MoonDanger>();      // air, meteor showers and guards on the moon
+            gameObject.AddComponent<DeepHud>();         // the power armor battery, night vision, air
             gameObject.AddComponent<LavaFrogs>();       // very rare frogs in the tier 2 lava lakes (Assets/Scripts/Wildlife/LavaFrog.cs)
             gameObject.AddComponent<CombatHud>();
             gameObject.AddComponent<SkillTicker>();     // experience from running, sneaking and stamina (Assets/Scripts/Skills/)
@@ -235,6 +239,7 @@ namespace Autonomia
             }
 
             TierProgress.Load(d);
+            Research.Load(d);
             CurrentWorld = info;
             Choosing = d.choosing && Net.IsClient;
             if (Choosing && LookNetTest.PickForMe) ChooseCharacter(Appearance.Default, PlayerClass.Survivor);

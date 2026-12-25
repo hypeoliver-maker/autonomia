@@ -82,11 +82,12 @@ namespace Autonomia
         public const string Sleep = "s.sleep";     // you lie in this bed, or you are up again (Home/Sleep.cs)
         public const string Skills = "s.skills";   // your skills' experience, when it changed
         public const string Levels = "s.levels";   // how high flowing liquid stands, in the chunks near you
+        public const string Research = "s.research";   // what the AI is working on and how far (DeepDark/Research.cs)
         public const string Tier = "s.tier";       // a new tier is open
         public const string Webs = "s.webs";       // spider nests near you: which webs, eggs and threads are broken
     }
 
-    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7, FeedMob = 8, RocketLaunch = 9, RocketLanded = 10, WakeUp = 12 }
+    public enum ActKind : byte { Break = 1, UseOrPlace = 2, Place = 3, UseAir = 4, AnvilStrike = 5, AnvilUse = 6, HitMob = 7, FeedMob = 8, RocketLaunch = 9, RocketLanded = 10, WakeUp = 12, Punch = 13 }
 
     /// <summary>Something that happened to a goblin or chicken (s.mobev): sounds, flashes and effects on joined games.</summary>
     public enum MobEv : byte { Hurt = 1, Died = 2, Blast = 3 }
@@ -128,8 +129,8 @@ namespace Autonomia
         }
         public static void Write(this BinaryWriter w, Vector3Int v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
         public static Vector3Int ReadVector3Int(this BinaryReader r) => new Vector3Int(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
-        public static void Write(this BinaryWriter w, ItemStack s) { w.Write(s.IsEmpty ? (ushort)0 : s.id); w.Write(s.IsEmpty ? 0 : s.count); w.Write(s.IsEmpty ? 0 : s.wear); }
-        public static ItemStack ReadStack(this BinaryReader r) => new ItemStack { id = r.ReadUInt16(), count = r.ReadInt32(), wear = r.ReadInt32() };
+        public static void Write(this BinaryWriter w, ItemStack s) { w.Write(s.IsEmpty ? (ushort)0 : s.id); w.Write(s.IsEmpty ? 0 : s.count); w.Write(s.IsEmpty ? 0 : s.wear); if (!s.IsEmpty && PowerSuit.IsPart(s.id)) w.Write(s.mods); }
+        public static ItemStack ReadStack(this BinaryReader r) { var s = new ItemStack { id = r.ReadUInt16(), count = r.ReadInt32(), wear = r.ReadInt32() }; if (PowerSuit.IsPart(s.id)) s.mods = r.ReadInt32(); return s; }
         public static void WriteStacks(this BinaryWriter w, ItemStack[] a) { w.Write(a.Length); foreach (var s in a) w.Write(s); }
         public static void ReadStacksInto(this BinaryReader r, ItemStack[] into)
         {

@@ -75,12 +75,16 @@ Shader "Autonomia/Figure"
                 c.rgb *= shade;
                 c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.11, 0.14, 0.27), _NightDim * _Sky);
                 if (_Look > 0.5) c.rgb *= LookLight(n, _Sky * saturate(_SunDir.y * 6.0 + 0.6), SHADOW_ATTENUATION(i), _NightDim);
+                float deep = DeepAmount(i.wpos);
+                c.rgb *= lerp(1.0, DeepSee(i.wpos, 1.0), deep);
                 if (_PtCount > 0.5)
                 {
-                    float dark = saturate(max(1.0 - _Sky, _NightDim * _Sky));
+                    float dark = saturate(max(max(1.0 - _Sky, _NightDim * _Sky), deep));
                     c.rgb = VoxelApplyPointLight(c.rgb, tex.rgb, VoxelPointLight(i.wpos, n), lerp(0.10, 0.9, dark));
                 }
+                float3 clear = c.rgb;
                 UNITY_APPLY_FOG_COLOR(i.fogCoord, c, fixed4(LookFogColour(i.wpos, unity_FogColor.rgb), 1));
+                c.rgb = lerp(c.rgb, clear, deep);
                 c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, 0);
                 c.a = 1;
                 return c;

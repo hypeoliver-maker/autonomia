@@ -76,11 +76,13 @@ namespace Autonomia.EditorTools
             }
             Tier(0, ItemId.FlintAxe, BlockType.ClayKiln, ItemId.IronIngot, ItemId.IronPickaxe, BlockType.Crate);
             Tier(1, BlockType.SoftStone, ItemId.CopperIngot, BlockType.Generator, ItemId.IndustrialDrill, BlockType.BatteryBox);
-            Tier(2, BlockType.Stone, ItemId.GoldIngot, BlockType.Quarry, ItemId.Voltite, ItemId.VoltiteDrill, ItemId.ExplosiveCharge, BlockType.Rocket);
-            Tier(3, BlockType.HardStone, ItemId.TitaniumIngot, ItemId.DiamondDrill, BlockType.TitaniumCrate);
-            Tier(4, BlockType.MoonRock, BlockType.MoonDust);
+            Tier(2, BlockType.Stone, ItemId.GoldIngot, BlockType.Quarry, ItemId.Voltite, ItemId.VoltiteDrill, ItemId.ExplosiveCharge, BlockType.LithiumOre, ItemId.LithiumCell, BlockType.ResearchTable, BlockType.ServerRack, ItemId.PowerChestplate, BlockType.ArmorWorkbench);
+            Tier(3, BlockType.HardStone, ItemId.TitaniumIngot, ItemId.DiamondDrill, BlockType.TitaniumCrate, ItemId.SilverIngot, ItemId.TungstenPlate, ItemId.PowerClaw, BlockType.Rocket, BlockType.TitaniumQuarry, BlockType.HugeCraftingTable, BlockType.AutoCraftingTable4);
+            Tier(4, BlockType.MoonRock, BlockType.MoonDust, BlockType.PlatinumOre, ItemId.LuniteCrystal, ItemId.HeliumCell, ItemId.IridiumPlate, BlockType.AutoCraftingTable5);
+            bool OfTheMoon(ushort i) => i == (ushort)BlockType.MoonRock || i == (ushort)BlockType.MoonDust || i >= (ushort)BlockType.PlatinumOre && i <= (ushort)BlockType.IridiumOre || i == (ushort)BlockType.AutoCraftingTable5 ||
+                i >= (ushort)ItemId.PlatinumOreChunk && i <= (ushort)ItemId.IridiumPlate;
             Tier(1, BlockType.PolishedMarble, BlockType.MarbleBricks);
-            Check(all.Where(i => ItemCatalog.TierOf(i) == 4).All(i => i == (ushort)BlockType.MoonRock || i == (ushort)BlockType.MoonDust || HomeBlocks.OfItem(i) != null),
+            Check(all.Where(i => ItemCatalog.TierOf(i) == 4).All(i => OfTheMoon(i) || HomeBlocks.OfItem(i) != null),
                   "only the moon's own things are tier 4", Names(all.Where(i => ItemCatalog.TierOf(i) == 4)));
             // Nobody may need a thing from a tier they have not reached to open the next one.
             Check(ItemCatalog.TierOf((ushort)ItemId.IronPickaxe) <= 0 && ItemCatalog.TierOf((ushort)ItemId.IndustrialDrill) <= 1 &&

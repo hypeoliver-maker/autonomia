@@ -5,7 +5,7 @@ namespace Autonomia
     /// <summary>
     /// The moon. It is the far corner of the same block grid, so digging, building, saving, machines and multiplayer work there without anything new.
     /// Nobody can walk there: players on Earth are kept out of the corner, players on the moon are kept in it, and only the rocket goes across (Rocket/).
-    /// Dull grey dust over rock, low hills and craters, no water, caves, trees or ores.
+    /// Dull grey dust over rock, low hills and craters, no water, caves or trees. Its ores are in DeepDark/MoonDanger.cs.
     /// </summary>
     public static class Moon
     {
@@ -67,6 +67,7 @@ namespace Autonomia
                     if (h > max) max = h;
                 }
             c.MaxY = max;
+            MoonOres.Stamp(c, seed);   // DeepDark/MoonDanger.cs
             c.UpdateOpenSlices();
         }
 

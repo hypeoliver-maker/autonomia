@@ -50,6 +50,7 @@ Shader "Autonomia/CaveSprite"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv) * i.color;
+                c.rgb *= lerp(1.0, DeepSee(i.wpos, 1.0), DeepAmount(i.wpos));
                 c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, 0) * c.a;
                 return c;
             }

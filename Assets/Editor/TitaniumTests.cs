@@ -49,7 +49,7 @@ namespace Autonomia.EditorTools
         static void Ores()
         {
             const int S = Chunk.S, Wide = 12;
-            int chunks = 0, small = 0, big = 0, veins = 0; long titanium = 0, diamond = 0, uranium = 0, uraniumHigh = 0, alien = 0, hard = 0, tier1 = 0, tier2 = 0, high = 0;
+            int chunks = 0, small = 0, big = 0, veins = 0; long titanium = 0, diamond = 0, uranium = 0, wild = 0, silver = 0, tungsten = 0, tungstenHigh = 0, alien = 0, hard = 0, tier1 = 0, tier2 = 0, high = 0;
             var gaps = new List<int>(); long dug = 0; int finds = 0, diamondFinds = 0;
             foreach (int seed in new[] { 12345, 777, 2024 })
             {
@@ -69,7 +69,9 @@ namespace Autonomia.EditorTools
                         {
                             if (b == BlockType.TitaniumOre) titanium++;
                             else if (b == BlockType.DiamondOre) { diamond++; if (y > c.HardTop[x + z * S] * 0.55f) high++; }
-                            else { uranium++; if (y > c.HardTop[x + z * S] * 0.4f) uraniumHigh++; }
+                            else if (b == BlockType.SilverOre) silver++;
+                            else if (b == BlockType.TungstenOre) { tungsten++; if (y > c.HardTop[x + z * S] * 0.55f) tungstenHigh++; }
+                            else { uranium++; var j = gen.Jungles.Nearest(c.X * S + x, c.Z * S + z); if (j == null || j.Q(c.X * S + x, c.Z * S + z) > 1.3f) wild++; }
                             if (!deep) alien++;
                         }
                         else if (BlockInfo.IsOre(b)) { if (deep) alien++; else if (y >= c.SoftBottom[x + z * S]) tier1++; else tier2++; }
@@ -90,7 +92,7 @@ namespace Autonomia.EditorTools
                                 vein[q] = veins; open.Push(q);
                             }
                         }
-                        veins++; if (n < 6) small++; if (n > 10) big++;
+                        veins++; bool less = kind == (byte)BlockType.SilverOre || kind == (byte)BlockType.TungstenOre; if (kind != (byte)BlockType.UraniumOre && n < (less ? 5 : 6)) small++; if (n > 10) big++;
                     }
                 }
                 // Tunnels one wide and two high: what you see in the walls, the floor and the roof.
@@ -111,14 +113,15 @@ namespace Autonomia.EditorTools
                 }
             }
             float per = 1f / chunks;
-            report.AppendLine($"Hard stone, {chunks} chunks: {titanium * per:F1} titanium and {diamond * per:F1} diamond and {uranium * per:F1} uranium ore a chunk in {veins * per:F1} veins; all ores of tier 1 {tier1 * per:F0}, tier 2 {tier2 * per:F0}");
+            report.AppendLine($"Hard stone, {chunks} chunks: {titanium * per:F1} titanium and {diamond * per:F1} diamond and {silver * per:F1} silver and {tungsten * per:F1} tungsten ore a chunk in {veins * per:F1} veins; all ores of tier 1 {tier1 * per:F0}, tier 2 {tier2 * per:F0}");
             report.AppendLine($"Tunnel 1 x 2: a find every {dug / (float)Mathf.Max(1, finds):F0} blocks, diamonds every {dug / (float)Mathf.Max(1, diamondFinds):F0}");
             Check(titanium > 0 && diamond > 0 && diamond < titanium, "both ores are there, diamonds are the rarer one");
-            Check(uranium > 0 && uranium < diamond && uraniumHigh == 0, "uranium is rarer still, and only at the bottom of the hard stone: " + uraniumHigh + " higher up");
-            Check(alien == 0, "no other ore lies in hard stone, and these three lie nowhere else: " + alien);
-            Check(small == 0, $"every vein has at least 6 blocks ({small} smaller)");
+            Check(silver > 0 && silver < titanium && tungsten > 0 && tungsten < diamond && tungstenHigh == 0, "silver is a little rarer than titanium, tungsten the rarest and only in the lower half: " + tungstenHigh + " higher up");
+            Check(wild == 0, "uranium lies nowhere but in the jungles: " + wild + " outside, " + uranium + " in one");
+            Check(alien == 0, "no other ore lies in hard stone, and these lie nowhere else: " + alien);
+            Check(small == 0, $"every vein has at least 6 blocks, silver and tungsten 5 ({small} smaller)");
             Check(big < veins * 0.08f, $"and at most 10 (two that touch may look like more: {big} of {veins})");
-            Check((titanium + diamond + uranium) * 2 < Math.Min(tier1, tier2), "tier 3 has the least ore of all tiers");
+            Check((titanium + diamond + silver + tungsten) * 2 < Math.Min(tier1, tier2), "tier 3 has the least ore of all tiers");
             Check(high == 0, "diamonds only in the lower half: " + high);
             float walk = dug / (float)Mathf.Max(1, finds);
             Check(walk > 120f && walk < 320f, "a long way from find to find");

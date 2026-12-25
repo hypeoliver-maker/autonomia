@@ -82,19 +82,23 @@ Shader "Autonomia/VoxelUnlit"
                 float3 sunTint = lerp(float3(0.88, 0.92, 1.0), float3(1.03, 1.0, 0.93), sunAmt);
                 if (_Look > 0.5) c.rgb *= LookLight(n, i.color.a * saturate(_SunDir.y * 6.0 + 0.6), SHADOW_ATTENUATION(i), _NightDim);
                 else c.rgb *= lerp(float3(1, 1, 1), sunTint, day);
+                float glows = (1.0 - i.color.a) * saturate(i.color.r * 4.0 - 3.0); // lava, flames
+                float deep = DeepAmount(i.wpos) * (1.0 - glows);
+                c.rgb *= lerp(1.0, DeepSee(i.wpos, i.color.a), deep);
                 if (_PtCount > 0.5)
                 {
                     // Torch light adds warm colour on top of the dark: strong at night and in caves, faint in daylight.
-                    float dark = saturate(max(1.0 - i.color.a, _NightDim * i.color.a));
+                    float dark = saturate(max(max(1.0 - i.color.a, _NightDim * i.color.a), deep));
                     float3 lit = VoxelPointLight(i.wpos, n);
                     // A fire brings out the thing's own colour. Models without a picture have it on their corners (_Painted): the
                     // light would otherwise fall on plain white and turn a green goblin pale. On blocks the corners hold shade only.
                     float3 own = tex.rgb * lerp(float3(1, 1, 1), i.color.rgb, _Painted);
                     c.rgb = VoxelApplyPointLight(c.rgb, own, lit, lerp(0.10, 0.9, dark));
                 }
+                float3 clear = c.rgb;
                 UNITY_APPLY_FOG_COLOR(i.fogCoord, c, fixed4(LookFogColour(i.wpos, unity_FogColor.rgb), 1));
                 c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze * (1.0 - _CaveFog)); // the two-layer cave fog takes over from this
-                float glows = (1.0 - i.color.a) * saturate(i.color.r * 4.0 - 3.0); // lava, flames
+                c.rgb = lerp(c.rgb, clear, deep);
                 c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, glows);
                 c.a = 1;
                 return c;

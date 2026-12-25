@@ -97,6 +97,7 @@ float3 ApplyCaveFog(float3 colour, float3 rel, float2 pixel, float glows)
 // The sky dome behind the world, seen through gaps in the far rock: the same mist as that rock, so no gap stands out.
 float3 CaveFogSky(float3 colour, float3 rel, float2 pixel)
 {
+    colour *= 1.0 - _DeepEye;   // no sky behind gaps in the far rock of the hard stone
     if (_CaveFog <= 0.001) return colour;
     return lerp(colour, ApplyCaveFog(float3(0.03, 0.03, 0.03), normalize(rel) * 120.0, pixel, 0.0), _CaveFog);
 }

@@ -43,7 +43,7 @@ namespace Autonomia
         public static void Check(GameManager gm)
         {
             var me = gm.Local;
-            int tier = Best(Best(Best(Best(0, me.Inventory.Slots), me.Grid2), me.Grid3), me.Grid4);
+            int tier = Best(Best(Best(Best(0, me.Inventory.Slots), me.Grid2), me.Grid3), Best(0, me.Grid5) > 0 ? me.Grid5 : me.Grid4);
             tier = Mathf.Max(tier, ItemCatalog.StoneTier(me.Held.id));
             var server = NetServer.Instance;
             if (server != null)

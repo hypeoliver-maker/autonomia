@@ -20,6 +20,7 @@ namespace Autonomia
         {
             Generator, GasEngine, Furnace, BigFurnace, Blast, Smasher, Crusher, Battery, Solar, Refinery, TwinRefinery, Extractor,
             ItemPump, FluidPump, OilPump, Farm, Monitor, Quarry, Bench, AutoBench, Windmill, Charger, Totem, Reactor, Plain,
+            HugeBench, AutoBench4, AutoBench5, Research, Server, SuitBench,   // the deep dark (DeepDark/)
         }
 
         internal enum Tier { Basic, Bronze, Gold, Titanium, Green }
@@ -61,6 +62,10 @@ namespace Autonomia
                 Paint(BlockInfo.WindmillTileStart + k, Look.Windmill, Tier.Bronze, face);
                 Paint(BlockInfo.AdvancedQuarryTileStart + k, Look.Quarry, Tier.Gold, face);
             }
+            // The deep dark, in the order of the block ids from HugeCraftingTable on.
+            Look[] deep = { Look.HugeBench, Look.AutoBench4, Look.AutoBench5, Look.Research, Look.Server, Look.SuitBench, Look.Quarry };
+            for (int i = 0; i < deep.Length; i++)
+                for (int k = 0; k < 3; k++) Paint(BlockInfo.DeepMachineTile + i * 3 + k, deep[i], deep[i] == Look.AutoBench4 ? Tier.Gold : Tier.Titanium, k == 0 ? 0 : k == 1 ? 3 : 2);
             for (int t = 0; t < 4; t++)
             {
                 int start = t == 3 ? BlockInfo.TitaniumChargerTile : BlockInfo.ChargerTileStart + t * 2;
@@ -70,14 +75,17 @@ namespace Autonomia
         }
 
         /// <summary>All of them into row zero of a 32 px atlas.</summary>
-        public static void PaintSmall(Color32[] pixels)
+        public static void PaintSmall(Color32[] pixels, int rows)
         {
             PaintOthers();
             const int n = BlockAtlas.Size;
             int stride = BlockInfo.TileCount * n;
             foreach (var kv in tiles)
+            {
+                BlockAtlas.Spot(kv.Key, rows, out int column, out int row);
                 for (int y = 0; y < n; y++)
-                    for (int x = 0; x < n; x++) pixels[y * stride + kv.Key * n + x] = Mean(kv.Value, x, y);
+                    for (int x = 0; x < n; x++) pixels[(row * n + y) * stride + column * n + x] = Mean(kv.Value, x, y);
+            }
         }
 
         /// <summary>And at full size into the world's atlas (size: 64 px a block, or half of it on an old card).</summary>
@@ -87,8 +95,9 @@ namespace Autonomia
             foreach (var kv in tiles)
                 for (int y = 0; y < size; y++)
                 {
+                    BlockAtlas.Spot(kv.Key, BlockAtlas.Rows, out int column, out int row);
                     for (int x = 0; x < size; x++) line[x] = size == N ? kv.Value[y * N + x] : Mean(kv.Value, x, y);
-                    Unity.Collections.NativeArray<Color32>.Copy(line, 0, atlas, y * stride + kv.Key * size, size);
+                    Unity.Collections.NativeArray<Color32>.Copy(line, 0, atlas, (row * size + y) * stride + column * size, size);
                 }
         }
 
@@ -226,7 +235,7 @@ namespace Autonomia
                             Raise(x - 0.7f, 10, x + 5.2f, 12, Graphite); Raise(x - 0.7f, 20, x + 5.2f, 22, Graphite);
                         }
                         break;
-                    case Look.Blast: case Look.Smasher: case Look.Crusher: case Look.Quarry: case Look.Plain:
+                    case Look.Blast: case Look.Smasher: case Look.Crusher: case Look.Quarry: case Look.Plain: case Look.HugeBench: case Look.SuitBench:
                         for (int i = 0; i < 4; i++) Raise(7.6f + i * 4.6f, 8, 10.6f + i * 4.6f, 24, Casing);   // ribs
                         break;
                     case Look.Farm:
@@ -286,9 +295,9 @@ namespace Autonomia
                     case Look.Refinery: case Look.TwinRefinery: Donut(12.5f, 17.5f, 8, 0, Steel); Donut(12.5f, 17.5f, 5, 0, accent); Donut(24, 8.5f, 3, 0, Copper); Donut(24, 8.5f, 1.8f, 0, Pit); break;
                     case Look.Extractor: Donut(16, 16, 9.5f, 0, Graphite); Donut(16, 16, 6.5f, 0, Cream); break;
                     case Look.Farm: Donut(16, 16, 11, 0, Graphite); Donut(16, 16, 9, 0, Hex(0x3a2417)); for (int y = 11; y <= 21; y += 5) for (int x = 10; x <= 22; x += 4) Fill(x - 0.7f, y - 0.7f, x + 0.8f, y + 0.8f, Hex(0x5fa83c)); break;
-                    case Look.Bench: case Look.AutoBench:
+                    case Look.Bench: case Look.AutoBench: case Look.HugeBench: case Look.AutoBench4: case Look.AutoBench5:
                     {
-                        int n = look == Look.Bench ? 4 : 3;
+                        int n = look == Look.AutoBench ? 3 : look == Look.Bench || look == Look.AutoBench4 ? 4 : 5;
                         Raise(4, 4, 28, 28, Wood);
                         for (int y = U(4.5f); y < U(27.5f); y++) for (int x = U(4.5f); x < U(27.5f); x++) Px(x, y, Dim(Wood, 0.84f + 0.26f * BlockAtlas.Hash(x / 9, y, 611)));
                         for (int i = 0; i <= n; i++) { float p = 5 + i * 21.5f / n; Fill(p, 5, p + 0.5f, 27, Hex(0x3b2a18)); Fill(5, p, 27, p + 0.5f, Hex(0x3b2a18)); }
@@ -304,6 +313,21 @@ namespace Autonomia
                     case Look.Reactor:   // the cap over the core, and four ports for the fuel rods
                         Donut(16, 16, 9, 0, Steel); Donut(16, 16, 6.6f, 0, Graphite); Donut(16, 16, 3.6f, 0, Hex(0x9deeff), true);
                         foreach (float x in new[] { 6.5f, 25.5f }) foreach (float y in new[] { 6.5f, 25.5f }) { Donut(x, y, 2.8f, 0, accent); Donut(x, y, 1.4f, 0, Hex(0x9acb4c), true); }
+                        break;
+                    case Look.Research:   // a table of light: a ring of data round a slot for the cartridge
+                        Raise(4, 4, 28, 28, Graphite); Sunk(5.5f, 5.5f, 26.5f, 26.5f, Hex(0x07161c));
+                        for (int i = 1; i < 6; i++) { Fill(5.5f + i * 3.5f, 6, 6f + i * 3.5f, 26, Hex(0x123440), true); Fill(6, 5.5f + i * 3.5f, 26, 6f + i * 3.5f, Hex(0x123440), true); }
+                        Donut(16, 16, 9, 8.2f, Hex(0x3fc6de), true); Donut(16, 16, 6.2f, 5.7f, Hex(0x2a7f93), true);
+                        for (int i = 0; i < 6; i++) { float a = i * Mathf.PI / 3f; Disc(16 + Mathf.Cos(a) * 8.6f, 16 + Mathf.Sin(a) * 8.6f, 1.3f, Hex(0xaef4ff), true); }
+                        Raise(13, 14, 19, 18, Steel); Fill(14, 15.4f, 18, 16.6f, Pit);
+                        break;
+                    case Look.Server:   // two fans that blow the heat out
+                        foreach (float y in new[] { 10.2f, 21.8f }) Porthole(16, y, 5.6f, 4.6f, Graphite, 5, Steel);
+                        foreach (float x in new[] { 4.6f, 25f }) Louvre(x, 6, 26);
+                        break;
+                    case Look.SuitBench:   // the stand for the armor, between two arms
+                        Donut(16, 16, 11.5f, 0, Graphite); Donut(16, 16, 10, 8.8f, Hex(0x3fc6de), true); Donut(16, 16, 7.4f, 0, Steel); Donut(16, 16, 3, 0, accent);
+                        foreach (float x in new[] { 3.6f, 24.4f }) Raise(x, 13, x + 4, 19, accent);
                         break;
                     default: Raise(8, 8, 24, 24, Dim(Casing, 0.92f)); Raise(11, 11, 21, 21, Steel); break;
                 }
@@ -442,10 +466,35 @@ namespace Autonomia
                         for (int y = U(11); y < U(20.5f); y++) { float half = (20.5f - y / 2f) * 0.5f; for (int x = U(16 - half); x < U(16 + half); x++) Px(x, y, (x + y * 2) % 9 < 4 ? Steel : Graphite); }   // the drill
                         Sunk(5, 24.2f, 20, 27, Pit); for (int i = 0; i < 4; i++) Fill(6 + i * 3, 25, 8 + i * 3, 26.2f, Amber, true); Lamp(24, 24.4f, Green);
                         break;
-                    case Look.Bench: case Look.AutoBench:
+                    case Look.Bench: case Look.AutoBench: case Look.HugeBench: case Look.AutoBench4: case Look.AutoBench5:
                         Raise(2.8f, 4.8f, 29.2f, 26.2f, accent); Sunk(4, 6, 28, 25, Hex(0x2a2f33));
                         Raise(7, 9, 25, 11, Steel); Raise(7, 14, 25, 16, Steel); for (int i = 0; i < 4; i++) Raise(9 + i * 4, 17, 11 + i * 4, 23, i % 2 == 0 ? Pale : Copper);
-                        if (look == Look.AutoBench) Lamp(24.6f, 5, Green);
+                        if (look != Look.Bench && look != Look.HugeBench) Lamp(24.6f, 5, Green);
+                        break;
+                    case Look.Research:   // a wide screen: a brain of dots and lines, and a graph under it; the slot for cartridges
+                        Raise(2.8f, 3.6f, 29.2f, 21.4f, Graphite); Sunk(4, 4.8f, 28, 20.2f, Hex(0x07161c));
+                        float[] nx = { 7, 7, 7, 12, 12, 12, 12, 17, 17, 17, 22, 25 }, ny = { 8, 12.4f, 16.8f, 6.6f, 10.4f, 14.4f, 18.2f, 8.4f, 12.4f, 16.4f, 12.4f, 12.4f };
+                        int[] layer = { 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 4 };
+                        for (int i = 0; i < 12; i++) for (int j = 0; j < 12; j++) if (layer[j] == layer[i] + 1) Wire(nx[i], ny[i], nx[j], ny[j], Hex(0x1f5f70));
+                        for (int i = 0; i < 12; i++) Disc(nx[i], ny[i], i == 11 ? 1.5f : 1f, i == 11 ? Hex(0xd8fbff) : Hex(0x5fd8ec), true);
+                        Raise(4, 23, 17, 27.6f, Steel); Sunk(5.4f, 24.4f, 15.6f, 26.2f, Pit); Lamp(19, 24, Hex(0x5fd8ec)); Lamp(22, 24, Green); Lamp(25, 24, Amber);
+                        break;
+                    case Look.Server:   // six blades with their lamps
+                        Raise(2.8f, 3.6f, 29.2f, 28.2f, Graphite); Sunk(4, 4.6f, 28, 27.6f, Pit);
+                        for (int i = 0; i < 6; i++)
+                        {
+                            float y = 5.2f + i * 3.7f;
+                            Raise(4.6f, y, 27.4f, y + 3.1f, i % 2 == 0 ? Hex(0x39424b) : Hex(0x424c56)); Raise(5.2f, y + 0.6f, 6.4f, y + 2.5f, accent);
+                            for (int k = 0; k < 6; k++) Fill(8 + k * 1.6f, y + 0.8f, 8.8f + k * 1.6f, y + 2.3f, Pit);
+                            Fill(19, y + 1f, 20, y + 2, Hex(0x5fd8ec), true); Fill(21.2f, y + 1f, 22.2f, y + 2, i % 3 == 1 ? Dim(Hex(0x5fd8ec), 0.3f) : Hex(0x5fd8ec), true); Fill(24.6f, y + 1f, 25.6f, y + 2, i == 4 ? Amber : Green, true);
+                        }
+                        break;
+                    case Look.SuitBench:   // the outline of a suit on a screen, tools on both sides
+                        Raise(7.8f, 3.6f, 24.2f, 27.8f, accent); Sunk(9, 4.8f, 23, 26.6f, Hex(0x07161c));
+                        Color line = Hex(0x5fd8ec), dim = Hex(0x23687a);
+                        Fill(14.4f, 6, 17.6f, 9, line, true); Fill(12.4f, 9.8f, 19.6f, 16.4f, dim, true); Fill(14.4f, 11, 17.6f, 13.4f, Hex(0xd8fbff), true);
+                        Fill(10.4f, 10, 11.8f, 16.6f, line, true); Fill(20.2f, 10, 21.6f, 16.6f, line, true); Fill(12.6f, 17.2f, 15.4f, 25, line, true); Fill(16.6f, 17.2f, 19.4f, 25, line, true);
+                        foreach (float x in new[] { 3.4f, 25.4f }) { Raise(x, 6, x + 3.2f, 16, Steel); Raise(x + 0.8f, 16, x + 2.4f, 21, Copper); Lamp(x + 0.4f, 23.6f, x < 16 ? Green : Amber); }
                         break;
                     case Look.Reactor:   // a thick window on the glowing core, with the fuel rods standing in it
                         Raise(3.6f, 3.4f, 28.4f, 25.4f, Steel); Sunk(5, 4.6f, 27, 24, Hex(0x0e2b3d)); Fill(6.5f, 7, 25.5f, 22.5f, Hex(0x1f6f96), true); Fill(8, 19.5f, 24, 22.5f, Hex(0x9deeff), true);
@@ -468,6 +517,15 @@ namespace Autonomia
                     default: Louvres(7, 8, 25, 5); break;
                 }
             }
+
+            // A thin glowing line between two points.
+            void Wire(float x0, float y0, float x1, float y1, Color c)
+            {
+                int steps = Mathf.CeilToInt(Mathf.Max(Mathf.Abs(x1 - x0), Mathf.Abs(y1 - y0)) * 2f);
+                for (int i = 0; i <= steps; i++) Px(U(Mathf.Lerp(x0, x1, i / (float)steps)), U(Mathf.Lerp(y0, y1, i / (float)steps)), c, true);
+            }
+
+            void Louvre(float x, float y0, float y1) { for (float y = y0; y < y1; y += 2.4f) { Fill(x, y, x + 2.4f, y + 1.2f, Pit); Raise(x, y + 1.2f, x + 2.4f, y + 2.2f, Steel); } }
 
             void Oil(float x0, float y0, float x1, float y1)
             {

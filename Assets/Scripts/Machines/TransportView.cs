@@ -108,7 +108,7 @@ namespace Autonomia
                 for (int k = 0; k < 4; k++)
                 {
                     mv.Add(new Vector3(BoxCorners[f, k, 0] == 1 ? hi.x : lo.x, BoxCorners[f, k, 1] == 1 ? hi.y : lo.y, BoxCorners[f, k, 2] == 1 ? hi.z : lo.z));
-                    muv.Add(new Vector2(k < 2 ? u0 : u1, k == 1 || k == 2 ? 1f - pad : pad));
+                    muv.Add(BlockAtlas.PlainPlace(new Vector2(k < 2 ? u0 : u1, k == 1 || k == 2 ? 1f - pad : pad)));
                     mcol.Add(new Color32(sh, sh, sh, glow));
                 }
                 mtri.Add(start); mtri.Add(start + 1); mtri.Add(start + 2);

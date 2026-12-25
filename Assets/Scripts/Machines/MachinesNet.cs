@@ -109,7 +109,7 @@ namespace Autonomia
                     case BlockType.Anvil: h = h * 31 + e.Slots[0].id; h = h * 31 + Mathf.RoundToInt(e.Progress); break;
                     case BlockType.Crank: h = h * 31 + Mathf.RoundToInt(e.Progress); break;
                     case BlockType.Windmill: h = h * 31 + e.Slots[TurbineSlot].id; h = h * 31 + Mathf.RoundToInt(e.FuelMax * 200f); h = h * 31 + e.Slots[TurbineSlot].wear / 30; break;
-                    case BlockType.Quarry:
+                    case BlockType.Quarry: case BlockType.TitaniumQuarry:
                     case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         h = h * 31 + q.Cursor; h = h * 31 + q.Layer; h = h * 31 + (int)q.TargetType; h = h * 31 + QuarryFlags(q);
@@ -148,7 +148,7 @@ namespace Autonomia
                     case BlockType.Anvil: w.Write(e.Slots[0].id); w.Write(e.Progress); break;
                     case BlockType.Crank: w.Write(e.Progress); break;
                     case BlockType.Windmill: w.Write(e.Slots[TurbineSlot].id); w.Write(e.Slots[TurbineSlot].wear); w.Write(e.FuelMax); w.Write(e.Facing.x); w.Write(e.Facing.z); break;
-                    case BlockType.Quarry:
+                    case BlockType.Quarry: case BlockType.TitaniumQuarry:
                     case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         w.Write(q.Cursor); w.Write(q.Layer); w.Write(q.Stroke); w.Write((byte)q.TargetType); w.Write((byte)QuarryFlags(q));
@@ -253,7 +253,7 @@ namespace Autonomia
                         e.FuelMax = site; e.Facing = facing;
                         break;
                     }
-                    case BlockType.Quarry:
+                    case BlockType.Quarry: case BlockType.TitaniumQuarry:
                     case BlockType.AdvancedQuarry:
                     {
                         int cursor = r.ReadInt32(), layer = r.ReadInt32();
@@ -320,7 +320,7 @@ namespace Autonomia
                     case BlockType.Anvil: AnvilView.Refresh(e); break;
                     case BlockType.Crank: CrankView.Refresh(e); break;
                     case BlockType.Windmill: WindmillView.Refresh(e); break;
-                    case BlockType.Quarry:
+                    case BlockType.Quarry: case BlockType.TitaniumQuarry:
                     case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         if (q == null || world == null) break;

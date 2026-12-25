@@ -34,6 +34,11 @@ namespace Autonomia
             (BlockInfo.KingdomTile, "fortstone", null), (BlockInfo.KingdomTile + 1, "fortplate", null), (BlockInfo.KingdomTile + 2, "fortbanner", null), (BlockInfo.KingdomTile + 3, "dwarfstone", null),
             (BlockInfo.KingdomTile + 4, "dwarfrune", null), (BlockInfo.KingdomTile + 5, "dwarfcracked", null), (BlockInfo.KingdomTile + 6, "dwarflamp", null), (BlockInfo.KingdomTile + 7, "totem", null),
             (BlockInfo.KingdomTile + 8, "fortbone", null), (BlockInfo.KingdomTile + 9, "fortspike", null),
+            // the deep dark (DeepDark/)
+            (BlockInfo.DeepTile, "stone", "lithium"), (BlockInfo.DeepTile + 1, "hardstone", "silver"), (BlockInfo.DeepTile + 2, "hardstone", "tungsten"),
+            (BlockInfo.DeepTile + 3, "moonrock", "platinum"), (BlockInfo.DeepTile + 4, "moonrock", "lunite"), (BlockInfo.DeepTile + 5, "moonrock", "helium"), (BlockInfo.DeepTile + 6, "meteor", "iridium"),
+            (BlockInfo.DeepTile + 7, "junglemoss", null), (BlockInfo.DeepTile + 8, "junglelog", null), (BlockInfo.DeepTile + 9, "junglelogtop", null), (BlockInfo.DeepTile + 10, "jungleleaves", null), (BlockInfo.DeepTile + 11, "junglefern", null),
+            (BlockInfo.MoonTileStart + 1, "moonrock", null),
         };
 
         /// <summary>A square picture, lower left origin.</summary>
@@ -99,7 +104,7 @@ namespace Autonomia
                 if (BlockAtlas.Terrain[e.tile].Span != 0)   // where the 3D lumps and bark go (BlockRelief.cs)
                 {
                     if (over != null && e.over != "oilstone") BlockRelief.LearnOre(e.tile, over.Pixels, over.W);
-                    else if (e.tile == 20 || e.tile == 38 || e.tile == BlockInfo.PineLogTile) BlockRelief.LearnBark(e.tile, under.Pixels, under.W);
+                    else if (e.tile == 20 || e.tile == 38 || e.tile == BlockInfo.PineLogTile || e.tile == BlockInfo.DeepTile + 8) BlockRelief.LearnBark(e.tile, under.Pixels, under.W);
                 }
                 var px = new Color32[n * n];
                 Color32 P(int x, int y) => over == null ? under.At(x, y) : Over(under.At(x, y), over.At(x, y));
@@ -111,13 +116,16 @@ namespace Autonomia
         }
 
         /// <summary>The small tiles into row zero of a 32 px atlas.</summary>
-        public static void PaintSmall(Color32[] pixels)
+        public static void PaintSmall(Color32[] pixels, int rows)
         {
             const int n = BlockAtlas.Size;
             Has(0);
             int stride = BlockInfo.TileCount * n;
             foreach (var kv in small)
-                for (int y = 0; y < n; y++) System.Array.Copy(kv.Value, y * n, pixels, y * stride + kv.Key * n, n);
+            {
+                BlockAtlas.Spot(kv.Key, rows, out int column, out int row);
+                for (int y = 0; y < n; y++) System.Array.Copy(kv.Value, y * n, pixels, (row * n + y) * stride + column * n, n);
+            }
             if (!small.TryGetValue(2, out var soil)) return;
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
@@ -146,9 +154,10 @@ namespace Autonomia
             {
                 if (!Find(all, e, out var under, out var over)) continue;
                 var sheet = BlockAtlas.Terrain[e.tile];
+                BlockAtlas.Spot(e.tile, BlockAtlas.Rows, out int ownColumn, out int ownRow);
                 for (int part = 0; part < 2; part++)
                 {
-                    int span = part == 0 ? 1 : sheet.Span, column = part == 0 ? e.tile : sheet.X, row = part == 0 ? 0 : sheet.Y;
+                    int span = part == 0 ? 1 : sheet.Span, column = part == 0 ? ownColumn : sheet.X, row = part == 0 ? ownRow : sheet.Y;
                     for (int y = 0; y < span * size; y++)
                     {
                         for (int x = 0; x < span * size; x++) line[x] = Pick(under, over, x, y);

@@ -9,11 +9,13 @@ namespace Autonomia
         HotbarSwap = 1, QuickMove, Gather, SlotClick, DragRelease, Craft, SortBackpack, QuickStack, SortCrate,
         DevTake, DevKit, ReturnItems, PumpInterval, TotemToggle, QuarryButton, SetScreen, FillRecipe,
         CraftRecipe,
-        PipeSetting, Trade,   // new kinds go last: the byte goes over the network
+        PipeSetting, Trade,
+        ResearchPick, AutoButton, ModuleBuy, ModuleSwitch,   // DeepDark/
+        // new kinds go last: the byte goes over the network
     }
 
     /// <summary>Which slot array an operation touches, for the player doing it.</summary>
-    public enum SlotArea : byte { Bag, Grid2, Grid3, Machine, Grid4, Equip, Upgrade }   // new areas go last: the byte goes over the network
+    public enum SlotArea : byte { Bag, Grid2, Grid3, Machine, Grid4, Equip, Upgrade, Grid5 }   // new areas go last: the byte goes over the network
 
     /// <summary>One thing done in a panel: click a slot, craft, sort, quick stack, change a pump's speed...</summary>
     public struct UiOp
@@ -89,7 +91,7 @@ namespace Autonomia
         static ItemStack[] ActiveGrid(PlayerState p)
         {
             var s = ScreenOf(p);
-            return s == UiScreen.CraftingTable ? p.Grid3 : s == UiScreen.CraftingTable4 ? p.Grid4 : s == UiScreen.Inventory ? p.Grid2 : null;
+            return s == UiScreen.CraftingTable ? p.Grid3 : s == UiScreen.CraftingTable4 ? p.Grid4 : s == UiScreen.CraftingTable5 ? p.Grid5 : s == UiScreen.Inventory ? p.Grid2 : null;
         }
 
         static ItemStack[] Slots(PlayerState p, SlotArea a, BlockEntity machine)
@@ -100,6 +102,7 @@ namespace Autonomia
                 case SlotArea.Grid2: return p.Grid2;
                 case SlotArea.Grid3: return p.Grid3;
                 case SlotArea.Grid4: return p.Grid4;
+                case SlotArea.Grid5: return p.Grid5;
                 case SlotArea.Equip: return p.Equip;
                 case SlotArea.Upgrade: return machine?.Runes;
                 default: return machine?.Slots;
@@ -189,10 +192,11 @@ namespace Autonomia
                 }
                 case UiOpKind.Craft:
                 {
-                    int size = op.Extra == 4 ? 4 : op.Extra == 3 ? 3 : 2;
-                    var grid = size == 4 ? p.Grid4 : size == 3 ? p.Grid3 : p.Grid2;
+                    int size = Mathf.Clamp(op.Extra, 2, 5);
+                    var grid = size == 5 ? p.Grid5 : size == 4 ? p.Grid4 : size == 3 ? p.Grid3 : p.Grid2;
                     var recipe = Recipes.Match(grid, size);
                     if (ActiveGrid(p) != grid || recipe == null) return;
+                    if (!Known(p, recipe, dev, predict)) return;
                     int crafts = op.Shift ? Recipes.CraftAll(grid, size, bag) : Recipes.TryCraft(grid, size, ref p.Held) ? 1 : 0;
                     if (crafts == 0) return;
                     if (!predict) Lucky(p, recipe, crafts, !op.Shift);
@@ -243,6 +247,29 @@ namespace Autonomia
                     if (TradePanel.Buy(bag, op.Index)) { if (predict || p.IsLocal) Sfx.Coins(); }
                     else if (!predict) Tell(p, bag.CountOf((ushort)ItemId.GoldCoin) < TradePanel.Price(Mathf.Clamp(op.Index, 0, 9)) ? "Not enough gold coins" : "Inventory full");
                     break;
+                case UiOpKind.ResearchPick:
+                    if (machine == null || machine.Type != BlockType.ResearchTable) return;
+                    Research.Pick(op.Index);
+                    if (!predict) NetServer.Instance?.SendResearch();
+                    break;
+                case UiOpKind.AutoButton:
+                {
+                    // Index 1: let go of the recipe. Else: make recipe Extra, or (-1) what is laid out. The host moves the items.
+                    if (machine == null || DeepItems.AutoSize(machine.Type) == 0) return;
+                    if (op.Index == 1) { Machines.AutoClear(machine); break; }
+                    if (predict || op.Extra >= Recipes.All.Count) return;
+                    if (!Machines.AutoStart(machine, op.Extra < 0 ? null : Recipes.All[op.Extra], bag)) Tell(p, op.Extra < 0 ? "That makes nothing" : "Too big for this table");
+                    break;
+                }
+                case UiOpKind.ModuleBuy:
+                    if (machine == null || machine.Type != BlockType.ArmorWorkbench) return;
+                    if (PowerSuit.Buy(ref machine.Slots[0], op.Index, bag, dev)) { if (predict || p.IsLocal) Sfx.Craft(); }
+                    else if (!predict) Tell(p, "Missing material");
+                    break;
+                case UiOpKind.ModuleSwitch:
+                    if (machine == null || machine.Type != BlockType.ArmorWorkbench) return;
+                    if (!PowerSuit.Switch(ref machine.Slots[0], op.Index) && !predict) Tell(p, "Only " + PowerSuit.ClawFits + " can be on at once");
+                    break;
                 case UiOpKind.TotemToggle:
                     if (machine != null && machine.Type == BlockType.ChunkTotem && Mathf.Abs(op.Index) <= 1 && Mathf.Abs(op.Extra) <= 1) Machines.ToggleChunk(machine, op.Index, op.Extra);
                     break;
@@ -267,6 +294,7 @@ namespace Autonomia
                 {
                     var grid = ActiveGrid(p);
                     if (grid == null || op.Extra < 0 || op.Extra >= Recipes.All.Count || op.Index * op.Index != grid.Length) return;
+                    if (!Known(p, Recipes.All[op.Extra], dev, predict)) return;
                     if (!Recipes.CraftFromInventory(Recipes.All[op.Extra], grid, op.Index, bag)) return;
                     if (!predict) Lucky(p, Recipes.All[op.Extra], 1, false);
                     if (predict || p.IsLocal) Sfx.Craft();
@@ -349,6 +377,7 @@ namespace Autonomia
             for (int i = 0; i < p.Grid2.Length; i++) Back(ref p.Grid2[i]);
             for (int i = 0; i < p.Grid3.Length; i++) Back(ref p.Grid3[i]);
             for (int i = 0; i < p.Grid4.Length; i++) Back(ref p.Grid4[i]);
+            for (int i = 0; i < p.Grid5.Length; i++) Back(ref p.Grid5[i]);
             if (!p.IsLocal) p.Screen = UiScreen.None;
             // What does not fit lands at the player's feet (host only; the local player keeps the old "pending returns").
             if (left.Count > 0 && !predict && !p.IsLocal) DroppedItems.SpawnAll(left, p.Position + Vector3.up);
@@ -360,6 +389,14 @@ namespace Autonomia
                 if (s.count > 0) left.Add(s);
                 s = default;
             }
+        }
+
+        /// <summary>Has what this recipe makes been researched (DeepDark/Research.cs)? Says so if not.</summary>
+        static bool Known(PlayerState p, Recipe recipe, bool dev, bool predict)
+        {
+            if (Research.Allows(recipe.Output, dev)) return true;
+            if (!predict) Tell(p, "Needs research: " + Research.Needs(recipe.Output).Name);
+            return false;
         }
 
         static void Tell(PlayerState p, string text)

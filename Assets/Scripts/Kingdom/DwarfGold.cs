@@ -11,7 +11,7 @@ namespace Autonomia
     {
         public static ItemStack[] Into(ItemStack[] loot, StructureKind kind, bool deep, Vector3Int at)
         {
-            if (loot == null || kind == StructureKind.DwarfKingdom) return loot;
+            if (loot == null || kind == StructureKind.DwarfKingdom || kind == StructureKind.JungleRuin) return loot;
             // The same crate always holds the same.
             uint h = Noise.Mix((uint)(at.x * 73856093) ^ Noise.Mix((uint)(at.y * 19349663) ^ Noise.Mix((uint)(at.z * 83492791) + 0x60D5u)));
             bool treasure = false;

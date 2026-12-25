@@ -177,7 +177,7 @@ namespace Autonomia
         {
             var world = VoxelWorld.Instance;
             if (world == null || p.Dead) return;
-            if (kind != ActKind.UseAir && kind != ActKind.HitMob && kind != ActKind.FeedMob && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
+            if (kind != ActKind.UseAir && kind != ActKind.HitMob && kind != ActKind.FeedMob && kind != ActKind.Punch && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
             // This component's own state belongs to the host's player: keep it and put it back afterwards.
             bool savedPebble = pebbleClick;
             float savedCooldown = cooldown, savedMessage = messageCooldown, savedSwing = SwingTimer;
@@ -198,10 +198,11 @@ namespace Autonomia
                             ushort held = gm.Inventory.SelectedId;
                             var like = Home.Like(type, cell);
                             if (!Dev && !Mining.BreakTime(like, held, out _, out _)) break;   // this tool cannot break it
-                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < Mining.PowerCost(like, held)) break;
+                            if (!Dev && gm.Inventory.SelectedStack.ChargeWh < Mining.PowerCost(like, gm.Inventory.SelectedStack)) break;
                             breakNormal = before - cell;
                             var tool = ItemInfo.Tool(held);
-                            var logs = (tool == ToolKind.Axe || tool == ToolKind.Drill) && BlockInfo.IsLog(type) ? FindTree(world, cell) : null;
+                            var logs = (tool == ToolKind.Axe || tool == ToolKind.Drill || PowerSuit.IsClaw(held)) && BlockInfo.IsLog(type) ? FindTree(world, cell) : null;
+                            if (logs != null && PowerSuit.IsClaw(held) && !Dev && gm.Inventory.SelectedStack.ChargeWh < Mining.PowerCost(like, gm.Inventory.SelectedStack) * logs.Count) logs = null;
                             if (logs != null) FellTree(world, logs, held);
                             else BreakBlock(world, cell, type, held);
                             break;
@@ -216,6 +217,9 @@ namespace Autonomia
                             break;
                         case ActKind.HitMob:
                             if (cell.x > 0) RemoteHitMob(p, cell.x, cell.y, cell.z);
+                            break;
+                        case ActKind.Punch:
+                            Punch(p, p.Eye, p.Look);
                             break;
                         case ActKind.FeedMob:
                             var eater = AnimalFarm.Living().Find(x => x.NetId == cell.x);
@@ -283,9 +287,10 @@ namespace Autonomia
 
             if (Input.GetKeyDown(Keys.Of(KeyCode.R)) && DrillModes.IsDrill(gm.Inventory.SelectedId))
             {
-                DrillModes.Cycle();
+                DrillModes.Cycle(gm.Inventory.SelectedStack);
                 Sfx.Click();
-                gm.ShowToast("Drill mode " + DrillModes.Name(DrillModes.Current) + ": " + DrillModes.Describe(DrillModes.Current));
+                bool claw = PowerSuit.IsClaw(gm.Inventory.SelectedId);
+                gm.ShowToast((claw ? "Claw mode " : "Drill mode ") + DrillModes.Name(DrillModes.Current) + ": " + DrillModes.Describe(DrillModes.Current));
             }
 
             Vector3 origin = player.CameraPivot.position, dir = LookDir;
@@ -293,6 +298,7 @@ namespace Autonomia
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
             if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist) || TryHitNest(origin, dir, blockDist))) { ResetBreak(); return; }
+            if (Input.GetMouseButtonDown(1) && TryPunch(origin, dir, hitBlock)) { pebbleClick = true; ResetBreak(); return; }   // DeepDark/ClawActions.cs
             if (Input.GetMouseButtonDown(1) && TryTrade(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }
             if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
 
@@ -382,20 +388,22 @@ namespace Autonomia
             var like = Home.Like(type, cell);   // a building piece breaks like the wood or stone it is made of
 
             bool drill = DrillModes.IsDrill(held);
-            float need = Mining.PowerCost(like, held);
+            var mode = DrillModes.For(gm.Inventory.SelectedStack);
+            float need = Mining.PowerCost(like, gm.Inventory.SelectedStack);
             if (!Dev && gm.Inventory.SelectedStack.ChargeWh < need)
             {
                 if (held == (ushort)ItemId.Chainsaw && need > 0f) Message("The chainsaw's battery is empty");
+                if (PowerSuit.IsClaw(held)) Message("The power claw's battery is empty: charge it on a charging table");
                 ResetBreak();
                 return;
             }
-            if (cell != breakingCell || held != breakingTool || Dev != breakingInDev || (drill && DrillModes.Current != breakingMode))
+            if (cell != breakingCell || held != breakingTool || Dev != breakingInDev || (drill && mode != breakingMode))
             {
                 ResetBreak();
                 breakingCell = cell;
                 breakingTool = held;
                 breakingInDev = Dev;
-                breakingMode = DrillModes.Current;
+                breakingMode = mode;
                 if (Dev) breakNeeded = 0.05f;
                 else if (!Mining.BreakTime(like, held, out breakNeeded, out string why))
                 {
@@ -404,15 +412,22 @@ namespace Autonomia
                 }
                 // Felling: an axe on the bottom log of a tree takes the whole tree.
                 var tool = ItemInfo.Tool(held);
-                if ((tool == ToolKind.Axe || tool == ToolKind.Drill) && BlockInfo.IsLog(type))
+                if ((tool == ToolKind.Axe || tool == ToolKind.Drill || PowerSuit.IsClaw(held)) && BlockInfo.IsLog(type))
                 {
                     fellLogs = FindTree(world, cell);
-                    if (fellLogs != null && !Dev && tool == ToolKind.Axe)
+                    if (fellLogs != null && PowerSuit.IsClaw(held) && !Dev && gm.Inventory.SelectedStack.ChargeWh < need * fellLogs.Count) fellLogs = null;   // not enough power for the whole tree
+                    if (fellLogs != null && !Dev && (tool == ToolKind.Axe || PowerSuit.IsClaw(held)))
                         breakNeeded = held == (ushort)ItemId.Chainsaw ? Mathf.Min(breakNeeded + Chainsaw.SecondsPerLog * (fellLogs.Count - 1), Chainsaw.LongestTree)
                                                                                : Mathf.Min(breakNeeded + 0.3f * (fellLogs.Count - 1), 15f);
                 }
                 // The wide modes take longer: there is more rock to chew through.
-                if (drill && fellLogs == null && !Dev) breakNeeded *= DrillModes.TimeFactor(DrillModes.Current);
+                if (drill && fellLogs == null && !Dev)
+                {
+                    int blocks = 1;
+                    if (mode == DrillMode.Vein) { Cells(world, cell, modeCells); blocks = modeCells.Count; }
+                    breakNeeded *= DrillModes.TimeFactor(mode, blocks);
+                }
+                if (!Dev) breakNeeded /= PowerSuit.DigSpeed(gm.Inventory.SelectedStack);
                 if (!Dev) breakNeeded /= Classes.DigSpeed(type);
             }
             if (float.IsInfinity(breakNeeded)) { BreakProgress = 0f; return; }
@@ -478,9 +493,10 @@ namespace Autonomia
             Skills.Harvested(type, drops, first);
             if (BlockInfo.IsRichOre(type) && !Dev) Message(ItemInfo.Name((ushort)type) + "!");
             DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
-            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(like, held);
+            if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(like, gm.Inventory.SelectedStack);
             else if (!Dev && gm.Inventory.WearSelected(Mining.Wear(like, held))) ToolBroke(held);
-            if (DrillModes.IsDrill(held) && DrillModes.Current != DrillMode.Single) BreakExtra(world, cell, held);
+            if (DrillModes.For(gm.Inventory.SelectedStack) == DrillMode.Vein) BreakVein(world, cell, type, held);
+            else if (DrillModes.For(gm.Inventory.SelectedStack) != DrillMode.Single) BreakExtra(world, cell, held);
             SwingTimer = 0.25f;
         }
 
@@ -494,9 +510,14 @@ namespace Autonomia
         /// <summary>The rest of the 3 x 3 square or the 3 x 4 tunnel, as far as the battery lasts.</summary>
         void BreakExtra(VoxelWorld world, Vector3Int target, ushort held)
         {
-            DrillModes.Cells(target, breakNormal, LookDir, DrillModes.Current, modeCells);
+            DrillModes.Cells(target, breakNormal, LookDir, DrillModes.For(gm.Inventory.SelectedStack), modeCells);
+            TakeCells(world, target, held);
+        }
+
+        void TakeCells(VoxelWorld world, Vector3Int target, ushort held)
+        {
             var drops = new List<ItemStack>();
-            float perBlock = ItemInfo.MiningCostWh(held) * DrillModes.PowerFactor(DrillModes.Current);
+            float perBlock = Mining.DrillCost(gm.Inventory.SelectedStack, DrillModes.For(gm.Inventory.SelectedStack));
             int sel = gm.Inventory.Selected, mined = 0;
             world.BeginBatch();
             try
@@ -526,8 +547,8 @@ namespace Autonomia
         void UpdateModeHighlights(VoxelWorld world, Vector3Int cell)
         {
             ushort held = gm.Inventory.SelectedId;
-            if (!DrillModes.IsDrill(held) || DrillModes.Current == DrillMode.Single) { HideModeHighlights(); return; }
-            DrillModes.Cells(cell, breakNormal, LookDir, DrillModes.Current, modeCells);
+            if (DrillModes.For(gm.Inventory.SelectedStack) == DrillMode.Single) { HideModeHighlights(); return; }
+            Cells(world, cell, modeCells);
             int shown = 0;
             for (int i = 1; i < modeCells.Count; i++)
             {
@@ -637,6 +658,7 @@ namespace Autonomia
             Sfx.TreeFall(logs[logs.Count - 1] + new Vector3(0.5f, 0.5f, 0.5f));
             DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
             if (!Dev && held == (ushort)ItemId.Chainsaw) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Chainsaw.CutWh * logs.Count;
+            else if (PowerSuit.IsClaw(held)) { if (!Dev) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.DrillCost(gm.Inventory.SelectedStack, DrillMode.Single) * logs.Count; }
             else if (!Dev && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
             SwingTimer = 0.25f;
         }
@@ -751,13 +773,25 @@ namespace Autonomia
                 if (t < 0f || t > bestT) continue;
                 horn = h; bestT = t;
             }
-            if (best == null && animal == null && beast == null && frog == null && horn == null) return false;
+            DeepMob deep = null;   // the glowback, the Stalker and what lives in the jungle (DeepDark/DeepMob.cs)
+            foreach (var d in DeepMob.All)
+            {
+                float t = d.RayHit(origin, dir);
+                if (t < 0f || t > bestT) continue;
+                deep = d; bestT = t;
+            }
+            if (best == null && animal == null && beast == null && frog == null && horn == null && deep == null) return false;
             if (!CanStrike()) return true;
             HitSound.Swing(gm.Inventory.SelectedId, 0.8f);
             HitSound.Land(gm.Inventory.SelectedId, origin + dir * bestT);
             hitCooldown = Combat.AttackCooldown;
             SwingTimer = 0.25f;
-            if (horn != null)
+            if (deep != null)
+            {
+                if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(deep.NetId, 8, 0), Vector3Int.zero, false);
+                else StrikeDeep(deep, origin);
+            }
+            else if (horn != null)
             {
                 if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(horn.NetId, 7, 0), Vector3Int.zero, false);
                 else StrikeHorn(horn, origin);
@@ -821,6 +855,12 @@ namespace Autonomia
 
         void WearWeapon(ushort held)
         {
+            if (PowerSuit.IsClaw(held))
+            {
+                int s = gm.Inventory.Selected;
+                if (!Dev) gm.Inventory.Slots[s].ChargeWh = Mathf.Max(0f, gm.Inventory.Slots[s].ChargeWh - PowerSuit.ClawHitWh * PowerSuit.Thrift(gm.Inventory.Slots[s]));
+                return;
+            }
             if (held == (ushort)ItemId.Chainsaw)
             {
                 int s = gm.Inventory.Selected;
@@ -916,7 +956,7 @@ namespace Autonomia
         }
 
         /// <summary>Host checks reach for goblins (0), chickens (1), wildlife (2), goats, pigs, deer and foxes (3), the
-        /// pieces of a spider nest (4, with which piece), golems (5), lava frogs (6) and blindhorns (7).</summary>
+        /// pieces of a spider nest (4, with which piece), golems (5), lava frogs (6), blindhorns (7) and the creatures of the deep dark (8).</summary>
         void RemoteHitMob(PlayerState p, int id, int kind, int piece)
         {
             // Their game draws enemies a moment in the past, so allow a couple of blocks more than the reach.
@@ -951,6 +991,11 @@ namespace Autonomia
             {
                 var f = LavaFrog.All.Find(x => x != null && x.NetId == id);
                 if (f != null && Vector3.Distance(p.Eye, f.transform.position + Vector3.up * 0.3f) <= Combat.AttackReach + Slack) StrikeFrog(f);
+            }
+            else if (kind == 8)
+            {
+                var d = DeepMob.All.Find(x => x != null && x.NetId == id);
+                if (d != null && Vector3.Distance(p.Eye, d.transform.position + Vector3.up * .9f) <= Combat.AttackReach + Slack + .8f) StrikeDeep(d, p.Eye);
             }
             else if (kind == 7)
             {
@@ -1110,9 +1155,8 @@ namespace Autonomia
             if (Crops.IsCrop(type)) return UseItemInAir();   // growing, with food in hand: eat
             if (BlockInfo.IsLight(type) || BlockInfo.IsSapling(type)) return false;   // nothing to open: right click keeps placing what you hold
             if (type == BlockType.CraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
-            // Industrial tier 2: the 4x4 table has its own screen; the automatic table is, for now, a copy of the 3x3 table.
+            if (type == BlockType.HugeCraftingTable) { gm.OpenScreen(UiScreen.CraftingTable5, null); return true; }   // tier 3 (DeepDark/); the automatic tables are machines
             if (type == BlockType.LargeCraftingTable) { gm.OpenScreen(UiScreen.CraftingTable4, null); return true; }
-            if (type == BlockType.AutoCraftingTable) { gm.OpenScreen(UiScreen.CraftingTable, null); return true; }
             if (type == BlockType.TreeTapBlock && Machines.Instance != null)
             {
                 // Collect what the tap has dripped.

@@ -41,6 +41,8 @@ namespace Autonomia
         // Power this tick, written by the grid tick only for the grid monitor and the panels to read (not saved).
         // Makers: watts made; batteries: + charging, - discharging; machines: watts used. PowerWantW: peak or watts asked for.
         public float PowerW, PowerWantW;
+        internal Recipe Recipe;       // automatic crafting table: what Filter makes (DeepDark/AutoCrafting.cs)
+        internal int[] RecipeFor;
     }
 
     /// <summary>Power blocks joined by wire (or touching each other). Watts are worked out per network.</summary>
@@ -127,17 +129,17 @@ namespace Autonomia
         /// <summary>Seconds one item burns in this generator (0 = it is not fuel here): the gasoline generator burns gasoline only, the reactor fuel rods only, the coal generator everything else.</summary>
         public static float GeneratorFuelSeconds(BlockType generator, ushort id)
         {
-            if (generator == BlockType.UraniumReactor) return id == (ushort)ItemId.UraniumRod ? TitaniumSettings.RodSeconds : 0f;
+            if (generator == BlockType.UraniumReactor) return id == (ushort)ItemId.UraniumRod ? TitaniumSettings.RodSeconds : id == (ushort)ItemId.HeliumCell ? DeepSettings.HeliumSeconds : 0f;
             if (generator == BlockType.TitaniumGenerator) return id == (ushort)ItemId.Gasoline ? TitaniumSettings.GasolineSeconds : 0f;
             if (generator == BlockType.GasolineGenerator) return id == (ushort)ItemId.Gasoline ? IndustrialSettings.GasolineSeconds : 0f;
             return id == (ushort)ItemId.Gasoline ? 0f : ItemInfo.FuelSeconds(id);
         }
         /// <summary>The electric furnace and the industrial one.</summary>
-        public static bool IsElectricFurnace(BlockType t) => t == BlockType.ElectricFurnace || t == BlockType.IndustrialElectricFurnace || t == BlockType.TitaniumFurnace;
+        public static bool IsElectricFurnace(BlockType t) => t == BlockType.ElectricFurnace || t == BlockType.IndustrialElectricFurnace || t == BlockType.TitaniumFurnace || t == BlockType.BlastFurnace;
         /// <summary>Watts a furnace asks for while it smelts.</summary>
-        public static float FurnaceDrawW(BlockType t) => t == BlockType.TitaniumFurnace ? TitaniumSettings.FurnaceW : t == BlockType.IndustrialElectricFurnace ? IndustrialSettings.IndustrialFurnaceW : FurnaceW;
+        public static float FurnaceDrawW(BlockType t) => t == BlockType.BlastFurnace ? DeepSettings.BlastW : t == BlockType.TitaniumFurnace ? TitaniumSettings.FurnaceW : t == BlockType.IndustrialElectricFurnace ? IndustrialSettings.IndustrialFurnaceW : FurnaceW;
         /// <summary>How much faster than the electric furnace it smelts.</summary>
-        public static float FurnaceSpeedOf(BlockType t) => t == BlockType.TitaniumFurnace ? TitaniumSettings.FurnaceSpeed : t == BlockType.IndustrialElectricFurnace ? IndustrialSettings.SpeedFactor : 1f;
+        public static float FurnaceSpeedOf(BlockType t) => t == BlockType.BlastFurnace ? DeepSettings.BlastSpeed : t == BlockType.TitaniumFurnace ? TitaniumSettings.FurnaceSpeed : t == BlockType.IndustrialElectricFurnace ? IndustrialSettings.SpeedFactor : 1f;
 
         readonly Dictionary<Vector3Int, BlockEntity> entities = new Dictionary<Vector3Int, BlockEntity>();
         /// <summary>Held while an entity is added or removed, and by the mesh workers while they look one up (World/ChunkWorkers.cs).</summary>
@@ -151,6 +153,7 @@ namespace Autonomia
 
         public static bool IsEntityBlock(BlockType t) =>
             Titanium.IsMade(t) && t != BlockType.TitaniumCable ||   // tier 3 (Tier3/Titanium.cs)
+            t == BlockType.BlastFurnace || DeepItems.IsMachine(t) && t != BlockType.HugeCraftingTable || t == BlockType.AutoCraftingTable ||   // DeepDark/
             t == BlockType.Anvil || Quarry.IsController(t) || t == BlockType.Windmill || IsChargingTable(t) || t == BlockType.ItemPump || Crates.IsCrate(t) || t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.ElectricFurnace ||
             t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.TreeTapBlock || BlockInfo.IsLight(t) ||
             BlockInfo.IsSapling(t) ||   // a sapling is an entity so its growth time is counted and saved
@@ -172,6 +175,7 @@ namespace Autonomia
 
         public static bool IsPowerBlock(BlockType t) =>
             Titanium.IsMade(t) && t != BlockType.TitaniumCrate ||
+            t == BlockType.BlastFurnace || t == BlockType.ResearchTable || t == BlockType.ServerRack || DeepItems.AutoSize(t) > 0 ||
             Quarry.IsController(t) || t == BlockType.Windmill || IsChargingTable(t) || t == BlockType.TeleportCable || t == BlockType.CopperWire || t == BlockType.InsulatedCopperWire || t == BlockType.Generator ||
             t == BlockType.ElectricFurnace || t == BlockType.BatteryBox || t == BlockType.SolarPanel || t == BlockType.FluidPump ||
             t == BlockType.IndustrialBatteryBox || t == BlockType.IndustrialSolarPanel || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
@@ -185,12 +189,17 @@ namespace Autonomia
         {
             if (Crates.IsCrate(t)) return Crates.Capacity(t);
             if (IsAutoFarm(t)) return FarmSlots(t);   // the locked seed store, then the output
+            if (DeepItems.AutoSize(t) is int size && size > 0) return size * size + 1;   // the recipe, then what it made
             switch (t)
             {
                 case BlockType.ClayKiln: return 3;        // input, fuel, output
                 case BlockType.Anvil: return 1;        // one ingot or finished plate, Progress counts blows
+                case BlockType.TitaniumQuarry:
                 case BlockType.Quarry:
                 case BlockType.AdvancedQuarry: return 27;
+                case BlockType.ResearchTable: return 2;        // data cartridges, advanced ones
+                case BlockType.ServerRack: return DeepSettings.RackSlots;
+                case BlockType.ArmorWorkbench: return 1;       // the piece on it
                 case BlockType.Windmill:                  // the turbine
                 case BlockType.ChargingTable:             // a tool to charge
                 case BlockType.IndustrialChargingTable:
@@ -206,7 +215,7 @@ namespace Autonomia
                 case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return 1;       // fuel
                 case BlockType.TitaniumRefinery: case BlockType.Refinery: return 1;        // the gasoline it made
                 case BlockType.TitaniumExtractor: case BlockType.RubberExtractor: return 1; // the rubber it made
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace:
                 case BlockType.ElectricFurnace: return 2; // input, output
                 case BlockType.TreeTapBlock: return 1;    // raw rubber collected so far
                 default: return 0;
@@ -343,7 +352,7 @@ namespace Autonomia
                     Slots = s.slots != null && s.slots.Length == SlotCount(t) ? (ItemStack[])s.slots.Clone() : new ItemStack[SlotCount(t)],
                     Runes = RuneRack(t, s.runes), Bonus = s.bonus, Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                     Interval = s.interval, Fluid = (BlockType)s.fluid, FluidAmount = s.fluidAmount,
-                    Channel = s.channel, Mode = s.mode, Filter = s.filter != null && s.filter.Length == 6 * FilterSlots ? s.filter : null,
+                    Channel = s.channel, Mode = s.mode, Filter = GoodFilter(t, s.filter) ? s.filter : null,
                 };
                 if (Quarry.IsController(t))
                 {
@@ -380,7 +389,7 @@ namespace Autonomia
             e.Fuel = s.fuel; e.FuelMax = s.fuelMax; e.Progress = s.progress; e.Energy = s.energy;
             e.Facing = s.facing; e.TapSupport = s.tapSupport; e.ChunkMask = s.chunkMask;
             e.Interval = s.interval; e.Fluid = (BlockType)s.fluid; e.FluidAmount = s.fluidAmount;
-            e.Channel = s.channel; e.Mode = s.mode; e.Filter = s.filter != null && s.filter.Length == 6 * FilterSlots ? s.filter : null;
+            e.Channel = s.channel; e.Mode = s.mode; e.Filter = GoodFilter(e.Type, s.filter) ? s.filter : null;
             linksDirty = true;
             if (!string.IsNullOrEmpty(s.quarryJson))
             {
@@ -460,11 +469,11 @@ namespace Autonomia
             TickTransport(dt);   // items moving through pipes, tanks draining into the tank below
         }
 
-        static bool CanSmelt(ItemStack input, ItemStack output, bool electric)
+        static bool CanSmelt(ItemStack input, ItemStack output, bool electric, bool blast = false)
         {
             if (input.IsEmpty) return false;
             var r = Recipes.SmeltFor(input.id);
-            if (r == null || (r.ElectricOnly && !electric)) return false;
+            if (r == null || r.ElectricOnly && !electric || r.BlastOnly && !blast) return false;
             return output.IsEmpty || (output.id == r.Output && output.count + r.Count <= ItemInfo.MaxStackOf(r.Output));
         }
 
@@ -497,12 +506,14 @@ namespace Autonomia
                 case BlockType.Generator:
                 case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return e.Fuel > 0f;
                 case BlockType.ElectricFurnace:
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace:
+                case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5:
                 case BlockType.TitaniumSmasher: case BlockType.IngotSmasher:
                 case BlockType.Macerator: case BlockType.IndustrialMacerator: case BlockType.TitaniumMacerator:
                 case BlockType.Refinery: case BlockType.TitaniumRefinery: return e.PowerW > 0f;
                 case BlockType.ItemPump: case BlockType.FluidPump: case BlockType.GroundPump:
                 case BlockType.RubberExtractor: case BlockType.TitaniumExtractor:
+                case BlockType.ResearchTable: case BlockType.ServerRack:
                 case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm: return e.Running;
                 default: return false;
             }
@@ -635,6 +646,7 @@ namespace Autonomia
             var generators = Emptied(gridGenerators); var furnaces = Emptied(gridFurnaces); var batteries = Emptied(gridBatteries);
             var pumps = Emptied(gridPumps); var processors = Emptied(gridProcessors); var refineries = Emptied(gridRefineries);
             var extractors = Emptied(gridExtractors); var farms = Emptied(gridFarms); var mills = Emptied(gridMills);
+            var autos = Emptied(gridAutos); Emptied(gridTables); Emptied(gridRacks);
             foreach (var e in n.Members)
             {
                 e.PowerW = e.PowerWantW = 0f;   // the grid monitor's numbers (written below, never read by the grid)
@@ -654,10 +666,16 @@ namespace Autonomia
                     case BlockType.Generator:
                     case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: generators.Add(e); break;
                     case BlockType.ElectricFurnace:
-                    case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
-                        if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += e.PowerWantW = DrawW(e); furnaces.Add(e); }
+                    case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace:
+                        if (CanSmelt(e.Slots[0], e.Slots[1], true, e.Type == BlockType.BlastFurnace)) { demand += e.PowerWantW = DrawW(e); furnaces.Add(e); }
                         else e.Progress = 0f;
                         break;
+                    case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5:
+                        if (CanAutoCraft(e)) { demand += e.PowerWantW = DrawW(e); autos.Add(e); }
+                        else e.Progress = 0f;
+                        break;
+                    case BlockType.ResearchTable: gridTables.Add(e); break;
+                    case BlockType.ServerRack: gridRacks.Add(e); break;
                     case BlockType.TitaniumRefinery: case BlockType.Refinery:
                         // Like the furnace: asks for power only while it has oil to refine and room for the gasoline (Machines/Industrial.cs).
                         if (CanRefine(e)) { demand += e.PowerWantW = DrawW(e); refineries.Add(e); }
@@ -702,6 +720,7 @@ namespace Autonomia
                 }
             }
 
+            if (gridTables.Count > 0 || gridRacks.Count > 0) demand += ResearchDemand();   // DeepDark/AutoCrafting.cs
             // Generators only burn when something wants the power (a machine, or a battery with room).
             float requested = demand + QuarryDemand(n);
             bool wanted = requested > solar || stored < storage - 0.01f;
@@ -773,6 +792,8 @@ namespace Autonomia
             foreach (var r in refineries) RunRefinery(r, dt * share * Runes.Speed(r));
             foreach (var x in extractors) RunExtractor(x, dt * share * Runes.Speed(x));
             foreach (var f in farms) { f.Running = share > 0f; RunFarm(f, dt * share * Runes.Speed(f)); }
+            foreach (var a in autos) { a.PowerW = a.PowerWantW * share; RunAutoTable(a, dt * share * Runes.Speed(a)); }
+            if (gridTables.Count > 0 || gridRacks.Count > 0) RunResearch(dt, share);
             // What each machine got, for the grid monitor: its share of what it asked for (these add up to the delivered power).
             foreach (var f in furnaces) f.PowerW = f.PowerWantW * share;
             foreach (var p in processors) p.PowerW = p.PowerWantW * share;

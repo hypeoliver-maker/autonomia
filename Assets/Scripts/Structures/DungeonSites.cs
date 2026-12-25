@@ -24,7 +24,7 @@ namespace Autonomia
         public readonly MazeDungeons Mazes;
         /// <summary>The goblin fortress and the dwarf kingdom (Kingdom/BigSites.cs). Their chunks are numbered FortressKeys and KingdomKeys higher.</summary>
         public readonly BigSites Big;
-        public const int FortressKeys = 3 * MazeKeys, KingdomKeys = 4 * MazeKeys;
+        public const int FortressKeys = 3 * MazeKeys, KingdomKeys = 4 * MazeKeys, JungleKeys = 5 * MazeKeys;
         /// <summary>A chunk can hold a part of a maze in each tier, besides its other dungeons: those are numbered this much higher.</summary>
         public const int MazeKeys = WorldSettings.ChunksPerSide * WorldSettings.ChunksPerSide;
         public DungeonSites(SaveData save, WorldSites sites)
@@ -88,6 +88,13 @@ namespace Autonomia
             }
         }
 
+        /// <summary>The crates of a jungle ruin. The ruin itself is part of the ground (DeepDark/Jungle.cs).</summary>
+        internal void StampJungle(Jungles jungles, Chunk c, int key)
+        {
+            var site = jungles.Site(c.X, c.Z);
+            if (site != null) Register(key + JungleKeys, site);
+        }
+
         /// <summary>Is any part of a fortress or a kingdom in this chunk?</summary>
         internal bool InBig(int cx, int cz) => layout.Kingdoms(cx, cz) && (Big.Over(BigKind.Fortress, cx, cz) ?? Big.Over(BigKind.Kingdom, cx, cz)) != null;
 
@@ -133,6 +140,7 @@ namespace Autonomia
             active.Remove(key + 2 * MazeKeys);
             active.Remove(key + FortressKeys);
             active.Remove(key + KingdomKeys);
+            active.Remove(key + JungleKeys);
         }
 
         /// <summary>Where the loaded dungeons are (for the map or debugging).</summary>

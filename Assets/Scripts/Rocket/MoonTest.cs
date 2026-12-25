@@ -38,6 +38,7 @@ namespace Autonomia
             yield return new WaitForSeconds(1f);
             gm.SetDevMode(false);
             foreach (var s in FindObjectsByType<GoblinSpawner>(FindObjectsSortMode.None)) s.enabled = part == "aliens";
+            gm.GetComponent<MoonDanger>().enabled = false;   // air, meteors and guards: DeepDark/DeepTests.cs
             FindAnyObjectByType<WeatherSystem>().Set(WeatherSystem.Kind.Clear);
             yield return MakePad();
             if (part == "shots") yield return Shots();

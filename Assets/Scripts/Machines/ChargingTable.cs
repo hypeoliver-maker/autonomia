@@ -65,7 +65,7 @@ namespace Autonomia
         // Moves whole milliwatt-hours only (a tool stores them), so energy is never made or lost by rounding.
         static float TopUp(BlockEntity b, ref ItemStack tool, float budget)
         {
-            int milli = Mathf.Min(Mathf.FloorToInt(Mathf.Min(b.Energy, budget) * 1000f), ItemInfo.CapacityWh(tool.id) * 1000 - tool.wear);
+            int milli = Mathf.Min(Mathf.FloorToInt(Mathf.Min(b.Energy, budget) * 1000f), ItemInfo.CapacityWh(tool) * 1000 - tool.wear);
             if (milli <= 0) return 0f;
             float before = tool.ChargeWh;
             tool.wear += milli;   // wear is the stored mWh of a powered tool

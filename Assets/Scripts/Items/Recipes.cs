@@ -28,6 +28,7 @@ namespace Autonomia
         public int Count = 1;
         public float Seconds = 10f;     // smelting time at full heat / full power
         public bool ElectricOnly;        // only the electric furnace gets hot enough
+        public bool BlastOnly;           // only the super-hot blast furnace does (DeepDark/DeepSettings.cs)
         public float Heat = 1f;          // heat units one smelt costs. A coal gives 10, so one coal smelts 10 iron (see ItemInfo.HeatUnits)
     }
 
@@ -161,7 +162,7 @@ namespace Autonomia
             Shaped(3, B(BlockType.TitaniumCable), TitaniumSettings.CableMade, new[] { "TTT", "RRR" }, 'T', I(ItemId.TitaniumIngot), 'R', I(ItemId.Rubber));
             Shaped(3, I(ItemId.TitaniumCoil), 1, new[] { "T", "C", "T" }, 'T', I(ItemId.TitaniumPlate), 'C', I(ItemId.GoldCoil));
             Shaped(3, I(ItemId.TitaniumCasing), 1, new[] { ".T.", "TCT", ".T." }, 'T', I(ItemId.TitaniumPlate), 'C', I(ItemId.CarbonSupportCasing));
-            Shaped(3, I(ItemId.TitaniumBatteryCell), 1, new[] { "T", "V", "N" }, 'T', I(ItemId.TitaniumPlate), 'V', I(ItemId.Voltite), 'N', I(ItemId.NickelBatteryCell));
+            Shaped(3, I(ItemId.TitaniumBatteryCell), 1, new[] { "T", "V", "N" }, 'T', I(ItemId.TitaniumPlate), 'V', I(ItemId.Voltite), 'N', I(ItemId.LithiumCell));
             Shaped(3, I(ItemId.TitaniumCircuit), 1, new[] { "WWW", "CIC", "WWW" },
                 'W', B(BlockType.TitaniumCable), 'C', I(ItemId.TitaniumCoil), 'I', I(ItemId.AdvancedIndustrialCircuit));
             Shaped(3, I(ItemId.DiamondCircuit), 1, new[] { ".D.", "DID", ".D." }, 'D', I(ItemId.Diamond), 'I', I(ItemId.TitaniumCircuit));
@@ -358,16 +359,13 @@ namespace Autonomia
             // 4x4 crafting table: a crafting table in the middle of planks and bauxite plates. Made at the 3 x 3 table.
             Shaped(2, B(BlockType.LargeCraftingTable), 1, new[] { "PPP", "ITI", "PPP" },
                 'P', B(BlockType.Planks), 'I', I(ItemId.BauxitePlate), 'T', B(BlockType.CraftingTable));
-            // Automatic crafting table (3 x 3): only a copy of the crafting table for now, the automatic part is not made yet.
+            // Automatic crafting table (3 x 3): crafts by itself (DeepDark/AutoCrafting.cs).
             Shaped(2, B(BlockType.AutoCraftingTable), 1, new[] { ".E.", "GTG", ".M." },
                 'E', I(ItemId.IndustrialCircuit), 'G', I(ItemId.BauxitePlate), 'T', B(BlockType.CraftingTable), 'M', I(ItemId.Motor));
 
-            // ---- the rocket (Oliver, 22 Dec 2026; late tier 2, no tier 3 parts. The recipes are mine and easy to change) ----
+            // ---- the rocket (Oliver, 22 Dec 2026. The recipes are mine and easy to change) ----
             Shaped(2, B(BlockType.RocketPad), 9, new[] { "BRB", "RCR", "BRB" }, 'B', I(ItemId.BauxitePlate), 'R', I(ItemId.RefinedIronPlate), 'C', I(ItemId.BauxiteCasing));
-            // Rocket: bauxite casings and carbon support casings round the circuit, the battery and two fuel tanks, on two motors.
-            Shaped(2, B(BlockType.Rocket), 1, new[] { "CKKC", "CAFC", "CNFC", "PMMP" },
-                'C', I(ItemId.BauxiteCasing), 'K', I(ItemId.CarbonSupportCasing), 'A', I(ItemId.AdvancedIndustrialCircuit), 'F', B(BlockType.FluidTank),
-                'N', I(ItemId.NickelBatteryCell), 'P', I(ItemId.BauxitePlate), 'M', I(ItemId.Motor));
+            // The rocket itself is made at the 5 x 5 table since tier 3 has tungsten for its nozzles (DeepDark/DeepRecipes.cs).
 
             // ---- farming (Oliver, 21 Dec 2026; the recipes are mine and easy to change. Numbers in Farming/FarmSettings.cs) ----
             // Hoe: two flint on a stick, made by hand like the flint axe.
@@ -447,6 +445,7 @@ namespace Autonomia
             Smelt(I(ItemId.RawRubber), I(ItemId.Rubber), heat: 0.3f);
             Smelt(B(BlockType.Glass), I(ItemId.SiliconWafer), 1, 20f, electricOnly: true, heat: 1.5f);
 
+            DeepRecipes.Add();         // the deep dark (DeepDark/DeepRecipes.cs)
             HomeBlocks.AddRecipes();   // building pieces, furniture and saws (Home/HomeBlocks.cs)
         }
 
@@ -491,7 +490,7 @@ namespace Autonomia
         /// <summary>Commit one craft only if all ingredients match and the whole output fits.</summary>
         public static bool TryCraft(ItemStack[] grid, int size, ref ItemStack held)
         {
-            if (size < 2 || size > 4 || grid.Length != size * size) return false;   // 2 x 2 inventory, 3 x 3 table, 4 x 4 table
+            if (size < 2 || size > 5 || grid.Length != size * size) return false;   // 2 x 2 inventory, 3 x 3, 4 x 4 and 5 x 5 table
             var recipe = Match(grid, size);
             if (recipe == null) return false;
             int max = ItemInfo.MaxStackOf(recipe.Output);
@@ -500,7 +499,7 @@ namespace Autonomia
             float charge = 0f;
             for (int i = 0; i < grid.Length; i++)
             {
-                if (grid[i].id == I(ItemId.BasicDrill) || grid[i].id == I(ItemId.VoltiteDrill) || grid[i].id == I(ItemId.IndustrialDrill)) charge = grid[i].ChargeWh;   // a drill built from a drill keeps its charge
+                if (grid[i].id == I(ItemId.BasicDrill) || grid[i].id == I(ItemId.VoltiteDrill) || grid[i].id == I(ItemId.IndustrialDrill) || grid[i].id == I(ItemId.DiamondDrill)) charge = grid[i].ChargeWh;   // a drill built from a drill keeps its charge
                 if (grid[i].IsEmpty) continue;
                 if (ItemInfo.IsCraftingTool(grid[i].id))   // flint knife and saw: wear instead of being used up
                 {
@@ -510,7 +509,7 @@ namespace Autonomia
             }
             if (held.IsEmpty) held = ItemStack.Of(recipe.Output, recipe.Count);
             else held.count += recipe.Count;
-            if (held.id == I(ItemId.IndustrialDrill) || held.id == I(ItemId.VoltiteDrill) || held.id == I(ItemId.DiamondDrill)) held.ChargeWh = charge;
+            if (held.id == I(ItemId.IndustrialDrill) || held.id == I(ItemId.VoltiteDrill) || held.id == I(ItemId.DiamondDrill) || held.id == I(ItemId.PowerClaw)) held.ChargeWh = charge;
             return true;
         }
 

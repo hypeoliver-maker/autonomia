@@ -7,6 +7,7 @@ namespace Autonomia
     // reconstruct every position, including on the far side of a chunk seam.
     // Two controllers share the code: the quarry (16 x 16, down to the regular
     // stone) and the advanced quarry (32 x 32, through the regular stone).
+    // The titanium quarry (tier 3, DeepDark/) goes on through the hard stone to the floor of the world.
     [Serializable]
     public sealed partial class Quarry
     {
@@ -15,14 +16,17 @@ namespace Autonomia
         // The advanced quarry (Oliver, 22 Dec 2026): needs a tier 2 coated cable or a golden cable to run at full speed.
         public const int AdvancedTier = 3, AdvancedWidth = 32;
         public const float AdvancedWatts = 10000f, AdvancedSeconds = 0.4f;
+        public const int TitaniumTier = 4;
         public int Technology = Tier, Span = Width;
-        public bool Advanced => Technology == AdvancedTier;
+        /// <summary>The big ones: 32 x 32, and columns they cannot finish are left alone.</summary>
+        public bool Advanced => Technology >= AdvancedTier;
+        public bool Titanium => Technology == TitaniumTier;
         public int Count => Span * Span;
-        public float PowerDraw => Advanced ? AdvancedWatts : Watts;
-        public float StrokeSeconds => Advanced ? AdvancedSeconds : Seconds;
-        public static bool IsController(BlockType t) => t == BlockType.Quarry || t == BlockType.AdvancedQuarry;
-        public static int SpanOf(BlockType t) => t == BlockType.AdvancedQuarry ? AdvancedWidth : Width;
-        public static int TierOf(BlockType t) => t == BlockType.AdvancedQuarry ? AdvancedTier : Tier;
+        public float PowerDraw => Titanium ? DeepSettings.QuarryW : Advanced ? AdvancedWatts : Watts;
+        public float StrokeSeconds => Titanium ? AdvancedSeconds / DeepSettings.QuarrySpeed : Advanced ? AdvancedSeconds : Seconds;
+        public static bool IsController(BlockType t) => t == BlockType.Quarry || t == BlockType.AdvancedQuarry || t == BlockType.TitaniumQuarry;
+        public static int SpanOf(BlockType t) => t == BlockType.AdvancedQuarry || t == BlockType.TitaniumQuarry ? AdvancedWidth : Width;
+        public static int TierOf(BlockType t) => t == BlockType.TitaniumQuarry ? TitaniumTier : t == BlockType.AdvancedQuarry ? AdvancedTier : Tier;
         public Vector3Int Origin, Forward;
         public int StartY, Floor, Layer, Cursor, Mined, RemainingColumns;
         public bool Started, Paused, Complete;
@@ -81,15 +85,24 @@ namespace Autonomia
         // Positive allowlist, independent of player drill and developer overrides.
         // The quarry never takes gold, uranium or oil stone, even at the surface.
         // The advanced one takes everything a tier 2 drill mines, but never
-        // uranium, Voltite or hard stone.
+        // uranium, Voltite or hard stone. The titanium one also takes hard stone and the
+        // ores of tier 3; Voltite still wants an explosive charge.
         public static bool Allowed(BlockType type, int technology = Tier)
         {
-            if (technology == AdvancedTier)
+            if (technology == TitaniumTier)
+                switch (BlockInfo.BaseOre(type))
+                {
+                    case BlockType.HardStone: case BlockType.HardStoneHalf: case BlockType.HardStonePebble:
+                    case BlockType.TitaniumOre: case BlockType.DiamondOre: case BlockType.UraniumOre: case BlockType.SilverOre: case BlockType.TungstenOre:
+                    case BlockType.CaveMushroom: case BlockType.JungleMoss: case BlockType.JungleLog: case BlockType.JungleLeaves:
+                    case BlockType.JungleVine: case BlockType.JungleFern: return true;
+                }
+            if (technology >= AdvancedTier)
                 switch (BlockInfo.BaseOre(type))
                 {
                     case BlockType.Stone: case BlockType.OilStone: case BlockType.GoldOre: case BlockType.RubyOre:
                     case BlockType.CoalOreT2: case BlockType.IronOreT2: case BlockType.CopperOreT2: case BlockType.TinOreT2:
-                    case BlockType.RubyOreT2: case BlockType.BauxiteOre: case BlockType.SapphireOre:
+                    case BlockType.RubyOreT2: case BlockType.BauxiteOre: case BlockType.SapphireOre: case BlockType.LithiumOre:
                     case BlockType.StoneHalf: case BlockType.RegularStonePebble: case BlockType.RoofSpike: return true;
                 }
             switch (BlockInfo.BaseOre(type))
@@ -140,7 +153,7 @@ namespace Autonomia
                 var c = world.GetChunk(p.x/Chunk.S,p.z/Chunk.S);
                 int x = p.x%Chunk.S, z = p.z%Chunk.S;
                 // The quarry stops where the regular stone starts, the advanced one where the hard stone does.
-                int bottom = q.Advanced ? c.HardTop[x+z*Chunk.S] : c.SoftBottom[x+z*Chunk.S];
+                int bottom = q.Titanium ? 1 : q.Advanced ? c.HardTop[x+z*Chunk.S] : c.SoftBottom[x+z*Chunk.S];
                 q.Bottom[i] = bottom;
                 q.Floor = Mathf.Min(q.Floor,bottom);
                 int y = c.MaxY;

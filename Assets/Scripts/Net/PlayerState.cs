@@ -31,6 +31,7 @@ namespace Autonomia
         public readonly ItemStack[] Grid2 = new ItemStack[4];   // inventory crafting grid
         public readonly ItemStack[] Grid3 = new ItemStack[9];   // crafting table grid
         public readonly ItemStack[] Grid4 = new ItemStack[16];  // 4x4 crafting table grid (industrial tier 2)
+        public readonly ItemStack[] Grid5 = new ItemStack[25];  // 5x5 crafting table grid (tier 3, DeepDark/)
         /// <summary>What is worn, one stack per EquipSlot (head, torso, legs and feet, back pack, wristwatch). See Items/Armor.cs.</summary>
         public readonly ItemStack[] Equip = new ItemStack[Armor.SlotCount];
 
@@ -58,6 +59,11 @@ namespace Autonomia
         public byte Ride;
         /// <summary>Host: this friend is on the way in a rocket. They are saved here, beside where it lands.</summary>
         public Vector3? FlightTo;
+        /// <summary>Night vision is switched on (DeepDark/PowerSuit.cs).</summary>
+        public bool NightSight;
+        internal float PunchedAt = -10f;     // their last power punch (DeepDark/ClawActions.cs)
+        internal Vector3 SuitFeet;           // where they stood at the suit's last step
+        internal float Air = 1f;             // breath left on the moon, 0 to 1 (DeepDark/MoonDanger.cs)
         public float PackClock, ThrustTime;   // host side: time since the pack was last charged, and thrust time in that window
         public int Health = PlayerHealth.Max;
         /// <summary>What they have eaten (Items/Meals.cs).</summary>
@@ -105,6 +111,7 @@ namespace Autonomia
             Array.Clear(Grid2, 0, Grid2.Length);
             Array.Clear(Grid3, 0, Grid3.Length);
             Array.Clear(Grid4, 0, Grid4.Length);
+            Array.Clear(Grid5, 0, Grid5.Length);
             Screen = UiScreen.None;
         }
 
@@ -119,12 +126,13 @@ namespace Autonomia
                 foreach (var s in Grid2) h = h * 31 + Hash(s);
                 foreach (var s in Grid3) h = h * 31 + Hash(s);
                 foreach (var s in Grid4) h = h * 31 + Hash(s);
+                foreach (var s in Grid5) h = h * 31 + Hash(s);
                 foreach (var s in Equip) h = h * 31 + Hash(s);
                 return h;
             }
         }
 
-        static int Hash(ItemStack s) { unchecked { return s.IsEmpty ? 0 : (s.id * 7919) ^ (s.count * 104729) ^ (s.wear * 31); } }
+        static int Hash(ItemStack s) { unchecked { return s.IsEmpty ? 0 : (s.id * 7919) ^ (s.count * 104729) ^ (s.wear * 31) ^ (s.mods * 15485863); } }
     }
 
     /// <summary>

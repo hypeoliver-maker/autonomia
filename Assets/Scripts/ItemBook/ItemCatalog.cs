@@ -101,9 +101,27 @@ namespace Autonomia
             (2000, "Diamond", new object[] {
                 BlockType.DiamondOre, ItemId.Diamond, ItemId.DiamondCircuit, ItemId.DiamondDrill, ItemId.DiamondSword }),
             (2100, "Uranium", new object[] { BlockType.UraniumOre, BlockType.RichUraniumOre }),
-            (2200, "Moon", new object[] { BlockType.MoonDust, BlockType.MoonRock }),
+            (2200, "Moon", new object[] { BlockType.MoonDust, BlockType.MoonRock, BlockType.HeliumOre, ItemId.HeliumCell, BlockType.LuniteOre, ItemId.LuniteCrystal, BlockType.AutoCraftingTable5 }),
             (2300, "Other finds", new object[] {
                 ItemId.QuantumCircuit, ItemId.GoblinRelic, BlockType.Fire, ItemId.Cheeseburger, ItemId.QuantumDrill }),
+            (2400, "Lithium", new object[] {
+                BlockType.LithiumOre, ItemId.LithiumOreChunk, ItemId.LithiumDust, ItemId.LithiumIngot, ItemId.LithiumCell }),
+            (2500, "Research", new object[] {
+                ItemId.ProcessorBlade, ItemId.SilverProcessor, ItemId.DataCartridge, ItemId.AdvancedCartridge, BlockType.ResearchTable, BlockType.ServerRack }),
+            (2600, "Power armor", new object[] {
+                ItemId.Servo, ItemId.ArmorFrame, ItemId.PowerCore, BlockType.ArmorWorkbench, ItemId.PowerHelmet, ItemId.PowerChestplate,
+                ItemId.PowerGreaves, ItemId.PowerClaw }),
+            (2700, "Silver", new object[] {
+                BlockType.SilverOre, ItemId.SilverOreChunk, ItemId.SilverDust, ItemId.SilverIngot, ItemId.SilverPlate, ItemId.SilverWire,
+                ItemId.SilverCoil, ItemId.SilverCircuit, BlockType.HugeCraftingTable, BlockType.AutoCraftingTable4, BlockType.TitaniumQuarry }),
+            (2800, "Tungsten", new object[] {
+                BlockType.TungstenOre, ItemId.TungstenOreChunk, ItemId.TungstenDust, ItemId.TungstenIngot, ItemId.TungstenPlate,
+                ItemId.TungstenCarbide, ItemId.TungstenBlade, ItemId.RocketNozzle }),
+            (2900, "Platinum and iridium", new object[] {
+                BlockType.PlatinumOre, ItemId.PlatinumOreChunk, ItemId.PlatinumDust, ItemId.PlatinumIngot, ItemId.PlatinumPlate,
+                BlockType.IridiumOre, ItemId.IridiumOreChunk, ItemId.IridiumDust, ItemId.IridiumIngot, ItemId.IridiumPlate }),
+            (3000, "The dark jungle", new object[] {
+                BlockType.JungleMoss, BlockType.JungleLog, BlockType.JungleLeaves, BlockType.JungleVine, BlockType.JungleFern, ItemId.StalkerEye }),
         };
 
         static Dictionary<ushort, int> numbers;
@@ -179,15 +197,17 @@ namespace Autonomia
                 BlockType.SoftStone, BlockType.CoalOre, BlockType.IronOre, BlockType.CopperOre, BlockType.TinOre, BlockType.CobaltineOre,
                 BlockType.RubyOre, BlockType.Marble, BlockType.CaveMushroom, ItemId.CaveMushroom, ItemId.Coal, ItemId.IronOreChunk,
                 ItemId.CopperOreChunk, ItemId.TinOreChunk, ItemId.Cobaltine, ItemId.Ruby, ItemId.QuantumCircuit, ItemId.GoblinRelic,
-                ItemId.RawRubber, BlockType.BlastFurnace },   // nothing makes the blast furnace yet
+                ItemId.RawRubber },
             new object[] {
                 BlockType.Stone, BlockType.CoalOreT2, BlockType.IronOreT2, BlockType.CopperOreT2, BlockType.TinOreT2, BlockType.RubyOreT2,
                 BlockType.ZincOre, BlockType.NickelOre, BlockType.GoldOre, BlockType.BauxiteOre, BlockType.SapphireOre, ItemId.Sapphire,
-                BlockType.Oil, BlockType.OilStone, BlockType.RoofSpike, BlockType.Voltite, ItemId.Voltite, BlockType.PumpPipe },
+                BlockType.Oil, BlockType.OilStone, BlockType.RoofSpike, BlockType.Voltite, ItemId.Voltite, BlockType.PumpPipe, BlockType.LithiumOre, ItemId.LithiumOreChunk },
             new object[] {
                 BlockType.HardStone, BlockType.TitaniumOre, ItemId.TitaniumOreChunk, BlockType.DiamondOre, ItemId.Diamond,
-                BlockType.UraniumOre },
-            new object[] { BlockType.MoonDust, BlockType.MoonRock },
+                BlockType.UraniumOre, BlockType.SilverOre, ItemId.SilverOreChunk, BlockType.TungstenOre, ItemId.TungstenOreChunk,
+                BlockType.JungleMoss, BlockType.JungleLog, BlockType.JungleLeaves, BlockType.JungleVine, BlockType.JungleFern, ItemId.StalkerEye },
+            new object[] { BlockType.MoonDust, BlockType.MoonRock, BlockType.PlatinumOre, ItemId.PlatinumOreChunk, BlockType.LuniteOre, ItemId.LuniteCrystal,
+                BlockType.HeliumOre, ItemId.HeliumCell, BlockType.IridiumOre, ItemId.IridiumOreChunk },
         };
 
         static Dictionary<ushort, int> WorkOutTiers()
@@ -207,10 +227,10 @@ namespace Autonomia
                         foreach (char c in row)
                             if (c != '.' && r.Key.TryGetValue(c, out ushort part)) inputs.Add(part);
                 // The building recipes use the tier field for a page of their own (4): for those only the materials count.
-                ways.Add((r.Output, inputs.ToArray(), r.Tier < 4 ? r.Tier : 0));
+                ways.Add((r.Output, inputs.ToArray(), r.Tier < 4 || DeepItems.IsMachine((BlockType)(r.Output < 256 ? r.Output : 0)) ? r.Tier : 0));
             }
             foreach (var s in Recipes.Smelting)
-                ways.Add((s.Output, s.ElectricOnly ? new[] { s.Input, (ushort)BlockType.ElectricFurnace } : new[] { s.Input }, 0));
+                ways.Add((s.Output, s.BlastOnly ? new[] { s.Input, (ushort)BlockType.BlastFurnace } : s.ElectricOnly ? new[] { s.Input, (ushort)BlockType.ElectricFurnace } : new[] { s.Input }, 0));
             var all = ItemBook.Catalogue();
             foreach (var id in all)
             {

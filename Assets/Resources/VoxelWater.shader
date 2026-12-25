@@ -80,13 +80,17 @@ Shader "Autonomia/VoxelWater"
                     c.rgb = lerp(c.rgb, unity_FogColor.rgb, fres * 0.4 * day);
                     alpha = saturate(alpha + fres * 0.2);
                 }
+                float deep = DeepAmount(i.wpos);
+                c.rgb *= lerp(1.0, DeepSee(i.wpos, i.color.a), deep);
                 if (_PtCount > 0.5)
                 {
-                    float dark = saturate(max(1.0 - i.color.a, _NightDim * i.color.a));
+                    float dark = saturate(max(max(1.0 - i.color.a, _NightDim * i.color.a), deep));
                     c.rgb = VoxelApplyPointLight(c.rgb, tex.rgb, VoxelPointLight(i.wpos, n), lerp(0.10, 0.9, dark));
                 }
+                float3 clear = c.rgb;
                 UNITY_APPLY_FOG(i.fogCoord, c);
                 c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze * (1.0 - _CaveFog));
+                c.rgb = lerp(c.rgb, clear, deep);
                 c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, 0);
                 c.a = alpha;
                 return c;

@@ -63,7 +63,11 @@ Shader "Autonomia/FlatUnlit"
                 c.rgb *= i.shade;
                 c.rgb *= lerp(fixed3(1, 1, 1), fixed3(0.11, 0.14, 0.27), _NightDim); // deep night: dark blue
                 if (_Look > 0.5) c.rgb *= lerp(float3(1, 1, 1), LookLight(normalize(i.n), saturate(_SunDir.y * 6.0 + 0.6), SHADOW_ATTENUATION(i), _NightDim), _LookOut);
+                float deep = DeepAmount(i.wpos);
+                c.rgb *= lerp(1.0, DeepSee(i.wpos, 1.0), deep);
+                float3 clear = c.rgb;
                 UNITY_APPLY_FOG_COLOR(i.fogCoord, c, fixed4(LookFogColour(i.wpos, unity_FogColor.rgb), 1));
+                c.rgb = lerp(c.rgb, clear, deep);
                 c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, 0);
                 c.a = 1;
                 return c;

@@ -681,7 +681,7 @@ namespace Autonomia
         {
             // All model helpers still supply local V in row zero.
             var uvs = s.Uvs;
-            for (int i = 0; i < uvs.Count; i++) uvs[i] = new Vector2(uvs[i].x, uvs[i].y / BlockAtlas.Rows);
+            for (int i = 0; i < uvs.Count; i++) uvs[i] = BlockAtlas.Place(uvs[i]);
             if (s.Verts.Count == 0) { s.Box = default; return; }
             Vector3 lo = s.Verts[0], hi = lo;
             foreach (var v in s.Verts)
@@ -778,6 +778,7 @@ namespace Autonomia
                         if (Crops.IsCrop(type)) { AddCrop(type, x, y, z, tileW, pad); continue; }          // beetroot to wheat (Farming/ChunkMesherCrops.cs)
                         if (type == BlockType.CaveMushroom) { AddMushrooms(x, y, z, c.X * S + x, c.Z * S + z, tileW, pad); continue; }   // World/MushroomPatches.cs
                         if (type == BlockType.TilledSoil) AddFurrows(c, world, x, y, z, tileW, pad);       // its ridges, on top of the normal cube
+                        if (type == BlockType.JungleVine || type == BlockType.JungleFern) { AddJungle(c, world, type, x, y, z, tileW); continue; }   // DeepDark/ChunkMesherJungle.cs
                         if (BlockInfo.IsPlant(type)) { AddPlant(type, x, y, z, tileW, pad); continue; }   // tall grass, flowers (ChunkMesherPlants.cs)
                         if (BlockInfo.IsSmallBox(type)) { AddBox(type, x, y, z, 0.32f, 0.3f, 0.32f, 0.68f, 0.72f, 0.68f, tileW, pad); continue; }
                         bool water = type == BlockType.Water;

@@ -254,7 +254,7 @@ namespace Autonomia.EditorTools
             {
                 bool tiles = true;
                 for (int f = 0; f < 4; f++) tiles &= BlockInfo.Tile(b, f) >= 0 && BlockInfo.Tile(b, f) < BlockInfo.TileCount;
-                bool entity = Machines.IsEntityBlock(b) || b == BlockType.GoldCable || b == BlockType.LargeCraftingTable || b == BlockType.AutoCraftingTable;
+                bool entity = Machines.IsEntityBlock(b) || b == BlockType.GoldCable || b == BlockType.LargeCraftingTable;
                 Check(tiles && entity && !ItemInfo.Name((ushort)b).StartsWith("Block") && ItemIcons.TryGet((ushort)b, out _),
                       ItemInfo.Name((ushort)b) + " is a working block (textures, name, icon)", $"tiles {BlockInfo.Tile(b, 0)}/{BlockInfo.Tile(b, 2)} of {BlockInfo.TileCount}");
             }

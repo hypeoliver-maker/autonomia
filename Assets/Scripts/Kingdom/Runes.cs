@@ -14,7 +14,7 @@ namespace Autonomia
         public static bool Fits(BlockType machine) => Machines.IsBattery(machine) || Works(machine);
 
         // Machines that make something with power.
-        static bool Works(BlockType t) => Machines.IsElectricFurnace(t) || Machines.IsProcessor(t) && t != BlockType.Grinder || Machines.IsRefinery(t) || Machines.IsExtractor(t) || Machines.IsAutoFarm(t);
+        static bool Works(BlockType t) => DeepItems.AutoSize(t) > 0 || Machines.IsElectricFurnace(t) || Machines.IsProcessor(t) && t != BlockType.Grinder || Machines.IsRefinery(t) || Machines.IsExtractor(t) || Machines.IsAutoFarm(t);
 
         /// <summary>Does this rune do anything in this machine? A farm only grows what grows, so a bounty rune is no use there.</summary>
         public static bool Fits(BlockType machine, ushort id)

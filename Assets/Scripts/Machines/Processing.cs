@@ -57,6 +57,11 @@ namespace Autonomia
             ItemId.RefinedIronIngot => ItemId.RefinedIronDust,
             ItemId.TitaniumIngot => ItemId.TitaniumDust,
             ItemId.UraniumIngot => ItemId.UraniumDust,
+            ItemId.LithiumIngot => ItemId.LithiumDust,
+            ItemId.SilverIngot => ItemId.SilverDust,
+            ItemId.TungstenIngot => ItemId.TungstenDust,
+            ItemId.PlatinumIngot => ItemId.PlatinumDust,
+            ItemId.IridiumIngot => ItemId.IridiumDust,
             ItemId.Coal => ItemId.CoalDust,
             _ => ItemId.None
         };
@@ -70,6 +75,11 @@ namespace Autonomia
             ItemId.TinOreChunk => ItemId.TinDust,
             ItemId.TitaniumOreChunk => ItemId.TitaniumDust,
             ItemId.UraniumOreChunk => ItemId.UraniumDust,
+            ItemId.LithiumOreChunk => ItemId.LithiumDust,
+            ItemId.SilverOreChunk => ItemId.SilverDust,
+            ItemId.TungstenOreChunk => ItemId.TungstenDust,
+            ItemId.PlatinumOreChunk => ItemId.PlatinumDust,
+            ItemId.IridiumOreChunk => ItemId.IridiumDust,
             ItemId.Coal => ItemId.CoalDust,
             _ => ItemId.None
         };

@@ -214,7 +214,7 @@ namespace Autonomia
             }
 
             // ---- armor (Items/Armor.cs): helmet, chestplate and greaves painted in the colours of their tier ----
-            static readonly string[] ArmorTiers = { "Iron", "Ruby", "Refined", "Sapphire", "Kelvar", "AdvancedKelvar", "Platinum" };
+            static readonly string[] ArmorTiers = { "Iron", "Ruby", "Refined", "Sapphire", "Kelvar", "AdvancedKelvar", "Platinum", "Power" };
             static readonly int[][] ArmorPalette =
             {
                 new[] { 0x3a3d45, 0x5b606b, 0x858b97, 0xb4bac6, 0xe3e8f0 },   // dark, shadow, mid, face, light
@@ -224,6 +224,7 @@ namespace Autonomia
                 new[] { 0x0e1016, 0x171a20, 0x252930, 0x393e47, 0x505867 },
                 new[] { 0x161a22, 0x2b3340, 0x3d4a5e, 0x5a6d86, 0x9fb5d0 },
                 new[] { 0x4a5058, 0x7b848f, 0xb5bec9, 0xe6edf4, 0xffffff },
+                new[] { 0x12161e, 0x222a36, 0x364254, 0x4e5e76, 0x8fa3bf },
             };
 
             bool ArmorLook(string name)
@@ -233,12 +234,13 @@ namespace Autonomia
                     if (!name.StartsWith(ArmorTiers[t])) continue;
                     string rest = name.Substring(ArmorTiers[t].Length);
                     var p = ArmorPalette[t];
-                    int trim = t == 5 ? 0xf1c34b : t == 6 ? 0x7fd6ff : p[4];
+                    int trim = t == 5 ? 0xf1c34b : t == 6 ? 0x7fd6ff : t == 7 ? 0x5fe8ff : p[4];
                     if (rest == "Helmet")
                     {
                         Box(8,5,16,3,p[2]); Box(6,8,20,15,p[2]); Box(8,5,16,1,p[4]); Box(6,8,20,2,p[4]);
                         Box(6,10,3,13,p[3]); Box(23,10,3,13,p[1]);
                         Box(10,15,12,7,p[0]); Box(10,15,12,1,p[1]); Box(15,4,2,11,trim);
+                        if (t == 7) { Box(10,15,12,4,0x1c6f86); Box(11,16,10,2,0x9df6ff); }   // its visor glows
                         Box(6,22,5,3,p[1]); Box(21,22,5,3,p[1]);
                         return true;
                     }
@@ -247,6 +249,7 @@ namespace Autonomia
                         Box(3,6,9,8,p[2]); Box(20,6,9,8,p[2]); Box(3,6,9,2,p[4]); Box(20,6,9,2,p[4]);
                         Box(7,8,18,19,p[2]); Box(12,6,8,3,0);
                         Box(7,10,4,17,p[3]); Box(21,10,4,17,p[1]); Box(15,10,2,14,trim);
+                        if (t == 7) { Box(13,12,6,6,0x1c6f86); Box(14,13,4,4,0x5fe8ff); Box(15,14,2,2,0xeaffff); }   // the core
                         Box(7,24,18,3,p[0]); Box(9,14,4,1,p[4]); Box(19,14,4,1,p[4]);
                         return true;
                     }
@@ -314,6 +317,76 @@ namespace Autonomia
                         Box(10,10,11,12,0x5e52b0); Box(10,10,2,12,0x9deeff);
                         Face(Glint,16,11,20,11,17,15,20,15,14,22,15,17,13,17);
                         Box(10,25,11,1,Glint); break;
+                    // the deep dark (DeepDark/DeepItems.cs)
+                    case "LithiumOreChunk": Nugget(0xd8b8c8,0x6b6470,0xfff0f8,true); break;
+                    case "LithiumDust": Dust(0x7d6874,0xb394a4,0xe0c4d2,0xfff4fa); break;
+                    case "LithiumIngot": Metal(false,0x6a5862,0x9d8492,0xc7aebb,0xe6d2dc,0xfffafd); break;
+                    case "SilverOreChunk": Nugget(0xd8e2ea,0x3b3d55,0xffffff,true); break;
+                    case "SilverDust": Dust(0x6d7884,0xa3b0bc,0xd9e3ea,0xffffff); break;
+                    case "SilverIngot": case "SilverPlate": Metal(name=="SilverPlate",0x5c6874,0x94a2b0,0xc3ced8,0xe6eef4,0xffffff); break;
+                    case "TungstenOreChunk": Nugget(0x5d7266,0x2a2c3e,0xa9c4b2,true); break;
+                    case "TungstenDust": Dust(0x232c28,0x3c4a43,0x5d7266,0x9db8a6); break;
+                    case "TungstenIngot": case "TungstenPlate": Metal(name=="TungstenPlate",0x1c2420,0x34413b,0x4c5d54,0x6d8277,0xb4ccbd); break;
+                    case "PlatinumOreChunk": Nugget(0xe6e2cf,0x55565e,0xffffff,true); break;
+                    case "PlatinumDust": Dust(0x7d7a6a,0xb3af9c,0xe0dcc8,0xffffff); break;
+                    case "PlatinumIngot": case "PlatinumPlate": Metal(name=="PlatinumPlate",0x6c695a,0xa19e8a,0xcfcbb8,0xeeeadb,0xffffff); break;
+                    case "IridiumOreChunk": Nugget(0xb8b0e6,0x302b3a,0xf2eeff,true); break;
+                    case "IridiumDust": Dust(0x4c4568,0x7a72a0,0xb8b0e6,0xf2eeff); break;
+                    case "IridiumIngot": case "IridiumPlate": Metal(name=="IridiumPlate",0x3e3858,0x6c6494,0x988fc4,0xc4bdec,0xfaf8ff); break;
+                    case "LithiumCell":
+                        Box(12,2,8,4,0xb8894a); Box(13,2,5,1,Glint);
+                        Box(8,6,16,23,0x5b5560); Box(9,6,13,21,0xb8aeb8); Box(9,7,3,20,0xfff4fa); Box(8,10,16,14,0x4a2340);
+                        Box(10,10,11,12,0xa8457e); Box(10,10,2,12,0xf28cc4);
+                        Face(Glint,16,11,20,11,17,15,20,15,14,22,15,17,13,17); Box(10,25,11,1,Glint); break;
+                    case "SilverWire":
+                        Box(4,9,24,5,0x5c6874); Box(5,10,22,3,0xc3ced8); Box(5,10,22,1,0xffffff);
+                        Box(4,18,24,5,0x5c6874); Box(5,19,22,3,0xc3ced8); Box(5,19,22,1,0xffffff); break;
+                    case "SilverCoil": Coil(0x5c6874,0xc3ced8,0xffffff,0x3a2f4a); break;
+                    case "SilverCircuit": CircuitBoard(0x24324d,0xe6eef4,0x7fe7ff); break;
+                    case "ProcessorBlade":   // a slim board with two chips under coolers
+                        Box(3,12,26,10,0x1b2430); Box(4,13,24,7,0x2f6b55); Box(4,13,24,1,0x58a586);
+                        Box(6,14,7,5,0x8b97a5); Box(15,14,7,5,0x8b97a5); for (int i=0;i<3;i++) { Box(7+i*2,14,1,5,0x3a4350); Box(16+i*2,14,1,5,0x3a4350); }
+                        Box(24,14,3,2,0x5fe8ff); Box(24,17,3,1,0x7cf29a); Box(6,22,14,2,0xe5a553); break;
+                    case "SilverProcessor":
+                        for (int i=0;i<5;i++) { Box(7+i*4,3,2,26,0xc3ced8); Box(3,7+i*4,26,2,0xc3ced8); }
+                        Box(6,6,20,20,0x161c28); Box(7,7,18,18,0x263247); Box(7,7,18,1,0x4d6285);
+                        Box(11,11,10,10,0x1c6f86); Box(12,12,8,8,0x5fe8ff); Box(13,13,3,3,0xeaffff); break;
+                    case "TungstenCarbide":
+                        Face(0x141a18,16,2,29,11,25,26,8,28,3,13); Face(0x3d4a45,16,4,27,12,23,24,9,26,5,13);
+                        Face(0x5f7368,16,4,27,12,17,14,5,13); Face(0x8fa89a,16,4,19,9,14,12,5,13); Face(0x2a332f,17,14,27,12,23,24,14,25); Dot(12,8,Glint); Dot(20,18,0xb4ccbd); break;
+                    case "TungstenBlade":   // one blade of the claw
+                        Face(0x141a18,4,29,8,17,18,7,30,2,25,12,15,20,10,29); Face(0x5f7368,6,27,10,18,19,9,28,4,23,11,14,18,9,27);
+                        Face(0xb4ccbd,10,18,19,9,28,4,18,11,11,19); Box(4,24,6,5,0x3a3d46); Box(5,25,4,2,0xe8a53a); break;
+                    case "Servo":
+                        Box(6,10,20,16,0x2b313c); Box(7,11,18,14,0x4e5e76); Box(7,11,18,2,0x8fa3bf); Box(3,20,4,4,0x2b313c); Box(25,20,4,4,0x2b313c);
+                        Box(12,4,8,7,0xb9a064); Box(13,4,6,1,0xf4dfa0); Box(15,2,2,3,0xd8dde4); Box(10,16,12,5,0x1c222c); Box(11,17,4,3,0x5fe8ff); Box(17,17,4,3,0xe8a53a); break;
+                    case "ArmorFrame":   // the bones of a suit
+                        Box(14,3,4,26,0x7b84a8); Box(14,3,1,26,0xc6cfe6); Box(5,6,22,4,0x4b5478); Box(5,6,22,1,0xc6cfe6); Box(8,14,16,3,0x4b5478); Box(8,14,16,1,0xa3aecb); Box(9,21,14,3,0x4b5478); Box(9,21,14,1,0xa3aecb);
+                        Box(4,6,3,14,0x4b5478); Box(25,6,3,14,0x4b5478); Box(13,11,6,2,0x5fe8ff); break;
+                    case "PowerCore":
+                        Box(9,2,14,4,0x3d4566); Box(9,26,14,4,0x3d4566); Box(10,2,11,1,0xc6cfe6); Box(7,5,3,22,0x4b5478); Box(22,5,3,22,0x4b5478);
+                        Box(10,6,12,20,0x0f3c4a); Box(11,7,10,18,0x1c90ad); Box(13,8,6,16,0x5fe8ff); Box(15,9,2,14,0xf0ffff);
+                        for (int i=0;i<3;i++) Box(10,10+i*5,12,1,0x2a2550); break;
+                    case "DataCartridge": Cartridge(0x2a3c50,0x47647f,0x3fc6de,0xaef4ff); break;
+                    case "AdvancedCartridge": Cartridge(0x3d2f6a,0x6b5ab0,0xc99bff,0xf4e6ff); break;
+                    case "PowerClaw":   // a gauntlet with three blades
+                        Face(0x141a18,9,14,3,3,7,1,14,12); Face(0x9db8a6,10,13,5,3,7,2,13,12);
+                        Face(0x141a18,14,12,14,1,18,1,19,12); Face(0xb4ccbd,15,12,15,2,17,2,18,12);
+                        Face(0x141a18,19,12,26,1,30,4,23,14); Face(0x9db8a6,20,12,26,3,28,4,22,13);
+                        Box(8,12,16,10,0x222a36); Box(9,13,14,8,0x4e5e76); Box(9,13,14,2,0x8fa3bf); Box(13,15,6,4,0x1c6f86); Box(14,16,4,2,0x9df6ff);
+                        Box(10,22,12,8,0x222a36); Box(11,22,10,7,0x364254); Box(11,24,10,1,0xe8a53a); Box(6,15,3,6,0x222a36); break;
+                    case "RocketNozzle":
+                        Box(12,2,8,6,0x3a3d46); Box(13,2,3,6,0xb5bec9); Face(0x141a18,12,8,20,8,28,29,4,29); Face(0x4c5d54,13,9,19,9,26,27,6,27);
+                        Face(0x8fa89a,13,9,15,9,11,27,6,27); Box(9,17,14,1,0x1c2420); Box(7,22,18,1,0x1c2420); Box(8,28,16,2,0xf08a24); break;
+                    case "LuniteCrystal":
+                        Face(0x2a2f6e,16,1,24,10,21,28,11,28,8,10); Face(0x7c8cf0,16,3,22,11,16,26,10,11); Face(0xb4c4ff,16,3,16,26,10,11); Face(0xeaf0ff,15,5,15,13,12,11);
+                        Face(0x2a2f6e,5,16,10,20,9,29,3,28); Face(0x9dacff,5,18,9,21,8,27,4,26); Face(0x2a2f6e,27,15,30,20,28,29,22,29); Face(0x9dacff,27,17,28,21,26,27,24,27); break;
+                    case "HeliumCell":
+                        Box(11,2,10,4,0x55565e); Box(12,2,7,1,Glint); Box(7,6,18,23,0x3a3d46); Box(8,7,16,21,0x8a8d96); Box(8,7,3,21,0xd8dbe2);
+                        Box(11,10,10,14,0x5a4312); Box(12,11,8,12,0xf2b93a); Box(13,12,3,10,0xfff0b0); Box(17,14,2,2,0xffffff); Box(15,19,2,2,0xffffff); break;
+                    case "StalkerEye":
+                        Face(0x0b0c12,2,16,9,8,16,5,23,8,30,16,23,24,16,27,9,24); Face(0xd9e0c8,5,16,10,10,16,8,22,10,27,16,22,22,16,24,10,22);
+                        Face(0xf6faea,8,15,11,11,16,9,20,10,14,16); Box(14,9,4,14,0x0b0c12); Box(15,11,2,10,0x23263a); Box(13,12,1,3,Glint); break;
                     case "CoalDust": Dust(0x171723,0x30303d,0x474853,0x757581); break;
                     case "IronDust": Dust(0x464653,0x767886,0xa2a5af,0xe2dfd7); break;
                     case "TinDust": Dust(0x61788b,0x94b2c7,0xc0d8e3,0xf2ffff); break;
@@ -394,6 +467,21 @@ namespace Autonomia
                     default: return false;
                 }
                 return true;
+            }
+
+            // A ring of bright wire round a dark core (silver).
+            void Coil(int shade, int wire, int light, int core)
+            {
+                Box(6,5,20,22,core); for (int y=7;y<25;y+=3) { Box(4,y,24,2,shade); Box(5,y,22,1,wire); Box(6,y,6,1,light); }
+                Box(2,3,5,26,0x3a3d46); Box(25,3,5,26,0x3a3d46); Box(3,4,1,24,0x8a8d96); Box(26,4,1,24,0x8a8d96);
+            }
+
+            // A data cartridge: a flat box with a label that glows and gold contacts.
+            void Cartridge(int shade, int paint, int glow, int light)
+            {
+                Box(5,3,22,24,shade); Box(6,4,20,22,paint); Box(6,4,20,1,light); Box(6,4,1,22,light);
+                Box(9,7,14,10,0x07161c); for (int i=0;i<4;i++) Box(10,8+i*2,5+i*7%8,1,i==1?light:glow);
+                Box(9,19,14,2,shade); Box(9,22,14,2,shade); for (int i=0;i<6;i++) Box(8+i*3,26,2,4,0xe5a553);
             }
 
             void Drill(int paint, int lit)

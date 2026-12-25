@@ -187,8 +187,9 @@ namespace Autonomia
             switch (type)
             {
                 case BlockType.CraftingTable: return Bench(r, kind).Done();
-                case BlockType.LargeCraftingTable:
-                case BlockType.AutoCraftingTable: return Workshop(r, kind, type == BlockType.AutoCraftingTable).Done();
+                case BlockType.LargeCraftingTable: case BlockType.HugeCraftingTable: case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5:
+                    return Workshop(r, kind, type).Done();
+                case BlockType.ResearchTable: case BlockType.ServerRack: case BlockType.ArmorWorkbench: return DeepShapes.Make(r, type, kind).Done();   // DeepDark/DeepShapes.cs
                 case BlockType.ClayKiln: return Kiln(r, kind).Done();
             }
             if (type == BlockType.GoblinTotem) return KingdomShapes.Totem(r, kind);
@@ -213,6 +214,8 @@ namespace Autonomia
                 case BlockType.IndustrialAutoFarm: case BlockType.Refinery: case BlockType.GroundPump: case BlockType.Windmill: case BlockType.IndustrialChargingTable: return Bronze;
                 case BlockType.IndustrialMacerator: case BlockType.AdvancedIndustrialBatteryBox: case BlockType.AdvancedIndustrialSolarPanel: case BlockType.AdvancedAutoFarm:
                 case BlockType.AdvancedQuarry: case BlockType.AdvancedChargingTable: return Gold;
+                case BlockType.TitaniumQuarry: case BlockType.HugeCraftingTable: case BlockType.AutoCraftingTable5: return Violet;
+                case BlockType.AutoCraftingTable4: return Gold;
                 case BlockType.AutoFarm: return Leaf;
                 case BlockType.ChargingTable: return Copper;
                 default: return Titanium.IsMade(type) ? Violet : Dark;
@@ -332,6 +335,7 @@ namespace Autonomia
                     return r.Box(9, 9, 23, 23, 0f, 1.2f, Frame).Box(23.4f, 4.4f, 24.6f, 5.6f, 0f, 9f, Dark).Box(22.9f, 3.9f, 25.1f, 6.1f, 9f, 10.6f, Red);
                 case BlockType.Quarry:
                 case BlockType.AdvancedQuarry:
+                case BlockType.TitaniumQuarry:
                     return r.Disc(16, 16, 11f, 0f, 1.4f, Dark).Ring(16, 16, 9f, 6f, 1.4f, 2.6f, accent == Dark ? Amber : accent, 0.85f);
                 case BlockType.Windmill:   // the mast's foot
                     return r.Disc(16, 16, 11f, 0f, 1.6f, Dark).Disc(16, 16, 8f, 1.6f, 3f, accent).Disc(16, 16, 4.6f, 3f, 5f, Steel);
@@ -449,6 +453,7 @@ namespace Autonomia
                     return r;
                 case BlockType.Quarry:
                 case BlockType.AdvancedQuarry:
+                case BlockType.TitaniumQuarry:
                     return r.Sink(7, 9.6f, 25, 21.4f, 2.2f, Own, 1f).Frame(7, 9.6f, 25, 21.4f, 1.1f, 1.4f, accent).Box(3, 4, 29, 7.4f, 0f, 0.6f);
                 case BlockType.Windmill:   // the bearing the turbine turns in
                     return r.Disc(16, 16, 11f, 0f, 1.4f, Dark).Ring(16, 16, 9.6f, 6f, 1.4f, 2.6f, accent);
@@ -514,17 +519,21 @@ namespace Autonomia
             return r.Box(4, 28.4f, 28, 30.4f, -4.5f, -1.2f, WoodDark);   // a rail between the legs
         }
 
-        static Relief Workshop(Relief r, int kind, bool auto)
+        static Relief Workshop(Relief r, int kind, BlockType type)
         {
+            bool auto = type != BlockType.LargeCraftingTable && type != BlockType.HugeCraftingTable;
+            int accent = Accent(type);
             if (kind == 0)
             {
-                r.Frame(2.4f, 2.4f, 29.6f, 29.6f, 2f, 0.8f, Dark).Box(4, 4, 28, 28, 0f, 1.2f);
+                r.Frame(2.4f, 2.4f, 29.6f, 29.6f, 2f, 0.8f, accent).Box(4, 4, 28, 28, 0f, 1.2f);
+                if (type == BlockType.HugeCraftingTable)   // room for big things: only a lamp on an arm at the back and a vice in front
+                    return r.Box(3, 1.4f, 5.4f, 3.8f, 0f, 9f, Violet).Box(3.4f, 1.8f, 12, 3.4f, 9f, 10f, Pale).Box(10, 1.2f, 14, 4.2f, 7.6f, 9.4f, Ice, 1f, true).Box(23, 26, 28, 30.4f, 0f, 3f, Pale).Box(24.4f, 25, 26.6f, 31, 3f, 4f, Violet);
                 if (!auto) return r.Box(8, 21, 19, 22.4f, 1.2f, 2.4f, Wood).Box(5.8f, 19.4f, 8.6f, 24, 1.2f, 3.2f, Steel).Box(20, 7, 22, 15, 1.2f, 1.8f, Steel).Box(19.6f, 14.6f, 22.4f, 18.6f, 1.2f, 2.4f, Red);
                 // A folded arm at the back, its gripper over the grid.
                 return r.Box(13.5f, 1.2f, 18.5f, 5, 0f, 7f, Dark).Box(14.6f, 2.2f, 17.4f, 15.6f, 7f, 9f, Steel).Box(14.2f, 13.6f, 17.8f, 16.8f, 5f, 7f, Copper).Box(14.4f, 14f, 15.2f, 16.4f, 3f, 5f, Dark).Box(16.8f, 14f, 17.6f, 16.4f, 3f, 5f, Dark);
             }
-            if (kind == 3) return Side(r, auto ? BlockType.AutoCraftingTable : BlockType.LargeCraftingTable);
-            Casing(r, Dark).Sink(4, 6, 28, 25, 4f, Own, 0.85f).Frame(4, 6, 28, 25, 1.2f, 1.2f, Dark).Box(4, 9, 28, 11, -4f, -1.6f, Steel).Box(4, 14, 28, 16, -4f, -1.6f, Steel);
+            if (kind == 3) return Side(r, type);
+            Casing(r, accent).Sink(4, 6, 28, 25, 4f, Own, 0.85f).Frame(4, 6, 28, 25, 1.2f, 1.2f, accent).Box(4, 9, 28, 11, -4f, -1.6f, Steel).Box(4, 14, 28, 16, -4f, -1.6f, Steel);
             for (int i = 0; i < 4; i++) r.Box(9 + i * 4, 16, 11 + i * 4, 23, -4f, -2.2f, i % 2 == 0 ? Steel : Copper);   // the tools on the rack
             return r;
         }

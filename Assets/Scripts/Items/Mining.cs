@@ -45,16 +45,19 @@ namespace Autonomia
 
         /// <summary>Ground you can dig by hand; a drill does it faster.</summary>
         static bool IsLooseGround(BlockType b) =>
-            b == BlockType.Grass || b == BlockType.Dirt || b == BlockType.TilledSoil || b == BlockType.Sand || b == BlockType.Clay || b == BlockType.Snow;
+            b == BlockType.Grass || b == BlockType.Dirt || b == BlockType.TilledSoil || b == BlockType.Sand || b == BlockType.Clay || b == BlockType.Snow || b == BlockType.JungleMoss;
 
         /// <summary>The power (Wh) breaking one block of this kind takes from the tool in hand, in the drill mode set now.</summary>
-        public static float PowerCost(BlockType b, ushort held) =>
-            held == (ushort)ItemId.Chainsaw ? (Chainsaw.Cuts(MaterialOf(b)) ? Chainsaw.CutWh : 0f)
-            : ItemInfo.MiningCostWh(held) * (DrillModes.IsDrill(held) ? DrillModes.PowerFactor(DrillModes.Current) : 1f);
+        public static float PowerCost(BlockType b, ushort held) => PowerCost(b, new ItemStack { id = held, count = 1 });
+        public static float PowerCost(BlockType b, ItemStack held) =>
+            held.id == (ushort)ItemId.Chainsaw ? (Chainsaw.Cuts(MaterialOf(b)) ? Chainsaw.CutWh : 0f) : DrillCost(held, DrillModes.For(held));
+        /// <summary>One block with a drill in this mode; better wiring in the power claw makes it cheaper.</summary>
+        public static float DrillCost(ItemStack held, DrillMode mode) =>
+            ItemInfo.MiningCostWh(held.id) * DrillModes.PowerFactor(mode) * (PowerSuit.IsClaw(held.id) ? PowerSuit.Thrift(held) : 1f);
 
         public static bool IsWood(BlockType b) =>
             BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || Crates.IsCrate(b) || BlockInfo.IsWoodPiece(b) ||
-            b == BlockType.LargeCraftingTable || b == BlockType.AutoCraftingTable || b == BlockType.GoblinTotem;
+            b == BlockType.LargeCraftingTable || b == BlockType.AutoCraftingTable || b == BlockType.HugeCraftingTable || b == BlockType.GoblinTotem;
 
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
@@ -66,7 +69,7 @@ namespace Autonomia
             b == BlockType.GoldCable || b == BlockType.AdvancedIndustrialBatteryBox || b == BlockType.IndustrialElectricFurnace ||   // industrial tier 2
             b == BlockType.AdvancedIndustrialSolarPanel || b == BlockType.GasolineGenerator || b == BlockType.IndustrialMacerator ||
             b == BlockType.RubberExtractor || Machines.IsAutoFarm(b) ||
-            b == BlockType.Windmill || Machines.IsChargingTable(b) || b == BlockType.AdvancedQuarry || Titanium.IsMade(b);
+            b == BlockType.Windmill || Machines.IsChargingTable(b) || b == BlockType.AdvancedQuarry || Titanium.IsMade(b) || DeepItems.IsMachine(b) && b != BlockType.HugeCraftingTable;
 
         /// <summary>Seconds to break one block of a roof spike, whatever you hold.</summary>
         public const float SpikeSeconds = 0.6f;
@@ -94,10 +97,12 @@ namespace Autonomia
                 case BlockType.Sand:
                 case BlockType.Clay:
                 case BlockType.MoonDust:
+                case BlockType.JungleMoss:
                 case BlockType.Snow: return 0.75f;
                 case BlockType.Planks:
                 case BlockType.CraftingTable:
                 case BlockType.LargeCraftingTable:
+                case BlockType.HugeCraftingTable:
                 case BlockType.AutoCraftingTable:
                 case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.TitaniumCrate: case BlockType.GoldCrate: return 2f;
                 case BlockType.ClayKiln: return 1.5f;
@@ -134,7 +139,7 @@ namespace Autonomia
             if (tool == ToolKind.Drill) { seconds = 0.06f; return true; }
             // Tier 3 (Oliver, 21 Dec 2026): no pickaxe or drill digs Voltite. An explosive charge blows it free (Tier3/ExplosiveCharge.cs).
             if (b == BlockType.Voltite) { why = "Too hard for any tool: blast it free with an explosive charge"; return false; }
-            if (BlockInfo.IsLog(b) && tool != ToolKind.Axe) { why = "Too tough: needs an axe"; return false; }
+            if (BlockInfo.IsLog(b) && tool != ToolKind.Axe && held != (ushort)ItemId.PowerClaw) { why = "Too tough: needs an axe"; return false; }
 
             if (ItemInfo.IsPoweredTool(held) && tool != ToolKind.Axe)
             {
@@ -151,6 +156,7 @@ namespace Autonomia
                             : seconds / (tier >= 3 ? 4f : tier == 2 ? 3f : 1.9f);
                 else if (IsLooseGround(b)) seconds /= tier >= 3 ? 5f : tier == 2 ? 4f : 2.5f;   // dirt, sand and the like: faster than by hand
                 if (held == (ushort)ItemId.DiamondDrill) seconds /= TitaniumSettings.DrillSpeed;
+                if (held == (ushort)ItemId.PowerClaw) seconds /= (IsWood(b) ? 7f : 1f) * PowerSuit.ClawBaseSpeed;   // its upgrades: PowerSuit.DigSpeed
                 return true;
             }
 
@@ -235,6 +241,13 @@ namespace Autonomia
                 case BlockType.TitaniumOre: drops.Add(ItemStack.Of(ItemId.TitaniumOreChunk)); return;
                 case BlockType.DiamondOre: drops.Add(ItemStack.Of(ItemId.Diamond)); return;
                 case BlockType.UraniumOre: drops.Add(ItemStack.Of(ItemId.UraniumOreChunk, yield)); return;
+                case BlockType.LithiumOre: drops.Add(ItemStack.Of(ItemId.LithiumOreChunk)); return;
+                case BlockType.SilverOre: drops.Add(ItemStack.Of(ItemId.SilverOreChunk)); return;
+                case BlockType.TungstenOre: drops.Add(ItemStack.Of(ItemId.TungstenOreChunk)); return;
+                case BlockType.PlatinumOre: drops.Add(ItemStack.Of(ItemId.PlatinumOreChunk)); return;
+                case BlockType.LuniteOre: drops.Add(ItemStack.Of(ItemId.LuniteCrystal)); return;
+                case BlockType.HeliumOre: drops.Add(ItemStack.Of(ItemId.HeliumCell)); return;
+                case BlockType.IridiumOre: drops.Add(ItemStack.Of(ItemId.IridiumOreChunk)); return;
                 case BlockType.Voltite: drops.Add(ItemStack.Of(ItemId.Voltite)); return;     // freed by a charge (Tier3/ExplosiveCharge.cs)
                 case BlockType.BeaconLit: drops.Add(ItemStack.Of(BlockType.Beacon)); return;
                 case BlockType.LiquidRubber: return;   // never a block in the world

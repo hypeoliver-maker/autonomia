@@ -223,9 +223,11 @@ namespace Autonomia
 
         // ---------------------------------------------------------------- crafting from the book
 
-        static int GridSize(ItemStack[] grid) => grid==null ? 0 : grid.Length==4 ? 2 : grid.Length==9 ? 3 : 4;
-        static int NeedsSize(Recipe r) => r.FitsInInventory ? 2 : r.Width>3 || r.Height>3 ? 4 : 3;
-        static string StationName(int size) => size==2 ? "Hand crafting" : size==3 ? "Crafting table" : "4x4 crafting table";
+        static int GridSize(ItemStack[] grid) => grid==null ? 0 : grid.Length==4 ? 2 : grid.Length==9 ? 3 : grid.Length==16 ? 4 : 5;
+        static int NeedsSize(Recipe r) => r.Width>4 || r.Height>4 ? 5 : r.FitsInInventory ? 2 : r.Width>3 || r.Height>3 ? 4 : 3;
+        static string StationName(int size) => size==2 ? "Hand crafting" : size==3 ? "Crafting table" : size==4 ? "4x4 crafting table" : "5x5 crafting table";
+        /// <summary>The automatic crafting table whose screen is open, or null: a recipe then sets it to work (ContainerUI).</summary>
+        public static BlockEntity AutoTable;
 
         static int Available(Inventory bag,ItemStack[] grid,ushort id)
         {
@@ -267,9 +269,17 @@ namespace Autonomia
         static void Quick(Recipe rec,bool fill,GameManager gm,ItemStack[] grid)
         {
             if (rec==null) { Message("That is not made by crafting",true); return; }
-            int size=GridSize(grid), needs=NeedsSize(rec);
+            int size=AutoTable!=null ? DeepItems.AutoSize(AutoTable.Type) : GridSize(grid), needs=NeedsSize(rec);
             if (size==0) { Message("Open your inventory or a crafting table first",true); return; }
             if (needs>size) { Message("Needs a "+StationName(needs).ToLowerInvariant(),true); return; }
+            if (!Research.Allows(rec.Output,Dev)) { Message("Needs research: "+Research.Needs(rec.Output).Name,true); return; }
+            if (AutoTable!=null)
+            {
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.AutoButton, Extra = Recipes.All.IndexOf(rec) });
+                Viewing=false;
+                Message("Now makes "+ItemInfo.Name(rec.Output));
+                return;
+            }
             if (!HaveMaterials(rec,gm.Inventory,grid)) { Message("Missing material",true); return; }
             // Try it on copies first, to know what will happen (the host does the same to the real slots).
             var bag=new Inventory();
@@ -454,7 +464,7 @@ namespace Autonomia
             var smelt=entry.Smelt;
             var processor=entry.Processor;
             string station=entry.Kit!=ItemId.None ? "Upgrade a placed crate" : processor!=BlockType.Air ? ItemInfo.Name((ushort)processor) :
-                entry.Forge ? "Anvil" : smelt!=null ? (smelt.ElectricOnly?"Electric furnace":"Kiln or electric furnace") : StationName(NeedsSize(rec));
+                entry.Forge ? "Anvil" : smelt!=null ? (smelt.BlastOnly?"Blast furnace":smelt.ElectricOnly?"Electric furnace":"Kiln or electric furnace") : StationName(NeedsSize(rec));
             if (choices.Count>1)
             {
                 if (Button(At(r,12,104,42,30),"‹",false,variant>0,20)) variant--;
@@ -467,7 +477,7 @@ namespace Autonomia
             if (rec!=null)
             {
                 int size=NeedsSize(rec);
-                float cell=size==4?46:size==3?56:64, pitch=cell+4, gx=36+(200-size*pitch)/2f, gy=146+(196-size*pitch)/2f;
+                float cell=size==5?37:size==4?46:size==3?56:64, pitch=cell+4, gx=36+(200-size*pitch)/2f, gy=146+(196-size*pitch)/2f;
                 for (int i=0;i<size*size;i++)
                 {
                     ushort id=entry.Part(i,size);
@@ -490,6 +500,7 @@ namespace Autonomia
                 if (processor!=BlockType.Air) { Text(At(r,54,282,170,22),"in the",13,Muted); Item(At(r,116,308,46,46),(ushort)processor,1,gm,grid,s); }
                 string how=entry.Kit!=ItemId.None ? "Hold the kit and right click the crate" :
                     entry.Forge ? $"On an anvil: {Anvil.Blows} strikes, right click to take it" :
+                    smelt!=null && smelt.BlastOnly ? $"{Machines.ElectricSmeltTime(ItemStack.Of(smelt.Input))/DeepSettings.BlastSpeed:0.#} s at {DeepSettings.BlastW:0} W" :
                     smelt!=null ? (smelt.ElectricOnly?"":$"Kiln {smelt.Seconds:0.#} s   /   ")+$"Electric {Machines.ElectricSmeltTime(ItemStack.Of(smelt.Input)):0.#} s" :
                     processor==BlockType.Grinder ? $"Right click the crank {Machines.GrindClicks} times" :
                     $"{Machines.ProcessSeconds(processor):0.#} s at {Machines.ProcessW(processor):0} W";
@@ -514,6 +525,14 @@ namespace Autonomia
                 Icon(At(r,x,y+2,18,18),id);
                 TextToFit(At(r,x+24,y,150,22),ItemInfo.Name(id),14,Ink,-1);
                 Text(At(r,x+176,y,48,22),$"{have} / {need}",14,have>=need?Moss:Red,1,true);
+            }
+            if (!Research.Allows(rec.Output,Dev)) Text(At(r,12,432,484,24),"Needs research: "+Research.Needs(rec.Output).Name,14,Red,0,true);
+            if (AutoTable!=null)
+            {
+                bool small=DeepItems.AutoSize(AutoTable.Type)<NeedsSize(rec);
+                if (Button(At(r,135,456,238,40),small?"Too big for this table":"Make this over and over",false,!small,15)) Quick(rec,false,gm,grid);
+                if (feedback!=null && Time.unscaledTime<feedbackUntil) Text(At(r,12,506,484,24),feedback,14,feedbackBad?Red:Moss,0,true);
+                return;
             }
             int dim=GridSize(grid);
             bool fits=dim>=NeedsSize(rec);

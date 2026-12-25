@@ -9,11 +9,12 @@ namespace Autonomia
         public ushort id;   // item id (see ItemId): 1..255 are blocks, 256+ items; 0 = empty
         public int count;
         public int wear;    // durability used, or stored mWh for powered tools (never both)
+        public int mods;    // the upgrades of power armor and the power claw (DeepDark/PowerSuit.cs), 0 for everything else
         // The existing per-stack state travels through every slot, drop and save.
         public float ChargeWh
         {
             get => ItemInfo.IsPoweredTool(id) ? wear / 1000f : 0f;
-            set => wear = Mathf.RoundToInt(Mathf.Clamp(value, 0f, ItemInfo.CapacityWh(id)) * 1000f);
+            set => wear = Mathf.RoundToInt(Mathf.Clamp(value, 0f, ItemInfo.CapacityWh(this)) * 1000f);
         }
         public byte block;  // old saves stored only a block here; Inventory.Migrate moves it into id
 
@@ -119,7 +120,7 @@ namespace Autonomia
             {
                 if (!Slots[i].IsEmpty) continue;
                 int n = Mathf.Min(amount, max);
-                Slots[i] = new ItemStack { id = st.id, count = n, wear = st.wear }; amount -= n;
+                Slots[i] = new ItemStack { id = st.id, count = n, wear = st.wear, mods = st.mods }; amount -= n;
             }
             return amount;
         }
@@ -150,13 +151,13 @@ namespace Autonomia
                 if (held.IsEmpty && !s.IsEmpty)
                 {
                     int half = (s.count + 1) / 2;
-                    held = new ItemStack { id = s.id, count = half, wear = s.wear };
+                    held = new ItemStack { id = s.id, count = half, wear = s.wear, mods = s.mods };
                     s.count -= half;
                     slots[i] = s.count <= 0 ? default : s;
                 }
                 else if (!held.IsEmpty && (s.IsEmpty || (s.id == held.id && s.wear == held.wear && s.count < ItemInfo.MaxStackOf(s.id))))
                 {
-                    if (s.IsEmpty) s = new ItemStack { id = held.id, count = 0, wear = held.wear };
+                    if (s.IsEmpty) s = new ItemStack { id = held.id, count = 0, wear = held.wear, mods = held.mods };
                     s.count++; held.count--;
                     slots[i] = s;
                     if (held.count <= 0) held = default;
@@ -187,7 +188,13 @@ namespace Autonomia
                 case BlockType.Generator:
                 case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return index == 0 && Machines.GeneratorFuelSeconds(machine.Type, id) > 0;
                 case BlockType.ElectricFurnace:
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: return index == 0 && Recipes.SmeltFor(id) != null;
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: return index == 0 && Recipes.SmeltFor(id)?.BlastOnly == false;
+                case BlockType.BlastFurnace: return index == 0 && Recipes.SmeltFor(id) != null;
+                case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5:
+                    return index < machine.Slots.Length - 1 && (machine.Filter == null || machine.Filter[index] == id);
+                case BlockType.ResearchTable: return id == (ushort)(index == 0 ? ItemId.DataCartridge : ItemId.AdvancedCartridge);
+                case BlockType.ServerRack: return id == (ushort)ItemId.ProcessorBlade || id == (ushort)ItemId.SilverProcessor;
+                case BlockType.ArmorWorkbench: return PowerSuit.IsPart(id);
                 case BlockType.BatteryBox:
                 case BlockType.IndustrialBatteryBox:
                 case BlockType.TitaniumBatteryBox: case BlockType.AdvancedIndustrialBatteryBox: return index == 0 && ItemInfo.IsPoweredTool(id);

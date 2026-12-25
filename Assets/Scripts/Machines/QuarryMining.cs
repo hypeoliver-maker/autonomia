@@ -94,7 +94,7 @@ namespace Autonomia
         {
             var c = world.GetChunk(p.x/Chunk.S, p.z/Chunk.S);
             int column = p.x%Chunk.S + p.z%Chunk.S*Chunk.S;
-            return Advanced ? c.HardTop[column] : c.SoftBottom[column];
+            return Titanium ? 1 : Advanced ? c.HardTop[column] : c.SoftBottom[column];
         }
 
         // What the advanced quarry steps over instead of stopping at: plants, leaves, trunks and other things nobody built.
@@ -139,7 +139,7 @@ namespace Autonomia
                 {
                     // It never stops at one bad spot: a whole column with water, lava, something built in it or something too
                     // hard is left alone, so nothing below a player's build or a lake is taken.
-                    if (!BlockInfo.IsLiquid(type) && !world.HasEdit(pos) && !Allowed(type,Technology) && Passes(type)) { Advance(); continue; }
+                    if (!BlockInfo.IsLiquid(type) && !world.HasEdit(pos) && !Allowed(type,Technology) && (Passes(type) || Titanium && type == BlockType.Voltite)) { Advance(); continue; }
                     if (BlockInfo.IsLiquid(type) || world.HasEdit(pos) || !Allowed(type,Technology)) { Skipped++; DropColumn(i); continue; }
                 }
                 if (world.HasEdit(pos) || BlockInfo.IsLiquid(type))

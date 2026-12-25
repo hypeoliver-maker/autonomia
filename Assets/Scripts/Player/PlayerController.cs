@@ -192,7 +192,8 @@ namespace Autonomia
             }
             else
             {
-                float speed = Crouching ? CrouchSpeed : Sprinting ? 6.5f * Skills.RunSpeed * Classes.RunSpeed : 4.5f;
+                var worn = GameManager.Instance != null ? GameManager.Instance.Local?.Equip : null;   // power armor (DeepDark/PowerSuit.cs)
+                float speed = Crouching ? CrouchSpeed : (Sprinting ? 6.5f * Skills.RunSpeed * Classes.RunSpeed : 4.5f) * PowerSuit.Pace(worn);
                 if (Slowed) speed *= WizardBrain.SlowPace;
                 if (Blocking) speed = Mathf.Min(speed, 4.5f * CombatSettings.BlockPace);
                 // The jetpack keeps its own sideways speed. Without the push in it: that is added fresh each frame, and kept as well it
@@ -235,7 +236,7 @@ namespace Autonomia
                 else
                 {
                     velocity.y = Mathf.Max(velocity.y - Moon.GravityAt(transform.position) * dt, -60f);   // the moon pulls far less: jumps go seven blocks up
-                    if (grounded && !Crouching && !stepping && dashLeft <= 0f && Held(KeyCode.Space)) velocity.y = 8.6f;
+                    if (grounded && !Crouching && !stepping && dashLeft <= 0f && Held(KeyCode.Space)) velocity.y = 8.6f + PowerSuit.Jump(worn);
                     if (hop) velocity.y = CombatSettings.DashHop;
                     if (dashLeft <= 0f) FlyWithPack(dt, wish, speed, keepX, keepZ);
                 }
@@ -288,6 +289,7 @@ namespace Autonomia
         {
             var local = GameManager.Instance != null ? GameManager.Instance.Local : null;
             if (local == null) return;
+            if (FlyWithSuit(local.Equip, dt, wish, speed, keepX, keepZ)) return;
             var kind = Packs.KindOf(local.Equip[(int)EquipSlot.Pack]);
             if (kind != PackKind.Hoverpack) hovering = false;
             if (kind == PackKind.Jetpack && !grounded)
@@ -313,6 +315,44 @@ namespace Autonomia
                     Thrusting = true;
                 }
             }
+        }
+
+        float airTime;      // since the ground was left
+        bool suitFlight;    // the jets or the glide were used since then: you steer now, you do not walk on air
+        /// <summary>The wings of the power armor are out (DeepHud).</summary>
+        public bool Gliding { get; private set; }
+
+        /// <summary>
+        /// The jets of the power armor (DeepDark/PowerSuit.cs): hold Space in the air to climb; from level 2 hold the crouch key while you fall
+        /// to glide. True if the chestplate has jets: then the pack on your back does not fly.
+        /// </summary>
+        bool FlyWithSuit(ItemStack[] equip, float dt, Vector3 wish, float speed, float keepX, float keepZ)
+        {
+            Gliding = false;
+            int jets = PowerSuit.Worn(equip, Upgrade.Jets);
+            if (jets == 0) return false;
+            hovering = false;
+            if (grounded) { airTime = 0f; suitFlight = false; return true; }
+            airTime += dt;
+            bool climb = Held(KeyCode.Space) && airTime > PowerSuit.JetsAfter;
+            Gliding = !climb && jets >= 2 && Held(CrouchKey) && velocity.y < 0f;
+            if (climb)
+            {
+                velocity.y = Mathf.Min(velocity.y + PowerSuit.JetsThrust * dt, PowerSuit.JetsClimb + PowerSuit.JetsClimbMore * (jets - 1));
+                Thrusting = suitFlight = true;
+            }
+            else if (Gliding)
+            {
+                velocity.y = Mathf.MoveTowards(velocity.y, -PowerSuit.GlideSink, 60f * dt);
+                fallStartY = transform.position.y;   // that is no fall
+                suitFlight = true;
+            }
+            if (!suitFlight) return true;
+            float top = Gliding ? 4.5f * PowerSuit.Pace(equip) * PowerSuit.GlidePace : speed * (PowerSuit.JetsPace + PowerSuit.JetsPaceMore * (jets - 1));
+            velocity.x = Mathf.MoveTowards(keepX, wish.x * top, PowerSuit.JetsControl * dt) + push.x;
+            velocity.z = Mathf.MoveTowards(keepZ, wish.z * top, PowerSuit.JetsControl * dt) + push.z;
+            pushed = push;
+            return true;
         }
 
         /// <summary>The dodge: a big step the way you are walking.</summary>
@@ -345,7 +385,8 @@ namespace Autonomia
             {
                 float dist = fallStartY - y;
                 if (Moon.Contains(transform.position)) dist = 3f + (dist - Moon.SafeFall) * 0.3f;
-                if (dist > 3f) Health.Damage(Mathf.FloorToInt(dist - 3f), true);
+                float safe = 3f + PowerSuit.SafeFall(GameManager.Instance != null ? GameManager.Instance.Local?.Equip : null);
+                if (dist > safe) Health.Damage(Mathf.FloorToInt(dist - safe), true);
             }
             wasGrounded = grounded;
         }

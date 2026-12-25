@@ -82,7 +82,7 @@ namespace Autonomia.EditorTools
             Object.DestroyImmediate(half);
 
             var plain = BlockAtlas.Create();
-            Check(plain.width == BlockInfo.TileCount * 16 && plain.height == 16, "the small atlas for icons and drops is unchanged in size");
+            Check(plain.width == BlockInfo.TileCount * 16 && plain.height == 32, "the small atlas for icons and drops is unchanged in size");
             Object.DestroyImmediate(plain);
             var args = System.Environment.GetCommandLineArgs(); int at = System.Array.IndexOf(args, "-shotOut");
             if (at > 0) Shots(args[at + 1], atlas); else Object.DestroyImmediate(atlas);

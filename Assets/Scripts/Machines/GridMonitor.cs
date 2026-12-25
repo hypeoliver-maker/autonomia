@@ -47,6 +47,7 @@ namespace Autonomia
             t == BlockType.ElectricFurnace || t == BlockType.Macerator || t == BlockType.IngotSmasher ||
             t == BlockType.FluidPump || t == BlockType.GroundPump || Quarry.IsController(t) ||
             t == BlockType.IndustrialElectricFurnace || t == BlockType.IndustrialMacerator || t == BlockType.Refinery ||
+            DeepItems.AutoSize(t) > 0 || t == BlockType.ResearchTable || t == BlockType.ServerRack ||
             IsElectricFurnace(t) || IsProcessor(t) && t != BlockType.Grinder || IsRefinery(t) || IsExtractor(t) || IsAutoFarm(t);
 
         /// <summary>

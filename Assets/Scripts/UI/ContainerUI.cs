@@ -9,13 +9,14 @@ namespace Autonomia
     /// Left click picks up / puts down / swaps, right click splits or puts down one. Clicking a
     /// crafting output crafts once (and costs a little food).
     /// </summary>
-    public static class ContainerUI
+    public static partial class ContainerUI   // the tier 3 screens: DeepDark/DeepPanels.cs
     {
         // The crafting grids belong to the local player (Net/PlayerState.cs); every slot change goes through ContainerOps,
         // so in multiplayer the host does it too, for the real inventory.
         static ItemStack[] grid2 => GameManager.Instance?.Local?.Grid2;   // null with no game (the batch checks)
         static ItemStack[] grid3 => GameManager.Instance?.Local?.Grid3;
         static ItemStack[] grid4 => GameManager.Instance?.Local?.Grid4;
+        static ItemStack[] grid5 => GameManager.Instance?.Local?.Grid5;
         static ItemStack[] worn => GameManager.Instance?.Local?.Equip;   // the character screen' slots (head, torso, legs and feet, back pack, wristwatch)
 
         /// <summary>The panel's view of ContainerOps.Accepts: also gasoline onto a worn jetpack (it pours in, see Packs.Refuel).</summary>
@@ -24,7 +25,7 @@ namespace Autonomia
             arr == worn && i == (int)EquipSlot.Pack && id == (ushort)ItemId.Gasoline && Packs.KindOf(arr[i]) == PackKind.Jetpack;
 
         static SlotArea AreaOf(ItemStack[] arr) =>
-            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : arr == worn ? SlotArea.Equip : machine != null && arr == machine.Slots ? SlotArea.Machine : machine != null && arr != null && arr == machine.Runes ? SlotArea.Upgrade : SlotArea.Bag;
+            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : arr == grid5 ? SlotArea.Grid5 : arr == worn ? SlotArea.Equip : machine != null && arr == machine.Slots ? SlotArea.Machine : machine != null && arr != null && arr == machine.Runes ? SlotArea.Upgrade : SlotArea.Bag;
         static string tooltip;
         public static void Hint(string message) => tooltip=message;
 
@@ -57,6 +58,7 @@ namespace Autonomia
             Collect(grid2);
             Collect(grid3);
             Collect(grid4);
+            Collect(grid5);
 
             void Collect(ItemStack[] grid)
             {
@@ -111,7 +113,7 @@ namespace Autonomia
                     GUI.Label(cr, st.count.ToString(), small);
                 }
                 int dur = ItemInfo.Durability(st.id);
-                int capacity = ItemInfo.CapacityWh(st.id);
+                int capacity = ItemInfo.CapacityWh(st);
                 if (capacity > 0 || dur > 0 && st.wear > 0)
                 {
                     float left = capacity > 0 ? st.ChargeWh / capacity : 1f - st.wear / (float)dur;
@@ -135,7 +137,7 @@ namespace Autonomia
         // The tooltip of the stack under the mouse.
         static void Describe(ItemStack st)
         {
-            int dur = ItemInfo.Durability(st.id), capacity = ItemInfo.CapacityWh(st.id);
+            int dur = ItemInfo.Durability(st.id), capacity = ItemInfo.CapacityWh(st);
             tooltip = ItemInfo.Name(st.id);
             if (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id))
                 tooltip += $"  /  {Crates.Capacity((BlockType)st.id)} slots";
@@ -146,7 +148,7 @@ namespace Autonomia
             ItemBook.Hover(st.id);
             var extra = ItemInfo.ExtraInfo(st.id);
             if (extra != null) tooltip += "\n" + extra;
-            int defence = Armor.DefenceOf(st.id);
+            int defence = Armor.DefenceOf(st);
             if (defence > 0) tooltip += $"  (defence {defence})";
             if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
             if (st.id == (ushort)ItemId.Jetpack) tooltip += $"  (fuel {Packs.FuelSeconds(st):0}/{PackSettings.JetpackFuelSeconds:0} s)  -  put gasoline on it to refuel";
@@ -244,6 +246,8 @@ namespace Autonomia
                 type != null && Quarry.IsController(type.Value) ? 666 : type == BlockType.GridMonitor ? 846 :
                 type != null && Machines.IsAutoFarm(type.Value) ? 482 + FarmSettings.OutputSlots[Machines.FarmTier(type.Value)] / 9 * 52 : 542;
 
+            if (gm.Screen == UiScreen.CraftingTable5) h = 634;
+            if (type != null && DeepHeight(type.Value) is float tall && tall > 0f) h = tall;   // DeepDark/DeepPanels.cs
             if (Time.frameCount - lastDrawnFrame > 1) ItemBook.Reopened();   // the panels were just opened
             lastDrawnFrame = Time.frameCount;
 
@@ -263,7 +267,8 @@ namespace Autonomia
             var input = Event.current;
             var entity = gm.ScreenEntity;
             machine = gm.Screen == UiScreen.Machine && entity != null && Machines.Instance?.Get(entity.Pos) == entity ? entity : null;
-            activeGrid = gm.Screen == UiScreen.CraftingTable ? grid3 : gm.Screen == UiScreen.CraftingTable4 ? grid4 : hands ? grid2 : null;
+            activeGrid = gm.Screen == UiScreen.CraftingTable ? grid3 : gm.Screen == UiScreen.CraftingTable4 ? grid4 : gm.Screen == UiScreen.CraftingTable5 ? grid5 : hands ? grid2 : null;
+            ItemBook.AutoTable = machine != null && DeepItems.AutoSize(machine.Type) > 0 ? machine : null;
             if (input.type == EventType.MouseDown) drag.Clear();
             if (gm.Screen == UiScreen.Machine && machine == null) { gm.SetInventoryOpen(false); return; }
             if (machine?.Type == BlockType.GridMonitor)
@@ -285,7 +290,7 @@ namespace Autonomia
             if (gm.Screen == UiScreen.RecipeBook) { gm.SetInventoryOpen(false); return; }   // the old book item (no world has one any more)
 
             bool quarry = machine != null && Quarry.IsController(machine.Type);
-            bool titanium = machine != null && Titanium.IsMade(machine.Type);
+            bool titanium = machine != null && (Titanium.IsMade(machine.Type) || DeepItems.IsMachine(machine.Type) || machine.Type == BlockType.BlastFurnace);
             bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
                 machine?.Type == BlockType.IndustrialSolarPanel || machine?.Type == BlockType.Macerator ||
                 machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery || machine?.Type == BlockType.RubberExtractor ||
@@ -320,15 +325,15 @@ namespace Autonomia
             {
                 bool trade=gm.Screen==UiScreen.Trade;
                 string name = trade ? Craftsman.CalledName : machine!=null ? ItemInfo.Name((ushort)machine.Type) :
-                    gm.Screen==UiScreen.CraftingTable4 ? "4x4 crafting table" : "Crafting table";
-                Icon(At(r,20,15,34,34),trade ? (ushort)ItemId.GoldCoin : (ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
+                    gm.Screen==UiScreen.CraftingTable5 ? "5x5 crafting table" : gm.Screen==UiScreen.CraftingTable4 ? "4x4 crafting table" : "Crafting table";
+                Icon(At(r,20,15,34,34),trade ? (ushort)ItemId.GoldCoin : (ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable5 ? BlockType.HugeCraftingTable : gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
                 TextToFit(At(r,64,12,width-84,40),name,21,Ink,-1,true);
                 Fill(At(r,20,60,width-40,1),Shadow);
 
                 var top=At(r,20,69,width-40,invY-80);
                 if (trade) TradePanel.Draw(gm,top,s);
                 else if (machine!=null) DrawMachine(gm,top,ref held,s);
-                else DrawCrafting(gm,top,activeGrid,activeGrid==grid4?4:3,ref held,s);
+                else DrawCrafting(gm,top,activeGrid,activeGrid==grid5?5:activeGrid==grid4?4:3,ref held,s);
             }
 
             var inv=gm.Inventory;
@@ -491,10 +496,10 @@ namespace Autonomia
 
         static void DrawCrafting(GameManager gm, Rect top, ItemStack[] grid, int size, ref ItemStack held, float s)
         {
-            Text(At(top,0,0,220,23),size==2?"Hand crafting":size==4?"Large workbench":"Workbench",16,Ink,-1,true);
-            Text(At(top,248,0,218,23),size==2?"2 × 2":size==4?"4 × 4":"3 × 3",14,Muted,1,true);
+            Text(At(top,0,0,220,23),size==2?"Hand crafting":size==5?"Engineering bench":size==4?"Large workbench":"Workbench",16,Ink,-1,true);
+            Text(At(top,248,0,218,23),size==2?"2 × 2":size==5?"5 × 5":size==4?"4 × 4":"3 × 3",14,Muted,1,true);
             // The 4 x 4 panel is 40 taller (Draw), so its grid and result sit lower, clear of the heading..
-            float dy=size==4?22:0;
+            float dy=size==5?48:size==4?22:0;
             float gx=234-size*26-67, gy=109+dy-size*26;
             for (int i=0; i<size*size; i++)
                 Slot(At(top,gx+i%size*52,gy+i/size*52,50,50),grid,i,ref held,s);
@@ -508,8 +513,10 @@ namespace Autonomia
         {
             var recipe=Recipes.Match(grid,size);
             var output=recipe==null ? default : ItemStack.Of(recipe.Output,recipe.Count);
+            bool locked=recipe!=null && !Research.Allows(recipe.Output,GameManager.Instance!=null && GameManager.Instance.Player.DevMode);
             DrawSlot(orect,output,false,s);
-            if (recipe!=null) Glass.Ring(orect,Glass.Green,2*s,8*s);
+            if (recipe!=null) Glass.Ring(orect,locked?Glass.Red:Glass.Green,2*s,8*s);
+            if (locked && orect.Contains(Event.current.mousePosition)) Hint(ItemInfo.Name(recipe.Output)+"\nNeeds research: "+Research.Needs(recipe.Output).Name);
             var e=Event.current;
             if (recipe != null && e.type == EventType.MouseDown && e.button <= 1 && orect.Contains(e.mousePosition))
             {
@@ -678,7 +685,7 @@ namespace Autonomia
                     break;
                 case BlockType.ClayKiln:
                 case BlockType.ElectricFurnace:
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace:
                     bool electric=Machines.IsElectricFurnace(m.Type);
                     Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
                     Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
@@ -745,7 +752,7 @@ namespace Autonomia
                     Meter(At(top,120,42,335,25),m.Energy/boxWh);
                     Text(At(top,120,73,335,25),$"Charge / discharge limit   {Machines.RateW(m.Type):0} W",14,Muted,-1);
                     Text(At(top,14,142,441,24),m.PowerW>0.05f?$"Charging   {m.PowerW:0} W":m.PowerW<-0.05f?$"Discharging   {-m.PowerW:0} W":"Idle",14,Moss,-1,true);
-                    int capacity=ItemInfo.CapacityWh(m.Slots[0].id);
+                    int capacity=ItemInfo.CapacityWh(m.Slots[0]);
                     if (capacity>0)
                     {
                         Text(At(top,14,108,236,24),$"Tool   {m.Slots[0].ChargeWh:0.##} / {capacity} Wh",14,Moss,-1,true);
@@ -815,7 +822,11 @@ namespace Autonomia
                 case BlockType.AdvancedAutoFarm:
                     DrawFarm(m,top,ref held,s);
                     break;
-                case BlockType.Quarry:
+                case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5: DrawAutoTable(m,top,ref held,s); break;
+                case BlockType.ResearchTable: DrawResearch(m,top,ref held,s); break;
+                case BlockType.ServerRack: DrawRack(m,top,ref held,s); break;
+                case BlockType.ArmorWorkbench: DrawArmorBench(m,top,ref held,s); break;
+                case BlockType.Quarry: case BlockType.TitaniumQuarry:
                 case BlockType.AdvancedQuarry:
                     var q=m.Quarry;
                     if(q==null) { Text(top,"Missing survey"); break; }
@@ -824,7 +835,7 @@ namespace Autonomia
                     var target=q.Target;
                     string status=q.Complete?"Complete":q.Paused?"Paused":q.Status;
                     Text(At(top,1,0,340,31),status,17,Ink,-1,true);
-                    Text(At(top,1,34,466,23),$"Tier {(q.Advanced?2:Quarry.MiningTier)}   /   Depth {Mathf.Max(0,q.StartY-q.Layer)}   /   Mined {q.Mined}   /   Up to {q.RemainingEstimate} left"+(q.Skipped>0?$"   /   {q.Skipped} columns skipped":""),14,Muted,-1);
+                    Text(At(top,1,34,466,23),$"Tier {(q.Technology==Quarry.TitaniumTier?3:q.Advanced?2:Quarry.MiningTier)}   /   Depth {Mathf.Max(0,q.StartY-q.Layer)}   /   Mined {q.Mined}   /   Up to {q.RemainingEstimate} left"+(q.Skipped>0?$"   /   {q.Skipped} columns skipped":""),14,Muted,-1);
                     Text(At(top,1,57,466,23),$"Target   {target.x}, {target.y}, {target.z}      Survey   {q.Fraction:P1}",14,Ink,-1,true);
                     Meter(At(top,1,83,466,10),q.Fraction,false);
                     Text(At(top,1,97,466,23),$"Input {q.InputW:0} W     Available {q.AvailableW:0} W     Required {q.PowerDraw:0} W",14,Ink,-1);

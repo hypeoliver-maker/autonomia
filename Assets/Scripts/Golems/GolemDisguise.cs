@@ -45,7 +45,7 @@ namespace Autonomia
                     var point = new Vector3(x + Corners[f, k, 0], y + Corners[f, k, 1], z + Corners[f, k, 2]);
                     verts[i] = point - new Vector3(x + .5f, y, z + .5f);
                     var uv = QuadUv[k];
-                    uvs[i] = new Vector2(Mathf.Lerp(u0, u1, uv.x), (row + Mathf.Lerp(inset, 1f - inset, uv.y)) / BlockAtlas.Rows);
+                    uvs[i] = BlockAtlas.Place(new Vector2(Mathf.Lerp(u0, u1, uv.x), row + Mathf.Lerp(inset, 1f - inset, uv.y)));
                     var colour = col;
                     int cx = wx + Corners[f, k, 0], cy = y + Corners[f, k, 1], cz = wz + Corners[f, k, 2];
                     if (type == BlockType.Stone || type == BlockType.SoftStone || type == BlockType.HardStone)
