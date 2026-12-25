@@ -6,14 +6,17 @@ namespace Autonomia
     public sealed class WildlifeModel
     {
         const float Unit = 1f / 32f;
-        static readonly Material[] coats = new Material[2];
-        static readonly Mesh[,] shapes = new Mesh[2, 6];
+        static readonly Material[] coats = new Material[3];
+        static readonly Mesh[,] shapes = new Mesh[3, 6];
         internal readonly Transform Root;
         readonly Transform body, head, jaw, tail;
         readonly Transform[] legs = new Transform[4];
         readonly Vector3[] hips = new Vector3[4];
         readonly Vector3 neck, tailAt;
         readonly bool bear;
+        readonly int species;      // 0 bear, 1 wolf, 2 dire wolf: a wolf in darker, colder grey, and larger
+        const float DireSize = 1.24f;
+        readonly float size = 1f;
         /// <summary>The height of the ground under a point (null: flat, at the animal's own height).</summary>
         internal System.Func<Vector3, float> Ground;
         // Each paw is planted at a spot in the world and stays there until it takes its next step.
@@ -33,6 +36,7 @@ namespace Autonomia
         public void Pose(float distance, bool running, float attack, bool warning, bool resting, bool hunting, float dt)
         {
             clock += dt;
+            distance /= size;
             weight = Mathf.MoveTowards(weight, distance > .0005f ? 1f : 0f, dt * 7f);
             gallop = Mathf.MoveTowards(gallop, running ? 1f : 0f, dt * 5f);
             warn = Mathf.MoveTowards(warn, warning ? 1f : 0f, dt * (warning ? 2.2f : 3.5f));
@@ -134,7 +138,7 @@ namespace Autonomia
         float Floor(Vector3 local)
         {
             local.y = 0f;
-            return Ground == null ? 0f : Mathf.Clamp(Ground(Root.TransformPoint(local)) - Root.position.y, -1.05f, 1.05f);
+            return Ground == null ? 0f : Mathf.Clamp((Ground(Root.TransformPoint(local)) - Root.position.y) / size, -1.05f, 1.05f);
         }
 
         // Which paws are on the ground, which are stepping, and where they all are ('sole', in the animal's own space).
@@ -199,11 +203,13 @@ namespace Autonomia
             for (int i = 0; i < 4; i++) legs[i].localRotation = Quaternion.Euler((i < 2 ? -24f : 20f) * k * (i % 2 == 0 ? 1f : .45f), 0f, 0f);
         }
 
-        public WildlifeModel(Transform root, bool bear)
+        public WildlifeModel(Transform root, bool bear, bool dire = false)
         {
             this.bear = bear;
+            species = bear ? 0 : dire ? 2 : 1;
+            if (dire) root.localScale = Vector3.one * (size = DireSize);
             Root = root;
-            if (coats[bear ? 0 : 1] == null) coats[bear ? 0 : 1] = Coat(bear);
+            if (coats[species] == null) coats[species] = Coat(bear);
             nextLook = Random.Range(0f, 3f);
             clock = Random.Range(0f, 2f);
             body = Part(root, "Body", Vector3.zero, 0);
@@ -222,11 +228,10 @@ namespace Autonomia
 
         Transform Part(Transform parent, string name, Vector3 pivot, int part)
         {
-            int species = bear ? 0 : 1;
             if (shapes[species, part] == null)
             {
                 var boxes = new BoxMesh();
-                if (bear) Bear(boxes, part); else Wolf(boxes, part);
+                if (bear) Bear(boxes, part); else Wolf(boxes, part, species == 2);
                 shapes[species, part] = FurMesh(boxes, (bear ? "Bear " : "Wolf ") + name);
             }
             var go = new GameObject(name);
@@ -348,9 +353,12 @@ namespace Autonomia
             }
         }
 
-        static void Wolf(BoxMesh m, int part)
+        static void Wolf(BoxMesh m, int part, bool dire)
         {
-            const int grey = 0x928C84, saddle = 0x5C5958, smoke = 0x746F6B, cream = 0xE2D6BF, tan = 0xB6A38A;
+            int grey = dire ? 0x6F747C : 0x928C84, saddle = dire ? 0x33363D : 0x5C5958, smoke = dire ? 0x4E535C : 0x746F6B, cream = dire ? 0xA9AEB6 : 0xE2D6BF, tan = dire ? 0x868B94 : 0xB6A38A;
+            if (dire && part == 0)   // a mane that stands up along its back
+                for (int i = 0; i < 6; i++) Box(m, saddle, 0,33 - i * .9f,13 - i * 5, 5 - i * .4f,7 - i * .8f,4);
+            if (dire && part == 1) for (int s = -1; s <= 1; s += 2) Box(m, cream, s*3.2f,-4.2f,15.5f, 1.2f,4,1.2f);   // fangs
             if (part == 0)
             {
                 Box(m, grey, 0,20,-2, 13,12,30);
@@ -378,10 +386,10 @@ namespace Autonomia
                 Box(m, 0x201F24, 0,0,17, 6,3,3);
                 for (int s = -1; s <= 1; s += 2)
                 {
-                    Box(m, 0xA79C8C, s*7,0,3, 3,8,8);
+                    Box(m, dire ? 0x7C818A : 0xA79C8C, s*7,0,3, 3,8,8);
                     Box(m, cream, s*5,-2,7, 6,5,9);
                     Box(m, saddle, s*4.5f,2.5f,11, 5,3,1);
-                    Box(m, 0xFFBB42, s*4.5f,2.5f,11.6f, 3,2,.5f);
+                    Box(m, dire ? 0xFF5A2A : 0xFFBB42, s*4.5f,2.5f,11.6f, 3,2,.5f);
                     Box(m, 0x211F20, s*4,2.5f,12, 1.4f,2,.5f);
                     Box(m, smoke, s*4.8f,8,2.5f, 5,4,4);
                     Box(m, saddle, s*5.2f,10.5f,2.5f, 4,3,3);
@@ -400,7 +408,7 @@ namespace Autonomia
                 Box(m, front ? grey : smoke, 0,front ? -2.5f : -4,0, 7,front ? 13 : 11,front ? 8 : 9);
                 Box(m, tan, 0,-10,front ? 0 : -2, 5,8,6);
                 Box(m, cream, 0,-16,front ? 0 : -2, 4,7,4);
-                Box(m, 0xCEBCA2, 0,-19.5f,front ? 1 : -1, 5,3,7);
+                Box(m, dire ? 0x8E939B : 0xCEBCA2, 0,-19.5f,front ? 1 : -1, 5,3,7);
             }
         }
     }

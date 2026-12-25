@@ -13,7 +13,7 @@ namespace Autonomia
         /// <summary>How high a half block is, and so how high a step you walk up without jumping.</summary>
         public const float Height = 0.5f;
 
-        public static bool IsHalf(BlockType b) => b >= BlockType.GrassHalf && b <= BlockType.HardStoneHalf;
+        public static bool IsHalf(BlockType b) => b >= BlockType.GrassHalf && b <= BlockType.HardStoneHalf || b == BlockType.FortHalf || b == BlockType.DwarfHalf;
 
         /// <summary>The whole block a half was cut from. Anything else is returned as it is.</summary>
         public static BlockType FullOf(BlockType b)
@@ -25,6 +25,8 @@ namespace Autonomia
                 case BlockType.SoftStoneHalf: return BlockType.SoftStone;
                 case BlockType.StoneHalf: return BlockType.Stone;
                 case BlockType.HardStoneHalf: return BlockType.HardStone;
+                case BlockType.FortHalf: return BlockType.FortStone;      // the steps of the fortress and the kingdom (Kingdom/)
+                case BlockType.DwarfHalf: return BlockType.DwarfStone;
                 default: return b;
             }
         }

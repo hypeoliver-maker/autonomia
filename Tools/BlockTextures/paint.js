@@ -194,8 +194,81 @@ function berryBush(k) {
   return s;
 }
 
+// ---- the goblin fortress and the dwarf kingdom (Oliver, 25 Dec 2026) -----------------------------------------------
+// Cut stone in courses: every course is 'high' px, its stones 'wide' px and shifted. Gives the stone's id, and how far its edge is.
+const course = (w, wide, high, seed, rough) => (x, y) => {
+  const row = Math.floor(mod(y, w) / high), X = mod(x + (row % 2) * wide / 2 + (hash(row, 3, seed) < 0.3 ? wide / 4 : 0), w), col = Math.floor(X / wide), a = X - col * wide, b = mod(y, high);
+  return { id: row * 97 + col, a, b, edge: Math.min(a, wide - a, b, high - b) - rough * (hash(x >> 2, y >> 2, seed + 1) - 0.5) };
+};
+// big rough blocks, hacked rather than cut, black with soot between them
+const fortStone = k => {
+  const c = course(k.w, 64, 32, 800, 2.4), g = k.H((u, v, x, y) => { const q = c(x, y), r = hash(q.id, 1, 801), n1 = k.F(u, v, 16, 16, 802, 5, 0.62); return (n1 - 0.5) * 1.15 + (1 - k.W(u, v, 24, 24, 803).d1) * 0.32 + r * 0.25 + smooth(0, 5, q.edge) * 0.85 + hash(x, y, 804) * 0.08; });
+  return k.shade(g, 2.1, (u, v, x, y, h) => {
+    const q = c(x, y), t = hash(q.id, 2, 805); let s = mix(hex(0x4c4b4b), hex(0x85827c), clamp((h - 0.5) * 0.7 + t * 0.3));
+    s = mix(s, hex(0x57503f), smooth(0.55, 0.75, k.F(u, v, 9, 9, 806, 3)) * 0.5);
+    if (q.edge < 2.2) s = mul(s, 0.34); else if (q.edge < 4) s = mul(s, 0.75); return s;
+  });
+};
+// brown iron plates, one a block, with rivets, dents and rust running down from them
+const fortPlate = k => {
+  const at = (x, y) => { const a = mod(x, n), b = mod(y, n); return { a, b, e: Math.min(a, n - 1 - a, b, n - 1 - b), r: Math.hypot(Math.min(Math.abs(a - 7.5), Math.abs(a - 56)), Math.min(Math.abs(b - 7.5), Math.abs(b - 56), Math.abs(b - 32))) }; };
+  const g = k.H((u, v, x, y) => { const q = at(x, y); return k.F(u, v, 10, 10, 811, 4, 0.55) * 0.9 + smooth(0, 3, q.e) * 0.6 + (q.r < 4 ? Math.sqrt(16 - q.r * q.r) * 0.32 : 0) + hash(x, y, 812) * 0.05 - (Math.abs(q.e - 13) < 1 ? 0.18 : 0); });
+  return k.shade(g, 2.3, (u, v, x, y, h) => {
+    const q = at(x, y); let s = mix(hex(0x4a3527), hex(0x7d5b40), clamp(k.F(u, v, 12, 14, 813, 4) * 1.3 - 0.2));
+    s = mix(s, hex(0x9c5a2c), smooth(0.56, 0.78, k.N(u, v, 40, 8, 814)) * 0.55); s = mix(s, hex(0x9a968f), smooth(0.66, 0.8, k.F(u, v, 26, 26, 815, 3)) * 0.45);
+    if (q.r < 4) s = mix(s, hex(0xa79a88), 0.35); else if (q.r < 5.4) s = mul(s, 0.55); return q.e < 1 ? mul(s, 0.35) : s;
+  });
+};
+// red cloth, worn, with a tusked goblin skull in bone white
+const fortBanner = k => {
+  const inside = (x, y) => {                       // the skull, x from the middle
+    x = Math.abs(x - 31.5); const head = Math.hypot(x / 15, (y - 25) / 13) < 1, jaw = x < 9.5 - (y - 34) * 0.18 && y >= 34 && y < 43, ear = y > 17 && y < 27 && x > 11 && x < 27 - Math.abs(y - 21) * 1.6;
+    const tusk = Math.abs(x - 11 - (43 - y) * 0.18) < 2.4 - (43 - y) * 0.13 + 0.6 && y > 33 && y < 47, eye = Math.hypot((x - 6.6) / 4.4, (y - 25 - (6.6 - x) * 0.4) / 3.6) < 1, nose = x < 2.2 - (y - 31) * -0.3 && y > 30 && y < 34, tooth = y >= 37 && (Math.floor(x) % 4 === 0);
+    return (head || jaw || ear || tusk) && !eye && !nose && !tooth;
+  };
+  return k.S((u, v, x, y) => {
+    const a = mod(x, n), b = mod(y, n), fold = Math.sin((a + 3 * k.N(u, v, 1, 2, 821)) / 64 * 6.2832 * 3), weave = (x + y) % 2 ? 0.94 : 1.05;
+    let c = mul(mix(hex(0x6d1712), hex(0xa32a20), clamp(0.5 + fold * 0.35)), weave * (0.86 + k.F(u, v, 9, 9, 822, 3) * 0.28));
+    if (inside(a, b)) c = mul(mix(hex(0xb7a987), hex(0xe5dbbf), clamp(0.55 + fold * 0.3)), weave * (0.82 + k.F(u, v, 14, 14, 823, 3) * 0.3));
+    if (a < 4 || a > 59) c = mul(hex(0xb08a3e), weave * (0.75 + fold * 0.1)); if (a < 1 || a > 62) c = mul(c, 0.4);
+    return k.N(u, v, 17, 17, 824) > 0.79 ? mul(c, 0.55) : c;
+  });
+};
+// dwarf work: large smooth green-grey stones, cut true, with a fine chisel line round each
+const dwarfWork = (k, ruin) => {
+  const c = course(k.w, 128, 64, 830, 0), g = k.H((u, v, x, y) => { const q = c(x, y), line = Math.abs(q.edge - 9) < 1.1 && !(ruin && hash(q.id, 5, 837) < 0.5); return k.F(u, v, 14, 14, 831, 5, 0.6) * (ruin ? 1.0 : 0.55) + smooth(0, 4, q.edge) * 0.8 - (line ? 0.34 : 0) + hash(x, y, 832) * 0.07 - (ruin ? smooth(0.05, 0, k.W(u, v, 6, 6, 833).edge) * 1.5 * smooth(0.4, 0.55, k.N(u, v, 7, 7, 834)) + (hash(q.id, 6, 838) < 0.3 ? smooth(0.55, 0.62, k.F(u, v, 12, 12, 839, 3)) * 0.5 : 0) : 0); });
+  return k.shade(g, 2.2, (u, v, x, y, h) => {
+    const q = c(x, y); let s = mix(hex(0x4b5b54), hex(0x87998d), clamp(k.F(u, v, 8, 10, 835, 4) * 0.9 - 0.05 + hash(q.id, 2, 836) * 0.3)); if (q.edge < 1.4) s = mul(s, 0.42);
+    if (ruin) { s = mix(s, mix(hex(0x33421f), hex(0x6c7c38), hash(x, y, 840)), smooth(0.5, 0.68, k.F(u, v, 9, 9, 841, 4) + (h < 0.7 ? 0.12 : 0)) * 0.85); s = mul(s, 0.92); } return s;
+  });
+};
+// angular runes: strokes on a 4 x 6 grid
+const RUNES = [[[1, 0, 1, 6], [1, 0, 3, 2], [3, 2, 1, 4]], [[0, 0, 0, 6], [4, 0, 4, 6], [0, 2, 4, 4]], [[2, 0, 2, 6], [2, 0, 0, 2], [2, 0, 4, 2]], [[0, 0, 4, 6], [4, 0, 0, 6]], [[1, 0, 1, 6], [1, 1, 4, 0], [1, 3, 4, 2]],
+  [[0, 6, 2, 0], [2, 0, 4, 6], [1, 3, 3, 3]], [[3, 0, 0, 3], [0, 3, 4, 3], [4, 3, 1, 6]], [[2, 0, 4, 2], [4, 2, 2, 4], [2, 4, 0, 2], [0, 2, 2, 0], [2, 4, 2, 6]]];
+const near = (x, y, [a, b, c, d]) => { const X = c - a, Y = d - b, t = clamp(((x - a) * X + (y - b) * Y) / (X * X + Y * Y)); return Math.hypot(x - a - X * t, y - b - Y * t); };
+const dwarfRune = k => {
+  const s = dwarfWork(k, false);
+  k.each((tx, ty) => { const rune = RUNES[Math.floor(hash(tx, ty, 850) * 8)]; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const e = Math.min(x, y, 63 - x, 63 - y), d = Math.min(...rune.map(r => near((x - 20) / 6, (y - 13) / 6.3, r))) * 6, X = tx * n + x, Y = ty * n + y, worn = noise(X / k.w, Y / k.w, 9 * k.T, 9 * k.T, 851);
+    if (e < 1) s.scale(X, Y, 0.45); const f = Math.abs(e - 5);
+    const gold = q => mul(mix(hex(0x8a6420), hex(0xf0c55a), clamp(0.55 - q * 0.25 + (worn - 0.5) * 1.2)), 0.95 + hash(X, Y, 852) * 0.1);
+    if (f < 1.6 && worn < 0.62) s.set(X, Y, gold(f * 0.6)); else if (f < 2.6) s.scale(X, Y, 0.55);
+    if (d < 2.5 && worn < 0.66) s.set(X, Y, gold(d * 0.7)); else if (d < 4) s.scale(X, Y, 0.5);
+  } });
+  return s;
+};
+// a lamp of gold bars round amber glass, with a flame in it
+const dwarfLamp = k => k.S((u, v, x, y) => {
+  const e = Math.min(x, y, 63 - x, 63 - y), bar = Math.min(Math.abs(x - 21), Math.abs(x - 42)), dia = Math.abs(Math.abs(x - 31.5) + Math.abs(y - 31.5) - 24), q = Math.hypot((x - 31.5) / 20, (y - 33) / 26);
+  const metal = t => mul(mix(hex(0x5e4418), hex(0xe2b24a), clamp(t)), 0.9 + k.F(u, v, 20, 20, 861, 3) * 0.25);
+  if (e < 7) return metal(e < 1.5 ? 0.15 : e > 5.5 ? 0.2 : 0.75 - (x + y) / 400); if (dia < 2.2) return metal(0.8 - dia * 0.25); if (bar < 1.6) return metal(0.55 - bar * 0.2);
+  return mix(hex(0xfff3c4), hex(0xe88a24), clamp(q * 0.95 + (k.F(u, v, 8, 8, 862, 3) - 0.5) * 0.3));
+});
+// carved, weathered wood for the totem
+const totemWood = k => { const s = log(k); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = s.get(x, y); s.set(x, y, mix(mul(c, 0.95), hex(0x9a5a34), 0.32)); if (y % 32 < 2) s.scale(x, y, 0.45); else if (y % 32 === 2) s.scale(x, y, 1.3); } return s; };
+
 // The game's own light and contrast darken things, so the dark materials are lifted a little (gamma, 1 = as painted).
-const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85 };
+const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85, fortstone: 0.85, fortplate: 0.8, dwarfstone: 0.85, dwarfcracked: 0.85, dwarfrune: 0.85, totem: 0.8 };
 // Less difference between light and dark pixels, for ground that would look like noise up close (1 = as painted).
 const calm = { grass: 0.8 };
 // Greens a little greyer and warmer: the game makes colours stronger in the sun (1 = as painted, only where a pixel is green).
@@ -212,6 +285,7 @@ const all = {
   cobaltine: [4, gem(760, 0x16305e, 0x5a8ee0, 0xd8e8ff)], ruby: [4, gem(770, 0x5a0c1e, 0xdc2c4c, 0xffc4cc)], sapphire: [4, gem(780, 0x101f66, 0x3a6cf0, 0xcfdcff)],
   titanium: [4, metal(790, 0x4b4a68, 0xc9cfe6, 0xffffff, 0x8f86d8)], diamond: [4, gem(795, 0x2f7f92, 0xb4f4ff, 0xffffff)],
   oilstone: [8, oil],
+  fortstone: [8, fortStone], fortplate: [8, fortPlate], fortbanner: [1, fortBanner], dwarfstone: [8, k => dwarfWork(k, false)], dwarfcracked: [8, k => dwarfWork(k, true)], dwarfrune: [4, dwarfRune], dwarflamp: [1, dwarfLamp], totem: [1, totemWood],
 };
 module.exports = { all, kit };
 if (require.main === module) {

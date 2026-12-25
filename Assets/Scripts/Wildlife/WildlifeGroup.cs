@@ -14,6 +14,10 @@ namespace Autonomia
     {
         public readonly List<WildAnimal> Members = new List<WildAnimal>(4);
         public readonly bool Bear, Pack;
+        /// <summary>A dire wolf: the beast master that called it (Combat/BeastMaster.cs). It hunts like any wolf, but it is never shy, also alone.</summary>
+        public Goblin Master { get => master; set { master = value; Dire = true; } }
+        public bool Dire { get; internal set; }
+        Goblin master;
         public WildMood Mood { get; private set; }
         public bool Alert => Mood >= WildMood.Warn;
         public WorldPlayer Target { get; private set; }
@@ -39,7 +43,7 @@ namespace Autonomia
         public float NoticeRange => Bear ? WildlifeSettings.BearNotice : Shy ? WildlifeSettings.LoneNotice : WildlifeSettings.PackNotice;
 
         // The last one of a pack has lost its nerve.
-        bool Shy => !Bear && (!Pack || fallen > 0 && Members.Count == 1);
+        bool Shy => !Bear && !Dire && (!Pack || fallen > 0 && Members.Count == 1);
 
         void Go(WildMood mood, float now, float seconds = 0f)
         {
@@ -53,14 +57,26 @@ namespace Autonomia
 
         void GiveUp(float now)
         {
-            leaveUntil = now + WildlifeSettings.LeaveAlone;
-            Destination = home;
+            leaveUntil = Dire ? 0f : now + WildlifeSettings.LeaveAlone;
+            Destination = Dire && master != null ? master.transform.position : home;
             Spread();
             Go(WildMood.Walk, now, 14f);
         }
 
         /// <summary>Walk there now (tests and pictures).</summary>
         internal void March(Vector3 to) { Destination = to; Spread(); Go(WildMood.Walk, Time.time, 60f); }
+
+        /// <summary>Sets it on somebody at once.</summary>
+        internal void Set(WorldPlayer on, float now) { Target = on; Go(WildMood.Attack, now); }
+
+        /// <summary>A dire wolf whose master is dead or gone far away, with nobody left to fight, goes back to where it came from.</summary>
+        internal bool Over(List<WorldPlayer> players, float now)
+        {
+            if (!Dire || Members.Count == 0) return false;
+            if (master != null) orphan = now;
+            return WorldPlayers.Nearest(players, Members[0].transform.position) > 60f || Mood != WildMood.Attack && now - orphan > 6f;
+        }
+        float orphan;     // when its master was last alive
 
         /// <summary>A bite landed: the chase goes on.</summary>
         public void Contact(float now) => lastContact = now;
@@ -128,8 +144,8 @@ namespace Autonomia
                     float limit = Bear ? WildlifeSettings.BearGiveUp : WildlifeSettings.PackGiveUp;
                     bool blocked = true;
                     foreach (var a in Members) blocked &= a.Stuck > 5f;
-                    if (now - since > .8f && (best > limit || blocked || now - lastSeen > WildlifeSettings.LostSight || now - lastContact > WildlifeSettings.ChaseSeconds ||
-                        Flat(center, home) > WildlifeSettings.ChaseFromHome)) { GiveUp(now); return; }
+                    if (now - since > .8f && (best > limit || blocked || now - lastSeen > WildlifeSettings.LostSight || !Dire && (now - lastContact > WildlifeSettings.ChaseSeconds ||
+                        Flat(center, home) > WildlifeSettings.ChaseFromHome))) { GiveUp(now); return; }
                     if (Pack) Ring(now, best);
                     return;
 

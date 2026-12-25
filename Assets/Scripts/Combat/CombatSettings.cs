@@ -73,6 +73,8 @@ namespace Autonomia
         public static float SpearFooting = 0.2f;
         /// <summary>Elite goblin: lifts its sword over its head, waits, and brings it down.</summary>
         public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 1.05f, Every = 1.9f, Start = 2f, Reach = 2.5f, Damage = 16, Push = 8f };
+        /// <summary>Orc brute: the slowest and the heaviest of all. It hits everybody in front of it.</summary>
+        public static readonly EnemyStrike Brute = new EnemyStrike { Windup = 1.5f, Every = 3.1f, Start = 2.7f, Reach = 3.3f, Damage = 19, Push = 13f };
         /// <summary>Share of its speed it keeps coming at you with during the wind-up (and Run, for a spider).</summary>
         public static float SpearPace = 0.8f, SpiderPace = 0.6f;
         /// <summary>Bow and crossbow goblins: lift and aim, then let go. Every = the reload. The bow is the common one, the crossbow is rare and hurts twice as much.</summary>
@@ -90,18 +92,20 @@ namespace Autonomia
         public static float NestBiteGap = 4f;
         /// <summary>Wolf: crouches back with its teeth bare, then snaps.</summary>
         public static readonly EnemyStrike Wolf = new EnemyStrike { Windup = 0.6f, Every = 1.8f, Start = 1.52f, Reach = 1.9f, Damage = 11, Push = 4f };
+        /// <summary>The beast master's dire wolf (Oliver, 25 Dec 2026): bites like a wolf, half as hard again, but half the health.</summary>
+        public static readonly EnemyStrike DireWolf = new EnemyStrike { Windup = 0.6f, Every = 1.8f, Start = 1.62f, Reach = 2f, Damage = 17, Push = 5f };
         /// <summary>Bear: lifts one paw, holds it, and swipes.</summary>
         public static readonly EnemyStrike Bear = new EnemyStrike { Windup = 1.05f, Every = 1.8f, Start = 2.05f, Reach = 2.4f, Damage = 19, Push = 8f };
         /// <summary>The moon's aliens meet you in the best armor there is: their weapons do this many times a goblin's damage.</summary>
         public static int AlienDamage = 2;
 
-        public static EnemyStrike Of(GoblinKind kind) => kind == GoblinKind.Elite ? Elite : kind == GoblinKind.Crossbowman ? Crossbow : kind == GoblinKind.Bowman ? Bow : Spear;
+        public static EnemyStrike Of(GoblinKind kind) => kind == GoblinKind.Elite ? Elite : kind == GoblinKind.Brute ? Brute : kind == GoblinKind.Crossbowman ? Crossbow : kind == GoblinKind.Bowman ? Bow : Spear;
 
         // ---- how much they take (half-hearts; your weapons: Combat.WeaponDamage) -------------------------------------
-        public static int SpearHealth = 42, BowHealth = 18, BomberHealth = 14, WizardHealth = 14, EliteHealth = 90;
-        public static int BearHealth = 110, WolfHealth = 26, SpiderHealth = 42, ScoutHealth = 22;
+        public static int SpearHealth = 42, BowHealth = 18, BomberHealth = 14, WizardHealth = 14, EliteHealth = 90, BruteHealth = 240, BeastMasterHealth = 44;
+        public static int BearHealth = 110, WolfHealth = 26, DireWolfHealth = 13, SpiderHealth = 42, ScoutHealth = 22;
         /// <summary>How far your hits throw them back: 1 = as before this update.</summary>
-        public static float GoblinFooting = 0.55f, EliteFooting = 0.25f;
+        public static float GoblinFooting = 0.55f, EliteFooting = 0.25f, BruteFooting = 0.04f;
 
         // ---- the animals' attack clock -------------------------------------------------------------------------------
         // Bears, wolves and spiders count an attack from 0 to 1; the blow lands at Contact in every one of them.

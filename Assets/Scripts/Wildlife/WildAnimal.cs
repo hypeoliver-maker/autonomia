@@ -8,6 +8,8 @@ namespace Autonomia
         public static readonly List<WildAnimal> All = new List<WildAnimal>();
         public int Health { get; private set; }
         public bool Bear { get; private set; }
+        /// <summary>The beast master's wolf: bigger, greyer, bites harder, falls sooner.</summary>
+        public bool Dire => group != null && group.Dire;
         public bool Running { get; internal set; }
         public float Attack { get; internal set; }
         public int NetId;
@@ -20,7 +22,7 @@ namespace Autonomia
         internal int BiteDamage => Spider == SpiderKind.Scout ? CombatSettings.ScoutDamage : CombatSettings.Spider.Damage;
         internal int LeapDamage => Spider == SpiderKind.Scout ? CombatSettings.ScoutLeapDamage : CombatSettings.SpiderLeapDamage;
         /// <summary>How it attacks (Combat/CombatSettings.cs). A web spider shoots instead: see SpiderBrain.</summary>
-        EnemyStrike Blow => Spider != SpiderKind.None ? CombatSettings.Spider : Bear ? CombatSettings.Bear : CombatSettings.Wolf;
+        EnemyStrike Blow => Spider != SpiderKind.None ? CombatSettings.Spider : Bear ? CombatSettings.Bear : Dire ? CombatSettings.DireWolf : CombatSettings.Wolf;
         /// <summary>Seconds until its blow lands, or -1 (tests).</summary>
         internal float ContactIn => Attack > 0f && Attack < CombatSettings.Contact ? (CombatSettings.Contact - Attack) * AttackSeconds : -1f;
         float AttackSeconds => Weaver ? SpiderBrain.WebSeconds : CombatSettings.ClockSeconds(Blow);
@@ -59,13 +61,13 @@ namespace Autonomia
         public bool Aware => group != null ? group.Alert : nest != null && nest.Mood != SpiderMood.Calm;
         public float NoticeRange => group != null ? group.NoticeRange : nest != null ? nest.NoticeRange(this) : 0f;
         /// <summary>Its health when nothing has hit it.</summary>
-        public int Full => Spider == SpiderKind.Scout ? CombatSettings.ScoutHealth : Spider != SpiderKind.None ? CombatSettings.SpiderHealth : Bear ? CombatSettings.BearHealth : CombatSettings.WolfHealth;
+        public int Full => Spider == SpiderKind.Scout ? CombatSettings.ScoutHealth : Spider != SpiderKind.None ? CombatSettings.SpiderHealth : Bear ? CombatSettings.BearHealth : Dire ? CombatSettings.DireWolfHealth : CombatSettings.WolfHealth;
         internal void SetPlace(Vector3 at) { place = at; Arrived = false; Stuck = 0f; }
         internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, Full);
 
         public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet, bool fish = false)
         {
-            var a = new GameObject(fish ? "Copperfin" : group.Bear ? "Brown bear" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
+            var a = new GameObject(fish ? "Copperfin" : group.Bear ? "Brown bear" : group.Dire ? "Dire wolf" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
             a.group = group;
             group.Members.Add(a);
             a.Bear = group.Bear;
@@ -73,7 +75,8 @@ namespace Autonomia
             a.ground = Mathf.Round(feet.y * 2f) / 2f;
             a.transform.SetPositionAndRotation(feet, Quaternion.Euler(0, Random.Range(0f,360f), 0));
             if (fish) { a.Health = 4; a.Fish = new PondFish(a.transform); }
-            else a.model = new WildlifeModel(a.transform, a.Bear);
+            else a.model = new WildlifeModel(a.transform, a.Bear, a.Dire);
+            if (a.Dire) a.Smoke();
             return a;
         }
 
@@ -105,9 +108,9 @@ namespace Autonomia
             nest?.Remove(this);
         }
 
-        public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None, bool fish = false)
+        public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None, bool fish = false, bool dire = false)
         {
-            var a = spider != SpiderKind.None ? NewSpider(spider, feet, Quaternion.identity) : Spawn(new WildlifeGroup(bear, false), feet, fish);
+            var a = spider != SpiderKind.None ? NewSpider(spider, feet, Quaternion.identity) : Spawn(new WildlifeGroup(bear, false) { Dire = dire }, feet, fish);
             a.path = new Interp();
             a.NetId = id;
             return a;
@@ -187,7 +190,7 @@ namespace Autonomia
         {
             if (model != null)
             {
-                WildCorpse.Drop(transform.position, transform.rotation, Bear);
+                WildCorpse.Drop(transform.position, transform.rotation, Bear, Dire);
                 foreach (var r in GetComponentsInChildren<Renderer>()) r.enabled = false;   // a joined game hears a moment later that it is gone
                 return;
             }
@@ -263,7 +266,7 @@ namespace Autonomia
         // Two local boxes keep shots above a wolf's back and beside the muzzle from counting.
         public float RayHit(Vector3 origin, Vector3 direction)
         {
-            Vector3 p = transform.InverseTransformPoint(origin), d = transform.InverseTransformDirection(direction);
+            Vector3 p = transform.InverseTransformPoint(origin), d = transform.InverseTransformVector(direction);   // (a dire wolf is drawn larger)
             if (Fish != null) return Combat.RayBox(p,d,new Vector3(-.2f,-.2f,-.46f),new Vector3(.2f,.2f,.46f));
             if (spiderModel != null)
             {
@@ -556,6 +559,23 @@ namespace Autonomia
             }
             return false;
         }
+
+        /// <summary>Room for a wolf to stand at this spot, on a floor at most two blocks higher or lower than 'level'.</summary>
+        internal static bool FitsWolf(VoxelWorld world, Vector3 at, float level, out Vector3 feet)
+        {
+            feet = new Vector3(Mathf.Floor(at.x) + .5f, 0f, Mathf.Floor(at.z) + .5f);
+            for (int k = 0; k < 5; k++)
+            {
+                int up = (k + 1) / 2 * (k % 2 == 0 ? 1 : -1);
+                if (!Footing(world, feet, .28f, Mathf.Ceil(level) + up, 1, out float floor, out bool open) || !open || !Clear(world, feet, floor, .28f)) continue;
+                feet.y = floor;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>It comes and goes in a puff of its master's magic.</summary>
+        internal void Smoke() => Spark.Burst(transform.position + Vector3.up * .6f, GoblinLook.Wild, 24, 3f);
 
         internal WildlifeModel Model => model;
         internal bool Flinching => model != null && model.Flinching;

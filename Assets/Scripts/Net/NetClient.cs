@@ -421,15 +421,15 @@ namespace Autonomia
                         m = Golem.SpawnRemote(id, kind == NetServer.MobWoodGolem ? GolemKind.Wood : GolemKind.Stone, pos, (BlockType)health);
                     else if (kind == NetServer.MobFrog) m = LavaFrog.SpawnRemote(id, pos, yaw);
                     else if (kind == NetServer.MobBlind) m = Blindhorn.SpawnRemote(id, pos, yaw);
-                    else if (kind >= NetServer.MobAnimal)
+                    else if (kind >= NetServer.MobAnimal && kind != NetServer.MobDire)
                         m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
                     else if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos, flags);
                     else if (kind == NetServer.MobFire) m = Campfire.Create(pos, id);
-                    else if (kind == NetServer.MobBear || kind == NetServer.MobWolf || kind == NetServer.MobFish || spider)
+                    else if (kind == NetServer.MobBear || kind == NetServer.MobWolf || kind == NetServer.MobDire || kind == NetServer.MobFish || spider)
                         m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
-                            kind == NetServer.MobWeaver ? SpiderKind.Weaver : kind == NetServer.MobScout ? SpiderKind.Scout : SpiderKind.None, kind == NetServer.MobFish);
-                    else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.Bowman), id, pos);
+                            kind == NetServer.MobWeaver ? SpiderKind.Weaver : kind == NetServer.MobScout ? SpiderKind.Scout : SpiderKind.None, kind == NetServer.MobFish, kind == NetServer.MobDire);
+                    else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.BeastMaster), id, pos);
                     mobs[id] = m;
                 }
                 if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f, flags);

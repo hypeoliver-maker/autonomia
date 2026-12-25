@@ -204,7 +204,7 @@ namespace Autonomia
         HomeShape = 196,         // solid, but not a whole block: stairs, roofs, windows, tables...
         HomeDecor = 197,         // you walk through it: ladders, shelves, pictures, open doors...
         PineLog = 198,           // the trunk of a pine
-        CaveMushroom = 199,
+        CaveMushroom = 199,       // a clump of mushrooms on a cave floor (World/MushroomPatches.cs)
 
         // ---- tier 3 (Oliver, 24 Dec 2026): the ores of hard stone and the titanium machines (Tier3/Titanium.cs) ----
         TitaniumOre = 200,
@@ -219,7 +219,12 @@ namespace Autonomia
         TitaniumExtractor = 209,
         TitaniumChargingTable = 210,
         TitaniumCable = 211,
-        TitaniumCrate = 212,      // a clump of mushrooms on a cave floor (World/MushroomPatches.cs)
+        TitaniumCrate = 212,
+
+        // ---- the goblin fortress and the fallen dwarf kingdom (Oliver, 25 Dec 2026; Kingdom/). No tool breaks any of these but the totem.
+        FortStone = 213, FortPlate = 214, FortBanner = 215, FortHalf = 216,
+        DwarfStone = 217, DwarfRune = 218, DwarfCracked = 219, DwarfLamp = 220, DwarfHalf = 221,
+        GoblinTotem = 222,        // one in every fortress and in every big goblin mine; it crafts into the chunk totem
     }
 
     public static class BlockInfo
@@ -286,7 +291,9 @@ namespace Autonomia
         /// </summary>
         public const int TitaniumTileStart = DiamondTile + 1, TitaniumChargerTile = TitaniumTileStart + 24, TitaniumCableTile = TitaniumChargerTile + 2,
                          TitaniumCrateTile = TitaniumCableTile + 1;
-        public const int TileCount = TitaniumCrateTile + 2;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
+        /// <summary>The fortress and the dwarf kingdom (Resources/Blocks): fort stone, plate, banner, dwarf stone, rune, cracked, lamp, totem wood.</summary>
+        public const int KingdomTile = TitaniumCrateTile + 2, KingdomTiles = 8;
+        public const int TileCount = KingdomTile + KingdomTiles;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -447,6 +454,14 @@ namespace Autonomia
                 case BlockType.TitaniumChargingTable: return face == 1 ? MachinePanels.Face(0, 1) : TitaniumChargerTile + (face == 0 ? 0 : 1);
                 case BlockType.TitaniumCable: return TitaniumCableTile;
                 case BlockType.TitaniumCrate: return TitaniumCrateTile + (face < 2 ? 0 : 1);
+                case BlockType.FortStone: return KingdomTile;
+                case BlockType.FortPlate: return KingdomTile + 1;
+                case BlockType.FortBanner: return KingdomTile + (face < 2 ? 1 : 2);
+                case BlockType.DwarfStone: return KingdomTile + 3;
+                case BlockType.DwarfRune: return KingdomTile + (face < 2 ? 3 : 4);
+                case BlockType.DwarfCracked: return KingdomTile + 5;
+                case BlockType.DwarfLamp: return KingdomTile + 6;
+                case BlockType.GoblinTotem: return KingdomTile + 7;
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
                 case BlockType.RocketPad: return face < 2 ? MoonTileStart + 2 : MoonTileStart + 3;
@@ -577,7 +592,7 @@ namespace Autonomia
         public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava || type == BlockType.Oil;
 
         /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
-        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type) || IsBeacon(type) ||
+        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type) || IsBeacon(type) || type == BlockType.DwarfLamp ||
                                                     type == BlockType.Voltite;   // seen from far in a dark tunnel (Tier3/VoltiteGlow.cs adds its faint light)
 
         /// <summary>Marble, sandstone, basalt and everything cut from them.</summary>

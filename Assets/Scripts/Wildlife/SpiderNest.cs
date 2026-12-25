@@ -51,6 +51,15 @@ namespace Autonomia
             PickRests(world);
         }
 
+        /// <summary>One hunting spider on its own, no nest and no family (the dwarf kingdom). It sits still and goes for whoever comes near.</summary>
+        public static SpiderNest Lonely(VoxelWorld world, SurfaceNode home)
+        {
+            var n = new SpiderNest(world, home) { Alone = true };
+            n.Members.Add(WildAnimal.SpawnSpider(n, home, SpiderKind.Scout));
+            return n;
+        }
+        public bool Alone { get; private set; }
+
         /// <summary>Makes the spiders: count in all, the last 'weavers' of them web spiders, the 'scouts' before those
         /// small hunting spiders, the rest the big melee kind. A lone spider (tests) is a big one. The first sits on the
         /// nest itself and stays there, so walking up to the nest always finds somebody home.</summary>
@@ -122,7 +131,7 @@ namespace Autonomia
         }
 
         /// <summary>How far a calm spider notices somebody who is not sneaking.</summary>
-        public float NoticeRange(WildAnimal a) => a == Scout ? ScoutSight : 7.5f;
+        public float NoticeRange(WildAnimal a) => a == Scout ? ScoutSight : Alone ? 12f : 7.5f;
 
         /// <summary>Called a few times a second: who sees whom, and what the family does about it.</summary>
         public void Think(VoxelWorld world, List<WorldPlayer> players, float now)

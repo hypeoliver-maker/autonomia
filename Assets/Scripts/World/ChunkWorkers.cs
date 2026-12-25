@@ -14,7 +14,7 @@ namespace Autonomia
     public sealed class ChunkWorkers
     {
         /// <summary>What one thread knows of the world, for itself alone.</summary>
-        public sealed class Mind { public WorldGenerator Generator; public MazeDungeons Mazes; public ChunkWorkers Crew; public bool Ending => Crew.stop; }
+        public sealed class Mind { public WorldGenerator Generator; public MazeDungeons Mazes; public BigSites Big; public ChunkWorkers Crew; public bool Ending => Crew.stop; }
 
         /// <summary>One piece of work. What it gets to work with belongs to the thread it runs on.</summary>
         public abstract class Job
@@ -47,7 +47,7 @@ namespace Autonomia
             System.Threading.Tasks.Parallel.For(0, Count, i =>
             {
                 var g = new WorldGenerator(seed, save);
-                minds[i] = new Mind { Crew = this, Generator = g, Mazes = save == null ? null : MazeDungeons.Apart(save, g) };
+                minds[i] = new Mind { Crew = this, Generator = g, Mazes = save == null ? null : MazeDungeons.Apart(save, g), Big = save == null ? null : BigSites.Apart(save, g) };
             });
             for (int i = 0; i < Count; i++)
             {

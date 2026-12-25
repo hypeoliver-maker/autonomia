@@ -24,7 +24,7 @@ namespace Autonomia
             arr == worn && i == (int)EquipSlot.Pack && id == (ushort)ItemId.Gasoline && Packs.KindOf(arr[i]) == PackKind.Jetpack;
 
         static SlotArea AreaOf(ItemStack[] arr) =>
-            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : arr == worn ? SlotArea.Equip : machine != null && arr == machine.Slots ? SlotArea.Machine : SlotArea.Bag;
+            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : arr == worn ? SlotArea.Equip : machine != null && arr == machine.Slots ? SlotArea.Machine : machine != null && arr != null && arr == machine.Runes ? SlotArea.Upgrade : SlotArea.Bag;
         static string tooltip;
         public static void Hint(string message) => tooltip=message;
 
@@ -214,7 +214,7 @@ namespace Autonomia
             var type = gm.Screen == UiScreen.Machine ? gm.ScreenEntity?.Type : null;
             bool wide = type == BlockType.GoldCrate || type == BlockType.TitaniumCrate;
             float width = wide ? GoldColumns * GoldPitch + 40 : 508;
-            float h = wide ? 378 + Crates.Capacity(type.Value) / GoldColumns * GoldPitch : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.CraftingTable4 ? 582 :
+            float h = wide ? 378 + Crates.Capacity(type.Value) / GoldColumns * GoldPitch : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.Trade ? TradePanel.Height : gm.Screen == UiScreen.CraftingTable4 ? 582 :
                 type != null && Quarry.IsController(type.Value) ? 666 : type == BlockType.GridMonitor ? 846 :
                 type != null && Machines.IsAutoFarm(type.Value) ? 482 + FarmSettings.OutputSlots[Machines.FarmTier(type.Value)] / 9 * 52 : 542;
 
@@ -227,7 +227,7 @@ namespace Autonomia
 
             bool list = ItemBook.Open || gm.Screen == UiScreen.RecipeBook;
             var others = gm.Screen == UiScreen.Inventory && !ItemBook.Viewing ? OtherPlayers() : null;
-            float left = others != null && others.Count > 0 ? 204 : 0;
+            float left = others != null && others.Count > 0 ? 204 : gm.Screen == UiScreen.Machine && gm.ScreenEntity?.Runes != null ? 98 : 0;
             float total = left + width + (list ? 14 + ItemBook.Width : 0);
             s = Mathf.Min(Screen.width / (total + 32), Screen.height / Mathf.Max(680, h + 32), 2.6f);
             Workshop.Begin(s);
@@ -280,12 +280,13 @@ namespace Autonomia
             float invY=h-268;
             var backpack=At(r,(width-508)/2,invY,508,268);
             Panel(r,accent);
-            string name = machine!=null ? ItemInfo.Name((ushort)machine.Type) :
+            bool trade=gm.Screen==UiScreen.Trade;
+            string name = trade ? Craftsman.CalledName : machine!=null ? ItemInfo.Name((ushort)machine.Type) :
                 gm.Screen==UiScreen.CraftingTable4 ? "4x4 crafting table" : gm.Screen==UiScreen.CraftingTable ? "Crafting table" : "Inventory";
             if (machine!=null || gm.Screen==UiScreen.CraftingTable || gm.Screen==UiScreen.CraftingTable4)
                 Icon(At(r,20,15,34,34),(ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
             else
-                Icon(At(r,20,15,34,34),(ushort)BlockType.Crate);
+                Icon(At(r,20,15,34,34),trade ? (ushort)ItemId.GoldCoin : (ushort)BlockType.Crate);
             bool hands=activeGrid==grid2 && machine==null;
             TextToFit(At(r,64,12,width-140-(hands?96:0),40),name,21,Ink,-1,true);
             var toggle=At(r,width-60,13,42,38);
@@ -296,7 +297,8 @@ namespace Autonomia
             Fill(At(r,20,60,width-40,1),Shadow);
 
             var top=At(r,20,69,width-40,invY-80);
-            if (machine!=null) DrawMachine(gm,top,ref held,s);
+            if (trade) TradePanel.Draw(gm,top,s);
+            else if (machine!=null) DrawMachine(gm,top,ref held,s);
             else if (hands && SkillsPanel.Open) SkillsPanel.Draw(gm,top);   // in place of the character and hand crafting
             else if (activeGrid==grid2) DrawHandAndCharacter(top,ref held,s);
             else DrawCrafting(gm,top,activeGrid,activeGrid==grid4?4:3,ref held,s);
@@ -312,10 +314,29 @@ namespace Autonomia
                 var sr=At(backpack,21+i%9*52,31+row*52+(row==3?9:0),50,50);
                 Slot(sr,inv.Slots,i,ref held,s,i==inv.Selected && i<9);
             }
-            if (left>0) DrawOtherPlayers(At(r,-left,0,190,46+Mathf.Min(others.Count,6)*40),others);
+            if (machine?.Runes!=null) DrawRunes(At(r,-98,0,86,58+machine.Runes.Length*56),accent,ref held,s);
+            else if (left>0) DrawOtherPlayers(At(r,-left,0,190,46+Mathf.Min(others.Count,6)*40),others);
             if (input.rawType==EventType.MouseUp && input.button==dragButton && drag.Count>0) ReleaseDrag(ref held);
             if (list) ItemBook.DrawList(listRect,gm,s,activeGrid);
             Cursor(ref held,s);
+        }
+
+        /// <summary>The rune slots, a small panel of their own beside the machine (Machines/Upgrades.cs).</summary>
+        static void DrawRunes(Rect r, Color accent, ref ItemStack held, float s)
+        {
+            Panel(r,accent);
+            Text(At(r,0,12,86,22),"Runes",14,Ink,0,true);
+            for (int i=0; i<machine.Runes.Length; i++)
+            {
+                var sr=At(r,18,42+i*56,50,50);
+                Slot(sr,machine.Runes,i,ref held,s);
+                if (!machine.Runes[i].IsEmpty) continue;
+                var keep=GUI.color;
+                GUI.color=new Color(1f,1f,1f,.2f);
+                Icon(Inset(sr,9),(ushort)(Machines.IsBattery(machine.Type) ? ItemId.StorageRune : ItemId.SpeedRune1));
+                GUI.color=keep;
+                if (sr.Contains(Event.current.mousePosition)) Hint(Machines.IsBattery(machine.Type) ? "A storage rune: the box holds more" : "A rune: faster, thriftier, or more comes out\nThe last dwarf sells them");
+            }
         }
 
         /// <summary>The stack on the mouse, or the tooltip.</summary>
@@ -525,10 +546,11 @@ namespace Autonomia
             Text(At(top,276,0,192,22),doing,15,state==Machines.FarmState.OutputFull||noPower?Red:Moss,-1,true);
             Text(At(top,276,25,192,20),$"Field   {field} x {field} blocks",13,Muted,-1);
             Text(At(top,276,45,192,20),$"Crops   {crops}   /   ripe   {ripe}",13,Muted,-1);
-            Meter(At(top,276,66,191,10),m.PowerW/Machines.FarmW(m.Type));
-            if (At(top,276,62,191,18).Contains(Event.current.mousePosition)) Hint($"Uses {Machines.FarmW(m.Type):0} W while it works");
+            float farmW=Machines.DrawW(m);
+            Meter(At(top,276,66,191,10),m.PowerW/farmW);
+            if (At(top,276,62,191,18).Contains(Event.current.mousePosition)) Hint($"Uses {farmW:0} W while it works");
             Text(At(top,1,84,220,22),"Harvest",15,Ink,-1,true);
-            Text(At(top,200,84,267,22),m.PowerWantW>0?$"Power in   {m.PowerW:0} / {Machines.FarmW(m.Type):0} W":$"Power in   idle   /   {Machines.FarmW(m.Type):0} W",13,Muted,1);
+            Text(At(top,200,84,267,22),m.PowerWantW>0?$"Power in   {m.PowerW:0} / {farmW:0} W":$"Power in   idle   /   {farmW:0} W",13,Muted,1);
             for (int i=Machines.SeedSlots;i<m.Slots.Length;i++)
             {
                 int n=i-Machines.SeedSlots;
@@ -683,7 +705,7 @@ namespace Autonomia
                 case BlockType.BatteryBox:
                 case BlockType.IndustrialBatteryBox:
                 case BlockType.TitaniumBatteryBox: case BlockType.AdvancedIndustrialBatteryBox:
-                    float boxWh=Machines.CapacityWh(m.Type);
+                    float boxWh=Machines.CapacityWh(m);
                     Text(At(top,0,8,106,23),"Charge tool",14,Ink,0,true);
                     Slot(At(top,26,38,54,54),m.Slots,0,ref held,s);
                     Text(At(top,120,7,335,28),"Stored energy",16,Ink,-1,true);

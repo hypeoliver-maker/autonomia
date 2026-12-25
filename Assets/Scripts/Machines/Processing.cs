@@ -105,6 +105,7 @@ namespace Autonomia
             if (--e.Slots[0].count <= 0) e.Slots[0] = default;
             if (e.Slots[1].IsEmpty) e.Slots[1] = ItemStack.Of(output, count);
             else e.Slots[1].count += count;
+            AddBounty(e, ref e.Slots[1], count);
             Sfx.MachineComplete(e.Pos);
         }
 

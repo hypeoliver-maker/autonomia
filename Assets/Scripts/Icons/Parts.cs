@@ -85,6 +85,24 @@ namespace Autonomia
             }
 
             // A broad step cut with a pointed base, distinct from the rounder cobaltine.
+            // A dwarf rune: a tablet of green stone in a gold frame, a glowing sign on it, and one to three studs for how strong it is.
+            void Tablet(int tier, int deep, int glow, int light, int sign)
+            {
+                Face(0x2c3a35,8,2,24,2,28,6,28,26,24,30,8,30,4,26,4,6);
+                Face(0x5f7a6e,8,3,24,3,27,6,27,26,24,29,8,29,5,26,5,6);
+                Face(0x87a596,8,3,24,3,25,5,9,5,7,7,7,25,5,26,5,6);
+                Face(0x40564d,9,6,23,6,25,8,25,24,23,26,9,26,7,24,7,8);
+                foreach (int x in new[] { 5, 24 }) foreach (int y in new[] { 4, 25 }) Box(x,y,3,3,0xd9a637);
+                switch (sign)
+                {
+                    case 0: Face(deep,17,6,9,17,14,17,12,25,23,13,17,13,20,6); Face(glow,17,7,11,16,16,16,14,22,21,14,16,14,19,7); Box(16,8,2,3,light); break;   // a bolt
+                    case 1: Face(deep,8,15,16,6,24,15,20,22,12,22); Face(glow,10,15,16,8,22,15,19,20,13,20); Box(15,10,2,13,light); Box(12,14,3,1,light); Box(17,17,3,1,light); break;   // a leaf
+                    case 2: Box(14,7,4,16,deep); Box(8,13,16,4,deep); Box(15,8,2,14,glow); Box(9,14,14,2,glow); Box(15,14,2,2,light); Box(9,8,3,3,glow); Box(20,8,3,3,glow); Box(9,19,3,3,glow); Box(20,19,3,3,glow); break;
+                    default: Box(10,8,12,15,deep); Box(11,9,10,13,glow); Box(11,13,10,1,deep); Box(11,17,10,1,deep); Box(14,6,4,2,glow); Box(12,10,2,3,light); break;   // a full box
+                }
+                for (int i=0;i<tier;i++) { int x=16-tier*2+i*4+1; Box(x,26,2,2,light); }
+            }
+
             void Sapphire(bool diamond = false)
             {
                 int deep=diamond?0x1f4f63:0x141254, shade=diamond?0x4f9fb8:0x21248f, blue=diamond?0x86d6e8:0x264ad0, sky=diamond?0xbdf3fc:0x4d8aff, light=diamond?0xf0ffff:0x92d9ff;
@@ -252,6 +270,18 @@ namespace Autonomia
                 switch (name)
                 {
                     case "Sapphire": Sapphire(); break;
+                    // dwarf gold and runes (Kingdom/Runes.cs)
+                    case "GoldCoin":
+                        Face(0x7a4a12,11,3,21,3,29,11,29,21,21,29,11,29,3,21,3,11);
+                        Face(0xe0a52c,12,5,20,5,27,12,27,20,20,27,12,27,5,20,5,12);
+                        Face(0xffe08a,12,5,20,5,22,7,13,7,7,13,7,20,5,20,5,12);
+                        Face(0xb97c1c,13,9,19,9,23,13,23,19,19,23,13,23,9,19,9,13);
+                        Box(15,10,2,12,0xffe9a8); Box(12,12,3,2,0xffe9a8); Box(17,14,4,2,0xffe9a8); Box(12,18,3,2,0xffe9a8);   // the kings' rune
+                        Box(9,8,2,1,Glint); break;
+                    case "SpeedRune1": case "SpeedRune2": case "SpeedRune3": Tablet(name[9]-'0',0x1d5f8f,0x59c8ff,0xd5f4ff,0); break;
+                    case "ThriftRune1": case "ThriftRune2": case "ThriftRune3": Tablet(name[10]-'0',0x2f6b22,0x86e05c,0xe4ffd0,1); break;
+                    case "BountyRune1": case "BountyRune2": case "BountyRune3": Tablet(name[10]-'0',0x8f2f1d,0xff8a4d,0xffe2c8,2); break;
+                    case "StorageRune": Tablet(0,0x7d5a14,0xffd24a,0xfff4c4,3); break;
                     // tier 3 (Tier3/Titanium.cs)
                     case "Diamond": Sapphire(true); break;
                     case "TitaniumOreChunk": Nugget(0xa3aecb,0x3b3d55,0xf2f6ff,true); break;

@@ -172,6 +172,7 @@ namespace Autonomia
                 case BlockType.AutoCraftingTable: return Workshop(r, kind, type == BlockType.AutoCraftingTable).Done();
                 case BlockType.ClayKiln: return Kiln(r, kind).Done();
             }
+            if (type == BlockType.GoblinTotem) return KingdomShapes.Totem(r, kind);
             if (Titanium.IsMade(type)) return TitaniumShapes.Make(r, type, kind);
             bool machine = type == BlockType.Generator || type == BlockType.GasolineGenerator || Machines.IsElectricFurnace(type) || type == BlockType.BlastFurnace ||
                 Machines.IsBattery(type) || Machines.IsSolar(type) || type == BlockType.Grinder || type == BlockType.Macerator || type == BlockType.IndustrialMacerator ||

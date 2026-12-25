@@ -158,6 +158,10 @@ namespace Autonomia
         TitaniumOreChunk = 420, TitaniumDust = 421, TitaniumIngot = 422, TitaniumPlate = 423, Diamond = 424,
         TitaniumCasing = 425, TitaniumCircuit = 426, DiamondCircuit = 427, TitaniumCoil = 428, TitaniumBatteryCell = 429,
         DiamondDrill = 430, DiamondSword = 431, TitaniumCrateUpgrade = 432,
+
+        // Dwarf gold and the runes the last dwarf sells (Oliver, 25 Dec 2026; Kingdom/). Kept together: 445-455.
+        GoldCoin = 445, SpeedRune1 = 446, SpeedRune2 = 447, SpeedRune3 = 448, ThriftRune1 = 449, ThriftRune2 = 450, ThriftRune3 = 451,
+        BountyRune1 = 452, BountyRune2 = 453, BountyRune3 = 454, StorageRune = 455,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -174,6 +178,7 @@ namespace Autonomia
             if (IsBlock(id)) return BlockName((BlockType)id);
             if (HomeBlocks.OfItem(id) is HomeDef piece) return piece.Name;
             if (Titanium.Name((ItemId)id) is string made) return made;
+            if (Runes.Name((ItemId)id) is string rune) return rune;
             switch ((ItemId)id)
             {
                 case ItemId.IronSaw: return "Iron saw";
@@ -286,6 +291,7 @@ namespace Autonomia
         static string BlockName(BlockType b)
         {
             if (Titanium.Name(b) is string made) return made;
+            if (Runes.Name(b) is string old) return old;
             switch (b)
             {
                 case BlockType.Crate: return "Crate";
@@ -378,6 +384,7 @@ namespace Autonomia
         {
             if (IsBlock(id)) return BlockColour((BlockType)id);
             if (Titanium.Colour((ItemId)id) is Color metal) return metal;
+            if (Runes.Colour((ItemId)id) is Color rune) return rune;
             switch ((ItemId)id)
             {
                 case ItemId.RecipeBook: return new Color(0.55f, 0.25f, 0.15f);
@@ -493,6 +500,7 @@ namespace Autonomia
             if (b == BlockType.RoofSpike || b == BlockType.RegularStonePebble) b = BlockType.Stone;
             if (b == BlockType.HardStonePebble) b = BlockType.HardStone;
             if (Titanium.Colour(b) is Color metal) return metal;
+            if (Runes.Colour(b) is Color old) return old;
             switch (b)
             {
                 case BlockType.Grass: return new Color(0.35f, 0.65f, 0.2f);
@@ -607,6 +615,7 @@ namespace Autonomia
             var worn = Armor.CodeOf(id);
             if (worn != null) return worn;
             if (Titanium.Code((ItemId)id) is string made) return made;
+            if (Runes.Code((ItemId)id) is string rune) return rune;
             switch ((ItemId)id)
             {
                 case ItemId.RecipeBook: return "Bk";
@@ -849,7 +858,7 @@ namespace Autonomia
             if (id == (ushort)BlockType.Windmill) s = "Up to " + WindmillSettings.PeakW.ToString("0") + " W, best " + WindmillSettings.FullHeight + " blocks above the ground\nNeeds a wind turbine";
             if (Machines.IsChargingTable((BlockType)Mathf.Min(id, 255))) s = "Stand on it or put a tool in it to charge fast\nStores " + Machines.CapacityWh((BlockType)id).ToString("0") + " Wh";
             if (id == (ushort)BlockType.AdvancedQuarry) s = Quarry.AdvancedWidth + " x " + Quarry.AdvancedWidth + ", mines stone and tier 2 ores\nUses " + Quarry.AdvancedWatts.ToString("0") + " W";
-            if (Titanium.Info(id) is string more) s = s == null ? more : s + "\n" + more;
+            if ((Titanium.Info(id) ?? Runes.Info(id)) is string more) s = s == null ? more : s + "\n" + more;
             float burn = FuelSeconds(id);
             if (burn > 0f) s = (s == null ? "" : s + "\n") + "Burn time " + burn.ToString("0.#") + "s";
             return s;

@@ -103,6 +103,23 @@ namespace Autonomia
             new Entry(ItemId.RelicOfWar,        1, 1, 1),
         };
 
+        /// <summary>The dwarf kingdom: what they left behind. No coins: those are only in goblin hands (Oliver, 25 Dec 2026).</summary>
+        public static readonly Entry[] Dwarven =
+        {
+            new Entry(ItemId.GoldIngot,         3, 7, 5),
+            new Entry(ItemId.GoldPlate,         1, 3, 4),
+            new Entry(ItemId.RefinedIronIngot,  3, 7, 5),
+            new Entry(ItemId.NickelIngot,       3, 7, 4),
+            new Entry(ItemId.Ruby,              1, 2, 3),
+            new Entry(ItemId.Sapphire,          1, 2, 3),
+            new Entry(ItemId.IndustrialCircuit, 1, 2, 3),
+            new Entry(ItemId.IronGear,          2, 4, 4),
+            new Entry(ItemId.Coal,              6, 14, 4),
+            new Entry(BlockType.Lantern,        1, 3, 3),
+            new Entry(ItemId.IronPickaxe,       1, 1, 2),
+            new Entry(ItemId.TitaniumOreChunk,  1, 3, 1),
+        };
+
         /// <summary>Rolls one crate: the 'must' stacks first, then picks from the table up to 'stacks'.</summary>
         public static ItemStack[] Roll(System.Random rng, Entry[] table, int stacks, params ItemStack[] must)
         {
