@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>Saved in structure blueprints and sent to joined games as a number: only ever add at the end.</summary>
-    public enum GoblinKind { Warrior, Crossbowman, Bomber, Elite, Wizard, Bowman }
+    public enum GoblinKind { Warrior, Crossbowman, Bomber, Elite, Wizard, Bowman, Brute, BeastMaster }
 
     /// <summary>
     /// A goblin: green, about the player's size, blocky like everything else. Six kinds; how each one looks is in GoblinLook.cs,
@@ -24,6 +24,7 @@ namespace Autonomia
     ///   The rarest kind: about one goblin in twenty (GoblinSpawner.Any). It leads its band.
     /// - Wizard: keeps away, puts a shield on the goblin nearest to you (it swallows one attack) and casts a slow ball that
     ///   slows you for a second (1 heart). 7 hearts.
+    /// - Brute and beast master: big slow ones that only live in dungeons (GoblinBrute.cs, BeastMaster.cs).
     /// How they live and hunt together is in GoblinBand.cs.
     /// Goblins ignore you in dev mode. Killing one drops a little loot on the ground.
     /// </summary>
@@ -45,7 +46,7 @@ namespace Autonomia
         public int MaxHealth { get; private set; }
         /// <summary>Shoots: a bow or a crossbow.</summary>
         public bool Archer => Kind == GoblinKind.Crossbowman || Kind == GoblinKind.Bowman;
-        static int HealthOf(GoblinKind k) => k == GoblinKind.Elite ? CombatSettings.EliteHealth : k == GoblinKind.Bomber ? CombatSettings.BomberHealth : k == GoblinKind.Crossbowman || k == GoblinKind.Bowman ? CombatSettings.BowHealth : k == GoblinKind.Wizard ? CombatSettings.WizardHealth : CombatSettings.SpearHealth;
+        static int HealthOf(GoblinKind k) => k == GoblinKind.Elite ? CombatSettings.EliteHealth : k == GoblinKind.Bomber ? CombatSettings.BomberHealth : k == GoblinKind.Crossbowman || k == GoblinKind.Bowman ? CombatSettings.BowHealth : k == GoblinKind.Wizard ? CombatSettings.WizardHealth : k == GoblinKind.Brute ? CombatSettings.BruteHealth : k == GoblinKind.BeastMaster ? CombatSettings.BeastMasterHealth : CombatSettings.SpearHealth;
 
         public const float HalfWidth = 0.3f, Height = 1.75f;
         const float Eps = 0.001f;
@@ -96,8 +97,10 @@ namespace Autonomia
         public bool Sitting { get; private set; }
         public bool Shouting => shout > ShoutTime - 0.55f;
         public bool Gesturing => gesture > 0f;
+        /// <summary>Beast master: the spell it is casting calls its wolf (staff up), it is not a shot (staff at you).</summary>
+        public bool Summoning { get; set; }
         public bool Scared => Remote ? remoteScared : Social.Scared;
-        public byte Pose => (byte)((Sitting ? 8 : 0) | (shout > 0f ? 16 : 0) | (gesture > 0f ? 32 : 0) | (Scared ? 64 : 0) | (Shield ? 128 : 0));
+        public byte Pose => (byte)((Sitting ? 8 : 0) | (shout > 0f ? 16 : 0) | (gesture > 0f || Summoning ? 32 : 0) | (Scared ? 64 : 0) | (Shield ? 128 : 0));
         const float ShoutTime = 0.9f;
         float shout, gesture, sit, heardAt = -1f, nextWay, nextRoute;
         bool remoteScared;
@@ -126,6 +129,8 @@ namespace Autonomia
         ShieldBubble bubble;
         Transform model, armL, armR, legL, legR;
         Transform arrow;                   // on the bow while it is drawn
+        Transform ball;                    // the brute's: hangs on its chain from the end of the shaft
+        Vector3 ballWay = Vector3.down, ballSpin;
         Transform spear, staff, crystal;   // held in the right hand, but parts of their own: they stay level or upright while the arm moves
         float level;                       // the spear: 0 = carried upright, 1 = pointed at you
         float size = 1f;
@@ -137,7 +142,7 @@ namespace Autonomia
         // Tints work by swapping the 1-pixel texture the voxel shader multiplies the vertex colours by.
         static Material sharedMaterial;
         static Texture2D texWhite, texHurt, texFlash;
-        static Material SharedMaterial => sharedMaterial != null ? sharedMaterial : (sharedMaterial = BoxMesh.WhiteMaterial());
+        internal static Material SharedMaterial => sharedMaterial != null ? sharedMaterial : (sharedMaterial = BoxMesh.WhiteMaterial());
 
         static Texture2D Pixel(Color c)
         {
@@ -167,7 +172,7 @@ namespace Autonomia
             g.reload = Random.Range(0.5f, 2f);
             g.progressFrom = feet;
             g.detourSide = Random.value < 0.5f ? 1f : -1f;
-            g.Shy = kind != GoblinKind.Elite && Random.value < 0.8f;
+            g.Shy = kind != GoblinKind.Elite && kind < GoblinKind.Brute && Random.value < 0.8f;
             g.Build();
             return g;
         }
@@ -199,21 +204,31 @@ namespace Autonomia
             if (Alien) { BuildAlien(); return; }
             size = GoblinLook.Size(Kind);
             var look = GoblinLook.Of(Kind);
-            legL = Part("LegL", model, new Vector3(-0.12f, 0.7f, 0f), look.LegL);
-            legR = Part("LegR", model, new Vector3(0.12f, 0.7f, 0f), look.LegR);
-            Part("Body", model, Vector3.zero, look.Body);
-            armL = Part("ArmL", model, new Vector3(-0.31f, 1.18f, 0f), look.ArmL);
-            armR = Part("ArmR", model, new Vector3(0.31f, 1.18f, 0f), look.ArmR);
+            bool wide = Kind == GoblinKind.Brute;
+            float hip = wide ? 0.17f : 0.12f, shoulder = wide ? 0.45f : 0.31f, high = wide ? 1.22f : 1.18f;
+            legL = Part("LegL", model, new Vector3(-hip, 0.7f, 0f), look.LegL);
+            legR = Part("LegR", model, new Vector3(hip, 0.7f, 0f), look.LegR);
+            var torso = Part("Body", model, Vector3.zero, look.Body);
+            armL = Part("ArmL", model, new Vector3(-shoulder, high, 0f), look.ArmL);
+            armR = Part("ArmR", model, new Vector3(shoulder, high, 0f), look.ArmR);
+            if (wide) ball = Part("Ball", armR, GoblinLook.ChainAt, look.Held);
+            if (Kind == GoblinKind.BeastMaster)
+            {
+                var eyes = new GameObject("Eyes").transform;
+                eyes.SetParent(torso, false);
+                eyes.gameObject.AddComponent<MeshFilter>().sharedMesh = look.Eyes;
+                eyes.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Spark.Glow(GoblinLook.Wild);
+            }
             if (Kind == GoblinKind.Warrior) spear = Part("Spear", model, new Vector3(0.31f, 0.68f, 0f), look.Held);
             if (Kind == GoblinKind.Bowman) { arrow = Part("Arrow", armL, Vector3.zero, look.Held); arrow.gameObject.SetActive(false); }
-            if (Kind == GoblinKind.Wizard)
+            if (Kind == GoblinKind.Wizard || Kind == GoblinKind.BeastMaster)
             {
                 staff = Part("Staff", model, new Vector3(0.31f, 0.83f, 0.35f), look.Held);
                 crystal = new GameObject("Crystal").transform;
                 crystal.SetParent(staff, false);
                 crystal.localPosition = GoblinLook.CrystalAt;
                 crystal.gameObject.AddComponent<MeshFilter>().sharedMesh = look.Glow;
-                crystal.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Spark.Glow(GoblinLook.Magic);
+                crystal.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Spark.Glow(Hue);
             }
             Paint();
         }
@@ -285,11 +300,11 @@ namespace Autonomia
         }
 
         /// <summary>For pictures: switches its wits off and holds a pose. casting: seconds until its spell leaves, below 0 for none.</summary>
-        internal void HoldPose(bool walking = false, bool hunt = false, bool striking = false, float casting = -1f)
+        internal void HoldPose(bool walking = false, bool hunt = false, bool striking = false, float casting = -1f, float lift = 1f)
         {
             enabled = false;
             hunting = hunt;
-            if (striking) { blow = CombatSettings.Of(Kind); strikeTime = blow.Windup; }   // the moment the blow lands
+            if (striking) { blow = CombatSettings.Of(Kind); strikeTime = blow.Windup * lift; }   // the moment the blow lands
             for (int i = 0; i < 40; i++) { Casting = casting; Animate(1f / 60f, walking); }
         }
 
@@ -302,7 +317,7 @@ namespace Autonomia
         /// <summary>A joined game's copy of a goblin the host runs.</summary>
         public bool Remote { get; private set; }
         Interp path;
-        bool remoteWalking, remoteSwing;
+        bool remoteWalking, remoteSwing, remoteCall;
         double remoteStrikeAt = -1;   // the host time an attack began that is not shown yet
 
         /// <summary>For the host's updates: walking, in the middle of an attack, hunting someone; the fuse (-1 when none).</summary>
@@ -314,7 +329,7 @@ namespace Autonomia
         /// <summary>Seconds until its blow lands, or -1 (tests).</summary>
         internal float ContactIn => WindingUp ? blow.Windup - strikeTime : -1f;
         /// <summary>Seconds after the blow in which it does nothing else.</summary>
-        float RecoverTime => Kind == GoblinKind.Elite ? 0.45f : 0.22f;
+        float RecoverTime => Kind == GoblinKind.Brute ? 0.8f : Kind == GoblinKind.Elite ? 0.45f : 0.22f;
         public bool Hunting => hunting;
         /// <summary>It is after somebody, or looking for them. Until then it notices people this far away.</summary>
         public bool Aware => hunting || hasQuarry;
@@ -336,7 +351,8 @@ namespace Autonomia
             path.Add(t, feet, yaw);
             Sitting = (pose & 8) != 0;
             if ((pose & 16) != 0 && shout <= 0f) Shout();
-            if ((pose & 32) != 0 && gesture <= 0f) Gesture(false);
+            if (Kind == GoblinKind.BeastMaster) remoteCall = (pose & 32) != 0;
+            else if ((pose & 32) != 0 && gesture <= 0f) Gesture(false);
             remoteScared = (pose & 64) != 0;
             SetShield((pose & 128) != 0, null);
             remoteWalking = walking;
@@ -364,14 +380,32 @@ namespace Autonomia
             {
                 remoteStrikeAt = -1;
                 if (Kind == GoblinKind.Wizard) { Casting = WizardBrain.Defaults.Windup; MagicSound.Cast(transform.position + Vector3.up * 1.4f); }
-                else { blow = CombatSettings.Of(Kind); strikeTime = 0f; landed = false; if (!Alien && !Archer) Sfx.GoblinWindup(transform.position + Vector3.up, Kind == GoblinKind.Elite); }
+                else if (Kind == GoblinKind.BeastMaster) { Summoning = remoteCall; Casting = Summoning ? BeastMasterBrain.Defaults.CallWindup : BeastMasterBrain.Defaults.ShotWindup; MagicSound.Cast(transform.position + Vector3.up * 1.4f); }
+                else { blow = CombatSettings.Of(Kind); strikeTime = 0f; landed = moaned = false; if (!Alien && !Archer) Sfx.GoblinWindup(transform.position + Vector3.up, Kind); }
             }
+            Effort();
             if (!Archer && strikeTime >= blow?.Windup - 0.1f && !landed) { landed = true; Sfx.Swish(transform.position + Vector3.up); }
-            if (Casting >= 0f) Casting -= dt;
+            if (Casting >= 0f && (Casting -= dt) < 0f) Summoning = false;
             path.Sample(NetClient.RenderTime, out var p, out float yaw);
             transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
             Animate(dt, remoteWalking);
         }
+
+        bool moaned;
+        /// <summary>The brute moans as it heaves the ball over, and the ball hits the floor.</summary>
+        void Effort()
+        {
+            if (Kind != GoblinKind.Brute || strikeTime < 0f) return;
+            if (!moaned && strikeTime >= blow.Windup - 0.38f) { moaned = true; thumped = false; BruteSound.Moan(transform.position + Vector3.up * 2f); }
+            if (!thumped && strikeTime >= blow.Windup)
+            {
+                thumped = true;
+                Vector3 at = transform.position + transform.forward * 1.7f;
+                BruteSound.Thud(at);
+                for (int i = 0; i < 10; i++) Spark.At(at + Vector3.up * 0.1f, Quaternion.Euler(0f, i * 36f, 0f) * new Vector3(0f, 1.2f, 2.2f), new Color(0.45f, 0.42f, 0.38f), Random.Range(0.07f, 0.15f), 0.4f);
+            }
+        }
+        bool thumped = true;
 
         // ---- being hit --------------------------------------------------------------------------
 
@@ -394,7 +428,7 @@ namespace Autonomia
             hurtFlash = 0.25f;
             lastSeenHurt = Time.time;
             // A goblin in the middle of its blow is not thrown back much, and an elite never is.
-            float give = Kind == GoblinKind.Elite ? (WindingUp ? 0.1f : CombatSettings.EliteFooting) : WindingUp && Kind == GoblinKind.Warrior ? CombatSettings.SpearFooting : CombatSettings.GoblinFooting;
+            float give = Kind == GoblinKind.Brute ? CombatSettings.BruteFooting : Kind == GoblinKind.Elite ? (WindingUp ? 0.1f : CombatSettings.EliteFooting) : WindingUp && Kind == GoblinKind.Warrior ? CombatSettings.SpearFooting : CombatSettings.GoblinFooting;
             push = new Vector3(knock.x, 0f, knock.z) * give;
             velocity.y = Mathf.Max(velocity.y, knock.y * give);
             if (Kind == GoblinKind.Bomber && fuse >= 0f) fuse = -1f;   // knocked out of its fuse
@@ -457,6 +491,15 @@ namespace Autonomia
                 case GoblinKind.Elite:
                     loot.Add(ItemStack.Of(ItemId.IronIngot, Random.Range(1, 3)));
                     if (r < 0.10f) loot.Add(ItemStack.Of(ItemId.Ruby, 1));
+                    break;
+                case GoblinKind.Brute:
+                    loot.Add(ItemStack.Of(ItemId.IronIngot, Random.Range(2, 5)));
+                    loot.Add(ItemStack.Of(ItemId.GoldCoin, Random.Range(1, 4)));
+                    if (r < 0.2f) loot.Add(ItemStack.Of(ItemId.Ruby, 1));
+                    break;
+                case GoblinKind.BeastMaster:
+                    loot.Add(ItemStack.Of(ItemId.GoldCoin, Random.Range(1, 3)));
+                    loot.Add(ItemStack.Of(ItemId.RawMeat, Random.Range(1, 3)));
                     break;
                 case GoblinKind.Wizard:
                     loot.Add(ItemStack.Of(ItemId.Stick, Random.Range(1, 3)));
@@ -717,7 +760,7 @@ namespace Autonomia
             if (Band != null && !Band.MayStrike()) return false;
             attackCooldown = with.Every;
             Begin(s, with);
-            if (!Alien) Sfx.GoblinWindup(transform.position + Vector3.up, Kind == GoblinKind.Elite);
+            if (!Alien) Sfx.GoblinWindup(transform.position + Vector3.up, Kind);
             Swings++;
             return true;
         }
@@ -731,13 +774,14 @@ namespace Autonomia
             return true;
         }
 
-        void Begin(in GoblinSense s, EnemyStrike with) { blow = with; victim = s.Prey; strikeTime = 0f; landed = false; blowSeen = false; }
+        void Begin(in GoblinSense s, EnemyStrike with) { blow = with; victim = s.Prey; strikeTime = 0f; landed = false; blowSeen = false; moaned = false; }
 
         /// <summary>The attack in progress: swish, land, recover.</summary>
         void StrikeStep(VoxelWorld world, List<WorldPlayer> players, float dt)
         {
             if (strikeTime < 0f) return;
             strikeTime += dt;
+            Effort();
             if (!Archer && !blowSeen && strikeTime >= blow.Windup - 0.12f)
             {
                 blowSeen = true;
@@ -748,7 +792,8 @@ namespace Autonomia
             {
                 landed = true;
                 foreach (var who in players)
-                    if (who.Remote == victim.Remote) { if (!who.Ignored) Land(world, who); break; }
+                    if (Kind == GoblinKind.Brute) { if (!who.Ignored) Land(world, who); }   // whoever stands there
+                    else if (who.Remote == victim.Remote) { if (!who.Ignored) Land(world, who); break; }
             }
             if (strikeTime > blow.Windup + RecoverTime) strikeTime = -1f;
         }
@@ -791,9 +836,12 @@ namespace Autonomia
         public void CastBall(in GoblinSense s, float speed, int damage, float slow)
         {
             Vector3 from = transform.position + Vector3.up * 1.4f + s.Dir * 0.5f;
-            Bolt.Cast(from, (s.Prey.Feet + Vector3.up * 1.1f - from).normalized * speed, damage, slow);
+            Bolt.Cast(from, (s.Prey.Feet + Vector3.up * 1.1f - from).normalized * speed, damage, slow, Kind == GoblinKind.BeastMaster ? BoltKind.Hex : BoltKind.Magic);
             Balls++;
         }
+
+        /// <summary>The colour of its magic.</summary>
+        Color Hue => Kind == GoblinKind.BeastMaster ? GoblinLook.Wild : GoblinLook.Magic;
 
         public void LightFuse(float seconds) => fuse = seconds;
         public void PutOutFuse() => fuse = -1f;
@@ -903,8 +951,8 @@ namespace Autonomia
 
         void Animate(float dt, bool walking)
         {
-            if (walking) walkPhase += dt * 9f;
-            float stride = walking ? Mathf.Sin(walkPhase) * (Kind == GoblinKind.Wizard ? 17f : 35f) : 0f;   // the old one shuffles
+            if (walking) walkPhase += dt * (Kind == GoblinKind.Brute ? 5.2f : 9f);
+            float stride = walking ? Mathf.Sin(walkPhase) * (Kind == GoblinKind.Wizard || Kind == GoblinKind.BeastMaster ? 17f : Kind == GoblinKind.Brute ? 26f : 35f) : 0f;   // the old one shuffles
             legL.localRotation = Quaternion.Euler(stride, 0f, 0f);
             legR.localRotation = Quaternion.Euler(-stride, 0f, 0f);
             // The wounded spearman's throw: left arm right up and back while it aims (Windup), the rock leaves at 0.
@@ -947,16 +995,16 @@ namespace Autonomia
             {
                 // Over the head, held there, and down.
                 right = Mathf.Lerp(Mathf.Lerp(stride, -200f, up), -38f, outward);
-                if (Kind == GoblinKind.Elite) armL.localRotation = Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(-stride, -185f, up), -38f, outward), 14f, 0f);
+                if (Kind == GoblinKind.Elite || Kind == GoblinKind.Brute) armL.localRotation = Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(-stride, -185f, up), -38f, outward), 14f, 0f);
                 lean = -18f * up + 24f * outward;
                 reach = -0.14f * up + 0.24f * outward;
             }
             if (staff != null)
             {
                 // It leans on its staff as it walks, and lifts it to cast.
-                float whole = WizardBrain.Defaults.Windup;
+                float whole = Kind == GoblinKind.Wizard ? WizardBrain.Defaults.Windup : Summoning ? BeastMasterBrain.Defaults.CallWindup : BeastMasterBrain.Defaults.ShotWindup;
                 if (Casting >= 0f) cast = Mathf.Clamp01(Mathf.Min(whole - Casting, Casting + 0.1f) * 6f);
-                right = Mathf.Lerp(-45f + stride * 0.7f, -125f, cast);
+                right = Mathf.Lerp(-45f + stride * 0.7f, Kind == GoblinKind.Wizard ? -125f : Summoning ? -172f : -92f, cast);
                 if (cast > 0f) armL.localRotation = Quaternion.Euler(Mathf.Lerp(-stride, -95f, cast), -20f * cast, 0f);
             }
             armR.localRotation = Quaternion.Euler(right, arrow != null && Striking ? -34f * Mathf.Max(up, outward) : 0f, 0f);
@@ -988,11 +1036,13 @@ namespace Autonomia
             if (staff != null)
             {
                 staff.localPosition = armR.localPosition + armR.localRotation * new Vector3(0f, -0.5f, 0f);
-                staff.localRotation = Quaternion.Euler(cast * 14f - stride * 0.5f * (1f - cast), 0f, 0f);
+                // The wizard and a call: upright. A shot of the beast master: the staff points at you.
+                staff.localRotation = Quaternion.Euler(cast * (Kind == GoblinKind.BeastMaster ? Summoning ? -6f : 84f : 14f) - stride * 0.5f * (1f - cast), 0f, 0f);
                 crystal.localRotation = Quaternion.Euler(0f, clock * 60f, 0f);
                 crystal.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(clock * 3f) + 0.7f * cast);
-                if (cast > 0.5f && Random.value < dt * 25f) Spark.At(crystal.position + Random.insideUnitSphere * 0.25f, Vector3.up * 0.4f, GoblinLook.Magic, 0.06f, 0.35f);
+                if (cast > 0.5f && Random.value < dt * 25f) Spark.At(crystal.position + Random.insideUnitSphere * 0.25f, Vector3.up * 0.4f, Hue, 0.06f, 0.35f);
             }
+            if (ball != null) Swing(dt, Mathf.Max(up, outward * 1.4f));
 
             // Red when hit; the bomber flashes white faster and faster while its fuse burns, and slowly (crouched,
             // shaking) while it gets ready to charge.
@@ -1005,6 +1055,17 @@ namespace Autonomia
             model.localScale = Vector3.one * size * (fuse >= 0f ? 1f + Mathf.Max(0f, 1.5f - fuse) * 0.08f : 1f);
             stepLag = Mathf.MoveTowards(stepLag, 0f, 4.5f * Time.deltaTime);
             model.localPosition = (Tell ? new Vector3(Mathf.Sin(clock * 40f) * 0.03f, -0.12f, 0f) : new Vector3(0f, -0.6f * sit * size, reach)) + Vector3.down * stepLag;
+        }
+
+        // The ball lags behind the arm: it hangs, and flies out along the shaft when it is swung.
+        void Swing(float dt, float force)
+        {
+            Vector3 shaft = armR.TransformDirection(new Vector3(0f, -0.1f, 1f)).normalized;
+            Vector3 want = Vector3.Slerp(Vector3.down, shaft, Mathf.Clamp01(force * 0.85f));
+            ballSpin += ((want - ballWay) * 60f - ballSpin * 7f) * dt;
+            ballWay = (ballWay + ballSpin * dt).normalized;
+            if (ballWay.sqrMagnitude < 0.5f) { ballWay = Vector3.down; ballSpin = Vector3.zero; }
+            ball.rotation = Quaternion.FromToRotation(Vector3.down, ballWay);
         }
 
         // ---- collision with the block grid (same idea as PlayerController) ----------------------------
@@ -1079,9 +1140,9 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var cam = Camera.main;
             if (gm == null || cam == null || !gm.InGame || gm.InventoryOpen || Health >= MaxHealth && Time.time - lastSeenHurt > 3f) return;
-            Vector3 sp = cam.WorldToScreenPoint(transform.position + Vector3.up * (BodyHeight + (Kind == GoblinKind.Wizard ? 0.5f : 0.3f)));
+            Vector3 sp = cam.WorldToScreenPoint(transform.position + Vector3.up * (BodyHeight + (Kind == GoblinKind.Wizard ? 0.5f : Kind == GoblinKind.Brute ? 0.6f : 0.3f)));
             if (sp.z <= 0f || sp.z > 24f) return;
-            float w = 60f, h = 7f;
+            float w = Kind == GoblinKind.Brute ? 96f : 60f, h = 7f;
             var r = new Rect(sp.x - w / 2f, Screen.height - sp.y, w, h);
             GUI.color = new Color(0f, 0f, 0f, 0.7f);
             GUI.DrawTexture(r, Texture2D.whiteTexture);

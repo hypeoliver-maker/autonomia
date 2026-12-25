@@ -293,6 +293,7 @@ namespace Autonomia
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
             if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist) || TryHitNest(origin, dir, blockDist))) { ResetBreak(); return; }
+            if (Input.GetMouseButtonDown(1) && TryTrade(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }
             if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
 
             if (!hitBlock)
@@ -866,6 +867,17 @@ namespace Autonomia
         }
 
         const float FeedReach = 4.5f;
+
+        /// <summary>Right click on the last dwarf, whatever you hold (Kingdom/Craftsman.cs).</summary>
+        bool TryTrade(Vector3 origin, Vector3 dir, float maxDist)
+        {
+            var dwarf = KingdomLife.Instance != null ? KingdomLife.Instance.Dwarf : null;
+            if (dwarf == null) return false;
+            float t = dwarf.RayHit(origin, dir);
+            if (t < 0f || t > Mathf.Min(maxDist, KingdomSettings.TradeReach)) return false;
+            gm.OpenScreen(UiScreen.Trade, null);
+            return true;
+        }
 
         /// <summary>Right click on a goat, pig or chicken with berries in hand (Animals/AnimalFarm.cs).</summary>
         bool TryFeed(Vector3 origin, Vector3 dir, float maxDist)

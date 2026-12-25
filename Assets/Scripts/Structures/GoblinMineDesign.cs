@@ -18,6 +18,8 @@ namespace Autonomia
     {
         public const int UpperFloor = 12, LowerFloor = 2;
         public const int RoomSize = 11;
+        /// <summary>Where the goblin totem stands in the big mine: in the treasury, in front of the chests (TierTwoMines.Stamp).</summary>
+        public static readonly Vector3Int TotemAt = new Vector3Int(29 + 6, LowerFloor + 1, 31 + 8);
 
         static StructureBlueprint New(int seed, string name, int floor)
         {

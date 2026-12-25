@@ -90,6 +90,7 @@ namespace Autonomia
         {
             Guards.Unload(key); Guards.Unload(~key);
             Guards.Unload(key + DungeonSites.MazeKeys); Guards.Unload(key + 2 * DungeonSites.MazeKeys);
+            Guards.Unload(key + DungeonSites.FortressKeys); Guards.Unload(key + DungeonSites.KingdomKeys);
             Lamps.Remove(key); Dungeons.Unload(key);
         }
 
@@ -106,6 +107,7 @@ namespace Autonomia
             bool known = placed.Contains(key);
             if (!known && Dungeons.Stamp(c, key, edited)) return;
             if (edited && !known) return;
+            if (!known && Dungeons.InBig(c.X, c.Z)) return;   // no hut in the yard of the fortress
             bool buried;
             uint h = known ? OriginalSeed(data.seed,c.X,c.Z,out buried) : SiteSeed(data.seed,c.X,c.Z,out buried);
             if (h == 0 || !known && NearSavedSite(c.X,c.Z,buried)) return;
@@ -171,7 +173,7 @@ namespace Autonomia
                         loot[loot.Length-1] = ItemStack.Of(ItemId.IronPlate, prison ? 4 : 3);
                         bonus = false;
                     }
-                    machines?.SeedCrate(origin + m.Pos, loot);
+                    machines?.SeedCrate(origin + m.Pos, DwarfGold.Into(loot, kind, false, origin + m.Pos));
                 }
             }
             if (buried)

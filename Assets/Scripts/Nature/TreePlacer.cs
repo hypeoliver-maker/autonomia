@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Autonomia
@@ -134,6 +135,35 @@ namespace Autonomia
             }
         }
 
+        /// <summary>The south-west trunk block of every tree in a box, both corners included (Kingdom/BigSites.cs fells those in its way).</summary>
+        internal static List<(int x, int z)> Roots(WorldGenerator g, int x0, int z0, int x1, int z1)
+        {
+            Prepare(g);
+            var found = new List<(int, int)>();
+            for (int cz = FloorDiv(z0, Cell); cz <= FloorDiv(z1, Cell); cz++)
+                for (int cx = FloorDiv(x0, Cell); cx <= FloorDiv(x1, Cell); cx++)
+                    if (Grows(g, cx, cz, out int ax, out int az, out _, out _, out _, out _) && ax >= x0 && az >= z0 && ax <= x1 && az <= z1) found.Add((ax, az));
+            return found;
+        }
+
+        // Does this cell hold a tree (or a dead trunk), and where?
+        static bool Grows(WorldGenerator g, int cx, int cz, out int ax, out int az, out uint h, out BiomeMix mix, out bool grove, out int ground)
+        {
+            h = Hash(cx, cz); grove = false; ground = 0; mix = default;
+            // Trunk position inside the cell: 1..6, so two trunks are always at least 3 blocks apart.
+            ax = cx * Cell + 1 + (int)((h >> 8) % 6u);
+            az = cz * Cell + 1 + (int)((h >> 16) % 6u);
+            if (ax < 3 || az < 3 || ax >= WorldSettings.SizeBlocks - 4 || az >= WorldSettings.SizeBlocks - 4) return false;
+            mix = g.Biomes.Mix(ax, az);
+            if (mix.Main == Biome.Stonelands) return false;                // bare stone: no trees at all
+            grove = InRubberGrove(ax, az);
+            if (grove) { if ((h & 0xFF) >= 220) return false; }            // most cells in a grove grow one (same in every biome)
+            else if ((h & 0xFF) / 256f >= Chance(g, ax, az, mix)) return false;
+            float dxs = ax - spawnX, dzs = az - spawnZ;
+            if (dxs * dxs + dzs * dzs < SpawnClearRadius * SpawnClearRadius) return false;
+            return FindGround(g, ax, az, out ground) && !g.Caves.NearEntranceMouth(ax, az, 3); // never on top of a cave mouth
+        }
+
         public static void Stamp(Chunk c, WorldGenerator g)
         {
             Prepare(g);
@@ -145,25 +175,7 @@ namespace Autonomia
             {
                 for (int cx = cx0; cx <= cx1; cx++)
                 {
-                    uint h = Hash(cx, cz);
-                    // Trunk position inside the cell: 1..6, so two trunks are always at least 3 blocks apart.
-                    int ax = cx * Cell + 1 + (int)((h >> 8) % 6u);
-                    int az = cz * Cell + 1 + (int)((h >> 16) % 6u);
-                    if (ax < 3 || az < 3 || ax >= WorldSettings.SizeBlocks - 4 || az >= WorldSettings.SizeBlocks - 4) continue;
-
-                    var mix = g.Biomes.Mix(ax, az);
-                    if (mix.Main == Biome.Stonelands) continue;                // bare stone: no trees at all
-                    bool grove = InRubberGrove(ax, az);
-                    if (grove) { if ((h & 0xFF) >= 220) continue; }            // most cells in a grove grow one (same in every biome)
-                    else if ((h & 0xFF) / 256f >= Chance(g, ax, az, mix)) continue;
-
-                    float dxs = ax - spawnX, dzs = az - spawnZ;
-                    if (dxs * dxs + dzs * dzs < SpawnClearRadius * SpawnClearRadius) continue;
-
-                    int ground;
-                    if (!FindGround(g, ax, az, out ground)) continue;
-                    if (g.Caves.NearEntranceMouth(ax, az, 3)) continue; // never on top of a cave mouth
-
+                    if (!Grows(g, cx, cz, out int ax, out int az, out uint h, out var mix, out bool grove, out int ground)) continue;
                     if (!grove && ForestDecor.DeadTree(c, g, mix.Main, ax, ground, az, h)) continue;
 
                     // Spruce (pine) in the spruce forest and the snow, oaks in the oak forest and on the plains; on hills

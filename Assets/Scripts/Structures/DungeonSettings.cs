@@ -28,7 +28,7 @@ namespace Autonomia
         public static int MinCaveOpenings = 4;
         public static float MaxCaveShare = 0.35f;
 
-        // Goblin forts: one region of 8 x 8 chunks in every 5 has a spot (one per 320 chunks); about 2 in 3
+        // Goblin forts, the small old ones. Only where somebody had been before the fortress came (Kingdom/BigSites.cs): one region of 8 x 8 chunks in every 5 has a spot (one per 320 chunks); about 2 in 3
         // spots are flat and open enough, so about one fort per 500 chunks.
         public static int FortRegion = 8;
         public static float FortChance = 0.2f;
@@ -48,7 +48,7 @@ namespace Autonomia
         {
             switch (kind)
             {
-                case StructureKind.GoblinMaze: return MazeGuardsPerChunk;
+                case StructureKind.GoblinMaze: case StructureKind.GoblinFortress: return MazeGuardsPerChunk;
                 case StructureKind.GoblinHut: return HutGuards;
                 case StructureKind.GoblinPrison: return PrisonGuards;
                 case StructureKind.GoblinBunker: return BunkerGuards;

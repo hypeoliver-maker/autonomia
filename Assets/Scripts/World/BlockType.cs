@@ -204,7 +204,7 @@ namespace Autonomia
         HomeShape = 196,         // solid, but not a whole block: stairs, roofs, windows, tables...
         HomeDecor = 197,         // you walk through it: ladders, shelves, pictures, open doors...
         PineLog = 198,           // the trunk of a pine
-        CaveMushroom = 199,
+        CaveMushroom = 199,       // a clump of mushrooms on a cave floor (World/MushroomPatches.cs)
 
         // ---- tier 3 (Oliver, 24 Dec 2026): the ores of hard stone and the titanium machines (Tier3/Titanium.cs) ----
         TitaniumOre = 200,
@@ -219,8 +219,14 @@ namespace Autonomia
         TitaniumExtractor = 209,
         TitaniumChargingTable = 210,
         TitaniumCable = 211,
-        TitaniumCrate = 212,      // a clump of mushrooms on a cave floor (World/MushroomPatches.cs)
-        UraniumReactor = 230,     // tier 3 (Tier3/Titanium.cs); 213-229 are left for the goblin dwarf kingdom
+        TitaniumCrate = 212,
+
+        // ---- the goblin fortress and the fallen dwarf kingdom (Oliver, 25 Dec 2026; Kingdom/). No tool breaks any of these but the totem.
+        FortStone = 213, FortPlate = 214, FortBanner = 215, FortHalf = 216,
+        DwarfStone = 217, DwarfRune = 218, DwarfCracked = 219, DwarfLamp = 220, DwarfHalf = 221,
+        GoblinTotem = 222,        // one in every fortress and in every big goblin mine; it crafts into the chunk totem
+        FortPennant = 223, FortBone = 224, FortSpike = 225, FortIvory = 226,   // a pennant on a pole, horns and teeth, spikes, blocks of bone (Kingdom/ChunkMesherFort.cs)
+        UraniumReactor = 230,     // tier 3 (Tier3/Titanium.cs)
     }
 
     public static class BlockInfo
@@ -289,7 +295,9 @@ namespace Autonomia
                          TitaniumCrateTile = TitaniumCableTile + 1;
         /// <summary>Lid, side and front of the uranium reactor.</summary>
         public const int ReactorTile = TitaniumCrateTile + 2;
-        public const int TileCount = ReactorTile + 3;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
+        /// <summary>The fortress and the dwarf kingdom (Resources/Blocks): fort stone, plate, banner, dwarf stone, rune, cracked, lamp, totem wood, bone, spike.</summary>
+        public const int KingdomTile = ReactorTile + 3, KingdomTiles = 10;
+        public const int TileCount = KingdomTile + KingdomTiles;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -450,6 +458,16 @@ namespace Autonomia
                 case BlockType.TitaniumChargingTable: return face == 1 ? MachinePanels.Face(0, 1) : TitaniumChargerTile + (face == 0 ? 0 : 1);
                 case BlockType.TitaniumCable: return TitaniumCableTile;
                 case BlockType.TitaniumCrate: return TitaniumCrateTile + (face < 2 ? 0 : 1);
+                case BlockType.FortStone: return KingdomTile;
+                case BlockType.FortPlate: return KingdomTile + 1;
+                case BlockType.FortBanner: case BlockType.FortPennant: return KingdomTile + 2;
+                case BlockType.FortBone: case BlockType.FortIvory: return KingdomTile + 8;
+                case BlockType.FortSpike: return KingdomTile + 9;
+                case BlockType.DwarfStone: return KingdomTile + 3;
+                case BlockType.DwarfRune: return KingdomTile + (face < 2 ? 3 : 4);
+                case BlockType.DwarfCracked: return KingdomTile + 5;
+                case BlockType.DwarfLamp: return KingdomTile + 6;
+                case BlockType.GoblinTotem: return KingdomTile + 7;
                 case BlockType.UraniumReactor: return face == 1 ? MachinePanels.Face(0, 1) : ReactorTile + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
@@ -462,7 +480,7 @@ namespace Autonomia
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.HomeDecor && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type) && type != BlockType.RoofSpike;
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.HomeDecor && !IsFlag(type) && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type) && type != BlockType.RoofSpike;
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
         public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TitaniumCable || type == BlockType.TeleportCable || IsPipe(type);
@@ -478,7 +496,12 @@ namespace Autonomia
         public static bool IsFramePipe(BlockType type) => IsPipe(type) || type == BlockType.TeleportCable;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.HomeShape && type != BlockType.HomeDecor && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type) && !HalfBlocks.IsHalf(type) && type != BlockType.RoofSpike;
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.HomeShape && type != BlockType.HomeDecor && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type) && !HalfBlocks.IsHalf(type) && type != BlockType.RoofSpike && !IsFortShape(type);
+
+        /// <summary>The goblins' flags: cloth, you walk through it, and look and dig past it.</summary>
+        public static bool IsFlag(BlockType type) => type == BlockType.FortBanner || type == BlockType.FortPennant;
+        /// <summary>Everything Kingdom/ChunkMesherFort.cs draws: flags, horns, teeth and spikes.</summary>
+        public static bool IsFortShape(BlockType type) => IsFlag(type) || type == BlockType.FortBone || type == BlockType.FortSpike;
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone (or a stick), walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || IsStonePebble(type);
@@ -533,7 +556,7 @@ namespace Autonomia
         public static bool IsLight(BlockType type) => type == BlockType.Torch || type == BlockType.Lantern;
 
         /// <summary>Blocks you can target with the mouse (break, open). Pebbles count; air and liquids do not.</summary>
-        public static bool IsTargetable(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire;
+        public static bool IsTargetable(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsFlag(type);
 
         public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog || type == BlockType.PineLog;
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
@@ -581,7 +604,7 @@ namespace Autonomia
         public static bool IsLiquid(BlockType type) => type == BlockType.Water || type == BlockType.Lava || type == BlockType.Oil;
 
         /// <summary>Blocks that light themselves: drawn at full brightness even deep in a dark cave.</summary>
-        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type) || IsBeacon(type) ||
+        public static bool Glows(BlockType type) => type == BlockType.Lava || type == BlockType.Fire || IsLight(type) || IsBeacon(type) || type == BlockType.DwarfLamp ||
                                                     type == BlockType.Voltite;   // seen from far in a dark tunnel (Tier3/VoltiteGlow.cs adds its faint light)
 
         /// <summary>Marble, sandstone, basalt and everything cut from them.</summary>

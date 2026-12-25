@@ -124,6 +124,7 @@ namespace Autonomia
             TakeFluid(e, RubberSettings.ExtractorLitresPerBatch);
             if (e.Slots[0].IsEmpty) e.Slots[0] = ItemStack.Of(ItemId.Rubber, RubberSettings.ExtractorRubberPerBatch);
             else e.Slots[0].count += RubberSettings.ExtractorRubberPerBatch;
+            AddBounty(e, ref e.Slots[0], RubberSettings.ExtractorRubberPerBatch);
         }
     }
 }

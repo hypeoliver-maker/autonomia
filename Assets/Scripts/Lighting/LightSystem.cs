@@ -89,7 +89,10 @@ namespace Autonomia
             {
                 var point = (Vector3)p + new Vector3(0.5f, 0.65f, 0.5f);
                 float d = (point - eye).sqrMagnitude;
-                if (d < 36f * 36f && gm.World.GetBlock(p.x, p.y, p.z) == BlockType.Torch && !gm.World.HasEdit(p))
+                if (d > 60f * 60f) continue;
+                var lit = gm.World.GetBlock(p.x, p.y, p.z);
+                if (lit == BlockType.DwarfLamp) Add(ref n, point - Vector3.up * 0.15f, 9.5f, new Color(1f, 0.74f, 0.36f) * 1.45f, d);   // never goes out
+                else if (d < 36f * 36f && lit == BlockType.Torch && !gm.World.HasEdit(p))
                     Add(ref n, point, 5.5f, TorchColour * (1.25f + 0.07f * Mathf.Sin(Time.time * 8 + p.x)), d);
             }
 

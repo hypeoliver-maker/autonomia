@@ -8,7 +8,7 @@ namespace Autonomia
     {
         public static void Draw(BlockEntity m, Rect top)
         {
-            float wh = Machines.CapacityWh(m.Type);
+            float wh = Machines.CapacityWh(m);
             Text(At(top, 0, 8, 106, 23), "Charge tool", 14, Ink, 0, true);
             Text(At(top, 120, 7, 335, 28), "Stored energy", 16, Ink, -1, true);
             Text(At(top, 120, 7, 335, 28), $"{m.Energy:0.##} / {wh:0} Wh", 16, Moss, 1, true);

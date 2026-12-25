@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    public enum StructureKind { GoblinHut, GoblinHouse, GoblinPrison, GoblinBunker, GoblinFort, ShipCrash, AbandonedMineshaft, GoblinMineshaft, GoblinHideout, GoblinMaze }
+    public enum StructureKind { GoblinHut, GoblinHouse, GoblinPrison, GoblinBunker, GoblinFort, ShipCrash, AbandonedMineshaft, GoblinMineshaft, GoblinHideout, GoblinMaze, GoblinFortress, DwarfKingdom }
 
     /// <summary>Which rock layer a structure belongs to (README tiers). Nothing places structures yet.</summary>
     public enum StructureLayer { Surface, SoftStone, RegularStone, HardStone }
@@ -17,6 +17,8 @@ namespace Autonomia
         StairLane,    // buried dungeons: the stairs to the surface start at Entrance and run toward this block
         MazeDoor,     // a mine's passage may go on from this floor block into a maze (MazeDungeons.cs)...
         MazeDoorFrom, // ...in the direction from the one with the same tag to it
+        Spider,       // the dwarf kingdom: a lone hunting spider lives here (Kingdom/KingdomLife.cs)
+        Craftsman,    // ...and here stands the last dwarf. Leash: which way he looks, in degrees
     }
 
     public sealed class StructureMarker

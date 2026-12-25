@@ -13,6 +13,7 @@ namespace Autonomia
     // - Elite (GoblinKind.Elite): closes in, circles you (clockwise or anticlockwise), then comes in from a new angle, lifts its sword
 //   over its head and brings it down: slow, but it hurts.
     // - Wizard (GoblinKind.Wizard): keeps its distance, shields the others, slows you. In GoblinWizard.cs.
+    // - Brute and beast master: only in dungeons. In GoblinBrute.cs and BeastMaster.cs.
     //
     // How goblins live and hunt together is in GoblinBand.cs; it bends a brain's step a little (Goblin.Step).
 
@@ -68,6 +69,8 @@ namespace Autonomia
                 case GoblinKind.Crossbowman: case GoblinKind.Bowman: return new BowmanBrain(BowmanBrain.Defaults);
                 case GoblinKind.Bomber: return new TntBrain(TntBrain.Defaults);
                 case GoblinKind.Wizard: return new WizardBrain(WizardBrain.Defaults);
+                case GoblinKind.Brute: return new BruteBrain(BruteBrain.Defaults);
+                case GoblinKind.BeastMaster: return new BeastMasterBrain(BeastMasterBrain.Defaults);
                 default: return new EliteBrain(EliteBrain.Defaults);
             }
         }
@@ -81,6 +84,8 @@ namespace Autonomia
                 case GoblinKind.Crossbowman: case GoblinKind.Bowman: return BowmanBrain.Defaults.Body;
                 case GoblinKind.Bomber: return TntBrain.Defaults.Body;
                 case GoblinKind.Wizard: return WizardBrain.Defaults.Body;
+                case GoblinKind.Brute: return BruteBrain.Defaults.Body;
+                case GoblinKind.BeastMaster: return BeastMasterBrain.Defaults.Body;
                 default: return EliteBrain.Defaults.Body;
             }
         }

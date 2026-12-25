@@ -93,7 +93,8 @@ namespace Autonomia
         {
             int key = p.x / Chunk.S * WorldSettings.ChunksPerSide + p.z / Chunk.S;
             return (loaded.TryGetValue(key, out var s) && s.Contains(p)) || (loaded.TryGetValue(~key, out var mine) && mine.Contains(p)) ||
-                (loaded.TryGetValue(key + DungeonSites.MazeKeys, out var maze) && maze.Contains(p)) || (loaded.TryGetValue(key + 2 * DungeonSites.MazeKeys, out maze) && maze.Contains(p));
+                (loaded.TryGetValue(key + DungeonSites.MazeKeys, out var maze) && maze.Contains(p)) || (loaded.TryGetValue(key + 2 * DungeonSites.MazeKeys, out maze) && maze.Contains(p)) ||
+                (loaded.TryGetValue(key + DungeonSites.FortressKeys, out maze) && maze.Contains(p));
         }
 
         public bool BlocksAmbient(Vector3 feet, List<WorldPlayer> players)
@@ -143,7 +144,7 @@ namespace Autonomia
                     g.GuardId = id;
                     g.Post = Feet(p);
                     g.Leash = post.Leash;
-                    g.Buried = key < 0 || key >= DungeonSites.MazeKeys;   // deep in the rock: nobody sees it from far away
+                    g.Buried = key < 0 || key >= DungeonSites.MazeKeys && key < DungeonSites.FortressKeys;   // deep in the rock: nobody sees it from far away
                     g.OnDefeat = () =>
                     {
                         if ((r.living & bit) == 0) return;

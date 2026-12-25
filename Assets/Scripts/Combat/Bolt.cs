@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>Sent to joined games as a number.</summary>
-    public enum BoltKind : byte { Bolt, Rock, Magic }
+    public enum BoltKind : byte { Bolt, Rock, Magic, Hex }
 
     /// <summary>
     /// A crossbow bolt from a goblin crossbowman: flies fast with a little drop, so you can see it and
@@ -32,6 +32,9 @@ namespace Autonomia
         public BoltKind Kind { get; private set; }
         /// <summary>A thrown rock rather than a crossbow bolt.</summary>
         public bool Rock => Kind == BoltKind.Rock;
+        /// <summary>A ball of magic: the wizard's, or the beast master's (Hex: smaller, faster, and it does not slow you).</summary>
+        bool Glowing => Kind == BoltKind.Magic || Kind == BoltKind.Hex;
+        Color Hue => Kind == BoltKind.Hex ? GoblinLook.Wild : GoblinLook.Magic;
         float slow, trail;
 
         static Mesh mesh, rockMesh;
@@ -150,9 +153,9 @@ namespace Autonomia
         }
 
         /// <summary>Casts a real ball of magic (single player or host): whoever it hits is slowed for 'slow' seconds.</summary>
-        public static Bolt Cast(Vector3 from, Vector3 velocity, int damage, float slow)
+        public static Bolt Cast(Vector3 from, Vector3 velocity, int damage, float slow, BoltKind kind = BoltKind.Magic)
         {
-            var b = MakeBall(from, velocity);
+            var b = MakeBall(from, velocity, kind);
             b.damage = damage;
             b.slow = slow;
             b.NetId = nextId++;
@@ -161,7 +164,7 @@ namespace Autonomia
         }
 
         static Mesh ball;
-        static Bolt MakeBall(Vector3 from, Vector3 velocity)
+        static Bolt MakeBall(Vector3 from, Vector3 velocity, BoltKind kind)
         {
             if (ball == null)
             {
@@ -172,8 +175,9 @@ namespace Autonomia
                 ball = m.ToMesh("Magic");
             }
             var b = Make(from, velocity, ball, "Magic");
-            b.GetComponent<MeshRenderer>().sharedMaterial = Spark.Glow(GoblinLook.Magic);
-            b.Kind = BoltKind.Magic;
+            b.GetComponent<MeshRenderer>().sharedMaterial = Spark.Glow(kind == BoltKind.Hex ? GoblinLook.Wild : GoblinLook.Magic);
+            if (kind == BoltKind.Hex) b.transform.localScale = Vector3.one * 0.7f;
+            b.Kind = kind;
             b.gravity = 0f;
             return b;
         }
@@ -184,7 +188,7 @@ namespace Autonomia
             transform.rotation = Quaternion.Euler(Time.time * 170f, Time.time * 230f, 0f);
             if ((trail -= Time.deltaTime) > 0f) return;
             trail = 0.05f;
-            Spark.At(transform.position + Random.insideUnitSphere * 0.08f, Random.insideUnitSphere * 0.4f, GoblinLook.Magic, 0.12f, 0.45f);
+            Spark.At(transform.position + Random.insideUnitSphere * 0.08f, Random.insideUnitSphere * 0.4f, Hue, 0.12f, 0.45f);
         }
 
         static Bolt MakeRock(Vector3 from, Vector3 velocity)
@@ -206,7 +210,7 @@ namespace Autonomia
         /// <summary>A joined game: the copy of host bolt number id.</summary>
         public static Bolt SpawnRemote(int id, Vector3 at, Vector3 velocity, BoltKind kind = BoltKind.Bolt)
         {
-            var b = kind == BoltKind.Magic ? MakeBall(at, velocity) : kind == BoltKind.Rock ? MakeRock(at, velocity) : Make(at, velocity);
+            var b = kind == BoltKind.Magic || kind == BoltKind.Hex ? MakeBall(at, velocity, kind) : kind == BoltKind.Rock ? MakeRock(at, velocity) : Make(at, velocity);
             b.Remote = true;
             b.NetId = id;
             b.path = new Interp();
@@ -244,8 +248,8 @@ namespace Autonomia
             path.Sample(at, out var p, out _);
             var move = p - transform.position;
             transform.SetPositionAndRotation(p, Quaternion.LookRotation(move.sqrMagnitude > 1e-6f ? move : velocity));
-            if (Kind == BoltKind.Magic) Tumble();
-            if (endAt >= 0 && at >= endAt) { if (Kind == BoltKind.Magic) Spark.Burst(p, GoblinLook.Magic, 12, 2.5f); Destroy(gameObject); }
+            if (Glowing) Tumble();
+            if (endAt >= 0 && at >= endAt) { if (Glowing) Spark.Burst(p, Hue, 12, 2.5f); Destroy(gameObject); }
             if (endAt < 0 && at - path.NewestTime > 0.6) endAt = path.NewestTime;   // the host went quiet about it (lost messages): it ends where it was last seen
         }
 
@@ -270,7 +274,7 @@ namespace Autonomia
                 {
                     if (toss) { Land(p + step * ((i - 1) / (float)n)); return; }
                     transform.position = q;
-                    if (Kind == BoltKind.Magic) Spark.Burst(q - velocity.normalized * 0.2f, GoblinLook.Magic, 12, 2.5f);
+                    if (Glowing) Spark.Burst(q - velocity.normalized * 0.2f, Hue, 12, 2.5f);
                     if (Rock || gravity == 0f) { Destroy(gameObject); return; }   // a rock breaks where it lands
                     stuck = true;
                     velocity = velocity.normalized * 0.001f;   // still points the way it flew
@@ -278,18 +282,18 @@ namespace Autonomia
                     return;
                 }
                 if (toss) { if (Bumps(q)) { Land(q); return; } continue; }
-                if (HitsPlayer(q)) { transform.position = q; if (Kind == BoltKind.Magic) Spark.Burst(q, GoblinLook.Magic, 12, 2.5f); Destroy(gameObject); return; }
+                if (HitsPlayer(q)) { transform.position = q; if (Glowing) Spark.Burst(q, Hue, 12, 2.5f); Destroy(gameObject); return; }
             }
             transform.position = p + step;
             transform.rotation = Quaternion.LookRotation(velocity);
-            if (Kind == BoltKind.Magic) Tumble();
+            if (Glowing) Tumble();
         }
 
         /// <summary>Did it reach a player (the host's own or a joined friend)? Then it hurts them.</summary>
         bool HitsPlayer(Vector3 q)
         {
             foreach (var who in WorldPlayers.All())
-                if (Inside(q, who.Feet)) { WorldPlayers.Hit(who, damage, q - velocity.normalized, Kind == BoltKind.Magic ? 1f : 3f, slow); return true; }
+                if (Inside(q, who.Feet)) { WorldPlayers.Hit(who, damage, q - velocity.normalized, Glowing ? 1f : 3f, slow); return true; }
             return false;
         }
 

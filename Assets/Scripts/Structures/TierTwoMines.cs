@@ -36,6 +36,9 @@ namespace Autonomia
             return (hash & 3) == 0;
         }
 
+        /// <summary>May a goblin totem stand in this chunk? (DungeonLayout.Kingdoms: chunks first seen since they came.)</summary>
+        internal System.Func<int, int, bool> Totems = (x, z) => false;
+
         public PlacedDungeon Stamp(Chunk c)
         {
             int rx = c.X / Region, rz = c.Z / Region;
@@ -68,6 +71,9 @@ namespace Autonomia
                 if (m.Kind == MarkerKind.Entrance) { start = m.Pos; break; }
             Vector3Int World(Vector3Int v) => p.At(v.x - start.x, v.y - p.Mine.GroundY, v.z - start.z);
             foreach (var b in p.Mine.Blocks) Write(World(b.Pos), b.Block);
+            // One goblin totem in the treasury, between the chests (Oliver, 25 Dec 2026): only where nobody has been yet.
+            var totem = World(GoblinMineDesign.TotemAt);
+            if (Totems(totem.x / S, totem.z / S)) Write(totem, BlockType.GoblinTotem);
             foreach (var b in p.Bridge.Blocks)
                 Write(p.At(b.Pos.x - 2, b.Pos.y - p.Bridge.GroundY, -1 - b.Pos.z), b.Block);
             if (!changed) return null;

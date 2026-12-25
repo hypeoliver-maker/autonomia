@@ -66,7 +66,7 @@ namespace Autonomia
             foreach (var m in n.Members)
             {
                 if (IsBattery(m.Type))
-                    r.storage.Add(new GridEntry { type = (byte)m.Type, w = m.PowerW, wh = m.Energy, capacityWh = CapacityWh(m.Type) });
+                    r.storage.Add(new GridEntry { type = (byte)m.Type, w = m.PowerW, wh = m.Energy, capacityWh = CapacityWh(m) });
                 else if (IsProducer(m.Type)) AddLine(r.producers, m);
                 else if (IsConsumer(m.Type)) AddLine(r.consumers, m);
             }

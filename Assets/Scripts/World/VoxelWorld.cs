@@ -119,6 +119,7 @@ namespace Autonomia
             Details?.Stamp(c);
             // Mushrooms grow only where nobody had been before they came, as with the mazes: a cave you know does not change.
             if (Sites != null && Sites.Dungeons.Layout.Mazes(c.X, c.Z)) MushroomPatches.Stamp(c, generator);
+            Sites?.Dungeons.StampBig(c, key);   // last: the fortress and the kingdom take their place whole
             ApplyEdits(c, key);
             chunks[key] = c;
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnChunkLoaded(c.X, c.Z); // liquid that waited for this chunk flows on

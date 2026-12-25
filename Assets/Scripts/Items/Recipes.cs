@@ -255,6 +255,9 @@ namespace Autonomia
             // an electronic circuit on top and a machine casing below.
             Shaped(2, B(BlockType.ChunkTotem), 1, new[] { "PCP", "PRP", "PMP" },
                 'P', I(ItemId.BauxitePlate), 'C', I(ItemId.IndustrialCircuit), 'R', I(ItemId.RelicOfWar), 'M', I(ItemId.BauxiteCasing));
+            // The other way (Oliver, 25 Dec 2026): a goblin totem from a fortress or a big goblin mine, with much less round it.
+            Shaped(2, B(BlockType.ChunkTotem), 1, new[] { ".C.", "PTP", ".P." },
+                'P', I(ItemId.BauxitePlate), 'C', I(ItemId.IndustrialCircuit), 'T', B(BlockType.GoblinTotem));
 
             // ---- tier 1: power ----
             Shaped(1, B(BlockType.CopperWire), 6, new[] { "CCC" }, 'C', I(ItemId.CopperIngot));
