@@ -45,6 +45,7 @@ namespace Autonomia
             int n = RefineryGasoline(e.Type);
             if (e.Slots[0].IsEmpty) e.Slots[0] = ItemStack.Of(ItemId.Gasoline, n);
             else e.Slots[0].count += n;
+            AddBounty(e, ref e.Slots[0], n);
             Sfx.MachineComplete(e.Pos);
             fluidViewDirty = true;
         }

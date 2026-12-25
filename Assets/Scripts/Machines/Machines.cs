@@ -17,6 +17,8 @@ namespace Autonomia
         public int ChunkMask;         // chunk totem: the chunks it keeps loaded, bit (dz + 1) * 3 + (dx + 1) of the 3 x 3 around it
         public BlockType Type;
         public ItemStack[] Slots;
+        public ItemStack[] Runes;     // its rune slots, null for a machine that takes none (Machines/Upgrades.cs)
+        public float Bonus;           // bounty runes: the part of an extra piece it has saved up
         public float Fuel, FuelMax;   // seconds of burning left / of the current fuel item
         public float Progress;        // seconds of smelting done on the current item
         public float Energy;          // battery box: watt-hours stored
@@ -57,7 +59,8 @@ namespace Autonomia
     {
         public int x, y, z;
         public byte type;
-        public ItemStack[] slots;
+        public ItemStack[] slots, runes;   // runes: Machines/Upgrades.cs
+        public float bonus;
         public float fuel, fuelMax, progress, energy;
         public Vector3Int[] route;
         public Vector3Int tapSupport;
@@ -249,7 +252,7 @@ namespace Autonomia
             var t = world.GetBlock(p.x, p.y, p.z);
             if (!IsEntityBlock(t)) return null;
             if (entities.TryGetValue(p, out var e) && e.Type == t) return e;
-            e = new BlockEntity { Pos = p, Type = t, Slots = new ItemStack[SlotCount(t)] };
+            e = new BlockEntity { Pos = p, Type = t, Slots = new ItemStack[SlotCount(t)], Runes = RuneRack(t) };
             Place(e);
             if (BlockInfo.IsLight(t)) e.Fuel = e.FuelMax = LightSystem.BurnSeconds(t);   // a new torch starts full
             if (IsPowerBlock(t)) networksDirty = true;
@@ -298,6 +301,8 @@ namespace Autonomia
             if (!entities.TryGetValue(p, out var e) || e.Slots == null) return list;
             foreach (var s in e.Slots) if (!s.IsEmpty) list.Add(s);
             for (int i = 0; i < e.Slots.Length; i++) e.Slots[i] = default;
+            if (e.Runes != null)
+                for (int i = 0; i < e.Runes.Length; i++) { if (!e.Runes[i].IsEmpty) list.Add(e.Runes[i]); e.Runes[i] = default; }
             return list;
         }
 
@@ -310,7 +315,7 @@ namespace Autonomia
                 list.Add(new EntitySave
                 {
                     x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport, facing = e.Facing, chunkMask = e.ChunkMask,
-                    slots = (ItemStack[])e.Slots.Clone(), route = e.Route, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
+                    slots = (ItemStack[])e.Slots.Clone(), runes = (ItemStack[])e.Runes?.Clone(), bonus = e.Bonus, route = e.Route, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
                     interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount, channel = e.Channel, mode = e.Mode, filter = e.Filter,
                     quarryJson = e.Quarry == null ? null : JsonUtility.ToJson(e.Quarry),
                 });
@@ -335,7 +340,7 @@ namespace Autonomia
                 {
                     Pos = new Vector3Int(s.x, s.y, s.z), Type = t, TapSupport = s.tapSupport, Facing = s.facing, ChunkMask = s.chunkMask,
                     Slots = s.slots != null && s.slots.Length == SlotCount(t) ? (ItemStack[])s.slots.Clone() : new ItemStack[SlotCount(t)],
-                    Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
+                    Runes = RuneRack(t, s.runes), Bonus = s.bonus, Route = s.route, Fuel = s.fuel, FuelMax = s.fuelMax, Progress = s.progress, Energy = s.energy,
                     Interval = s.interval, Fluid = (BlockType)s.fluid, FluidAmount = s.fluidAmount,
                     Channel = s.channel, Mode = s.mode, Filter = s.filter != null && s.filter.Length == 6 * FilterSlots ? s.filter : null,
                 };
@@ -345,7 +350,7 @@ namespace Autonomia
                     e.Energy = Mathf.Clamp(e.Energy,0,Quarry.BufferWh);
                 }
                 // A saved battery never holds more than its box takes (power audit: older saves held up to 1000 Wh).
-                if (IsBattery(t)) e.Energy = Mathf.Clamp(e.Energy, 0f, CapacityWh(t));
+                if (IsBattery(t)) e.Energy = Mathf.Clamp(e.Energy, 0f, CapacityWh(e));
                 Place(e);
             }
         }
@@ -356,7 +361,7 @@ namespace Autonomia
         public EntitySave ExportOne(BlockEntity e) => new EntitySave
         {
             x = e.Pos.x, y = e.Pos.y, z = e.Pos.z, type = (byte)e.Type, tapSupport = e.TapSupport, facing = e.Facing, chunkMask = e.ChunkMask,
-            slots = (ItemStack[])e.Slots.Clone(), fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
+            slots = (ItemStack[])e.Slots.Clone(), runes = (ItemStack[])e.Runes?.Clone(), bonus = e.Bonus, fuel = e.Fuel, fuelMax = e.FuelMax, progress = e.Progress, energy = e.Energy,
             interval = e.Interval, fluid = (byte)e.Fluid, fluidAmount = e.FluidAmount, channel = e.Channel, filter = e.Filter,
             mode = IsTeleport(e.Type) ? (PartnerOf(e) != null ? 1 : 0) : e.Mode,   // a teleport pipe tells the friend whether it is joined
             quarryJson = e.Quarry == null ? null : JsonUtility.ToJson(e.Quarry),
@@ -370,6 +375,7 @@ namespace Autonomia
             if (e == null || (byte)e.Type != s.type) return;   // the block here is different now: a newer change is on its way
             bool reshape = e.Facing != s.facing || e.TapSupport != s.tapSupport;
             if (s.slots != null && s.slots.Length == e.Slots.Length) Array.Copy(s.slots, e.Slots, e.Slots.Length);
+            if (e.Runes != null && s.runes != null && s.runes.Length == e.Runes.Length) Array.Copy(s.runes, e.Runes, e.Runes.Length);
             e.Fuel = s.fuel; e.FuelMax = s.fuelMax; e.Progress = s.progress; e.Energy = s.energy;
             e.Facing = s.facing; e.TapSupport = s.tapSupport; e.ChunkMask = s.chunkMask;
             e.Interval = s.interval; e.Fluid = (BlockType)s.fluid; e.FluidAmount = s.fluidAmount;
@@ -630,31 +636,31 @@ namespace Autonomia
                     case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: generators.Add(e); break;
                     case BlockType.ElectricFurnace:
                     case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
-                        if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += FurnaceDrawW(e.Type); furnaces.Add(e); e.PowerWantW = FurnaceDrawW(e.Type); }
+                        if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += e.PowerWantW = DrawW(e); furnaces.Add(e); }
                         else e.Progress = 0f;
                         break;
                     case BlockType.TitaniumRefinery: case BlockType.Refinery:
                         // Like the furnace: asks for power only while it has oil to refine and room for the gasoline (Machines/Industrial.cs).
-                        if (CanRefine(e)) { demand += RefineryW(e.Type); refineries.Add(e); e.PowerWantW = RefineryW(e.Type); }
+                        if (CanRefine(e)) { demand += e.PowerWantW = DrawW(e); refineries.Add(e); }
                         else e.Progress = 0f;
                         break;
                     case BlockType.TitaniumExtractor: case BlockType.RubberExtractor:
                         // The same with liquid rubber and rubber (Machines/RubberLine.cs).
-                        if (CanExtract(e)) { demand += ExtractorW(e.Type); extractors.Add(e); e.PowerWantW = ExtractorW(e.Type); }
+                        if (CanExtract(e)) { demand += e.PowerWantW = DrawW(e); extractors.Add(e); }
                         else { e.Progress = 0f; SetFlowing(e, false); }
                         break;
                     case BlockType.AutoFarm:
                     case BlockType.IndustrialAutoFarm:
                     case BlockType.AdvancedAutoFarm:
                         // Asks for power only while there is something to pick or plant (Farming/FarmMachine.cs).
-                        if (FarmHasWork(e, dt)) { demand += FarmW(e.Type); farms.Add(e); e.PowerWantW = FarmW(e.Type); }
+                        if (FarmHasWork(e, dt)) { demand += e.PowerWantW = DrawW(e); farms.Add(e); }
                         else { e.Progress = 0f; e.Running = false; }
                         break;
                     case BlockType.Macerator:
                     case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator:
                     case BlockType.TitaniumSmasher: case BlockType.IngotSmasher:
                         // Like the furnace: asks for power only while it has work it can finish (Machines/Processing.cs).
-                        if (CanProcess(e)) { demand += ProcessW(e.Type); processors.Add(e); e.PowerWantW = ProcessW(e.Type); }
+                        if (CanProcess(e)) { demand += e.PowerWantW = DrawW(e); processors.Add(e); }
                         else e.Progress = 0f;
                         break;
                     case BlockType.FluidPump:
@@ -671,8 +677,8 @@ namespace Autonomia
                     case BlockType.IndustrialChargingTable:
                     case BlockType.TitaniumChargingTable: case BlockType.AdvancedChargingTable:
                         e.Running = false;
-                        e.Energy = Mathf.Clamp(e.Energy, 0f, CapacityWh(e.Type));   // never more than the box holds
-                        batteries.Add(e); storage += CapacityWh(e.Type); stored += e.Energy;
+                        e.Energy = Mathf.Clamp(e.Energy, 0f, CapacityWh(e));   // never more than the box holds
+                        batteries.Add(e); storage += CapacityWh(e); stored += e.Energy;
                         break;
                 }
             }
@@ -708,7 +714,7 @@ namespace Autonomia
                 foreach (var b in batteries)
                 {
                     if (surplus <= 0f) break;
-                    float capacity = CapacityWh(b.Type);
+                    float capacity = CapacityWh(b);
                     float w = Mathf.Min(surplus, RateW(b.Type), (capacity - b.Energy) * 3600f / dt);
                     b.Energy = Mathf.Min(capacity, b.Energy + w * dt / 3600f);
                     b.PowerW = w;
@@ -732,20 +738,22 @@ namespace Autonomia
             float share = demand > 0f ? delivered / demand : 0f;
             foreach (var f in furnaces)
             {
-                f.Progress += dt * share * FurnaceSpeedOf(f.Type);
+                f.Progress += dt * share * FurnaceSpeedOf(f.Type) * Runes.Speed(f);
                 if (f.Progress >= ElectricSmeltTime(f.Slots[0]))
                 {
                     f.Progress = 0f;
+                    var recipe = Recipes.SmeltFor(f.Slots[0].id);
                     FinishSmelt(ref f.Slots[0], ref f.Slots[1]);
+                    if (Runes.Bountiful(recipe)) AddBounty(f, ref f.Slots[1], recipe.Count);
                     Sfx.MachineComplete(f.Pos);
                 }
             }
             // Short of power, macerators, ingot smashers and pumps (like furnaces) run slower instead of stopping.
-            foreach (var p in processors) RunProcessor(p, dt * share);
+            foreach (var p in processors) RunProcessor(p, dt * share * Runes.Speed(p));
             foreach (var p in pumps) RunPump(p, dt * share);
-            foreach (var r in refineries) RunRefinery(r, dt * share);
-            foreach (var x in extractors) RunExtractor(x, dt * share);
-            foreach (var f in farms) { f.Running = share > 0f; RunFarm(f, dt * share); }
+            foreach (var r in refineries) RunRefinery(r, dt * share * Runes.Speed(r));
+            foreach (var x in extractors) RunExtractor(x, dt * share * Runes.Speed(x));
+            foreach (var f in farms) { f.Running = share > 0f; RunFarm(f, dt * share * Runes.Speed(f)); }
             // What each machine got, for the grid monitor: its share of what it asked for (these add up to the delivered power).
             foreach (var f in furnaces) f.PowerW = f.PowerWantW * share;
             foreach (var p in processors) p.PowerW = p.PowerWantW * share;

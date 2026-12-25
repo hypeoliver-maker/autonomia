@@ -57,6 +57,35 @@ namespace Autonomia
             public override void Run(ChunkWorkers.Mind own) => own.Mazes.TryPlan(X, Z, Deep, () => own.Ending, out Made);
         }
 
+        /// <summary>The same for the goblin fortress and the dwarf kingdom, which take a big square of chunks each (Kingdom/BigSites.cs).</summary>
+        sealed class BigJob : ChunkWorkers.Job
+        {
+            public int Epoch, X, Z;
+            public BigKind Kind;
+            public BigSites.Plan Made;
+            public override void Run(ChunkWorkers.Mind own) => Made = own.Big.PlanFor(Kind, X, Z);
+        }
+
+        readonly HashSet<(BigKind, int, int)> planningBig = new HashSet<(BigKind, int, int)>();
+
+        bool BigKnown(int cx, int cz)
+        {
+            var big = Sites?.Dungeons.Big;
+            if (big == null || !Sites.Dungeons.Layout.Kingdoms(cx, cz)) return true;
+            bool all = true;
+            for (var kind = BigKind.Fortress; kind <= BigKind.Kingdom; kind++)
+            {
+                int x = cx / BigSites.Region(kind), z = cz / BigSites.Region(kind);
+                if (big.Knows(kind, x, z)) continue;
+                all = false;
+                if (planningBig.Add((kind, x, z))) workers.Land(new BigJob { Epoch = epoch, Kind = kind, X = x, Z = z });
+            }
+            return all;
+        }
+
+        /// <summary>Everything a chunk needs to be finished that takes more than the chunk itself. Asks for all of it at once.</summary>
+        bool SitesKnown(int cx, int cz) { bool mazes = MazesKnown(cx, cz); return BigKnown(cx, cz) && mazes; }
+
         readonly HashSet<(int, int, bool)> planning = new HashSet<(int, int, bool)>();
         readonly List<LandJob> unplanned = new List<LandJob>();
 
@@ -85,7 +114,7 @@ namespace Autonomia
         void StopWorkers(bool wait = false)
         {
             workers?.Stop(wait); workers = null;
-            epoch++; meshing = 0; ClearRegions(); making.Clear(); planning.Clear(); unplanned.Clear(); urgent.Clear(); scan = 0; aheadScan = 0;
+            epoch++; meshing = 0; ClearRegions(); making.Clear(); planning.Clear(); planningBig.Clear(); unplanned.Clear(); urgent.Clear(); scan = 0; aheadScan = 0;
         }
 
         void OnDestroy() => StopWorkers(true);
@@ -174,7 +203,7 @@ namespace Autonomia
         {
             int key = Key(cx, cz);
             if (LandFull || !making.Add(key)) return;
-            MazesKnown(cx, cz);   // asked for at the same time, so the land does not have to wait for it later
+            SitesKnown(cx, cz);   // asked for at the same time, so the land does not have to wait for it later
             workers.Land(new LandJob { Epoch = epoch, X = cx, Z = cz });
         }
 
@@ -202,7 +231,7 @@ namespace Autonomia
                 if (land.Epoch != epoch) return;
                 int key = Key(land.X, land.Z);
                 if (chunks.ContainsKey(key)) { making.Remove(key); land.Made?.Forget(); return; }   // somebody could not wait and made it on the spot
-                if (land.Made != null && !MazesKnown(land.X, land.Z)) { unplanned.Add(land); return; }
+                if (land.Made != null && !SitesKnown(land.X, land.Z)) { unplanned.Add(land); return; }
                 making.Remove(key);
                 if (land.Made == null) GetChunk(land.X, land.Z); else Settle(land.Made, key);
             }
@@ -212,8 +241,15 @@ namespace Autonomia
                 planning.Remove((maze.X, maze.Z, maze.Deep));
                 if (maze.Failed == null && !Sites.Dungeons.Mazes.Knows(maze.X, maze.Z, maze.Deep)) Sites.Dungeons.Mazes.Learn(maze.X, maze.Z, maze.Deep, maze.Made);
                 else if (maze.Failed != null) Sites.Dungeons.Mazes.PlanFor(maze.X, maze.Z, maze.Deep);
-                for (int i = unplanned.Count - 1; i >= 0; i--)
-                    if (MazesKnown(unplanned[i].X, unplanned[i].Z)) { ready.Enqueue(unplanned[i]); unplanned.RemoveAt(i); }
+                Replan();
+            }
+            else if (job is BigJob site)
+            {
+                if (site.Epoch != epoch) return;
+                planningBig.Remove((site.Kind, site.X, site.Z));
+                if (site.Failed != null) Sites.Dungeons.Big.PlanFor(site.Kind, site.X, site.Z);
+                else if (!Sites.Dungeons.Big.Knows(site.Kind, site.X, site.Z)) Sites.Dungeons.Big.Learn(site.Kind, site.X, site.Z, site.Made);
+                Replan();
             }
             else if (job is FarJob far) AcceptFar(far);
             else if (job is RegionJob region) AcceptRegion(region);
@@ -234,6 +270,13 @@ namespace Autonomia
                 }
                 if (here && !c.HasMesh) Serve(c.X, c.Z);
             }
+        }
+
+        // Land that waited for a plan and has it now.
+        void Replan()
+        {
+            for (int i = unplanned.Count - 1; i >= 0; i--)
+                if (SitesKnown(unplanned[i].X, unplanned[i].Z)) { ready.Enqueue(unplanned[i]); unplanned.RemoveAt(i); }
         }
 
         /// <summary>Puts one section on the screen. An older picture than the one that is up is not used.</summary>

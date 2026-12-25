@@ -650,7 +650,7 @@ namespace Autonomia
                         {
                             if (animal.NetId == 0) animal.NetId = nextMobId++;
                             w.Write(animal.NetId);
-                            w.Write(animal.Fish != null ? MobFish : animal.Bear ? MobBear : MobWolf);
+                            w.Write(animal.Fish != null ? MobFish : animal.Bear ? MobBear : animal.Dire ? MobDire : MobWolf);
                             w.Write(t.position); w.Write(t.eulerAngles.y);
                             w.Write(animal.Flags);
                             w.Write((byte)animal.Health);
@@ -716,6 +716,7 @@ namespace Autonomia
         public const byte MobWoodGolem = 200, MobStoneGolem = 201;   // far above the animals: Golems/
         public const MobEv WebShot = (MobEv)4, SpiderVoice = (MobEv)5;
         public const byte MobScout = 18;     // the small hunting spider
+        public const byte MobDire = 203;     // the beast master's wolf
         public const byte MobFrog = 19;      // the lava frog (Wildlife/LavaFrog.cs)
         public const byte MobBlind = 202;    // the blindhorn (Wildlife/Blindhorn.cs)
         public const MobEv FrogTongue = (MobEv)6;   // its tongue shoots out; extra = where to

@@ -9,11 +9,11 @@ namespace Autonomia
         HotbarSwap = 1, QuickMove, Gather, SlotClick, DragRelease, Craft, SortBackpack, QuickStack, SortCrate,
         DevTake, DevKit, ReturnItems, PumpInterval, TotemToggle, QuarryButton, SetScreen, FillRecipe,
         CraftRecipe,
-        PipeSetting,   // new kinds go last: the byte goes over the network
+        PipeSetting, Trade,   // new kinds go last: the byte goes over the network
     }
 
     /// <summary>Which slot array an operation touches, for the player doing it.</summary>
-    public enum SlotArea : byte { Bag, Grid2, Grid3, Machine, Grid4, Equip }   // new areas go last: the byte goes over the network
+    public enum SlotArea : byte { Bag, Grid2, Grid3, Machine, Grid4, Equip, Upgrade }   // new areas go last: the byte goes over the network
 
     /// <summary>One thing done in a panel: click a slot, craft, sort, quick stack, change a pump's speed...</summary>
     public struct UiOp
@@ -101,6 +101,7 @@ namespace Autonomia
                 case SlotArea.Grid3: return p.Grid3;
                 case SlotArea.Grid4: return p.Grid4;
                 case SlotArea.Equip: return p.Equip;
+                case SlotArea.Upgrade: return machine?.Runes;
                 default: return machine?.Slots;
             }
         }
@@ -109,7 +110,7 @@ namespace Autonomia
 
         /// <summary>Can this item go into slot i of this area? Machines have their own filters; worn slots take only their own kind.</summary>
         public static bool Accepts(SlotArea area, BlockEntity machine, int i, ushort id) =>
-            area == SlotArea.Equip ? Armor.Accepts(i, id) : Inventory.Accepts(area == SlotArea.Machine ? machine : null, i, id);
+            area == SlotArea.Equip ? Armor.Accepts(i, id) : area == SlotArea.Upgrade ? machine != null && Runes.Fits(machine.Type, id) : Inventory.Accepts(area == SlotArea.Machine ? machine : null, i, id);
 
         /// <summary>Does op for player p. predict: a client's own copy (no food, sound only, no messages).</summary>
         public static void Apply(PlayerState p, UiOp op, bool predict)
@@ -126,7 +127,7 @@ namespace Autonomia
                 case UiOpKind.HotbarSwap:
                 {
                     int hot = op.Extra;
-                    if (!Valid(arr, op.Index) || hot < 0 || hot >= Inventory.HotbarSize || hot == Inventory.BookSlot) return;
+                    if (!Valid(arr, op.Index) || hot < 0 || hot >= Inventory.HotbarSize || hot == Inventory.BookSlot || op.Area == SlotArea.Upgrade && bag.Slots[hot].count > 1) return;
                     if (Inventory.Locked(owner, op.Index)) { PutInLocked(owner, op.Index, ref bag.Slots[hot], int.MaxValue); break; }
                     if (bag.Slots[hot].IsEmpty || Accepts(op.Area, machine, op.Index, bag.Slots[hot].id))
                         (arr[op.Index], bag.Slots[hot]) = (bag.Slots[hot], arr[op.Index]);
@@ -136,6 +137,8 @@ namespace Autonomia
                     if (op.Area == SlotArea.Equip) { if (Valid(arr, op.Index)) Unequip(p, op.Index); }
                     else if (Valid(arr, op.Index) && arr == bag.Slots && Packs.Refuel(ref p.Equip[(int)EquipSlot.Pack], ref bag.Slots[op.Index], int.MaxValue)) { }   // gasoline into a worn jetpack
                     else if (Valid(arr, op.Index) && arr == bag.Slots && Equip(p, op.Index)) { }
+                    else if (Valid(arr, op.Index) && arr == bag.Slots && Machines.PutRune(machine, ref bag.Slots[op.Index])) { }
+                    else if (op.Area == SlotArea.Upgrade) { if (Valid(arr, op.Index)) bag.QuickMove(arr, op.Index, null); }
                     else if (Valid(arr, op.Index)) bag.QuickMove(arr, op.Index, machine);
                     break;
                 case UiOpKind.Gather:
@@ -152,6 +155,7 @@ namespace Autonomia
                         Packs.Refuel(ref p.Equip[op.Index], ref p.Held, op.Button == 1 ? 1 : int.MaxValue);
                         return;
                     }
+                    if (op.Area == SlotArea.Upgrade) { Machines.ClickRune(machine, op.Index, ref p.Held); break; }
                     if (op.Area == SlotArea.Equip && op.Button == 1) return;   // worn gear is one item: no splitting
                     if (p.Held.IsEmpty || Accepts(op.Area, machine, op.Index, p.Held.id)) Inventory.SlotClick(arr, op.Index, ref p.Held, op.Button);
                     break;
@@ -168,6 +172,7 @@ namespace Autonomia
                             Packs.Refuel(ref p.Equip[t.index], ref p.Held, op.Button == 1 ? 1 : int.MaxValue);
                             break;
                         }
+                        if (t.area == SlotArea.Upgrade) { Machines.ClickRune(machine, t.index, ref p.Held); break; }
                         if (Valid(a, t.index) && Accepts(t.area, machine, t.index, p.Held.id))
                             Inventory.SlotClick(a, t.index, ref p.Held, op.Button);
                         break;
@@ -177,7 +182,8 @@ namespace Autonomia
                     {
                         var a = Slots(p, t.area, machine);
                         if (!Valid(a, t.index) || !Accepts(t.area, machine, t.index, p.Held.id)) continue;
-                        Inventory.Move(ref p.Held, ref a[t.index], share);
+                        if (t.area == SlotArea.Upgrade) { if (a[t.index].IsEmpty) Inventory.Move(ref p.Held, ref a[t.index], 1); }
+                        else Inventory.Move(ref p.Held, ref a[t.index], share);
                     }
                     break;
                 }
@@ -231,6 +237,12 @@ namespace Autonomia
                             Tell(p, "Number " + op.Extra + " already has two teleport pipes");
                     }
                     break;
+                case UiOpKind.Trade:
+                    // The last dwarf (Kingdom/TradePanel.cs). The host looks whether he is there; a friend's game buys at once and hears from the host.
+                    if (!predict && !Craftsman.Near(p.IsLocal ? gm.Player.transform.position : p.Position, p.IsLocal ? 1f : 3f)) return;
+                    if (TradePanel.Buy(bag, op.Index)) { if (predict || p.IsLocal) Sfx.Coins(); }
+                    else if (!predict) Tell(p, bag.CountOf((ushort)ItemId.GoldCoin) < TradePanel.Price(Mathf.Clamp(op.Index, 0, 9)) ? "Not enough gold coins" : "Inventory full");
+                    break;
                 case UiOpKind.TotemToggle:
                     if (machine != null && machine.Type == BlockType.ChunkTotem && Mathf.Abs(op.Index) <= 1 && Mathf.Abs(op.Extra) <= 1) Machines.ToggleChunk(machine, op.Index, op.Extra);
                     break;
@@ -266,7 +278,7 @@ namespace Autonomia
                     if (!p.IsLocal)
                     {
                         var s = (UiScreen)op.Extra;
-                        if (s == UiScreen.Inventory || s == UiScreen.RecipeBook || s == UiScreen.Map || s == UiScreen.None) p.Screen = s;
+                        if (s == UiScreen.Inventory || s == UiScreen.RecipeBook || s == UiScreen.Map || s == UiScreen.Trade || s == UiScreen.None) p.Screen = s;
                     }
                     break;
             }

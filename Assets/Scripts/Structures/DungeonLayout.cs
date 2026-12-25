@@ -10,29 +10,34 @@ namespace Autonomia
     ///  1: the first dungeons.
     ///  2 (22 Dec 2026): more mines and hideouts, and wooden walkways in the big caves.
     ///  3 (23 Dec 2026): goblin mazes behind mines and walkways (MazeDungeons.cs); a walkway no longer ends in a short blind tunnel.
-    /// Saved as "3", or "3|chunks that stay at 1|chunks that stay at 1 or 2" (base 64; empty = none, "=" = the same as the one before).
+    ///  4 (25 Dec 2026): the big goblin fortress in place of the small forts, and the fallen dwarf kingdom (Kingdom/BigSites.cs).
+    /// Saved as "4", or "4|chunks that stay at 1|chunks that stay at 1 or 2|chunks that stay at 1, 2 or 3" (base 64; empty = none, "=" = the
+    /// same as the one before).
     /// </summary>
     public sealed class DungeonLayout
     {
-        public const string Current = "3";
-        const string Second = "2", FirstAndSecond = "1+2:", Mixed = "3|";
+        public const string Current = "4";
+        const string Second = "2", FirstAndSecond = "1+2:", Third = "3", Mixed = "4|";
         const int Side = WorldSettings.ChunksPerSide, S = Chunk.S, Cell = 8, MapSide = WorldSettings.SizeBlocks / Cell;
         /// <summary>Chunks round a place a friend was last seen that count as visited (only the host's map is saved).</summary>
         const int FriendReach = 12;
-        readonly byte[] first, second;   // chunks that keep the rules of 1; of 1 or 2
+        readonly byte[] first, second, third;   // chunks that keep the rules of 1; of 1 or 2; of 1, 2 or 3
 
         public DungeonLayout(SaveData save)
         {
             if (save == null || save.dungeonLayout == Current) return;
             string old = save.dungeonLayout;
-            if (string.IsNullOrEmpty(old)) save.dungeonLayout = Mixed + Convert.ToBase64String(Visited(save)) + "|=";
-            else if (old == Second) save.dungeonLayout = Mixed + "|" + Convert.ToBase64String(Visited(save));
+            if (string.IsNullOrEmpty(old)) save.dungeonLayout = Mixed + Convert.ToBase64String(Visited(save)) + "|=|=";
+            else if (old == Second) save.dungeonLayout = Mixed + "|" + Convert.ToBase64String(Visited(save)) + "|=";
             else if (old.StartsWith(FirstAndSecond, StringComparison.Ordinal))
-                save.dungeonLayout = Mixed + old.Substring(FirstAndSecond.Length) + "|" + Convert.ToBase64String(Visited(save));
+                save.dungeonLayout = Mixed + old.Substring(FirstAndSecond.Length) + "|" + Convert.ToBase64String(Visited(save)) + "|=";
+            else if (old == Third) save.dungeonLayout = Mixed + "||" + Convert.ToBase64String(Visited(save));
+            else if (old.StartsWith(Third + "|", StringComparison.Ordinal)) save.dungeonLayout = Mixed + old.Substring(2) + "|" + Convert.ToBase64String(Visited(save));
             var parts = save.dungeonLayout.Split('|');
-            if (parts.Length != 3 || parts[0] != Current) { first = second = Everywhere(); return; }   // unreadable: the old rules everywhere
+            if (parts.Length != 4 || parts[0] != Current) { first = second = third = Everywhere(); return; }   // unreadable: the old rules everywhere
             first = Read(parts[1]);
             second = parts[2] == "=" ? first : Read(parts[2]);
+            third = parts[3] == "=" ? second : Read(parts[3]);
         }
 
         static byte[] Read(string text)
@@ -59,8 +64,11 @@ namespace Autonomia
         /// <summary>True where the first, rarer dungeons stay.</summary>
         public bool IsOld(int cx, int cz) => Has(first, cx, cz);
 
-        /// <summary>True where the newest rules hold: mazes, and no blind tunnels.</summary>
+        /// <summary>True where the rules of 3 hold: mazes, and no blind tunnels.</summary>
         public bool Mazes(int cx, int cz) => !Has(first, cx, cz) && !Has(second, cx, cz);
+
+        /// <summary>True where the newest rules hold: the big fortress and the dwarf kingdom, and no small forts any more.</summary>
+        public bool Kingdoms(int cx, int cz) => Mazes(cx, cz) && !Has(third, cx, cz);
 
         /// <summary>One bit for every chunk somebody has seen or changed, from the map, the edits and where the players are.</summary>
         internal static byte[] Visited(SaveData save)

@@ -75,6 +75,7 @@ namespace Autonomia
                 {
                     var g = groups[i];
                     if (g.Members.Count == 0) groups.RemoveAt(i);
+                    else if (g.Over(players, Time.time)) { while (g.Members.Count > 0) { g.Members[0].Smoke(); Remove(g.Members[0]); } groups.RemoveAt(i); }
                     else g.Think(world, players, Time.time);
                 }
                 ThinkNests(world, players);

@@ -667,11 +667,13 @@ namespace Autonomia
         public static void Dodged() => M?.PlayId(SfxId.Forge, 0.35f, 1.9f);
         public static void Sizzle() => M?.PlayClip(HitSound.Sizzle(), 0.55f, SoundGroup.Player);
         /// <summary>A goblin draws back for a blow: a short grunt, deep for an elite.</summary>
-        public static void GoblinWindup(Vector3 at, bool elite) => M?.PlayIdAt(SfxId.GoblinGrowl, at, 0.55f, elite ? 0.8f : 1.3f);
+        public static void GoblinWindup(Vector3 at, GoblinKind kind) => M?.PlayIdAt(SfxId.GoblinGrowl, at, kind == GoblinKind.Brute ? 0.9f : 0.55f, kind == GoblinKind.Brute ? 0.55f : kind == GoblinKind.Elite ? 0.8f : 1.3f);
         /// <summary>A weapon coming down.</summary>
         public static void Swish(Vector3 at) => M?.PlayIdAt(SfxId.Whoosh, at, 0.8f);
         public static void Craft() => M?.PlayId(SfxId.Craft, 0.6f);
         /// <summary>A craft came out double (Engineer).</summary>
+        /// <summary>Gold on the dwarf's counter.</summary>
+        public static void Coins() { M?.PlayId(SfxId.MachineComplete, 0.4f, 1.7f); M?.PlayId(SfxId.Pickup, 0.5f, 0.8f); }
         public static void Lucky() => M?.PlayId(SfxId.MachineComplete, 0.45f, 1.25f);
         /// <summary>A hit bounced off you (Brawler): a short high clang.</summary>
         public static void Blocked() => M?.PlayId(SfxId.Forge, 0.6f, 1.55f);

@@ -30,6 +30,10 @@ namespace Autonomia
             (BlockInfo.Tier2TileStart + 3, "stone", "tin"), (BlockInfo.Tier2TileStart + 4, "stone", "ruby"),
             (BlockInfo.BauxiteTile, "stone", "bauxite"), (BlockInfo.SapphireTile, "stone", "sapphire"),
             (BlockInfo.TitaniumTile, "hardstone", "titanium"), (BlockInfo.DiamondTile, "hardstone", "diamond"),
+            // the goblin fortress and the dwarf kingdom (Kingdom/)
+            (BlockInfo.KingdomTile, "fortstone", null), (BlockInfo.KingdomTile + 1, "fortplate", null), (BlockInfo.KingdomTile + 2, "fortbanner", null), (BlockInfo.KingdomTile + 3, "dwarfstone", null),
+            (BlockInfo.KingdomTile + 4, "dwarfrune", null), (BlockInfo.KingdomTile + 5, "dwarfcracked", null), (BlockInfo.KingdomTile + 6, "dwarflamp", null), (BlockInfo.KingdomTile + 7, "totem", null),
+            (BlockInfo.KingdomTile + 8, "fortbone", null), (BlockInfo.KingdomTile + 9, "fortspike", null),
         };
 
         /// <summary>A square picture, lower left origin.</summary>

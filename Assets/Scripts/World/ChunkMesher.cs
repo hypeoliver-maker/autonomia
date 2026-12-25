@@ -756,6 +756,7 @@ namespace Autonomia
                             CaveLight(first, c, x, y, z, under);
                             continue;
                         }
+                        if (BlockInfo.IsFortShape(type)) { AddFort(c, world, type, x, y, z, DepthAt(c, x, y, z), tileW, pad); continue; }   // Kingdom/ChunkMesherFort.cs
                         if (BlockInfo.IsPebble(type)) { AddPebble(type, x, y, z, tileW, pad); continue; }
                         if (HomeBlocks.IsHome(type)) { AddHome(c, world, x, y, z, viewLo, viewHi); continue; }   // building pieces and furniture (Home/ChunkMesherHome.cs)
                         if (BlockInfo.IsWoodPiece(type)) { AddWoodPiece(c, world, type, x, y, z, tileW, pad); continue; }

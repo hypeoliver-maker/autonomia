@@ -163,6 +163,15 @@ namespace Autonomia
             // the two ores of hard stone, right of the others
             sheets[BlockInfo.TitaniumTile] = new Sheet(184, 1, 8);
             sheets[BlockInfo.DiamondTile] = new Sheet(184, 9, 8);
+            // the fortress and the dwarf kingdom, right of those
+            sheets[BlockInfo.KingdomTile] = new Sheet(192, 1, 8);
+            sheets[BlockInfo.KingdomTile + 1] = new Sheet(200, 1, 8);
+            sheets[BlockInfo.KingdomTile + 3] = new Sheet(208, 1, 8);
+            sheets[BlockInfo.KingdomTile + 5] = new Sheet(216, 1, 8);
+            sheets[BlockInfo.KingdomTile + 4] = new Sheet(192, 9, 4);
+            sheets[BlockInfo.KingdomTile + 2] = new Sheet(196, 9, 4);
+            sheets[BlockInfo.KingdomTile + 8] = new Sheet(200, 9, 4);
+            sheets[BlockInfo.KingdomTile + 9] = new Sheet(204, 9, 4);
             return sheets;
         }
 

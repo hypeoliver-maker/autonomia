@@ -72,11 +72,11 @@ namespace Autonomia
         Quaternion from;
         float age, side, half;
 
-        public static WildCorpse Drop(Vector3 feet, Quaternion turn, bool bear)
+        public static WildCorpse Drop(Vector3 feet, Quaternion turn, bool bear, bool dire = false)
         {
             var c = new GameObject(bear ? "Dead bear" : "Dead wolf").AddComponent<WildCorpse>();
             c.transform.SetPositionAndRotation(feet, turn);
-            c.model = new WildlifeModel(c.transform, bear);
+            c.model = new WildlifeModel(c.transform, bear, dire);
             c.at = feet;
             c.from = turn;
             c.side = Random.value < .5f ? -1f : 1f;

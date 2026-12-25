@@ -29,6 +29,9 @@ namespace Autonomia
 
         public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
 
+        /// <summary>The walls of the goblin fortress and the dwarf kingdom: no tool, machine or charge takes them (dev mode does).</summary>
+        public static bool Unbreakable(BlockType b) => b >= BlockType.FortStone && b <= BlockType.DwarfHalf || b >= BlockType.FortPennant && b <= BlockType.FortIvory;
+
         static bool NeedsPickaxe(BlockType b) =>
             b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b) ||
             BlockInfo.IsBuildingStone(b);
@@ -51,7 +54,7 @@ namespace Autonomia
 
         public static bool IsWood(BlockType b) =>
             BlockInfo.IsLog(b) || b == BlockType.Planks || b == BlockType.CraftingTable || Crates.IsCrate(b) || BlockInfo.IsWoodPiece(b) ||
-            b == BlockType.LargeCraftingTable || b == BlockType.AutoCraftingTable;
+            b == BlockType.LargeCraftingTable || b == BlockType.AutoCraftingTable || b == BlockType.GoblinTotem;
 
         static bool IsMachine(BlockType b) =>
             b == BlockType.Generator || b == BlockType.ElectricFurnace || b == BlockType.SolarPanel || b == BlockType.BatteryBox ||
@@ -82,6 +85,7 @@ namespace Autonomia
             if (BlockInfo.IsLog(b)) return 7f;          // only with an axe (see BreakTime), which divides this
             if (BlockInfo.IsWoodPiece(b)) return 1.5f;
             if (BlockInfo.IsOre(b)) return 2.2f;
+            if (b == BlockType.GoblinTotem) return 2f;
             switch (b)
             {
                 case BlockType.Grass:
@@ -124,6 +128,7 @@ namespace Autonomia
             if (b == BlockType.RoofSpike) { seconds = SpikeSeconds; return true; }   // thin: anything breaks it, the bare hand too
             if (b == BlockType.Air || BlockInfo.IsLiquid(b)) { seconds = 0f; why = ""; return false; }
 
+            if (Unbreakable(b) || Unbreakable(HalfBlocks.FullOf(b))) { why = "Nothing breaks this"; return false; }
             var tool = ItemInfo.Tool(held);
             int tier = ItemInfo.ToolTier(held);
             if (tool == ToolKind.Drill) { seconds = 0.06f; return true; }
