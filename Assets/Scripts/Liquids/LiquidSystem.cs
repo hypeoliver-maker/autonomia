@@ -42,12 +42,45 @@ namespace Autonomia
         public int LastFrameUpdates { get; private set; }
         public int Queued => queued.Count;
 
+        // Blocks whose level has just changed: how high they stood before (-1 = a stream that fell into them) and when. Only for the
+        // picture: World/LiquidSurface.cs lets the surface glide from the old height to the new one.
+        readonly Dictionary<long, (float from, float at)> moved = new Dictionary<long, (float, float)>();
+        readonly List<long> still = new List<long>();
+        float tidy;
+        const float FallsIn = -1f, Remembered = 3f;
+
+        /// <summary>Any thread: did this block's level change a moment ago?</summary>
+        public static bool Moved(int x, int y, int z, out float from, out float at)
+        {
+            from = at = 0f;
+            var me = Instance;
+            if (me == null || me.moved.Count == 0) return false;
+            lock (me.moved) { if (!me.moved.TryGetValue(Pack(x, y, z), out var m)) return false; from = m.from; at = m.at; return true; }
+        }
+
+        void Glide(long k, float from) { lock (moved) moved[k] = (from, Time.timeSinceLevelLoad); }
+
+        void ForgetStill()
+        {
+            if (moved.Count == 0 || Time.unscaledTime < tidy) return;
+            tidy = Time.unscaledTime + 1f;
+            still.Clear();
+            foreach (var kv in moved) if (Time.timeSinceLevelLoad - kv.Value.at > Remembered) still.Add(kv.Key);
+            lock (moved) foreach (var k in still) moved.Remove(k);
+        }
+
+        static float Stands(BlockType t, byte raw)
+        {
+            var kind = LiquidSettings.For(t);
+            return kind == null ? 0f : raw == 0 || (raw & Falling) != 0 ? 0.875f : 0.875f * (kind.Spread + 1 - Mathf.Min(raw & 15, kind.Spread)) / (kind.Spread + 1f);
+        }
+
         void Awake() => Instance = this;
         void OnDestroy() { if (Instance == this) Instance = null; }
 
         public void Clear()
         {
-            lock (levels) levels.Clear(); fresh.Clear(); due.Clear(); queued.Clear(); parked.Clear();
+            lock (levels) levels.Clear(); lock (moved) moved.Clear(); fresh.Clear(); due.Clear(); queued.Clear(); parked.Clear();
             tick = 0; nextTick = 1; clock = 0f;
         }
 
@@ -105,7 +138,11 @@ namespace Autonomia
                 Drop(k);
                 if (fresh.Remove(k) && after == BlockType.Air) world?.ForgetEdit(x, y, z); // back to the generated air
             }
-            if (Net.IsClient) return;   // a friend's copy never flows itself: the host sends the levels
+            if (Net.IsClient)   // a friend's copy never flows itself: the host sends the levels
+            {
+                if (BlockInfo.IsLiquid(after) && before != after) Glide(Pack(x, y, z), 0f);
+                return;
+            }
             ScheduleAround(x, y, z);
         }
 
@@ -175,6 +212,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             world = VoxelWorld.Instance;
             LastFrameUpdates = 0;
+            ForgetStill();
             if (gm == null || world == null || !gm.InGame || (gm.Paused && !Net.Online) || Net.IsClient) return;   // liquids flow on the host only (Net/)
 
             clock += Time.deltaTime;
@@ -232,11 +270,17 @@ namespace Autonomia
             var before = Get(x, y, z);
             if (BlockInfo.IsLiquid(t) && raw != 0) lock (levels) levels[k] = raw; else Drop(k);
             byte now = BlockInfo.IsLiquid(t) ? raw : (byte)0;
+            if (BlockInfo.IsLiquid(t) && (before != t || old != now))
+                Glide(k, (now & Falling) != 0 && before != t ? FallsIn : before == t ? Stands(t, old) : 0f);
             if (old != now) LevelSet?.Invoke(x, y, z, now);   // host: joined friends near it get the new level (Net/NetServer.cs)
             if (before == BlockType.Air && BlockInfo.IsLiquid(t) && !world.HasEdit(new Vector3Int(x, y, z))) fresh.Add(k);
             if (before != t) world.SetBlock(x, y, z, t);   // wakes the neighbours through OnBlockChanged
             else if (old != raw) { world.MarkChanged(x, y, z); ScheduleAround(x, y, z); }
+            if (before != t || old != raw) world.TouchCorner(x, y, z);
         }
+
+        /// <summary>Small plants the flow carries off, so it does not stop at every tuft of grass.</summary>
+        static bool Washes(BlockType n) => MeadowPlants.Is(n);
 
         void UpdateBlock(int x, int y, int z)
         {
@@ -322,7 +366,7 @@ namespace Autonomia
         /// <summary>Can liquid t run into this cell? Also does what happens when liquids meet there.</summary>
         bool TryEnter(BlockType t, int x, int y, int z, BlockType n)
         {
-            if (n == BlockType.Air) return true;
+            if (n == BlockType.Air || Washes(n)) return true;
             if (n == BlockType.Fire) return t != BlockType.Oil;                            // water puts it out, lava runs over it
             if (t == BlockType.Lava && n == BlockType.Water) { Set(x, y, z, BlockType.Stone, 0); return false; }
             if (t == BlockType.Water && n == BlockType.Lava) { Set(x, y, z, BlockType.Stone, 0); return false; }
@@ -330,7 +374,7 @@ namespace Autonomia
             return false;
         }
 
-        bool Passable(BlockType t, BlockType n) => n == BlockType.Air || n == t || (n == BlockType.Fire && t != BlockType.Oil);
+        bool Passable(BlockType t, BlockType n) => n == BlockType.Air || Washes(n) || n == t || (n == BlockType.Fire && t != BlockType.Oil);
 
         /// <summary>Which sideways directions to flow in: towards the nearest drop within DropSearch blocks, or all ways.</summary>
         int FlowDirections(BlockType t, int x, int y, int z)
@@ -352,7 +396,7 @@ namespace Autonomia
         int DropDistance(BlockType t, int x, int y, int z, int depth, int cameFrom)
         {
             var below = Get(x, y - 1, z);
-            if (below == BlockType.Air || below == t) return depth;
+            if (below == BlockType.Air || below == t || Washes(below)) return depth;
             if (depth >= LiquidSettings.DropSearch) return 1000;
             int best = 1000;
             for (int d = 0; d < 4; d++)
@@ -438,7 +482,13 @@ namespace Autonomia
             byte old = levels.TryGetValue(k, out var o) ? o : (byte)0;
             if (raw != 0 && BlockInfo.IsLiquid(b)) lock (levels) levels[k] = raw; else Drop(k);
             byte now = levels.TryGetValue(k, out var v) ? v : (byte)0;
-            if (old != now) world.MarkChanged(x, y, z);
+            if (old == now) return;
+            // The block itself came just before its first level.
+            bool young = Moved(x, y, z, out _, out float at) && Time.timeSinceLevelLoad - at < 0.1f;
+            if (young) { if ((now & Falling) != 0) Glide(k, FallsIn); }
+            else if (BlockInfo.IsLiquid(b)) Glide(k, Stands(b, old));
+            world.MarkChanged(x, y, z);
+            world.TouchCorner(x, y, z);
         }
 
         public long[] ExportLevels()

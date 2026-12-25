@@ -5,15 +5,16 @@ namespace Autonomia
 {
     /// <summary>
     /// Living grass on the world's grass blocks around the player: small painted tufts that bend with the wind
-    /// (Resources/GrassWind.shader, Look/Wind.cs). The field is cut into patches of 10 x 10 blocks; at most one patch is built per
+    /// (Resources/GrassWind.shader, Look/Wind.cs), and the tall grass and flowers among them (MeadowPlants.cs). The field is cut into patches of 10 x 10 blocks; at most one patch is built per
     /// frame, so walking never stutters, and a patch is built again when a block in it changes. Where a tuft stands
     /// depends only on block coordinates, so the grass stays put when you come back. Added to the game by NatureManager.
     /// </summary>
     public sealed class GrassField : MonoBehaviour
     {
         const int P = 10;                                   // blocks per patch side
-        const int Art = 32, Kinds = 6;                      // tuft pictures
+        const int PlantsOnly = 26;                          // with the grass turned off, tall grass and flowers still show this far
         static int Radius => Mathf.RoundToInt(GameSettings.GrassDistance);      // Settings, Graphics
+        bool lawn = true;
         float thick = 1f;
 
         sealed class Patch { public GameObject Go; public Mesh Mesh; public bool Dirty; }
@@ -34,7 +35,7 @@ namespace Autonomia
         {
             var shader = Resources.Load<Shader>("GrassWind");
             if (shader == null) { enabled = false; return; }
-            material = new Material(shader) { mainTexture = Paint() };
+            material = new Material(shader) { mainTexture = MeadowPlants.Paint() };
             VoxelWorld.BlockSet += OnBlock;
         }
 
@@ -65,7 +66,8 @@ namespace Autonomia
             if (world != gm.World || seed != gm.World.Seed || thick != GameSettings.GrassDensity) { Clear(); world = gm.World; seed = world.Seed; thick = GameSettings.GrassDensity; }
             var eye = gm.Player.transform.position;
             int r = Radius;
-            if (r < 10) { if (patches.Count > 0) Clear(); return; }
+            if (lawn != r >= 10) { lawn = r >= 10; Clear(); }
+            if (!lawn) r = PlantsOnly;
             Shader.SetGlobalVector("_GrassAt", new Vector4(eye.x, eye.y, eye.z, r));
 
             var here = new Vector2Int(Mathf.FloorToInt(eye.x / P), Mathf.FloorToInt(eye.z / P));
@@ -104,8 +106,11 @@ namespace Autonomia
             for (int lx = 0; lx < P; lx++)
             {
                 int x = k.x * P + lx, z = k.y * P + lz;
-                if (!NatureGround.TopSurface(world, x, z, out var surface, out int y) || surface != BlockType.Grass && surface != BlockType.GrassHalf) continue;
-                if (BlockInfo.IsPlant(world.GetBlock(x, y, z))) continue;
+                bool grown = Plants(x, z, lx, lz);
+                if (!lawn) continue;
+                if (!NatureGround.TopSurface(world, x, z, out var surface, out int y)) continue;
+                if (grown && MeadowPlants.Is(surface)) surface = world.GetBlock(x, --y - 1, z);     // the lawn goes on between the flowers
+                if (surface != BlockType.Grass && surface != BlockType.GrassHalf) continue;
                 uint h = Noise.Mix(salt ^ Noise.Mix(unchecked((uint)x * 0x27d4eb2du + 5u)) ^ Noise.Mix(unchecked((uint)z * 0x165667b1u + 9u)));
                 // Meadows and short lawns: slow patches of longer and shorter, thicker and thinner grass.
                 float lush = Mathf.Clamp01(0.52f + 0.75f * Noise.Gradient(x * 0.043f, z * 0.043f, 912u));
@@ -121,8 +126,9 @@ namespace Autonomia
                     float high = Mathf.Lerp(0.26f, 0.50f, R(16)) + 0.40f * lush * lush * R(8);
                     float light = (0.90f + 0.16f * R(4)) * (shaded ? 0.72f : 1f);
                     var tint = new Color32(Byte((222 + warmth * 64) * light), Byte((245 + warmth * 20) * light), Byte((225 - warmth * 44) * light), 255);
-                    int kind = (int)(b % 89u % (uint)(lush > 0.62f ? Kinds : Kinds - 2));
-                    Tuft(new Vector3(lx + R(0), foot - 0.02f, lz + R(12)), high, 0.42f + 0.22f * R(20), R(24) * Mathf.PI, kind, tint, R(6));
+                    // Seed heads only here and there in the longest grass.
+                    int kind = lush > 0.72f && b % 13u == 0 ? MeadowPlants.Short - 1 : (int)(b % 89u % (uint)(MeadowPlants.Short - 1));
+                    Tuft(new Vector3(lx + R(0), foot - 0.02f, lz + R(12)), high, 0.42f + 0.22f * R(20), R(24) * Mathf.PI, MeadowPlants.ShortTuft(kind), tint, R(6));
                 }
             }
             if (p.Mesh == null) p.Mesh = new Mesh { name = "Grass" };
@@ -154,62 +160,87 @@ namespace Autonomia
 
         static byte Byte(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(v), 0, 255);
 
-        // Two crossed cards with the same tuft on them.
-        void Tuft(Vector3 p, float high, float half, float yaw, int kind, Color32 tint, float own)
+        /// <summary>The tall grass and flowers in this column, wherever they stand: also under a roof or on a ledge.</summary>
+        bool Plants(int x, int z, int lx, int lz)
         {
-            float u0 = kind / (float)Kinds + 0.001f, u1 = (kind + 1) / (float)Kinds - 0.001f;
+            var c = world.GetChunk(x / Chunk.S, z / Chunk.S);
+            int cx = x % Chunk.S, cz = z % Chunk.S;
+            bool any = false;
+            for (int y = Mathf.Min(c.MaxY, Chunk.H - 1), low = Mathf.Max(1, c.GroundAt(cx, cz) - 12); y >= low; y--)
+            {
+                var b = (BlockType)c.Blocks[Chunk.Index(cx, y, cz)];
+                if (!MeadowPlants.Is(b)) continue;
+                any = true;
+                float foot = y - 1f + HalfBlocks.Fill((BlockType)c.Blocks[Chunk.Index(cx, y - 1, cz)]) - 0.02f;
+                float light = Covered(x, y, z) ? 0.76f : 1f, warmth = Noise.Gradient(x * .115f, z * .115f, 179u);
+                if (b == BlockType.TallGrass) TallGrass(x, z, new Vector3(lx, foot, lz), light, warmth);
+                else Flowers(b, x, z, new Vector3(lx, foot, lz), light);
+            }
+            return any;
+        }
+
+        void TallGrass(int x, int z, Vector3 at, float light, float warmth)
+        {
+            uint h = Noise.Mix(unchecked((uint)x * 73856093u ^ (uint)z * 83492791u ^ 0x5bd1e995u));
+            for (int i = 0; i < 3; i++)
+            {
+                uint b = Noise.Mix(h + (uint)i * 0x9E3779B9u);
+                float R(int s) => ((b >> s) & 0xFF) / 255f;
+                float a = i * 2.1f + R(0) * 1.4f, r = i == 0 ? 0.06f : 0.20f, l = light * (0.88f + 0.14f * R(4));
+                var tint = new Color32(Byte((214 + warmth * 60) * l), Byte((240 + warmth * 20) * l), Byte((218 - warmth * 44) * l), 255);
+                Tuft(at + new Vector3(0.5f + Mathf.Cos(a) * r, 0f, 0.5f + Mathf.Sin(a) * r), (i == 0 ? 0.80f : 0.58f) + 0.22f * R(8), 0.36f + 0.14f * R(16), R(20) * Mathf.PI,
+                     MeadowPlants.TallTuft((int)(b % 61u % MeadowPlants.Tall)), tint, R(6));
+            }
+        }
+
+        void Flowers(BlockType b, int x, int z, Vector3 at, float light)
+        {
+            var kind = MeadowPlants.KindAt(x, z);
+            byte l = Byte(255f * light);
+            var tint = new Color32(l, l, l, 255);
+            for (int i = MeadowPlants.Stems(b, x, z) - 1; i >= 0; i--)
+            {
+                var s = MeadowPlants.StemOf(x, z, i, kind);
+                float own = (s.Own & 255) / 255f;
+                var foot = at + new Vector3(s.X, 0f, s.Z);
+                if (kind == FlowerKind.Lupine) { Tuft(foot, s.High + 0.10f, 0.24f * s.Size, s.Yaw, MeadowPlants.Lupine((int)(s.Own >> 9 & 1)), tint, own); continue; }
+                Tuft(foot, s.High, 0.17f * s.Size, s.Yaw, MeadowPlants.StemPicture(kind), tint, own);
+                float half = kind == FlowerKind.Poppy ? 0.175f : kind == FlowerKind.Daisy ? 0.155f : kind == FlowerKind.Cornflower ? 0.145f : 0.125f;
+                float cup = kind == FlowerKind.Poppy ? 0.075f : kind == FlowerKind.Daisy ? 0.012f : 0.05f;
+                Head(foot + Vector3.up * s.High, half * s.Size, cup * s.Size, s.Yaw, 0.30f + 0.35f * own, MeadowPlants.Head(kind, (int)(s.Own >> 9 & 1)), tint, s.High, own);
+            }
+        }
+
+        // The petals: a shallow bowl of four triangles, tipped a little to one side like a flower looking for the sun.
+        void Head(Vector3 p, float half, float cup, float yaw, float tip, Rect art, Color32 tint, float high, float own)
+        {
+            var turn = Quaternion.AngleAxis(yaw * Mathf.Rad2Deg, Vector3.up) * Quaternion.AngleAxis(tip * Mathf.Rad2Deg, Vector3.right);
+            int s = verts.Count;
+            verts.Add(p + Vector3.up * 0.005f); uvs.Add(art.center);
+            for (int k = 0; k < 4; k++)
+            {
+                float sx = k == 0 || k == 3 ? -1f : 1f, sz = k < 2 ? -1f : 1f;
+                verts.Add(p + turn * new Vector3(sx * half, cup, sz * half));
+                uvs.Add(new Vector2(sx < 0f ? art.xMin : art.xMax, sz < 0f ? art.yMin : art.yMax));
+            }
+            for (int k = 0; k < 5; k++) { colors.Add(tint); bends.Add(new Vector2(high, own)); }
+            for (int k = 0; k < 4; k++) { tris.Add(s); tris.Add(s + 1 + (k + 1) % 4); tris.Add(s + 1 + k); }
+        }
+
+        // Two crossed cards with the same tuft on them.
+        void Tuft(Vector3 p, float high, float half, float yaw, Rect art, Color32 tint, float own)
+        {
+            float u0 = art.xMin, u1 = art.xMax;
             for (int q = 0; q < 2; q++)
             {
                 float a = yaw + q * Mathf.PI * 0.5f;
                 var side = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * half;
                 int s = verts.Count;
                 verts.Add(p - side); verts.Add(p + side); verts.Add(p + side + Vector3.up * high); verts.Add(p - side + Vector3.up * high);
-                uvs.Add(new Vector2(u0, 0)); uvs.Add(new Vector2(u1, 0)); uvs.Add(new Vector2(u1, 1)); uvs.Add(new Vector2(u0, 1));
+                uvs.Add(new Vector2(u0, art.yMin)); uvs.Add(new Vector2(u1, art.yMin)); uvs.Add(new Vector2(u1, art.yMax)); uvs.Add(new Vector2(u0, art.yMax));
                 for (int k = 0; k < 4; k++) { colors.Add(tint); bends.Add(new Vector2(k < 2 ? 0f : high, own)); }
                 tris.Add(s); tris.Add(s + 2); tris.Add(s + 1); tris.Add(s); tris.Add(s + 3); tris.Add(s + 2);
             }
-        }
-
-        /// <summary>The tuft pictures: thin leaning blades, dark at the root and sunny at the tip, in the colours of the grass block. The last two carry seed heads.</summary>
-        public static Texture2D Paint()
-        {
-            int w = Art * Kinds;
-            var px = new Color[w * Art];
-            Color root = new Color32(0x2e, 0x3d, 0x1f, 255), leaf = new Color32(0x5e, 0x74, 0x36, 255), sun = new Color32(0x9a, 0xa6, 0x58, 255), seedCol = new Color32(0xb7, 0xa5, 0x67, 255);
-            for (int i = 0; i < px.Length; i++) { px[i] = leaf; px[i].a = 0f; }
-            for (int kind = 0; kind < Kinds; kind++)
-            {
-                var rng = new System.Random(51 + kind * 7);
-                int blades = 13 + rng.Next(4);
-                for (int b = 0; b < blades; b++)
-                {
-                    float x = 3f + (Art - 6f) * (b + 0.5f) / blades + (float)rng.NextDouble() * 2f - 1f;
-                    float lean = ((float)rng.NextDouble() - 0.5f) * 11f + (x - Art / 2f) * 0.28f;
-                    float tall = Mathf.Lerp(12f, 31f, (float)rng.NextDouble()) * (1f - 0.25f * Mathf.Abs(x - Art / 2f) / (Art / 2f));
-                    float tone = 0.86f + 0.26f * (float)rng.NextDouble();
-                    bool seeds = kind >= Kinds - 2 && b % 4 == 1;
-                    if (seeds) tall = 31f;
-                    for (int y = 0; y < (int)tall; y++)
-                    {
-                        float t = y / tall;
-                        int cx = Mathf.RoundToInt(x + lean * t * t);
-                        Color c = t < 0.45f ? Color.Lerp(root, leaf, t / 0.45f) : Color.Lerp(leaf, sun, (t - 0.45f) / 0.55f * 0.8f);
-                        bool head = seeds && t > 0.74f;
-                        if (head) c = Color.Lerp(seedCol, sun, (y % 3) * 0.25f);
-                        c *= tone; c.a = 1f;
-                        int wide = head ? 2 : t < 0.5f ? 2 : 1;
-                        for (int k = 0; k < wide; k++)
-                        {
-                            int at = cx + k;
-                            if (at >= 0 && at < Art) px[y * w + kind * Art + at] = k == 1 && !head ? new Color(c.r * 0.84f, c.g * 0.84f, c.b * 0.84f, 1f) : c;
-                        }
-                    }
-                }
-            }
-            var tex = new Texture2D(w, Art, TextureFormat.RGBA32, false) { name = "Grass tufts", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            tex.SetPixels(px);
-            tex.Apply();
-            return tex;
         }
     }
 }

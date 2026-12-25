@@ -24,6 +24,7 @@ Shader "Autonomia/VoxelWaterFancy"
             #include "VoxelLights.cginc"
             #include "CaveFog.cginc"
             #include "BlockAtlas.cginc"
+            #include "LiquidRise.cginc"
             #include "Look.cginc"
             #include "LookWater.cginc"
 
@@ -35,6 +36,7 @@ Shader "Autonomia/VoxelWaterFancy"
             {
                 float4 vertex : POSITION;
                 float2 uv : TEXCOORD0;
+                float3 rise : TEXCOORD1;
                 fixed4 color : COLOR;
             };
 
@@ -51,6 +53,7 @@ Shader "Autonomia/VoxelWaterFancy"
             v2f vert(appdata v)
             {
                 v2f o;
+                v.vertex = LiquidRise(v.vertex, v.rise);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 o.color = v.color;
@@ -90,6 +93,13 @@ Shader "Autonomia/VoxelWaterFancy"
                     float fres = pow(1.0 - saturate(dot(n, normalize(-i.wpos))), 3.0);
                     c.rgb = lerp(c.rgb, unity_FogColor.rgb, fres * 0.4 * day);
                     alpha = saturate(alpha + fres * 0.2);
+                }
+                if (n.y < 0.997 && n.y > -0.3 && AtlasIn(AtlasCell(i.uv), _WaterSheet))
+                {
+                    float stream = LiquidStream(i.wpos + _WorldSpaceCameraPos, n);
+                    float lit = lerp(0.10, 1.0, day);
+                    c.rgb = lerp(c.rgb, float3(0.74, 0.90, 0.97) * lit, stream * 0.34);
+                    alpha = saturate(alpha + stream * 0.25);
                 }
                 if (_PtCount > 0.5)
                 {

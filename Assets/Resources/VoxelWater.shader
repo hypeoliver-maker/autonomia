@@ -22,6 +22,7 @@ Shader "Autonomia/VoxelWater"
             #include "VoxelLights.cginc"
             #include "CaveFog.cginc"
             #include "BlockAtlas.cginc"
+            #include "LiquidRise.cginc"
 
             sampler2D _MainTex;
             float _Alpha;
@@ -31,6 +32,7 @@ Shader "Autonomia/VoxelWater"
             {
                 float4 vertex : POSITION;
                 float2 uv : TEXCOORD0;
+                float3 rise : TEXCOORD1;
                 fixed4 color : COLOR;
             };
 
@@ -47,6 +49,7 @@ Shader "Autonomia/VoxelWater"
             v2f vert(appdata v)
             {
                 v2f o;
+                v.vertex = LiquidRise(v.vertex, v.rise);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 o.color = v.color;
@@ -80,6 +83,8 @@ Shader "Autonomia/VoxelWater"
                     c.rgb = lerp(c.rgb, unity_FogColor.rgb, fres * 0.4 * day);
                     alpha = saturate(alpha + fres * 0.2);
                 }
+                if (n.y < 0.997 && n.y > -0.3 && AtlasIn(AtlasCell(i.uv), _WaterSheet))
+                    c.rgb = lerp(c.rgb, float3(0.74, 0.90, 0.97) * lerp(0.10, 1.0, (1.0 - _NightDim) * i.color.a), LiquidStream(i.wpos + _WorldSpaceCameraPos, n) * 0.34);
                 if (_PtCount > 0.5)
                 {
                     float dark = saturate(max(1.0 - i.color.a, _NightDim * i.color.a));

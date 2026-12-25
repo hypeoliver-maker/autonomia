@@ -100,7 +100,8 @@ namespace Autonomia
                     float px = .13f+.74f*((r>>8)&255)/255, pz = .13f+.74f*((r>>16)&255)/255;
                     float top = (k < 2 ? .42f : .21f) + .28f*(r&255)/255;
                     float lean = px < .5f ? -.095f : .095f;
-                    Piece(k < 2 ? 0xdbac4e : (r&1)==0 ? 0x87963f : 0xb9ac4a,px,pz,-.24f,top,.029f,.029f,lean);
+                    // Its foot is at the bottom of the block of water below: the wind leaves a foot alone (Resources/LookSway.cginc).
+                    Piece(k < 2 ? 0xdbac4e : (r&1)==0 ? 0x87963f : 0xb9ac4a,px,pz,-.996f,top,.029f,.029f,lean);
                     if (k >= 2) continue;
                     Piece(0xc8ae51,px+lean*.55f,pz+lean*.22f,.13f,top-.05f,.036f,.04f,-lean*1.6f);
                     px += lean; pz += lean*.4f;

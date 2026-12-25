@@ -131,6 +131,7 @@ namespace Autonomia
                 offset = new Vector3(ox, 0, oz);
             }
             else if (HalfBlocks.IsHalf(type)) scale = new Vector3(1f, HalfBlocks.Height, 1f);
+            else if (MeadowPlants.Box(type, cell.x, cell.z, out var low, out var high)) { scale = high - low; offset = low; }
             else if (type == BlockType.RoofSpike)
             {
                 float r = RoofSpikes.Reach(VoxelWorld.Instance, cell);

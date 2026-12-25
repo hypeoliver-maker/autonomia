@@ -33,11 +33,13 @@ Shader "Autonomia/VoxelUnlit"
 
             #include "BlockAtlas.cginc"
             #include "LookSway.cginc"
+            #include "LiquidRise.cginc"
 
             struct appdata
             {
                 float4 vertex : POSITION;
                 float2 uv : TEXCOORD0;
+                float3 rise : TEXCOORD1;
                 fixed4 color : COLOR;
             };
 
@@ -57,7 +59,7 @@ Shader "Autonomia/VoxelUnlit"
             v2f vert(appdata v)
             {
                 v2f o;
-                v.vertex = Sway(v.vertex, v.uv);
+                v.vertex = LiquidRise(Sway(v.vertex, v.uv), v.rise);
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
                 o.color = v.color;
@@ -120,8 +122,9 @@ Shader "Autonomia/VoxelUnlit"
             float4 _MainTex_TexelSize;
             #include "BlockAtlas.cginc"
             #include "LookSway.cginc"
-            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
-            float4 vert(appdata v) : SV_POSITION { return UnityApplyLinearShadowBias(UnityObjectToClipPos(Sway(v.vertex, v.uv))); }
+            #include "LiquidRise.cginc"
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; float3 rise : TEXCOORD1; };
+            float4 vert(appdata v) : SV_POSITION { return UnityApplyLinearShadowBias(UnityObjectToClipPos(LiquidRise(Sway(v.vertex, v.uv), v.rise))); }
             fixed4 frag() : SV_Target { return 0; }
             ENDCG
         }

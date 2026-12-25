@@ -36,7 +36,7 @@ namespace Autonomia
             var d = HomeBlocks.OfItem(gm.Inventory.SelectedId);
             if (d == null) return false;
             if (d.Shape == HomeShape.Item || !firstClick && !Draggable(d.Shape)) return true;
-            if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;
+            if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z)) || MeadowPlants.Is(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;
             else if (at == hit) return true;
             var side = hit - at;                       // towards the block you clicked
             var point = AimPoint(world, hit, at);
@@ -153,7 +153,7 @@ namespace Autonomia
         {
             if (p.y < 0 || p.y >= Chunk.H) return false;
             var t = world.GetBlock(p.x, p.y, p.z);
-            return t == BlockType.Air || t == BlockType.Water || Dev && BlockInfo.IsPebble(t);
+            return t == BlockType.Air || t == BlockType.Water || MeadowPlants.Is(t) || Dev && BlockInfo.IsPebble(t);
         }
 
         /// <summary>Over a half block (World/HalfBlocks.cs) furniture would hang in the air.</summary>

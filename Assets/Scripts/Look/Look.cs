@@ -40,6 +40,8 @@ namespace Autonomia
             sun.shadowNormalBias = 0f;     // the block meshes have no normals
             sun.enabled = false;
             Shader.SetGlobalTexture("_LookNoise", CloudNoise(256));
+            // The crops and the reeds: they bend over like the grass, most at the top.
+            Shader.SetGlobalVector("_SwayCrops", new Vector4(BlockInfo.Tile(BlockType.Beetroot1, 0), BlockInfo.Tile(BlockType.Wheat1, 0), BlockInfo.ForestTile, 0f));
             Shader.SetGlobalVector("_SwayTiles", new Vector4(BlockInfo.Tile(BlockType.Leaves, 2), BlockInfo.Tile(BlockType.LeavesLight, 2), BlockInfo.Tile(BlockType.PineNeedles, 2), BlockInfo.Tile(BlockType.Flower, 0)));
         }
 

@@ -107,6 +107,11 @@ namespace Autonomia
             var type = world.GetBlock(cell.x, cell.y, cell.z);
             if (!BlockInfo.IsTargetable(type)) return false;
             if (ThinShape.IsThin(type)) return ThinShape.Hit(world, cell, type, origin, dir.normalized, maxDist, out _);
+            if (MeadowPlants.Box(type, cell.x, cell.z, out var low, out var high))   // a small plant: you look past it at what stands behind
+            {
+                float at = Combat.RayBox(origin - cell, dir, low, high);
+                return at >= 0f && at <= maxDist;
+            }
             if (type == BlockType.HomeShape || type == BlockType.HomeDecor)
             {
                 if (!Home.RayHits(cell, origin, dir, maxDist, out _, out var face)) return false;
@@ -149,6 +154,7 @@ namespace Autonomia
             }
             Vector3 size = Vector3.one, at = cell;
             if (HalfBlocks.IsHalf(type)) size.y = HalfBlocks.Height;
+            else if (MeadowPlants.Box(type, cell.x, cell.z, out var low, out var high)) { size = high - low; at += low; }
             else if (type == BlockType.RoofSpike)
             {
                 float r = RoofSpikes.Reach(world, cell);
@@ -1267,7 +1273,7 @@ namespace Autonomia
             var type = gm.Inventory.SelectedBlock;
             if (HomeBlocks.IsHome(type)) return;
             if (type == BlockType.Air || type == BlockType.AutoTreeTap || type == BlockType.LiquidRubber || Crops.IsCrop(type)) return;   // the tap only goes on a rubber log (Use), crops only grow from seeds
-            if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z))) at = hit;   // a pebble gets replaced
+            if (BlockInfo.IsPebble(world.GetBlock(hit.x, hit.y, hit.z)) || MeadowPlants.Is(world.GetBlock(hit.x, hit.y, hit.z)) && !MeadowPlants.Is(type)) at = hit;   // a pebble, tall grass or a flower gets replaced
             else if (type == BlockType.RoofSpike && world.GetBlock(hit.x, hit.y, hit.z) == BlockType.RoofSpike)
             {
                 at = hit;                                                            // a spike on a spike: it grows at its tip
@@ -1283,6 +1289,7 @@ namespace Autonomia
             }
             if (at.y < 0 || at.y >= Chunk.H) return;
             var existing = world.GetBlock(at.x, at.y, at.z);
+            if (MeadowPlants.Is(existing) && existing != type) existing = BlockType.Air;
             if (existing != BlockType.Air && existing != BlockType.Water && !BlockInfo.IsPebble(existing) && !join) return;
             if (join) type = HalfBlocks.FullOf(type);
             if (BlockInfo.IsSolid(type) && OverlapsPlayer(at, HalfBlocks.Fill(type))) return;

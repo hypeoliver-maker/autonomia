@@ -20,8 +20,9 @@ namespace Autonomia
             public readonly List<Color32> Colors = new List<Color32>(8192);
             public readonly List<int> Tris = new List<int>(16384), WaterTris = new List<int>(4096);
             public readonly List<LogFace> Logs = new List<LogFace>(512);
+            public readonly List<Vector3> Rise = new List<Vector3>();     // empty, or one for every corner: how moving liquid glides (LiquidSurface.cs)
             public Bounds Box;
-            public void Clear() { Verts.Clear(); Uvs.Clear(); Colors.Clear(); Tris.Clear(); WaterTris.Clear(); Logs.Clear(); }
+            public void Clear() { Verts.Clear(); Uvs.Clear(); Colors.Clear(); Tris.Clear(); WaterTris.Clear(); Logs.Clear(); Rise.Clear(); }
             public readonly float[] WireLo = new float[3], WireHi = new float[3], WireP = new float[3];
             public readonly Vector3[] RingA = new Vector3[SpikeSides], RingB = new Vector3[SpikeSides];
         }
@@ -702,6 +703,11 @@ namespace Autonomia
             mesh.SetVertices(s.Verts, 0, s.Verts.Count, Quick);
             mesh.SetUVs(0, s.Uvs, 0, s.Uvs.Count, Quick);
             mesh.SetColors(s.Colors, 0, s.Colors.Count, Quick);
+            if (s.Rise.Count > 0)
+            {
+                while (s.Rise.Count < s.Verts.Count) s.Rise.Add(Vector3.zero);
+                mesh.SetUVs(1, s.Rise, 0, s.Rise.Count, Quick);
+            }
             // Without water it is one part, drawn once.
             mesh.subMeshCount = s.WaterTris.Count > 0 ? 2 : 1;
             mesh.SetTriangles(s.Tris, 0, false);
@@ -770,7 +776,8 @@ namespace Autonomia
                         if (type == BlockType.TreeTapBlock) { AddTap(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.AutoTreeTap) { AddAutoTap(c, world, type, x, y, z, tileW, pad); continue; }
                         if (type == BlockType.Fire) { AddBox(type, x, y, z, 0.08f, 0f, 0.08f, 0.92f, 0.85f, 0.92f, tileW, pad); continue; }
-                        if (type == BlockType.Reeds || type == BlockType.Wildflowers)
+                        if (MeadowPlants.Is(type)) continue;   // tall grass and flowers: Nature/GrassField.cs draws them
+                        if (type == BlockType.Reeds)
                         {
                             AddForestPlant(c, type, x, y, z, tileW, pad);
                             continue;
@@ -778,7 +785,7 @@ namespace Autonomia
                         if (Crops.IsCrop(type)) { AddCrop(type, x, y, z, tileW, pad); continue; }          // beetroot to wheat (Farming/ChunkMesherCrops.cs)
                         if (type == BlockType.CaveMushroom) { AddMushrooms(x, y, z, c.X * S + x, c.Z * S + z, tileW, pad); continue; }   // World/MushroomPatches.cs
                         if (type == BlockType.TilledSoil) AddFurrows(c, world, x, y, z, tileW, pad);       // its ridges, on top of the normal cube
-                        if (BlockInfo.IsPlant(type)) { AddPlant(type, x, y, z, tileW, pad); continue; }   // tall grass, flowers (ChunkMesherPlants.cs)
+
                         if (BlockInfo.IsSmallBox(type)) { AddBox(type, x, y, z, 0.32f, 0.3f, 0.32f, 0.68f, 0.72f, 0.68f, tileW, pad); continue; }
                         bool water = type == BlockType.Water;
                         bool glass = type == BlockType.Glass || type == BlockType.FluidTank;   // tanks: glass in a frame, stacked tanks join up
@@ -789,14 +796,11 @@ namespace Autonomia
                         bool half = HalfBlocks.IsHalf(type);
                         if (half) { type = HalfBlocks.FullOf(type); topY = HalfBlocks.Height; }
                         int wx = c.X * S + x, wz = c.Z * S + z;
-                        if (BlockInfo.IsLiquid(type))
+                        bool liquid = BlockInfo.IsLiquid(type);
+                        LiquidTop surface = default;
+                        if (liquid)
                         {
-                            var above = Neighbour(c, world, x, y + 1, z);
-                            if (above != type)
-                            {
-                                float full = (water && (above == BlockType.Air || above == BlockType.Reeds || above == BlockType.RoofSpike)) || LiquidSystem.IsLowered(wx, y, wz) ? WaterSurface : 1f;
-                                topY = LiquidSystem.SurfaceHeight(type, wx, y, wz, full);
-                            }
+                            surface = TopOf(c, world, type, x, y, z);   // LiquidSurface.cs
                             if (HalfBlocks.IsHalf(Neighbour(c, world, x, y - 1, z))) bottomY = HalfBlocks.Height - 1f;   // it lies on the half block
                         }
 
@@ -805,9 +809,10 @@ namespace Autonomia
                         {
                             var n = Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1], z + Dir[f, 2]);
                             bool hide = water ? n != BlockType.Air && n != BlockType.Reeds : (BlockInfo.IsOpaque(n) || (glass && n == type));
-                            // A lowered (flowing) lava or oil block next door does not cover this face all the way up.
+                            // Lava and oil do not cover the block beside them all the way up, unless there is more of it on top.
                             if (hide && f != 0 && (n == BlockType.Lava || n == BlockType.Oil) && n != type
-                                && LiquidSystem.IsLowered(wx + Dir[f, 0], y + Dir[f, 1], wz + Dir[f, 2])) hide = false;
+                                && Neighbour(c, world, x + Dir[f, 0], y + Dir[f, 1] + 1, z + Dir[f, 2]) != n) hide = false;
+                            if (hide && f == 0 && liquid && n != type && !surface.Flat) hide = false;   // it slopes down under a roof
                             if (HalfBlocks.IsHalf(n)) hide = f < 2 ? f == 0 && !half || bottomY < 0f : half || (hide && !water);   // it covers what is under it, not all of what is beside it
                             else if (water && f != 1 && n == BlockType.RoofSpike) hide = false;
                             if (half && f == 0) hide = false;                 // its top is in the open, half a block down
@@ -874,7 +879,14 @@ namespace Autonomia
                             for (int k = 0; k < 4; k++)
                             {
                                 var point = new Vector3(x + Corners[f, k, 0], y + (Corners[f, k, 1] == 1 ? topY : bottomY), z + Corners[f, k, 2]);
+                                if (liquid && Corners[f, k, 1] == 1) point.y = y + surface.Now(Corners[f, k, 0], Corners[f, k, 2]);
                                 verts.Add(type == BlockType.MossyRock ? RockCorner(c, world, point) : point);
+                                if (surface.Pace > 0f)
+                                {
+                                    if (surface.Falling) { if (Corners[f, k, 1] == 0) Glide(My, 1f - bottomY, surface.Start, surface.Pace); }
+                                    else if (Corners[f, k, 1] == 1)
+                                        Glide(My, surface.Old(Corners[f, k, 0], Corners[f, k, 2]) - surface.Now(Corners[f, k, 0], Corners[f, k, 2]), surface.Start, surface.Pace);
+                                }
                                 var uv = QuadUv[(k + turn) & 3];
                                 uvs.Add(new Vector2(Mathf.Lerp(u0, u1, uv.x), row + Mathf.Lerp(inset, 1f - inset, Mathf.Lerp(vLo, vHi, uv.y))));
                                 int cx = wx + Corners[f, k, 0], cy = y + Corners[f, k, 1], cz = wz + Corners[f, k, 2];

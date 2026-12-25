@@ -217,6 +217,14 @@ namespace Autonomia
             if (lz == S - 1) TouchNeighbour(cx, cz + 1, y, BlockType.Stone, false);
         }
 
+        /// <summary>The corners of a liquid's surface reach one block further than its sides: over the corner of a chunk too.</summary>
+        internal void TouchCorner(int x, int y, int z)
+        {
+            int cx = x / S, cz = z / S, lx = x - cx * S, lz = z - cz * S;
+            int dx = lx == 0 ? -1 : lx == S - 1 ? 1 : 0, dz = lz == 0 ? -1 : lz == S - 1 ? 1 : 0;
+            if (dx != 0 && dz != 0) TouchNeighbour(cx + dx, cz + dz, y, BlockType.Stone, false);
+        }
+
         internal bool HasEdit(Vector3Int p) =>
             edits.TryGetValue(Key(p.x / S, p.z / S), out var own) && own.ContainsKey(Chunk.Index(p.x % S, p.y, p.z % S));
 
