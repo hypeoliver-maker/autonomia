@@ -48,6 +48,7 @@ namespace Autonomia
             Register(m, Msg.Inv, OnInv);
             Register(m, Msg.Poses, OnPoses);
             Register(m, Msg.Toast, r => GameManager.Instance.ShowToast(r.ReadString()));
+            Register(m, Msg.Tier, r => TierProgress.Hear(r.ReadByte()));
             Register(m, Msg.Open, OnOpen);
             Register(m, Msg.Vitals, OnVitals);
             Register(m, Msg.Clock, OnClock);
@@ -67,7 +68,7 @@ namespace Autonomia
             Register(m, Msg.Sound, r => Sfx.PlayOwn((SfxId)r.ReadByte()));
         }
 
-        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills, Msg.Webs };
+        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills, Msg.Webs, Msg.Tier };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {

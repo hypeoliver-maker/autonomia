@@ -9,7 +9,7 @@ namespace Autonomia
     public sealed class GameHud : MonoBehaviour
     {
         GameManager gm;
-        Texture2D heartFull, heartHalf, heartEmpty;
+        Texture2D heartFull, heartHalf, heartEmpty, heartRim;
         GUIStyle label, big, small, centred;
         float fps;
 
@@ -42,6 +42,23 @@ namespace Autonomia
             heartFull = MakeIcon(HeartRows, 9, red, red);
             heartHalf = MakeIcon(HeartRows, 4, red, dark);
             heartEmpty = MakeIcon(HeartRows, 0, red, dark);
+            heartRim = MakeRim(HeartRows, new Color(0.86f, 0.91f, 0.98f, 1f));
+        }
+
+        // The outline one pixel outside a shape: what worn armor puts round the hearts.
+        static Texture2D MakeRim(string[] rows, Color colour)
+        {
+            int w = rows[0].Length, h = rows.Length;
+            bool On(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && rows[y][x] == '#';
+            var tex = new Texture2D(w + 2, h + 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            for (int y = -1; y <= h; y++)
+                for (int x = -1; x <= w; x++)
+                {
+                    bool edge = !On(x, y) && (On(x - 1, y) || On(x + 1, y) || On(x, y - 1) || On(x, y + 1));
+                    tex.SetPixel(x + 1, h - y, edge ? colour : Color.clear);
+                }
+            tex.Apply();
+            return tex;
         }
 
         static Texture2D MakeIcon(string[] rows, int filledColumns, Color fill, Color empty)
@@ -178,11 +195,16 @@ namespace Autonomia
 
             // Ten hearts to a row; a strong class and food add more, stacked upwards.
             int hp = gm.Player.Health.Current, hearts = (gm.Player.Health.Cap + 1) / 2;
+            // Worn armor shows on the health bar: a steel edge round as many of the first ten hearts as it takes off a hit.
+            int steel = Mathf.CeilToInt(Armor.ReductionPercent(gm.Local.Equip) / 10f);
             for (int i = 0; i < hearts; i++)
             {
                 int left = hp - i * 2;
                 Texture2D tex = left >= 2 ? heartFull : left == 1 ? heartHalf : heartEmpty;
-                GUI.DrawTexture(new Rect(x0 + i % 10 * (size + gap), y - i / 10 * 20f * s, size, size * 8f / 9f), tex);
+                var heart = new Rect(x0 + i % 10 * (size + gap), y - i / 10 * 20f * s, size, size * 8f / 9f);
+                GUI.DrawTexture(heart, tex);
+                float edge = size / 9f;
+                if (i < steel) GUI.DrawTexture(new Rect(heart.x - edge, heart.y - edge, heart.width + 2f * edge, heart.height + 2f * edge), heartRim);
             }
 
             float wide = 10 * size + 9 * gap, xr = x0 + hotW - wide - 2f * s;

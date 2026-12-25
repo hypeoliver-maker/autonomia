@@ -43,6 +43,7 @@ namespace Autonomia
         public float goblinClock;          // seconds of play, for refilling those camps slowly
         public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
+        public int tierReached;            // highest tier opened + 1; 0 in older saves (ItemBook/TierProgress.cs)
         public List<AnimalSave> animals;   // your goats, pigs and chickens (Animals/AnimalFarm.cs)
         public long[] home;                // which building piece or piece of furniture stands where (Home/Home.cs)
         public bool hasBed;                // the bed you wake up in after dying (Home/Sleep.cs)
@@ -202,6 +203,7 @@ namespace Autonomia
             AnimalFarm.Instance?.Export(info);
             NetServer.Instance?.StoreAll(d);   // friends who are connected right now (the ones who left were stored then)
             d.worldSeconds = SharedClock.Seconds;
+            TierProgress.Store(d);
             string path = FileOf(info.Folder), tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(d));   // write then swap, so a crash never leaves a half-written save
             // Preserve the last good save if the replacement fails (e.g. a locked file).

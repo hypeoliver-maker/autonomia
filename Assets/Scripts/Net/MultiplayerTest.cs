@@ -366,6 +366,7 @@ namespace Autonomia
             friend.Inventory.Add(ItemId.Wristwatch, 1);
             friend.Inventory.Add(ItemId.Jetpack, 1);      // the client fills it with gasoline and flies: the host burns the fuel
             friend.Inventory.Add(ItemId.Gasoline, 4);
+            friend.Inventory.Add(BlockType.Stone, 1);     // a tier 2 stone: the whole world hears (ItemBook/TierProgress.cs)
             gm.Local.Equip[(int)EquipSlot.Torso] = ItemStack.Of((ushort)ItemId.KelvarChestplate, 1);
             bool armorHit = false;
             int beamStage = 0;
@@ -544,6 +545,8 @@ namespace Autonomia
             var inv = gm.Local.Inventory;
             yield return Until(() => inv.CountOf((ushort)BlockType.Planks) == 10, 10f);
             Check(inv.CountOf((ushort)BlockType.Planks) == 10, "client got items from the host");
+            yield return Until(() => TierProgress.Reached == 2, 5f);
+            Check(TierProgress.Reached == 2, "client heard that the stone in its bag opened tier 2 (tier " + TierProgress.Reached + ")");
             yield return Until(() => gm.Local.Skills.Level(Skill.Running) >= 40, 5f);
             Check(gm.Local.Skills.Level(Skill.Running) >= 40, "client's skills come from the host (running " + gm.Local.Skills.Level(Skill.Running) + ")");
 
@@ -640,6 +643,7 @@ namespace Autonomia
             yield return new WaitForSeconds(1f);
             Check(gm.InGame && gm.World.Sites.Guards.Cleared(HutKey) && Beam(Beacon, true) && Beam(DarkBeacon, false),
                 "rejoin restores both beacon states and the cleared hut");
+            Check(TierProgress.Reached == 2, "the opened tier is still there after rejoining");
             Done();
         }
 
