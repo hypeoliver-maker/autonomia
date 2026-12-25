@@ -21,7 +21,7 @@ namespace Autonomia
         public int look;               // how you look (Appearance.Pack); 0 in older saves: nobody chose
         public int playerClass;        // PlayerClass; 0 is the Survivor, also for older saves
         public bool choosing;          // only in the copy a friend gets: pick a look and a class first
-        public int difficulty;         // Difficulties.Pack; 0 in older saves: Normal. Does nothing yet
+        public int difficulty;         // Difficulties.Pack; 0 in older saves: Normal. Sets the days until the asteroid hits
         public Meal[] meals;           // eaten food and seconds left (Items/Meals.cs); null in older saves
         public List<int> sites, defeatedGuards;
         public List<GuardRoster> guardRosters;   // one fixed crew per generated site, including cleared sites
@@ -43,6 +43,7 @@ namespace Autonomia
         public float goblinClock;          // seconds of play, for refilling those camps slowly
         public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
+        public double sleptSeconds;        // nights skipped in bed, for counting days (the same file)
         public List<AnimalSave> animals;   // your goats, pigs and chickens (Animals/AnimalFarm.cs)
         public long[] home;                // which building piece or piece of furniture stands where (Home/Home.cs)
         public int[] zips;                 // zip lines: the two anchors of each cable (ZipLine/ZipLines.cs)
@@ -203,7 +204,7 @@ namespace Autonomia
             MapSystem.Instance?.Export(d);
             AnimalFarm.Instance?.Export(info);
             NetServer.Instance?.StoreAll(d);   // friends who are connected right now (the ones who left were stored then)
-            d.worldSeconds = SharedClock.Seconds;
+            d.worldSeconds = SharedClock.Seconds; d.sleptSeconds = SharedClock.Slept;
             string path = FileOf(info.Folder), tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(d));   // write then swap, so a crash never leaves a half-written save
             // Preserve the last good save if the replacement fails (e.g. a locked file).

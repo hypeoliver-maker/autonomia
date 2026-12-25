@@ -19,6 +19,8 @@ Shader "Autonomia/SkyUnlit"
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "CaveFog.cginc"
+            float4 _CloudMove;   // set by Look.cs, read by Asteroid.cginc
+            #include "Asteroid.cginc"
 
             sampler2D _MainTex;
             fixed4 _Color;
@@ -50,6 +52,7 @@ Shader "Autonomia/SkyUnlit"
 
             fixed4 frag(v2f i) : SV_Target
             {
+                if (AsteroidHides(i.rel)) discard;
                 fixed4 c = tex2D(_MainTex, i.uv) * _Color * i.color;
                 c.rgb = CaveFogSky(c.rgb, i.rel, i.pos.xy); // no sun or sky glimpsed through gaps in a foggy cave
                 c.a = 1;

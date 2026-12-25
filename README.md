@@ -7,7 +7,7 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 ## Core idea
 
 - Survival plus automation, inspired by Tekkit: Buildcraft (pipes) and Industrial Craft (power and machines).
-- Eco-style asteroid timer: a meteorite will kill you unless you stop it. It is visible in the sky and gets bigger as the timer runs down.
+- Eco-style asteroid timer: a meteorite will kill you unless you stop it. It is visible in the sky and gets bigger as the timer runs down. The first nights it looks like a shooting star far away, by day it is hard to see, and it grows a little every day. Look at it to read how many days are left. It always hangs in the same place in the sky. Nothing happens at zero yet. Every number is in `Asteroid/Asteroid.cs`.
 - Progression is gated by tools and tech, not boss fights (Valheim-style gates, Vintage Story-style execution).
 - Look: 100% blocky, Minecraft style. No Blender at first.
 - Placeholder, ugly textures are fine at first. Priority is that the game runs properly.
@@ -89,14 +89,14 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 - Every number is in `Classes/PlayerClass.cs` (`ClassSettings`); the class screen writes its texts from them.
 
 ## Difficulty and timer
-Chosen when a world is made and saved with it. It does not change anything in the game yet.
+Chosen when a world is made and saved with it. So far it only sets the asteroid timer.
 
 | Difficulty | Asteroid timer |
 |---|---|
 | Peaceful | No asteroid (sandbox) |
 | Easy | 365 days |
-| Normal | about 8 months |
-| Hard | 6 months for now (may change once the game's difficulty is known) |
+| Normal | 240 days (about 8 months) |
+| Hard | 180 days (6 months) for now (may change once the game's difficulty is known) |
 
 Days are in-game days, each as long as a Minecraft day (20 real minutes).
 

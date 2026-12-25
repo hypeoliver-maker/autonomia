@@ -200,7 +200,7 @@ namespace Autonomia
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
             d.liquidQueue = null;
-            d.worldSeconds = SharedClock.Seconds;
+            d.worldSeconds = SharedClock.Seconds; d.sleptSeconds = SharedClock.Slept;
             // The map, home, waypoints and pending items are the host's own.
             d.mapSeen = null; d.waypoints = null; d.hasHome = false; d.pendingReturns = null; d.players = null;
             d.animals = null;   // creatures arrive as mobs
@@ -1003,7 +1003,7 @@ namespace Autonomia
             float time = sky != null ? sky.timeOfDay : 0.3f;
             byte kind = (byte)(weather != null ? weather.Current : WeatherSystem.Kind.Clear);
             foreach (var p in players.Values)
-                if (p.Welcomed) Send(p.ClientId, Msg.Clock, w => { w.Write(time); w.Write(kind); w.Write(SharedClock.Seconds); });
+                if (p.Welcomed) Send(p.ClientId, Msg.Clock, w => { w.Write(time); w.Write(kind); w.Write(SharedClock.Seconds); w.Write(SharedClock.Slept); });
         }
 
         /// <summary>Names over the friends' heads.</summary>

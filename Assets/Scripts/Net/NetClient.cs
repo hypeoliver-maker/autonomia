@@ -323,11 +323,11 @@ namespace Autonomia
         {
             float time = r.ReadSingle();
             var kind = (WeatherSystem.Kind)r.ReadByte();
-            double seconds = r.ReadDouble();
+            double seconds = r.ReadDouble(), slept = r.ReadDouble();
             if (sky == null) sky = UnityEngine.Object.FindAnyObjectByType<DayNightCycle>();
             if (sky != null) sky.timeOfDay = time;
             WeatherSystem.Remote = kind;
-            SharedClock.Seconds = seconds;
+            SharedClock.Seconds = seconds; SharedClock.Slept = slept;
         }
 
         readonly List<int> dropGone = new List<int>();
