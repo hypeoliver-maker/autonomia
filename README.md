@@ -107,6 +107,8 @@ Days are in-game days, each as long as a Minecraft day (20 real minutes).
 - Layer split: soft stone about 100, regular stone about 250 (biggest), hard stone about 150 (smallest). Soft stone is a thin crust on top, hard stone goes all the way down.
 - Caves exist in every layer, but never cross between different rock types. Deeper layers can only be reached by digging through.
 - Stonelands: a barren biome, rarer than the mountains: only stone, no grass, wood or water, with coal, copper, tin and iron on the surface and lakes of lava.
+- Goblin huts come in three kinds: a round mud hut with a straw roof, a stepped hide tent with a fire inside, and a wooden cabin on stilts. They are small dungeons, so you may break them; the fortress and the dwarf kingdom stay unbreakable.
+- Your hands are part of a body: the right arm is always there, the left comes in when it has something to do. Stand still and you look at what you hold: a gem goes up to the light, a hand runs along a blade, a block is tossed. The camera leans a little with blows, sprinting and hard landings; the slider "Camera movement" turns that down to nothing.
 - Underground lakes: a big cave with a lake of oil in tier 2 (rare, not very rare), and one of water in tier 1 (rarer). Like the stonelands they only appear in parts of a world nobody has seen yet.
 - Biomes: plains in the middle, ice in the north, desert in the south. Only these three for now. Trees and rubber trees can be found in the ice and desert too.
 
