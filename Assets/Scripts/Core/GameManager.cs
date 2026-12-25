@@ -377,6 +377,7 @@ namespace Autonomia
         {
             cam.fieldOfView = GameSettings.Fov;
             if (Input.GetKeyDown(KeyCode.F11)) GameSettings.Fullscreen = !GameSettings.Fullscreen;
+            GameMute.Enforce();
 
             if (!InGame)
             {
@@ -389,6 +390,11 @@ namespace Autonomia
                 Player.Frozen = true;
                 UpdateCursor();
                 return;
+            }
+            if (Input.GetKeyDown(GameMute.Key) && !MapSystem.TextFocused && !(InventoryOpen && ItemBook.TextFocused))
+            {
+                GameMute.Toggle();   // works paused too; typing in a text box does not mute
+                ShowToast(GameMute.On ? "Sound off (N to turn it on)" : "Sound on");
             }
             if (Input.GetKeyDown(KeyCode.Escape))
             {
