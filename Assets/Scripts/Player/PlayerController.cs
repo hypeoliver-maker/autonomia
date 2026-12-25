@@ -65,6 +65,10 @@ namespace Autonomia
         Vector3 velocity;
         float yaw, pitch;
         bool grounded;
+        /// <summary>For the hands (Models/HandMotion.cs): what the body is doing.</summary>
+        public bool OnGround => grounded;
+        public bool Climbing => climbing && !DevMode && !Wet;
+        public bool Wet { get; private set; }
         bool wasGrounded = true;
         float fallStartY;
 
@@ -180,9 +184,9 @@ namespace Autonomia
             {
                 eye = Mathf.MoveTowards(eye, Sleep.Lying ? 0.28f : seat != null ? 1.2f : Crouching && !DevMode ? CrouchEyeHeight : EyeHeight, (Sleep.Lying || seat != null ? 5f : 3f) * Time.deltaTime);
                 stepped = Mathf.MoveTowards(stepped, 0f, (2.5f + Mathf.Abs(stepped) * 6f) * Time.deltaTime);
-                CameraPivot.localPosition = new Vector3(0f, eye + stepped, 0f);
+                CameraPivot.localPosition = new Vector3(0f, eye + stepped + HandMotion.Drop, 0f);
                 float lean = DashSwing * -7f * Vector3.Dot(dashDir, transform.right);   // into a dodge to the side
-                CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, lean + ZipRide.Roll);
+                CameraPivot.localRotation = Quaternion.Euler(pitch + HandMotion.Pitch, 0f, lean + ZipRide.Roll + HandMotion.Roll);
             }
 
             if (RocketRide.Riding || ZipRide.Riding) return;   // you only look round; the rocket (or the zip line) does the rest
@@ -199,6 +203,7 @@ namespace Autonomia
 
             if (DevMode)
             {
+                Wet = climbing = false;
                 float speed = sprint ? 40f : 12f;
                 float up = (Held(KeyCode.Space) ? 1f : 0f) - (Held(KeyCode.LeftControl) ? 1f : 0f);
                 velocity = wish * speed + Vector3.up * (up * speed * 0.7f);
@@ -213,6 +218,7 @@ namespace Autonomia
                 // grew every frame, so a hit in the air threw you a hundred blocks away.
                 float keepX = velocity.x == 0f ? 0f : velocity.x - pushed.x, keepZ = velocity.z == 0f ? 0f : velocity.z - pushed.z;
                 var liquid = LiquidAt(world, transform.position);
+                Wet = liquid != BlockType.Air;
                 var kind = LiquidSettings.For(liquid);   // Liquids/LiquidSettings.cs: water, oil, lava
                 if (kind != null) speed *= kind.PlayerSpeed;
                 velocity.x = wish.x * speed + push.x;
@@ -414,7 +420,7 @@ namespace Autonomia
         void Glide(float rise)
         {
             stepped = Mathf.Clamp(stepped - rise, -1f, 1f);
-            if (CameraPivot != null) CameraPivot.localPosition = new Vector3(0f, eye + stepped, 0f);   // in this very frame, or the view jumps up and back
+            if (CameraPivot != null) CameraPivot.localPosition = new Vector3(0f, eye + stepped + HandMotion.Drop, 0f);   // in this very frame, or the view jumps up and back
         }
 
         bool edgeGuard;

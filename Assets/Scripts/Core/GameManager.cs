@@ -116,6 +116,7 @@ namespace Autonomia
             cam.gameObject.AddComponent<VideoSettings>();   // view distance, fog, edges and everything else on the settings screen (Assets/Scripts/Menu/)
 
             hands = playerObj.AddComponent<BlockInteraction>();
+            playerObj.AddComponent<HandMotion>();   // what your body does, for the hands and a camera that leans a little
             playerObj.AddComponent<DrillView>();
             playerObj.AddComponent<ToolView>();     // two-handed pickaxe and axes, with a heavy swing
             playerObj.AddComponent<HandView>();     // your hand and everything else you hold: swords, the knife, food, blocks

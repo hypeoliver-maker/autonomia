@@ -1227,6 +1227,7 @@ namespace Autonomia
             else
             {
                 Sfx.Eat();
+                HandMotion.Ate(held);
                 if (held == (ushort)ItemId.Cheeseburger) player.Health.Heal(999);
                 SwingTimer = 0.25f;
             }

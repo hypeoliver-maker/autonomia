@@ -4,6 +4,7 @@ Shader "Autonomia/VoxelUnlit"
     {
         _MainTex ("Atlas", 2D) = "white" {}
         _Sway ("Plants and leaves move in the wind (the world only)", Float) = 0
+        _InFront ("Drawn in front of the world (your own hands)", Float) = 0
         _Painted ("Its colours are on its corners, not in the picture", Float) = 0
     }
     SubShader
@@ -29,6 +30,7 @@ Shader "Autonomia/VoxelUnlit"
             float _NightDim; // global, set by DayNightCycle: 0 = day (also the default), 1 = deep night
             float _Sway;
             float _Painted;
+            float _InFront;
             float4 _SwayTiles;   // xyz = leaf tiles, w = the flower head
 
             #include "BlockAtlas.cginc"
@@ -65,6 +67,11 @@ Shader "Autonomia/VoxelUnlit"
                 o.color = v.color;
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz - _WorldSpaceCameraPos; // camera-relative: precise derivatives
                 // Compute depth haze once per vertex. Exclude bright emissive faces such as lava.
+                #if defined(UNITY_REVERSED_Z)
+                o.pos.z = lerp(o.pos.z, o.pos.w, _InFront);
+                #else
+                o.pos.z = lerp(o.pos.z, -o.pos.w, _InFront);
+                #endif
                 o.haze = saturate((o.pos.w - 8.0) / 42.0) * (1.0 - v.color.a) * saturate(2.0 - 2.0 * v.color.r);
                 UNITY_TRANSFER_FOG(o, o.pos);
                 TRANSFER_SHADOW(o);

@@ -309,7 +309,8 @@ namespace Autonomia
                 if (mini != map.ShowMinimap) { map.ShowMinimap = mini; PlayerPrefs.SetInt("Autonomia.Minimap", mini ? 1 : 0); }
             }
             GameSettings.ShowDebug = MenuKit.Switch(Next(ref line), "Position and frames per second", GameSettings.ShowDebug, "At the top left");
-            GameSettings.HandSway = Step(MenuKit.Slider(Next(ref line), "Hand movement", GameSettings.HandSway, 0f, 1f, GameSettings.HandSway < 0.03f ? "Off" : Pct(GameSettings.HandSway), "How much your hand swings while you walk and turn"), 0.05f);
+            GameSettings.HandSway = Step(MenuKit.Slider(Next(ref line), "Hand movement", GameSettings.HandSway, 0f, 1f, GameSettings.HandSway < 0.03f ? "Off" : Pct(GameSettings.HandSway), "How much your hands swing while you walk and turn. Off: they also keep still when you do"), 0.05f);
+            GameSettings.CameraMotion = Step(MenuKit.Slider(Next(ref line), "Camera movement", GameSettings.CameraMotion, 0f, 1f, GameSettings.CameraMotion < 0.03f ? "Off" : Pct(GameSettings.CameraMotion), "How much the view leans when you strike, run and land"), 0.05f);
         }
 
         // The next key or mouse button after a click on an action.

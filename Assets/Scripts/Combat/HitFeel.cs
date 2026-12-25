@@ -107,6 +107,13 @@ namespace Autonomia
             m.PlayClipAt(clip, Ear, volume, Random.Range(0.92f, 1.1f), SoundGroup.Player);
         }
 
+        /// <summary>A sword comes out: a thin, quiet ring.</summary>
+        public static void Drawn()
+        {
+            var m = SoundManager.Instance;
+            if (m != null) m.PlayClipAt(Air("Drawn", 0.34f, 2200f, 6400f, 0.30f), Ear, 0.16f, Random.Range(0.96f, 1.06f), SoundGroup.Player);
+        }
+
         /// <summary>The blow arrives, at that spot.</summary>
         public static void Land(ushort held, Vector3 at)
         {

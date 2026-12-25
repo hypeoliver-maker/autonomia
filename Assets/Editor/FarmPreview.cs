@@ -172,13 +172,13 @@ namespace Autonomia.EditorTools
                 t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
                 return t;
             }
-            var armR = Part(ToolView.ArmMesh()); var armL = Part(ToolView.ArmMesh()); var tool = Part(ToolView.BuildTool((ushort)ItemId.Hoe));
+            var armR = new ArmRig("ArmR", go.transform, mat, false); var armL = new ArmRig("ArmL", go.transform, mat, true); var tool = Part(ToolView.BuildTool((ushort)ItemId.Hoe));
             for (int i = 0; i < poses.Length; i++)
             {
                 ToolView.PoseOf((ushort)ItemId.Hoe, poses[i], out var pos, out var rot);
                 tool.localPosition = pos; tool.localRotation = rot; tool.localScale = Vector3.one * ToolView.Scale;
-                ToolView.PlaceArm(armR, ToolView.ShoulderRight, ToolView.ToolPoint(pos, rot, ToolView.GripRight), ToolView.ForearmRight);
-                ToolView.PlaceArm(armL, ToolView.ShoulderLeft, ToolView.ToolPoint(pos, rot, ToolView.GripLeft), ToolView.ForearmLeft);
+                armR.Place(ToolView.ToolPoint(pos, rot, ToolView.GripRight), Vector3.zero);
+                armL.Place(ToolView.ToolPoint(pos, rot, ToolView.GripLeft), Vector3.zero);
                 c.Render();
                 RenderTexture.active = rt;
                 sheet.ReadPixels(new Rect(0, 0, w, h), i * w, 0);

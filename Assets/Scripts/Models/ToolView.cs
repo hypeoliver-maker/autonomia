@@ -21,21 +21,13 @@ namespace Autonomia
 
         // Tool space: the haft runs up +y from the right hand (at the origin), the head's working side faces +z.
         public static readonly Vector3 GripRight = Vector3.zero, GripLeft = new Vector3(0f, 0.20f, 0f);
-        /// <summary>How much of each arm is drawn back from the hand (the rest is out of the picture).</summary>
-        public const float ForearmRight = 0.30f, ForearmLeft = 0.45f;
-        // Camera space, below and just behind the eyes: where the arms come from.
-        public static readonly Vector3 ShoulderRight = new Vector3(0.40f, -0.55f, -0.05f), ShoulderLeft = new Vector3(-0.10f, -0.50f, 0.00f);   // the body turns into the swing
-
-        // Your own hands: the skin, or the gloves, and the sleeve of the character you play (Character/HandColours.cs).
-        static Color Skin => HandColours.Hand;
-        static Color SkinDark => HandColours.Knuckles;
-        static Color Sleeve => HandColours.Sleeve;
-
         GameManager gm;
         BlockInteraction blocks;
         PlayerController player;
-        Transform rig, armR, armL;
+        Transform rig, glint;
         MeshFilter toolFilter;
+        ArmRig armR;
+        FreeHand left;      // on the haft, or doing something else for a moment
         Material mat;
         ushort builtFor;
         int handsVersion = -1;
@@ -47,11 +39,14 @@ namespace Autonomia
         bool single, digging;
         float lastSwingTimer;
 
-        float equip, bobPhase, speed, lastVy, shake;
+        float equip, lastVy, shake, calm = 1f;
         Vector2 sway, swayVel;
         float dip, dipVel, kick, kickVel;
-        Vector3 lastPos;
-        bool haveLast;
+
+        /// <summary>Tests and pictures: one swing, and the two arms.</summary>
+        internal bool StrikeNow;
+        internal ArmRig RightArm => armR;
+        internal FreeHand LeftHand => left;
 
         void Start()
         {
@@ -68,25 +63,16 @@ namespace Autonomia
             toolFilter = rig.gameObject.AddComponent<MeshFilter>();
             rig.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
 
-            var arm = ArmMesh();
-            armR = MakeArm("ToolArmRight", cam.transform, arm);
-            armL = MakeArm("ToolArmLeft", cam.transform, arm);
+            armR = new ArmRig("ToolArmRight", cam.transform, mat, false);
+            left = new FreeHand("ToolHandLeft", cam.transform, mat, true);
             SetVisible(false);
-        }
-
-        Transform MakeArm(string name, Transform parent, Mesh mesh)
-        {
-            var t = new GameObject(name).transform;
-            t.SetParent(parent, false);
-            t.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-            t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
-            return t;
         }
 
         void SetVisible(bool on)
         {
-            if (rig.gameObject.activeSelf == on) return;
-            rig.gameObject.SetActive(on); armR.gameObject.SetActive(on); armL.gameObject.SetActive(on);
+            if (rig.gameObject.activeSelf != on) rig.gameObject.SetActive(on);
+            armR.Shown = on; left.Shown = on;
+            if (!on) HandView.NoGlint(glint);
         }
 
         // ---------------------------------------------------------------- the models
@@ -107,12 +93,7 @@ namespace Autonomia
             m.Box((a + b) * 0.5f, new Vector3(w, h, len + overlap), Quaternion.LookRotation(d / len, Vector3.up), col);
         }
 
-        internal static void Fist(ModelBuilder m, Vector3 at, bool left)
-        {
-            m.Box(at, new Vector3(0.078f, 0.082f, 0.080f), Skin);
-            m.Box(at + new Vector3(0f, 0f, 0.036f), new Vector3(0.082f, 0.070f, 0.022f), SkinDark);           // knuckles over the haft
-            m.Box(at + new Vector3(left ? 0.036f : -0.036f, 0.028f, 0.012f), new Vector3(0.022f, 0.030f, 0.050f), Skin);   // thumb
-        }
+        internal static void Fist(ModelBuilder m, Vector3 at, bool left) => Arms.Fist(m, at, left);
 
         static void Haft(ModelBuilder m, float top, Color wood, Color dark)
         {
@@ -123,8 +104,8 @@ namespace Autonomia
             m.Box(new Vector3(0f, 0.075f, 0f), new Vector3(0.044f, 0.014f, 0.044f), Leather);
         }
 
-        /// <summary>The held model of a swing tool (tool space, see GripRight). hands: with both fists on the haft, as you see your own.</summary>
-        public static Mesh BuildTool(ushort id, bool hands = true)
+        /// <summary>The held model of a swing tool (tool space, see GripRight). hands: with both fists on the haft, or with 'second' off only the right one.</summary>
+        public static Mesh BuildTool(ushort id, bool hands = true, bool second = true)
         {
             var m = new ModelBuilder();
             bool ruby = id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.RubyAxe;
@@ -216,43 +197,18 @@ namespace Autonomia
                 m.Box(new Vector3(-0.033f, y, 0f), new Vector3(0.008f, 0.15f, 0.016f), Quaternion.Euler(30f, 0f, 0f), Cord);
                 m.Box(new Vector3(-0.033f, y, 0f), new Vector3(0.008f, 0.15f, 0.016f), Quaternion.Euler(-30f, 0f, 0f), Cord * 0.9f);
             }
-            if (hands) { Fist(m, GripRight, false); Fist(m, GripLeft, true); }
+            if (hands) { Fist(m, GripRight, false); if (second) Fist(m, GripLeft, true); }
             return m.ToMesh("HeldTool");
-        }
-
-        /// <summary>A unit sleeve (1 × 1 × 1 around the origin), stretched between shoulder and hand by PlaceArm.</summary>
-        public static Mesh ArmMesh()
-        {
-            var m = new ModelBuilder();
-            m.Box(Vector3.zero, Vector3.one, Sleeve);
-            m.Box(new Vector3(0f, 0f, 0.47f), new Vector3(1.04f, 1.04f, 0.06f), HandColours.Cuff);
-            if (HandColours.Wrapped)   // the turns of the bandage
-                for (int i = 0; i < 6; i++) m.Box(new Vector3(0f, 0f, 0.34f - i * 0.13f), new Vector3(1.03f, 1.03f, 0.022f), HandColours.Cuff);
-            return m.ToMesh("ToolArm");
-        }
-
-        public static void PlaceArm(Transform arm, Vector3 shoulder, Vector3 hand, float forearm)
-        {
-            Vector3 d = hand - shoulder;
-            float len = d.magnitude;
-            if (len < 0.001f) return;
-            // only the forearm, aimed at the shoulder (the upper arm would sweep through the eyes on the wind-up);
-            // it stops just short of the fist so the cuff meets the wrist
-            Vector3 dir = d / len;
-            Vector3 end = hand - dir * 0.045f, start = len > forearm ? hand - dir * forearm : shoulder;
-            arm.localPosition = (start + end) * 0.5f;
-            arm.localRotation = Quaternion.LookRotation(dir, Vector3.up);
-            arm.localScale = new Vector3(0.072f, 0.072f, (end - start).magnitude);
         }
 
         // ---------------------------------------------------------------- poses
 
         /// <summary>The held tools are drawn a little larger than life so the head reads as heavy.</summary>
-        public const float Scale = 1.15f;
+        public const float Scale = Arms.Scale;
 
         // A pose: where the right hand is (camera space), which way the haft points from it and which way the
         // head's working side (pick point, axe edge) faces.
-        internal readonly struct Pose
+        public readonly struct Pose
         {
             public readonly Vector3 Hand; public readonly Quaternion Rot;
             public Pose(Vector3 hand, Vector3 haft, Vector3 face)
@@ -285,10 +241,15 @@ namespace Autonomia
             new Pose(new Vector3(0.13f, -0.30f, 0.45f), new Vector3(-0.32f, 0.52f, 0.78f), new Vector3(-0.30f, -0.85f, 0.40f)),
         };
 
+        // Running with it in the right hand, the head up and out of the way.
+        static readonly Pose RunPose = new Pose(new Vector3(0.27f, -0.33f, 0.46f), new Vector3(0.10f, 0.86f, 0.50f), new Vector3(-0.80f, -0.10f, 0.58f));
+
+        static Pose[] PosesOf(ushort id) => id == (ushort)ItemId.Hammer ? HammerPoses : id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.Hoe ? PickPoses : AxePoses;
+
         /// <summary>Where the tool is for pose s (-1 wound up, 0 at rest, 1 at impact), in camera space.</summary>
         public static void PoseOf(ushort id, float s, out Vector3 pos, out Quaternion rot)
         {
-            var poses = id == (ushort)ItemId.Hammer ? HammerPoses : id == (ushort)ItemId.IronPickaxe || id == (ushort)ItemId.RubyPickaxe || id == (ushort)ItemId.Hoe ? PickPoses : AxePoses;
+            var poses = PosesOf(id);
             Pose a, b; float t;
             if (s < 0f) { a = poses[0]; b = poses[1]; t = s + 1f; }
             else { a = poses[1]; b = poses[2]; t = s; }
@@ -314,6 +275,7 @@ namespace Autonomia
         {
             shake = 0.09f;
             kickVel += real ? 1.25f : 0.8f;
+            HandMotion.Kick(-0.35f, 0.35f, 0.006f);
             if (striking != null)
             {
                 var target = striking;
@@ -371,46 +333,29 @@ namespace Autonomia
 
         void LateUpdate()
         {
-            if (gm == null || rig == null || blocks == null) return;
+            var m = HandMotion.Instance;
+            if (gm == null || rig == null || blocks == null || m == null) return;
             float dt = Time.deltaTime;
             bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !RocketRide.Riding && !ZipRide.Riding;
-            ushort held = gm.Inventory.SelectedId;
+            ushort held = m.Held;
             bool show = playing && IsSwingTool(held);
             Showing = show;
-            SetVisible(show);
+            SetVisible(show && m.Climb <= 0.5f);
             if (!show || held != (ushort)ItemId.Hammer) queued = striking = null;
-            if (!show) { equip = 0f; s = 0f; stage = Stage.Idle; haveLast = false; return; }
+            if (!show) { equip = 0f; s = 0f; stage = Stage.Idle; lastVy = 0f; return; }
             if (dt <= 0f) return;
             if (held != builtFor || toolFilter.sharedMesh == null || handsVersion != HandColours.Version)
             {
-                if (handsVersion != HandColours.Version)
-                {
-                    handsVersion = HandColours.Version;
-                    var sleeve = armR.GetComponent<MeshFilter>();
-                    if (sleeve.sharedMesh != null) Destroy(sleeve.sharedMesh);
-                    sleeve.sharedMesh = armL.GetComponent<MeshFilter>().sharedMesh = ArmMesh();
-                }
+                handsVersion = HandColours.Version;
                 builtFor = held;
                 var old = toolFilter.sharedMesh;
-                toolFilter.sharedMesh = BuildTool(held);
+                toolFilter.sharedMesh = BuildTool(held, true, false);
                 if (old != null) Destroy(old);
                 equip = 0f; stage = Stage.Idle; s = 0f;
             }
 
-            // movement: speed for the walking roll, vertical jolts for the dip
-            Vector3 p = player.transform.position;
-            float vy = 0f;
-            if (haveLast)
-            {
-                Vector3 d = p - lastPos;
-                if (d.sqrMagnitude < 25f)
-                {
-                    speed = Mathf.Lerp(speed, Mathf.Sqrt(d.x * d.x + d.z * d.z) / dt, 1f - Mathf.Exp(-8f * dt));
-                    vy = d.y / dt;
-                    dipVel -= Mathf.Clamp(vy - lastVy, -25f, 25f) * 0.010f;
-                }
-            }
-            lastPos = p; haveLast = true; lastVy = vy;
+            // vertical jolts for the dip
+            dipVel -= Mathf.Clamp(m.Vy - lastVy, -25f, 25f) * 0.010f; lastVy = m.Vy;
 
             equip = Mathf.MoveTowards(equip, 1f, dt / 0.55f);
             float lift = 1f - Mathf.Pow(1f - equip, 3f);
@@ -436,38 +381,71 @@ namespace Autonomia
                 raiseTime = .19f;
                 Begin(Stage.Raise);
             }
-            else if (!digging && sw > 0f && lastSwingTimer <= 0f && stage == Stage.Idle && equip > 0.6f)
-            { single = true; fromS = s; raiseTime = FirstRaise; Begin(Stage.Raise); }
+            else if (!digging && (sw > 0f && lastSwingTimer <= 0f || StrikeNow) && stage == Stage.Idle && equip > 0.6f)
+            { single = true; fromS = s; raiseTime = FirstRaise; StrikeNow = false; Begin(Stage.Raise); }
             lastSwingTimer = sw;
             StepSwing(dt);
 
+            calm = Mathf.MoveTowards(calm, stage == Stage.Idle && Mathf.Abs(s) < 0.25f ? 1f : 0f, dt * (stage == Stage.Idle ? 3f : 12f));
+            float run = Ease(m.Run) * Ease(calm);
+
             // walking: a slow, heavy roll; less of it mid-swing
-            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * (stage == Stage.Idle ? 1f : 0.4f) * GameSettings.HandSway;
-            bobPhase += speed * 1.45f * dt;
-            Vector3 bob = new Vector3(Mathf.Sin(bobPhase * 0.5f) * 0.016f * walk, -Mathf.Abs(Mathf.Sin(bobPhase)) * 0.022f * walk, 0f);
+            float walk = Mathf.Clamp01(m.Speed / 4f) * (Mathf.Abs(m.Vy) < 1.5f ? 1f : 0.2f) * (stage == Stage.Idle ? 1f : 0.4f) * GameSettings.HandSway * (1f - 0.6f * run);
+            Vector3 bob = new Vector3(Mathf.Sin(m.Stride * 0.5f) * 0.016f * walk, -Mathf.Abs(Mathf.Sin(m.Stride)) * 0.022f * walk, 0f);
             float breath = Mathf.Sin(Time.time * 1.2f) * 0.003f;
 
             shake = Mathf.Max(0f, shake - dt);
             Vector3 jolt = shake > 0f ? Random.insideUnitSphere * 0.0045f * (shake / 0.09f) : Vector3.zero;
 
             PoseOf(held, s, out Vector3 pos, out Quaternion rot);
+            var free = HandReach.Away(true);   // where the left hand goes when it is not on the haft
+            float off = 0f;
+            if (run > 0f)   // the tool in the right hand, both arms swinging in step with your feet
+            {
+                float beat = Mathf.Sin(m.Stride) * Mathf.Lerp(0.25f, 1f, GameSettings.HandSway);
+                pos = Vector3.Lerp(pos, RunPose.Hand + new Vector3(0.03f * beat, -0.045f * beat, -0.085f * beat), run);
+                rot = Quaternion.Slerp(rot, Quaternion.Euler(beat * 11f, 0f, beat * 3f) * RunPose.Rot, run);
+                free.Lay(HandView.Pump(true, beat), HandView.PumpTurn(true, beat), HandShape.Fist, 1f);
+                off = run;
+            }
+            if (m.Fall > 0f) pos += new Vector3(0f, 0.09f, -0.02f) * Ease(m.Fall) * Ease(calm);
+            if (m.Land > 0f) { pos += new Vector3(0f, -0.10f, 0.01f) * m.Land; rot = Quaternion.Euler(10f * m.Land, 0f, 0f) * rot; }
+            float shine = 0f; Vector3 shineAt = Vector3.zero;
+            if (m.Idle == Fidget.Brush || m.Idle == Fidget.Shoulder)
+            {
+                var f = Fidgets.At(m.Idle, m.IdleTime, PosesOf(held)[1]);
+                float w = Ease(m.IdleWeight);
+                pos = Vector3.Lerp(pos, f.At, w); rot = Quaternion.Slerp(rot, f.Turn, w);
+                free.Lay(f.Left.At, f.Left.Turn, f.Left.Shape, f.Left.Weight > 0f ? 1f : 0f);
+                off = Mathf.Max(off, f.Left.Weight * w); shine = f.Shine * w; shineAt = f.ShineAt;
+            }
             pos += bob + jolt + new Vector3(-sway.x * 0.0032f, sway.y * 0.0028f + dip + breath - (1f - lift) * 0.5f + kick * 0.035f, -kick * 0.045f);
             var offset = Quaternion.Euler(sway.y + (1f - lift) * 40f + bob.y * 40f - kick * 9f, sway.x + bob.x * 30f, -sway.x * 0.4f + bob.x * 25f);
             rot = offset * rot;
+            float away = Mathf.Max(Ease(m.Stow), Ease(m.Climb * 2f));
+            if (away > 0f) { pos += new Vector3(0.04f, -0.52f, -0.06f) * away; rot = Quaternion.Euler(32f * away, 0f, 0f) * rot; }
             rig.localPosition = pos;
             rig.localRotation = rot;
 
-            Vector3 lean = bob * 0.5f + new Vector3(0f, (1f - lift) * -0.3f, 0f);
-            PlaceArm(armR, ShoulderRight + lean, ToolPoint(pos, rot, GripRight), ForearmRight);
-            PlaceArm(armL, ShoulderLeft + lean, ToolPoint(pos, rot, GripLeft), ForearmLeft);
+            Vector3 lean = bob * 0.5f;
+            var hold = new HandReach { At = ToolPoint(pos, rot, GripLeft), Turn = rot, Shape = HandShape.Fist, Weight = 1f };
+            free.At += bob;
+            hold.Lay(free.At, free.Turn, free.Shape, Ease(off));
+            if (off < 0.35f) hold.Shape = HandShape.Fist;
+            if (m.Climb > 0.5f) return;
+            armR.Place(pos, lean);
+            left.Place(hold, lean);
+            HandView.Glint(ref glint, rig.parent, mat, shine, ToolPoint(pos, rot, shineAt), m.IdleTime);
         }
+
+        static float Ease(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
 
         void OnDestroy()
         {
             Showing = false;
             if (rig != null) Destroy(rig.gameObject);
-            if (armR != null) Destroy(armR.gameObject);
-            if (armL != null) Destroy(armL.gameObject);
+            if (glint != null) Destroy(glint.gameObject);
+            armR?.Destroy(); left?.Destroy();
         }
     }
 }

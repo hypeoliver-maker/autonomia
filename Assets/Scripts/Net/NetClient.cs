@@ -315,7 +315,7 @@ namespace Autonomia
             var player = GameManager.Instance.Player;
             // The host took the food from our inventory: it works from here on.
             ushort food = r.ReadUInt16();
-            if (player.Food.Eat(food)) Sfx.Eat();
+            if (player.Food.Eat(food)) { Sfx.Eat(); HandMotion.Ate(food); }
             if (food == (ushort)ItemId.Cheeseburger) player.Health.Heal(999);
         }
 

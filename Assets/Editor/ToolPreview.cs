@@ -48,9 +48,8 @@ namespace Autonomia.EditorTools
                 t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
                 return t;
             }
-            var arm = ToolView.ArmMesh();
-            var armR = Part("ArmR", arm);
-            var armL = Part("ArmL", arm);
+            var armR = new ArmRig("ArmR", camGo.transform, mat, false);
+            var armL = new ArmRig("ArmL", camGo.transform, mat, true);
             var tool = Part("Tool", null);
 
             for (int row = 0; row < tools.Length; row++)
@@ -60,8 +59,8 @@ namespace Autonomia.EditorTools
                 {
                     ToolView.PoseOf(tools[row], poses[col], out Vector3 pos, out Quaternion rot);
                     tool.localPosition = pos; tool.localRotation = rot; tool.localScale = Vector3.one * ToolView.Scale;
-                    ToolView.PlaceArm(armR, ToolView.ShoulderRight, ToolView.ToolPoint(pos, rot, ToolView.GripRight), ToolView.ForearmRight);
-                    ToolView.PlaceArm(armL, ToolView.ShoulderLeft, ToolView.ToolPoint(pos, rot, ToolView.GripLeft), ToolView.ForearmLeft);
+                    armR.Place(ToolView.ToolPoint(pos, rot, ToolView.GripRight), Vector3.zero);
+                    armL.Place(ToolView.ToolPoint(pos, rot, ToolView.GripLeft), Vector3.zero);
                     cam.Render();
                     RenderTexture.active = rt;
                     var shot = new Texture2D(w, h, TextureFormat.RGB24, false);

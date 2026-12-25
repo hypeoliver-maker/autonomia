@@ -13,7 +13,7 @@ namespace Autonomia.EditorTools
     {
         const int W = 480, H = 270;
         static Camera cam; static RenderTexture rt; static Material white, blocks, icons;
-        static Transform rig, picture, arm;
+        static Transform rig, picture; static ArmRig arm;
 
         public static void Render()
         {
@@ -28,8 +28,7 @@ namespace Autonomia.EditorTools
             cam.fieldOfView = 70f; cam.nearClipPlane = 0.05f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.70f, 0.86f); cam.targetTexture = rt;
             Transform Part(string n, Transform p) { var t = new GameObject(n).transform; t.SetParent(p, false); t.gameObject.AddComponent<MeshFilter>(); t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = white; return t; }
             rig = Part("Rig", go.transform); rig.localScale = Vector3.one * ToolView.Scale;
-            picture = Part("Picture", rig); arm = Part("Arm", go.transform);
-            arm.GetComponent<MeshFilter>().sharedMesh = ToolView.ArmMesh();
+            picture = Part("Picture", rig); arm = new ArmRig("Arm", go.transform, white, false);
             var ground = Part("Ground", null);
             var g = new BoxMesh(); g.Add(new Vector3(-8, -2.1f, 0), new Vector3(8, -1.6f, 14), new Color(0.36f, 0.52f, 0.28f)); ground.GetComponent<MeshFilter>().sharedMesh = g.ToMesh("Ground");
 
@@ -59,9 +58,9 @@ namespace Autonomia.EditorTools
                 rig.GetComponent<MeshFilter>().sharedMesh = HandView.BuildShape(id, out var mesh, out bool block);
                 picture.GetComponent<MeshFilter>().sharedMesh = mesh;
                 picture.GetComponent<MeshRenderer>().sharedMaterial = HomeBlocks.OfItem(id) != null ? HomeArt.ItemMaterial : block ? blocks : icons;
-                HandView.PoseOf(id, t, back, out var pos, out var rot);
+                HandView.PoseOf(id, t, back ? 1 : 0, out var pos, out var rot);
                 rig.localPosition = pos; rig.localRotation = rot;
-                ToolView.PlaceArm(arm, HandView.ShoulderFor(id), pos, ToolView.ForearmRight);
+                arm.Place(pos, HandView.LeanFor(id));
                 cam.Render();
                 RenderTexture.active = rt;
                 shot.ReadPixels(new Rect(0, 0, W, H), 0, 0);

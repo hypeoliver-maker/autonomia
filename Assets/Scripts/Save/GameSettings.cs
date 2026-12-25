@@ -179,7 +179,7 @@ namespace Autonomia
         }
 
         // ---- interface ----
-        static readonly Value debug = new Value("video.debug", 1f, 0f, 1f), hud = new Value("ui.hud", 1f, 0.7f, 1.4f), cross = new Value("ui.crosshair", 1f, 0f, 1f), bob = new Value("ui.bob", 1f, 0f, 1f);
+        static readonly Value debug = new Value("video.debug", 1f, 0f, 1f), hud = new Value("ui.hud", 1f, 0.7f, 1.4f), cross = new Value("ui.crosshair", 1f, 0f, 1f), bob = new Value("ui.bob", 1f, 0f, 1f), tilt = new Value("ui.tilt", 0.5f, 0f, 1f);
         /// <summary>Where you are and the frames per second, at the top left.</summary>
         public static bool ShowDebug { get => debug.On; set => debug.On = value; }
         /// <summary>Hearts, hotbar and minimap: their size.</summary>
@@ -187,6 +187,8 @@ namespace Autonomia
         public static bool Crosshair { get => cross.On; set => cross.On = value; }
         /// <summary>How much the hand and what it holds swing while you walk and look round.</summary>
         public static float HandSway { get => bob.V; set => bob.V = value; }
+        /// <summary>How much the camera leans with a blow, with your run and when you land. 0 = it never does.</summary>
+        public static float CameraMotion { get => tilt.V; set => tilt.V = value; }
 
         // ---- controls ----
         static readonly Value sens = new Value("ctl.sens", 2.5f, 0.5f, 6f), invert = new Value("ctl.invertY", 0f, 0f, 1f);

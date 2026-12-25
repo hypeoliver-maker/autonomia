@@ -24,21 +24,22 @@ namespace Autonomia
         Material mat;
 
         ushort builtFor;
-        int builtHands;
         DrillMode builtMode = (DrillMode)(-1);
 
-        float spin, angle, equip, bobPhase, press, speed, lastVy, lastProgress;
+        FreeHand left, right;
+        // where the hands hold on, and how they are turned (of the drill or of the chainsaw)
+        Vector3 gripL, gripR; Quaternion turnL, turnR;
+        float spin, angle, equip, press, lastVy, lastProgress, calm = 1f;
         Vector2 sway, swayVel;
         float dip, dipVel, kick, kickVel;
-        Vector3 lastPos;
-        bool haveLast;
 
         AudioSource motor;
         AudioClip motorClip;
 
         static readonly Vector3 BasePos = new Vector3(0.15f, -0.27f, 0.50f);
-        static Color Skin => HandColours.Hand;
-        static Color Sleeve => HandColours.Sleeve;
+
+        internal FreeHand LeftHand => left;
+        internal FreeHand RightHand => right;
 
         void Start()
         {
@@ -65,6 +66,8 @@ namespace Autonomia
             teethFilter = teeth.gameObject.AddComponent<MeshFilter>();
             teeth.gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
             rig.gameObject.SetActive(false);
+            left = new FreeHand("DrillHandLeft", cam.transform, mat, true);
+            right = new FreeHand("DrillHandRight", cam.transform, mat, false);
 
             var go = new GameObject("DrillMotor");
             go.transform.SetParent(transform, false);
@@ -119,20 +122,13 @@ namespace Autonomia
             m.Box(new Vector3(0f, 0f, 0.335f), new Vector3(0.115f, 0.115f, 0.02f), s.Accent);
 
             // rear grip (right hand) and side handle (left hand)
-            Vector3 gripR = new Vector3(0f, -0.20f, -0.13f), gripL = new Vector3(-0.23f, -0.10f, 0.16f);
+            gripR = new Vector3(0f, -0.20f, -0.13f); gripL = new Vector3(-0.23f, -0.10f, 0.16f);
+            turnL = Quaternion.Euler(0f, 24f, 0f); turnR = Quaternion.identity;
             m.Box(new Vector3(0f, -0.20f, -0.13f), new Vector3(0.055f, 0.17f, 0.06f), rubber);
             m.Box(new Vector3(0f, -0.28f, -0.13f), new Vector3(0.07f, 0.025f, 0.075f), s.Trim);
             m.Box(new Vector3(-0.10f, -0.02f, 0.16f), new Vector3(0.16f, 0.04f, 0.04f), s.Steel);
             m.Box(new Vector3(-0.23f, -0.10f, 0.16f), new Vector3(0.05f, 0.16f, 0.05f), rubber);
             m.Box(new Vector3(-0.23f, -0.19f, 0.16f), new Vector3(0.065f, 0.025f, 0.065f), s.Trim);
-
-            // hands wrapped round the grips, and the arms running back out of the picture
-            m.Box(gripR, new Vector3(0.078f, 0.07f, 0.078f), Skin);
-            m.Box(gripR + new Vector3(0f, 0f, 0.05f), new Vector3(0.07f, 0.05f, 0.03f), Skin);
-            m.Limb(gripR + new Vector3(0f, 0f, -0.04f), new Vector3(0.30f, -0.58f, -0.74f), 0.09f, Sleeve);
-            m.Box(gripL, new Vector3(0.078f, 0.07f, 0.078f), Skin);
-            m.Box(gripL + new Vector3(0.05f, 0f, 0f), new Vector3(0.03f, 0.05f, 0.07f), Skin);
-            m.Limb(gripL + new Vector3(-0.03f, -0.03f, -0.03f), new Vector3(-0.50f, -0.58f, -0.55f), 0.09f, Sleeve);
 
             var old = bodyFilter.sharedMesh;
             bodyFilter.sharedMesh = m.ToMesh("DrillBody");
@@ -160,7 +156,7 @@ namespace Autonomia
         static readonly Vector3 SawPos = new Vector3(0.27f, -0.25f, 0.40f);
         static readonly Quaternion SawTurn = Quaternion.Euler(-9f, -27f, 10f);   // turned in, so you see the bar and the chain
         const float ToothGap = 0.055f, BarHalf = 0.052f, BarLong = 0.55f;
-        float run;
+        float chain;
 
         /// <summary>The chainsaw: an orange body with a front handle, a pull cord and vents, and a long steel bar with a chain running round it.</summary>
         void BuildSaw()
@@ -182,18 +178,14 @@ namespace Autonomia
             m.Box(new Vector3(0f, 0f, 0.22f + BarLong + 0.018f), new Vector3(0.022f, BarHalf * 1.4f, 0.036f), steel);
             m.Box(new Vector3(0f, 0f, 0.22f + BarLong + 0.045f), new Vector3(0.030f, BarHalf * 0.9f, 0.020f), steelDark);
             // front handle over the top, rear grip
-            Vector3 gripL = new Vector3(-0.02f, 0.17f, 0.10f), gripR = new Vector3(0.01f, -0.03f, -0.24f);
+            gripL = new Vector3(-0.02f, 0.175f, 0.10f); gripR = new Vector3(0.01f, 0.035f, -0.25f);
+            turnL = Quaternion.Euler(0f, 0f, 90f); turnR = Quaternion.Euler(-90f, 0f, 0f);
             m.Box(new Vector3(-0.095f, 0.09f, 0.10f), new Vector3(0.03f, 0.19f, 0.035f), grip);
             m.Box(new Vector3(0.095f, 0.09f, 0.10f), new Vector3(0.03f, 0.19f, 0.035f), grip);
             m.Box(new Vector3(0f, 0.175f, 0.10f), new Vector3(0.22f, 0.035f, 0.04f), grip);
             m.Box(new Vector3(0.01f, 0.04f, -0.24f), new Vector3(0.05f, 0.04f, 0.18f), grip);
             m.Box(new Vector3(0.01f, -0.03f, -0.32f), new Vector3(0.05f, 0.16f, 0.04f), grip);
             m.Box(new Vector3(0.01f, -0.10f, -0.24f), new Vector3(0.05f, 0.035f, 0.18f), grip);
-            // hands and arms
-            m.Box(gripL, new Vector3(0.085f, 0.07f, 0.08f), Skin);
-            m.Limb(gripL + new Vector3(-0.05f, -0.01f, -0.01f), new Vector3(-0.30f, -0.55f, 0.02f), 0.075f, Sleeve);
-            m.Box(new Vector3(0.01f, 0.03f, -0.25f), new Vector3(0.08f, 0.075f, 0.085f), Skin);
-            m.Limb(new Vector3(0.03f, 0.0f, -0.29f), new Vector3(0.32f, -0.56f, -0.80f), 0.09f, Sleeve);
             var old = bodyFilter.sharedMesh;
             bodyFilter.sharedMesh = m.ToMesh("SawBody");
             if (old != null) Destroy(old);
@@ -216,6 +208,8 @@ namespace Autonomia
 
         // ---------------------------------------------------------------- each frame
 
+        static float Ease(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
+
         bool CanRun(ushort held)
         {
             if (player.DevMode) return true;
@@ -225,38 +219,28 @@ namespace Autonomia
 
         void LateUpdate()
         {
-            if (gm == null || rig == null || blocks == null) return;
+            var m = HandMotion.Instance;
+            if (gm == null || rig == null || blocks == null || m == null) return;
             float dt = Time.deltaTime;
             bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !RocketRide.Riding && !ZipRide.Riding;
-            ushort held = gm.Inventory.SelectedId;
+            ushort held = m.Held;
             bool saw = held == (ushort)ItemId.Chainsaw;
             bool show = playing && (saw || DrillModes.IsDrill(held));
             Showing = show;
-            if (rig.gameObject.activeSelf != show) rig.gameObject.SetActive(show);
+            bool drawn = show && m.Climb <= 0.5f;
+            if (rig.gameObject.activeSelf != drawn) rig.gameObject.SetActive(drawn);
+            left.Shown = right.Shown = drawn;
             if (!show)
             {
-                equip = 0f; spin = 0f; press = 0f; haveLast = false;
+                equip = 0f; spin = 0f; press = 0f; lastVy = 0f;
                 if (motor != null && motor.isPlaying) motor.Stop();
                 return;
             }
             if (dt <= 0f) return;
-            if (held != builtFor || DrillModes.Current != builtMode || builtHands != HandColours.Version) { builtHands = HandColours.Version; Rebuild(held, DrillModes.Current); }
+            if (held != builtFor || DrillModes.Current != builtMode) Rebuild(held, DrillModes.Current);
 
-            // how fast we are moving and how the vertical speed changes (steps, jumps, landings)
-            Vector3 p = player.transform.position;
-            float vy = 0f;
-            if (haveLast)
-            {
-                Vector3 d = p - lastPos;
-                if (d.sqrMagnitude < 25f)
-                {
-                    float horizontal = Mathf.Sqrt(d.x * d.x + d.z * d.z) / dt;
-                    speed = Mathf.Lerp(speed, horizontal, 1f - Mathf.Exp(-8f * dt));
-                    vy = d.y / dt;
-                    dipVel -= Mathf.Clamp(vy - lastVy, -25f, 25f) * 0.010f;
-                }
-            }
-            lastPos = p; haveLast = true; lastVy = vy;
+            // how the vertical speed changes (steps, jumps, landings)
+            dipVel -= Mathf.Clamp(m.Vy - lastVy, -25f, 25f) * 0.010f; lastVy = m.Vy;
 
             // lifting it into your hands takes a moment
             equip = Mathf.MoveTowards(equip, 1f, dt / 0.6f);
@@ -280,15 +264,19 @@ namespace Autonomia
             bool trigger = Input.GetMouseButton(0) && CanRun(held) && !player.Frozen;
             bool biting = blocks.BreakProgress > 0f;
             float target = trigger ? (biting ? MaxSpin : MaxSpin * 0.6f) : saw && CanRun(held) ? MaxSpin * 0.10f : 0f;   // a chainsaw idles
+            // Bored: look at its side, wipe it off, and two short turns to hear if it still runs.
+            float idle = m.Idle == Fidget.Wipe ? Ease(m.IdleWeight) : 0f, it = m.IdleTime;
+            bool blip = idle > 0.9f && CanRun(held) && (it > 2.35f && it < 2.60f || it > 2.80f && it < 3.05f);
+            if (blip) target = MaxSpin * 0.45f;
             float accel = target > spin ? 3600f : 1300f;
             spin = Mathf.MoveTowards(spin, target, accel * dt);
             angle = (angle + spin * dt) % 360f;
             if (saw)
             {
                 // The chain runs forward along the top and back along the bottom; every tooth looks the same, so it can jump back a step.
-                run = Mathf.Repeat(run + spin / MaxSpin * 1.9f * dt, ToothGap);
-                spinner.localPosition = new Vector3(0f, BarHalf, 0.22f + run);
-                teeth.localPosition = new Vector3(0f, -BarHalf, 0.22f + ToothGap - run);
+                chain = Mathf.Repeat(chain + spin / MaxSpin * 1.9f * dt, ToothGap);
+                spinner.localPosition = new Vector3(0f, BarHalf, 0.22f + chain);
+                teeth.localPosition = new Vector3(0f, -BarHalf, 0.22f + ToothGap - chain);
             }
             else spinner.localRotation = Quaternion.Euler(0f, 0f, angle);
 
@@ -297,9 +285,10 @@ namespace Autonomia
             lastProgress = blocks.BreakProgress;
 
             // walking: a slow, heavy roll, in step with the footsteps
-            float walk = Mathf.Clamp01(speed / 4f) * (Mathf.Abs(vy) < 1.5f ? 1f : 0.2f) * GameSettings.HandSway;
-            bobPhase += speed * 1.45f * dt;
-            Vector3 bob = new Vector3(Mathf.Sin(bobPhase * 0.5f) * 0.016f * walk, -Mathf.Abs(Mathf.Sin(bobPhase)) * 0.022f * walk, 0f);
+            calm = Mathf.MoveTowards(calm, trigger ? 0f : 1f, dt * (trigger ? 10f : 3f));
+            float run = Ease(m.Run) * Ease(calm), beat = Mathf.Sin(m.Stride) * run * GameSettings.HandSway;
+            float walk = Mathf.Clamp01(m.Speed / 4f) * (Mathf.Abs(m.Vy) < 1.5f ? 1f : 0.2f) * GameSettings.HandSway;
+            Vector3 bob = new Vector3(Mathf.Sin(m.Stride * 0.5f) * 0.016f * walk, -Mathf.Abs(Mathf.Sin(m.Stride)) * 0.022f * walk, 0f);
             float breath = Mathf.Sin(Time.time * 1.2f) * 0.003f;
 
             Vector3 shudder = Vector3.zero;
@@ -307,9 +296,43 @@ namespace Autonomia
 
             Vector3 pos = (saw ? SawPos : BasePos) + bob + shudder
                 + new Vector3(-sway.x * 0.0035f, sway.y * 0.003f + dip + breath - (1f - lift) * 0.45f, kick * 0.12f + press * 0.045f);
-            rig.localPosition = pos;
-            rig.localRotation = (saw ? SawTurn : Quaternion.identity) * Quaternion.Euler(3f + sway.y + kick * 18f + press * 2f + (1f - lift) * 38f + bob.y * 40f,
+            var rot = (saw ? SawTurn : Quaternion.identity) * Quaternion.Euler(3f + sway.y + kick * 18f + press * 2f + (1f - lift) * 38f + bob.y * 40f,
                                                  -4f + sway.x + bob.x * 30f, -sway.x * 0.45f + bob.x * 25f);
+            // Running: held low across the body, swinging from side to side with your steps.
+            if (run > 0f)
+            {
+                pos += new Vector3(-0.02f + 0.045f * beat / Mathf.Max(run, 0.01f), -0.055f, -0.05f) * run;
+                rot = Quaternion.Euler(9f * run, -20f * run + 5f * beat, 7f * run + 5f * beat) * rot;
+            }
+            if (m.Fall > 0f) pos += new Vector3(0f, 0.07f, -0.02f) * Ease(m.Fall);
+            if (m.Land > 0f) { pos += new Vector3(0f, -0.10f, 0f) * m.Land; rot = Quaternion.Euler(9f * m.Land, 0f, 0f) * rot; }
+            var reach = new HandReach { Shape = HandShape.Fist, Weight = 1f };
+            float wipe = 0f, along = 0f;
+            if (idle > 0f)
+            {
+                float turn = Ease(it / 0.6f) * (1f - Ease((it - 3.1f) / 0.5f)) * idle;
+                pos += (saw ? new Vector3(0.02f, 0.06f, 0.04f) : new Vector3(0.10f, 0.065f, 0.06f)) * turn;
+                rot = Quaternion.Slerp(Quaternion.identity, saw ? Quaternion.Euler(4f, -16f, 6f) : Quaternion.Euler(6f, -52f, -8f), turn) * rot;
+                wipe = Ease((it - 0.55f) / 0.35f) * (1f - Ease((it - 1.95f) / 0.35f)) * idle;
+                along = 0.5f - 0.5f * Mathf.Cos((it - 0.7f) * 5.4f);
+                if (blip) pos += Random.insideUnitSphere * 0.002f;
+            }
+            float away = Mathf.Max(Ease(m.Stow), Ease(m.Climb * 2f));
+            if (away > 0f) { pos += new Vector3(0.03f, -0.50f, -0.05f) * away; rot = Quaternion.Euler(30f * away, 0f, 0f) * rot; }
+            rig.localPosition = pos;
+            rig.localRotation = rot;
+            if (drawn)
+            {
+                Vector3 lean = bob * 0.5f;
+                right.Place(new HandReach { At = pos + rot * gripR, Turn = rot * turnR, Shape = HandShape.Fist, Weight = 1f }, lean);
+                reach.At = pos + rot * gripL; reach.Turn = rot * turnL;
+                if (wipe > 0f)
+                {
+                    Vector3 top = pos + rot * new Vector3(-0.02f, saw ? 0.105f : 0.128f, Mathf.Lerp(-0.05f, 0.22f, along)), fingers = rot * (saw ? new Vector3(0.75f, 0.10f, 0.45f) : new Vector3(0.90f, 0.05f, 0.10f));
+                    reach.Lay(top - fingers.normalized * 0.09f + rot * Vector3.up * 0.022f, fingers, rot * Vector3.down, HandShape.Open, wipe);
+                }
+                left.Place(reach, lean);
+            }
 
             // the motor
             if (motor != null)
@@ -331,6 +354,7 @@ namespace Autonomia
         {
             Showing = false;
             if (rig != null) Destroy(rig.gameObject);
+            left?.Destroy(); right?.Destroy();
         }
     }
 }
