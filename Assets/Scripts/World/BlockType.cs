@@ -279,7 +279,7 @@ namespace Autonomia
         public const int PineLogTile = PipeTileStart + PipeTiles, PineLogTopTile = PineLogTile + 1;
         /// <summary>The materials of the 3D parts of machines, torches and lanterns (World/ShapeArt.cs).</summary>
         public const int ShapeTile = PineLogTile + 2;
-        /// <summary>Lid, side and front of the windmill (Machines/WindChargeArt.cs), after the tiles of the 3D parts.</summary>
+        /// <summary>Lid, side and front of the windmill (World/MachineArt.cs), after the tiles of the 3D parts.</summary>
         public const int WindmillTileStart = ShapeTile + 2;   // the second one holds the titanium parts' materials
         /// <summary>Lid and side of the three charging tables.</summary>
         public const int ChargerTileStart = WindmillTileStart + 3;
@@ -297,7 +297,8 @@ namespace Autonomia
         public const int ReactorTile = TitaniumCrateTile + 2;
         /// <summary>The fortress and the dwarf kingdom (Resources/Blocks): fort stone, plate, banner, dwarf stone, rune, cracked, lamp, totem wood, bone, spike.</summary>
         public const int KingdomTile = ReactorTile + 3, KingdomTiles = 10;
-        public const int TileCount = KingdomTile + KingdomTiles;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
+        public const int TotemTile = KingdomTile + KingdomTiles;   // the front of the chunk totem (World/MachineArt.cs)
+        public const int TileCount = TotemTile + 1;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -434,7 +435,7 @@ namespace Autonomia
                 case BlockType.RubberExtractor: return face == 2 ? ExtractorTile : MachinePanels.Face(5, face);
                 case BlockType.AutoTreeTap: return AutoTapTile;
                 case BlockType.LiquidRubber: return LiquidRubberTile;
-                case BlockType.ChunkTotem: return face == 2 ? Tile(BlockType.RubyOreT2, 0) : MachinePanels.Face(5, face);   // placeholder: a ruby face on a steel block
+                case BlockType.ChunkTotem: return face == 2 ? TotemTile : MachinePanels.Face(5, face);
                 case BlockType.GridMonitor: return face == 1 ? MachinePanels.Face(0, 1) : MonitorTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.TilledSoil: return face == 0 ? SoilTile : face == 1 ? 2 : SoilTile + 1;
                 case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm:

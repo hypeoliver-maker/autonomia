@@ -16,12 +16,15 @@ namespace Autonomia
         // The second tile: the tier 3 machines (Tier3/TitaniumShapes.cs). Pale metal, metal coloured violet by heat, and blue-white light.
         public const int Pale = 16, TitaniumDark = 17, Violet = 18, VioletDark = 19, Ice = 20;
 
+        // And the casing of all machines (World/MachineArt.cs): the sheet, its frame and foot, farm green, pump blue, oil.
+        public const int Plate = 21, Frame = 22, Foot = 23, Leaf = 24, Blue = 25, Oil = 26;
+
         static readonly int[] Colours =
         {
             0x9aa09c, 0x4b545b, 0x14191d, 0xb27a42, 0xd9ad42, 0xb5653a, 0xa9804f, 0x6b4a30,
             0x8d4f3a, 0xa8402f, 0x4fa99d, 0xffbe55, 0xf0662a, 0xffd86e, 0x26282c, 0xe2d8b4,
-            0xb9c4da, 0x525a78, 0x7c6cd6, 0x3d3670, 0x9deeff, 0xb9c4da, 0xb9c4da, 0xb9c4da,
-            0xb9c4da, 0xb9c4da, 0xb9c4da, 0xb9c4da, 0xb9c4da, 0xb9c4da, 0xb9c4da, 0xb9c4da,
+            0xb9c4da, 0x525a78, 0x7c6cd6, 0x3d3670, 0x9deeff, 0xa9afae, 0x646c71, 0x3a4147,
+            0x5f8a5c, 0x3f7480, 0x7a4a1c, 0xb9c4da, 0xb9c4da, 0xb9c4da, 0xb9c4da, 0xb9c4da,
         };
 
         const int Patch = BlockAtlas.Size / 4;

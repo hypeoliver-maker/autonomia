@@ -95,6 +95,7 @@ namespace Autonomia
                 Meals.Load(p.Meals, saved.meals);
                 p.DevMode = saved.dev;
                 saved.items.CopyTo(p.Inventory.Slots, 0);
+                p.Inventory.RemoveOldBook();   // the item panel replaced it
                 if (saved.pendingReturns != null)
                 {
                     p.PendingReturns.AddRange(saved.pendingReturns);
@@ -199,6 +200,7 @@ namespace Autonomia
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
             d.liquidQueue = null;
             d.worldSeconds = SharedClock.Seconds; d.sleptSeconds = SharedClock.Slept;
+            TierProgress.Store(d);
             // The map, home, waypoints and pending items are the host's own.
             d.mapSeen = null; d.waypoints = null; d.hasHome = false; d.pendingReturns = null; d.players = null;
             d.animals = null;   // creatures arrive as mobs
@@ -367,6 +369,12 @@ namespace Autonomia
         }
 
         public void SendToast(PlayerState p, string text) => Send(p.ClientId, Msg.Toast, w => w.Write(text ?? ""));
+
+        /// <summary>A new tier is open (ItemBook/TierProgress.cs): for everyone here.</summary>
+        public void SendTier(int tier)
+        {
+            foreach (var p in players.Values) if (p.Welcomed) Send(p.ClientId, Msg.Tier, w => w.Write((byte)tier));
+        }
 
         /// <summary>A sound only that friend hears (Sfx.Own): what they did happened here, so their game did not make it.</summary>
         public void SendSound(PlayerState p, SfxId id) => Send(p.ClientId, Msg.Sound, w => w.Write((byte)id));

@@ -35,6 +35,7 @@ namespace Autonomia
         internal bool TreeGone;       // automatic tree tap: no rubber log there when it last looked (not saved)
         public int Hum = -1;          // a joined friend's game: the hum the host says it makes, -1 for none (SoundManager.LoopFor)
         public bool Busy;             // a joined friend's game: the host says it is at work (Machines.Works)
+        internal int Charge;          // battery box: how many of its lights are lit (Machines.ChargeOf, not saved)
         internal PumpJob Job;         // item pump: the next item it will send (not saved)
         internal Machines.FarmWork Farm;   // automatic farming block: what it found around it (not saved)
         // Power this tick, written by the grid tick only for the grid monitor and the panels to read (not saved).
@@ -497,9 +498,27 @@ namespace Autonomia
                 case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return e.Fuel > 0f;
                 case BlockType.ElectricFurnace:
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
-                case BlockType.TitaniumSmasher: case BlockType.IngotSmasher: return e.PowerW > 0f;
+                case BlockType.TitaniumSmasher: case BlockType.IngotSmasher:
+                case BlockType.Macerator: case BlockType.IndustrialMacerator: case BlockType.TitaniumMacerator:
+                case BlockType.Refinery: case BlockType.TitaniumRefinery: return e.PowerW > 0f;
+                case BlockType.ItemPump: case BlockType.FluidPump: case BlockType.GroundPump:
+                case BlockType.RubberExtractor: case BlockType.TitaniumExtractor:
+                case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm: return e.Running;
                 default: return false;
             }
+        }
+
+        /// <summary>The little lights on a battery box.</summary>
+        internal const int ChargeLights = 8;
+
+        /// <summary>How many of them are lit, 0 only when it is empty. It takes a little more than the edge to change one, so none flickers.</summary>
+        internal static int ChargeOf(BlockEntity e)
+        {
+            if (Net.IsClient) return e.Charge;   // the host says so (MachinesNet)
+            float full = e.Energy / CapacityWh(e.Type) * ChargeLights;
+            if (full <= 0.001f) e.Charge = 0;
+            else if (e.Charge == 0 || Mathf.Abs(full - (e.Charge - 0.5f)) > 0.6f) e.Charge = Mathf.Clamp(Mathf.CeilToInt(full), 1, ChargeLights);
+            return e.Charge;
         }
 
         /// <summary>Heat units one smelt of this item costs (1 for most things).</summary>

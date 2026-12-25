@@ -234,6 +234,7 @@ namespace Autonomia
                 Classes.GiveHeadStart(Local.Class, Local.Skills);
             }
 
+            TierProgress.Load(d);
             CurrentWorld = info;
             Choosing = d.choosing && Net.IsClient;
             if (Choosing && LookNetTest.PickForMe) ChooseCharacter(Appearance.Default, PlayerClass.Survivor);
@@ -464,6 +465,7 @@ namespace Autonomia
             if (Input.GetKeyDown(Keys.Of(KeyCode.F11))) GameSettings.Fullscreen = !GameSettings.Fullscreen;
 
             if (!InGame) return;
+            if (Net.IsAuthority) TierProgress.Watch(this);
             if (Choosing) { Player.Frozen = true; UpdateCursor(); return; }
             if (Dead)
             {

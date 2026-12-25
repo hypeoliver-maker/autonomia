@@ -141,7 +141,7 @@ namespace Autonomia
             }
             if (part == "homebook")   // the recipe book: needs a window
             {
-                gm.SetInventoryOpen(true); ItemBook.ShowTab(7); yield return Shot("20-book", me, 0, 10, 0.42f, 1f);
+                gm.SetInventoryOpen(true); ItemBook.ShowList(ItemBook.AllTiers, "oak"); yield return Shot("20-book", me, 0, 10, 0.42f, 1f);
                 ItemBook.Show(HomeBlocks.ItemOf(HomeBlocks.BedStart)); yield return Shot("21-recipe", me, 0, 10, 0.42f, 1f);
                 gm.SetInventoryOpen(false);
             }
