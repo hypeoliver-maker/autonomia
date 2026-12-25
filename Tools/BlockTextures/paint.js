@@ -200,13 +200,13 @@ const course = (w, wide, high, seed, rough) => (x, y) => {
   const row = Math.floor(mod(y, w) / high), X = mod(x + (row % 2) * wide / 2 + (hash(row, 3, seed) < 0.3 ? wide / 4 : 0), w), col = Math.floor(X / wide), a = X - col * wide, b = mod(y, high);
   return { id: row * 97 + col, a, b, edge: Math.min(a, wide - a, b, high - b) - rough * (hash(x >> 2, y >> 2, seed + 1) - 0.5) };
 };
-// big rough blocks, hacked rather than cut, black with soot between them
+// big heavy blocks with calm faces and a dark joint (Oliver, 25 Dec 2026: cleaner)
 const fortStone = k => {
-  const c = course(k.w, 64, 32, 800, 2.4), g = k.H((u, v, x, y) => { const q = c(x, y), r = hash(q.id, 1, 801), n1 = k.F(u, v, 16, 16, 802, 5, 0.62); return (n1 - 0.5) * 1.15 + (1 - k.W(u, v, 24, 24, 803).d1) * 0.32 + r * 0.25 + smooth(0, 5, q.edge) * 0.85 + hash(x, y, 804) * 0.08; });
+  const c = course(k.w, 128, 64, 800, 1.6), g = k.H((u, v, x, y) => { const q = c(x, y), r = hash(q.id, 1, 801), n1 = k.F(u, v, 16, 16, 802, 5, 0.62); return (n1 - 0.5) * 1.15 + (1 - k.W(u, v, 24, 24, 803).d1) * 0.32 + r * 0.25 + smooth(0, 5, q.edge) * 0.85 + hash(x, y, 804) * 0.08; });
   return k.shade(g, 2.1, (u, v, x, y, h) => {
-    const q = c(x, y), t = hash(q.id, 2, 805); let s = mix(hex(0x4c4b4b), hex(0x85827c), clamp((h - 0.5) * 0.7 + t * 0.3));
-    s = mix(s, hex(0x57503f), smooth(0.55, 0.75, k.F(u, v, 9, 9, 806, 3)) * 0.5);
-    if (q.edge < 2.2) s = mul(s, 0.34); else if (q.edge < 4) s = mul(s, 0.75); return s;
+    const q = c(x, y), t = hash(q.id, 2, 805); let s = mix(hex(0x5d5d60), hex(0x86868a), clamp((h - 0.5) * 0.4 + t * 0.4 + 0.12));
+    s = mix(s, hex(0x57503f), smooth(0.6, 0.8, k.F(u, v, 9, 9, 806, 3)) * 0.22);
+    if (q.edge < 1.8) s = mul(s, 0.42); else if (q.edge < 3.4) s = mul(s, 0.8); return s;
   });
 };
 // brown iron plates, one a block, with rivets, dents and rust running down from them
@@ -215,25 +215,47 @@ const fortPlate = k => {
   const g = k.H((u, v, x, y) => { const q = at(x, y); return k.F(u, v, 10, 10, 811, 4, 0.55) * 0.9 + smooth(0, 3, q.e) * 0.6 + (q.r < 4 ? Math.sqrt(16 - q.r * q.r) * 0.32 : 0) + hash(x, y, 812) * 0.05 - (Math.abs(q.e - 13) < 1 ? 0.18 : 0); });
   return k.shade(g, 2.3, (u, v, x, y, h) => {
     const q = at(x, y); let s = mix(hex(0x4a3527), hex(0x7d5b40), clamp(k.F(u, v, 12, 14, 813, 4) * 1.3 - 0.2));
-    s = mix(s, hex(0x9c5a2c), smooth(0.56, 0.78, k.N(u, v, 40, 8, 814)) * 0.55); s = mix(s, hex(0x9a968f), smooth(0.66, 0.8, k.F(u, v, 26, 26, 815, 3)) * 0.45);
+    s = mix(s, hex(0x9c5a2c), smooth(0.62, 0.85, k.N(u, v, 40, 8, 814)) * 0.25); s = mix(s, hex(0x9a968f), smooth(0.7, 0.85, k.F(u, v, 26, 26, 815, 3)) * 0.2);
     if (q.r < 4) s = mix(s, hex(0xa79a88), 0.35); else if (q.r < 5.4) s = mul(s, 0.55); return q.e < 1 ? mul(s, 0.35) : s;
   });
 };
-// red cloth, worn, with a tusked goblin skull in bone white
+// The goblins' flag, one picture of 3 x 4 blocks: crimson cloth, a black hem with bone stitches, a row of fangs, a great tusked skull over
+// crossed blades. The fourth column is the pennant, its pole end at the top.
 const fortBanner = k => {
-  const inside = (x, y) => {                       // the skull, x from the middle
-    x = Math.abs(x - 31.5); const head = Math.hypot(x / 15, (y - 25) / 13) < 1, jaw = x < 9.5 - (y - 34) * 0.18 && y >= 34 && y < 43, ear = y > 17 && y < 27 && x > 11 && x < 27 - Math.abs(y - 21) * 1.6;
-    const tusk = Math.abs(x - 11 - (43 - y) * 0.18) < 2.4 - (43 - y) * 0.13 + 0.6 && y > 33 && y < 47, eye = Math.hypot((x - 6.6) / 4.4, (y - 25 - (6.6 - x) * 0.4) / 3.6) < 1, nose = x < 2.2 - (y - 31) * -0.3 && y > 30 && y < 34, tooth = y >= 37 && (Math.floor(x) % 4 === 0);
-    return (head || jaw || ear || tusk) && !eye && !nose && !tooth;
+  const seg = (x, y, a, b, c, d) => { const X = c - a, Y = d - b, t = clamp(((x - a) * X + (y - b) * Y) / (X * X + Y * Y)); return [Math.hypot(x - a - X * t, y - b - Y * t), t]; };
+  const skull = (x, y) => {                        // 1 bone, 2 a hollow in it, 0 cloth; x from the middle, y from the skull's middle
+    x = Math.abs(x);
+    const eye = Math.hypot((x - 17) / 11.5, (y + 1 - (17 - x) * 0.42) / 9) < 1, nose = y > 9 && y < 21 && x < (y - 8) * 0.42 && x > 0.8;
+    const head = Math.hypot(x / 39, (y + 9) / 34) < 1 || x < 30 - Math.max(0, y - 14) * 0.45 && y > 0 && y < 31;
+    const ear = x > 30 && x < 66 && Math.abs(y + 12 + (x - 30) * 0.42) < 12 * (1 - (x - 30) / 37), jaw = x < 21 - (y - 30) * 0.35 && y >= 34 && y < 50;
+    const [d, t] = seg(x, y, 25, 38, 33, 8), tusk = d < 5.4 * (1 - t * 0.85);
+    if (tusk) return 1; if (eye || nose) return 2; if (y > 30 && y < 34 && x < 21) return Math.floor(x + 100.5) % 7 < 2 ? 2 : 1;
+    if (jaw && y < 39 && Math.floor(x + 103.5) % 7 < 2) return 2; return head || ear || jaw ? 1 : 0;
   };
   return k.S((u, v, x, y) => {
-    const a = mod(x, n), b = mod(y, n), fold = Math.sin((a + 3 * k.N(u, v, 1, 2, 821)) / 64 * 6.2832 * 3), weave = (x + y) % 2 ? 0.94 : 1.05;
-    let c = mul(mix(hex(0x6d1712), hex(0xa32a20), clamp(0.5 + fold * 0.35)), weave * (0.86 + k.F(u, v, 9, 9, 822, 3) * 0.28));
-    if (inside(a, b)) c = mul(mix(hex(0xb7a987), hex(0xe5dbbf), clamp(0.55 + fold * 0.3)), weave * (0.82 + k.F(u, v, 14, 14, 823, 3) * 0.3));
-    if (a < 4 || a > 59) c = mul(hex(0xb08a3e), weave * (0.75 + fold * 0.1)); if (a < 1 || a > 62) c = mul(c, 0.4);
-    return k.N(u, v, 17, 17, 824) > 0.79 ? mul(c, 0.55) : c;
+    const weave = 0.965 + ((x + y) % 2) * 0.05, soft = 0.9 + k.F(u, v, 5, 5, 822, 3) * 0.2, red = mul(mix(hex(0x7e1410), hex(0xb3261c), clamp(1.05 - y / 330)), weave * soft);
+    const bone = q => mul(mix(hex(0xbcae8c), hex(0xf0e6cb), clamp(q)), weave * soft), black = mul(hex(0x241a1a), weave * soft), gold = mul(mix(hex(0x9a7430), hex(0xd8ae55), 0.5 + 0.5 * Math.sin((x + y) * 0.6)), weave);
+    if (x >= 192) {                                // the pennant
+      const a = Math.abs(x - 223.5); if (y < 10) return gold; if (y % 64 > 50 && y > 60) return black;
+      const [d] = seg(a, y, 0, 26, 11, 40); if (y < 60 && (Math.hypot(a / 14, (y - 32) / 13) < 1 && !(Math.hypot((a - 6) / 4, (y - 31) / 3.6) < 1) || d < 0)) return bone(0.7); return red;
+    }
+    const m = x - 95.5, e = Math.min(x, 191 - x);
+    if (y < 14) return y < 3 || y > 11 ? gold : black;
+    if (y < 34 && Math.abs(mod(x, 24) - 12) < (34 - y) * 0.5) return bone(0.8);       // fangs
+    if (e < 9) return e < 2 || e > 7 ? gold : Math.floor(y / 9) % 2 && e > 3 && e < 6 ? bone(0.6) : black;
+    const s = skull(m, y - 106);
+    if (s) return s === 1 ? bone(1.0 - Math.abs(m) / 110 - (y - 70) / 260) : black;
+    if (skull(m - 3, y - 110) || skull(m, y - 102) || skull(m + 2, y - 106)) return black;           // its outline
+    const [d, t] = seg(Math.abs(m), y, -52, 212, 74, 128), blade = 6.5 * (t > 0.3 ? 1 - Math.max(0, t - 0.85) * 5.5 : 0.45);      // two crossed blades
+    const guard = seg(Math.abs(m), y, -22, 184, -8, 204)[0];
+    if (y > 118 && d < blade) return t > 0.3 ? mul(d < 1.4 ? hex(0x70757c) : hex(0xb9bec4), weave) : gold; if (y > 118 && d < blade + 3) return black;
+    return y > 214 && Math.abs(mod(y - Math.abs(mod(x, 96) - 48) * 0.6, 30)) < 6 ? black : red;
   });
 };
+// old bone: cream, a little darker in long fine lines
+const fortBone = k => k.S((u, v, x, y) => mul(mix(hex(0xc9b98f), hex(0xf4ecd4), clamp(k.F(u, v, 3, 5, 825, 3) * 0.9 + 0.12)), 1 - smooth(0.62, 0.8, k.N(u, v, 40, 4, 826)) * 0.2));
+// dark red iron, hammered smooth
+const fortSpike = k => k.S((u, v, x, y) => mul(mix(hex(0x4a1f1a), hex(0x7d3429), clamp(k.F(u, v, 6, 6, 827, 4) * 1.1 - 0.05)), 1 - smooth(0.66, 0.84, k.N(u, v, 28, 6, 828)) * 0.25));
 // dwarf work: large smooth green-grey stones, cut true, with a fine chisel line round each
 const dwarfWork = (k, ruin) => {
   const c = course(k.w, 128, 64, 830, 0), g = k.H((u, v, x, y) => { const q = c(x, y), line = Math.abs(q.edge - 9) < 1.1 && !(ruin && hash(q.id, 5, 837) < 0.5); return k.F(u, v, 14, 14, 831, 5, 0.6) * (ruin ? 1.0 : 0.55) + smooth(0, 4, q.edge) * 0.8 - (line ? 0.34 : 0) + hash(x, y, 832) * 0.07 - (ruin ? smooth(0.05, 0, k.W(u, v, 6, 6, 833).edge) * 1.5 * smooth(0.4, 0.55, k.N(u, v, 7, 7, 834)) + (hash(q.id, 6, 838) < 0.3 ? smooth(0.55, 0.62, k.F(u, v, 12, 12, 839, 3)) * 0.5 : 0) : 0); });
@@ -285,7 +307,7 @@ const all = {
   cobaltine: [4, gem(760, 0x16305e, 0x5a8ee0, 0xd8e8ff)], ruby: [4, gem(770, 0x5a0c1e, 0xdc2c4c, 0xffc4cc)], sapphire: [4, gem(780, 0x101f66, 0x3a6cf0, 0xcfdcff)],
   titanium: [4, metal(790, 0x4b4a68, 0xc9cfe6, 0xffffff, 0x8f86d8)], diamond: [4, gem(795, 0x2f7f92, 0xb4f4ff, 0xffffff)],
   oilstone: [8, oil],
-  fortstone: [8, fortStone], fortplate: [8, fortPlate], fortbanner: [1, fortBanner], dwarfstone: [8, k => dwarfWork(k, false)], dwarfcracked: [8, k => dwarfWork(k, true)], dwarfrune: [4, dwarfRune], dwarflamp: [1, dwarfLamp], totem: [1, totemWood],
+  fortstone: [8, fortStone], fortplate: [8, fortPlate], fortbanner: [4, fortBanner], fortbone: [4, fortBone], fortspike: [4, fortSpike], dwarfstone: [8, k => dwarfWork(k, false)], dwarfcracked: [8, k => dwarfWork(k, true)], dwarfrune: [4, dwarfRune], dwarflamp: [1, dwarfLamp], totem: [1, totemWood],
 };
 module.exports = { all, kit };
 if (require.main === module) {

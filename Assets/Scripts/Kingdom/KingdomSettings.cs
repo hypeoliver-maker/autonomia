@@ -17,6 +17,8 @@ namespace Autonomia
         public static int FromSpawn = 16;
 
         // ---- the dwarf kingdom's spiders -------------------------------------------------------------------------------
+        /// <summary>How many there are in a kingdom, each on its own, at least this many blocks from the next (Oliver, 25 Dec 2026: more of them).</summary>
+        public static int Spiders = 36, SpiderApart = 7;
         /// <summary>A lone hunting spider comes back this long after somebody killed it (seconds), when nobody is near.</summary>
         public static float SpiderBack = 900f;
         /// <summary>They are there from this far, and never appear nearer to anybody than SpiderNear.</summary>

@@ -89,6 +89,10 @@ namespace Autonomia
                 case BlockType.FortPlate: return "Fortress plate";
                 case BlockType.FortBanner: return "Goblin banner";
                 case BlockType.FortHalf: return "Fortress step";
+                case BlockType.FortPennant: return "Goblin pennant";
+                case BlockType.FortBone: return "Great tooth";
+                case BlockType.FortSpike: return "Fortress spike";
+                case BlockType.FortIvory: return "Fortress bone";
                 case BlockType.DwarfStone: return "Dwarf stone";
                 case BlockType.DwarfRune: return "Dwarf rune stone";
                 case BlockType.DwarfCracked: return "Cracked dwarf stone";
@@ -114,7 +118,9 @@ namespace Autonomia
             {
                 case BlockType.FortStone: case BlockType.FortHalf: return new Color(0.33f, 0.33f, 0.34f);
                 case BlockType.FortPlate: return new Color(0.36f, 0.26f, 0.19f);
-                case BlockType.FortBanner: return new Color(0.55f, 0.14f, 0.12f);
+                case BlockType.FortBone: case BlockType.FortIvory: return new Color(0.85f, 0.80f, 0.66f);
+                case BlockType.FortSpike: return new Color(0.34f, 0.16f, 0.13f);
+                case BlockType.FortBanner: case BlockType.FortPennant: return new Color(0.55f, 0.14f, 0.12f);
                 case BlockType.DwarfStone: case BlockType.DwarfHalf: return new Color(0.36f, 0.44f, 0.40f);
                 case BlockType.DwarfCracked: return new Color(0.32f, 0.42f, 0.33f);
                 case BlockType.DwarfRune: return new Color(0.55f, 0.52f, 0.32f);

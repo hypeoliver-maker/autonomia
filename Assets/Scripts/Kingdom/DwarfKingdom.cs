@@ -40,6 +40,7 @@ namespace Autonomia
             k.Gate();
             foreach (int s in new[] { -1, 1 }) k.Statue(s < 0 ? Mid - 17 : Mid + 16, 18, s > 0);
             k.Age();
+            k.MoreSpiders();
             k.v.Entrance = new Vector3Int(Mid, F + 1, 12);
             k.v.RockFrom = GateZ; k.v.Done();
             return k.v;
@@ -237,6 +238,27 @@ namespace Autonomia
         {
             for (int r = 1; r < 5; r++) for (int a = -r; a <= r; a++) for (int b = -r; b <= r; b++)
                 if (v.Air(feet.x + a, feet.y, feet.z + b) && v.Air(feet.x + a, feet.y + 1, feet.z + b) && v.Solid(feet.x + a, feet.y - 1, feet.z + b)) { v.Mark(MarkerKind.Spider, feet + new Vector3Int(a, 0, b)); return; }
+        }
+
+        // More of them in the ruined rooms, on the bridges and galleries and at the bottom: never two together, none by the gate or in the last dwarf's room.
+        void MoreSpiders()
+        {
+            var home = System.Array.Find(Halls, r => r.Name == "workshop");
+            var at = new List<Vector3Int>();
+            foreach (var m in v.Markers) if (m.Kind == MarkerKind.Spider) at.Add(m.Pos);
+            for (int t = 0; t < 6000 && at.Count < KingdomSettings.Spiders; t++)
+            {
+                int level = t % 3 == 0 ? F : t % 3 == 1 ? L1 : L2, x, z;
+                if (rng.Next(2) == 0) { x = rng.Next(HX0 + 1, HX1); z = rng.Next(HZ0 + 6, HZ1 + 16); }
+                else { var r = Halls[rng.Next(Halls.Length)]; if (r.Name == home.Name) continue; level = r.L; x = (r.Side == 0 ? LX0 : RX0) + rng.Next(2, 14); z = r.Z + rng.Next(2, 14); }
+                var p = new Vector3Int(x, level + 1, z);
+                if (level == home.L && x > RX0 - 8 && z > home.Z - 4 && z < home.Z + 20) continue;
+                bool free = true;
+                for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) free &= v.Air(x + a, p.y, z + b) && v.Air(x + a, p.y + 1, z + b) && v.Is(x + a, level, z + b, Stone);
+                foreach (var o in at) free &= (o - p).magnitude >= KingdomSettings.SpiderApart;
+                if (!free) continue;
+                at.Add(p); v.Mark(MarkerKind.Spider, p);
+            }
         }
 
         // ---- the rooms -----------------------------------------------------------------------------------------------------------------

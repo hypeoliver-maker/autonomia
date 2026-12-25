@@ -30,7 +30,7 @@ namespace Autonomia
         public static int OreYield(BlockType b) => BlockInfo.IsRichOre(b) ? System.Math.Max(1, OreSettings.Current.RichMultiplier) : 1;
 
         /// <summary>The walls of the goblin fortress and the dwarf kingdom: no tool, machine or charge takes them (dev mode does).</summary>
-        public static bool Unbreakable(BlockType b) => b >= BlockType.FortStone && b <= BlockType.DwarfHalf;
+        public static bool Unbreakable(BlockType b) => b >= BlockType.FortStone && b <= BlockType.DwarfHalf || b >= BlockType.FortPennant && b <= BlockType.FortIvory;
 
         static bool NeedsPickaxe(BlockType b) =>
             b == BlockType.RuinBrick || b == BlockType.SoftStone || b == BlockType.Stone || b == BlockType.HardStone || BlockInfo.IsOre(b) ||

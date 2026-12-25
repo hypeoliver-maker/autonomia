@@ -183,12 +183,12 @@ namespace Autonomia
 
         void Outside()
         {
-            // The land: level inside the wall, and sloping back round it.
+            // The land: level inside the wall and three blocks before it, and then sloping back to what it was.
             for (int z = 0; z < Size; z++)
                 for (int x = 0; x < Size; x++)
                 {
                     int off = Mathf.Max(Mathf.Max(Rim - x, x - (Rim + Wall - 1)), Mathf.Max(Rim - z, z - (Rim + Wall - 1)));
-                    v.Low[x + z * Size] = (short)(Ground - Mathf.Max(0, off)); v.High[x + z * Size] = (short)(Ground + Mathf.Max(0, off));
+                    v.Low[x + z * Size] = (short)(Ground - Mathf.Max(0, off - 3)); v.High[x + z * Size] = (short)(Ground + Mathf.Max(0, off - 3));
                 }
             int a = Rim, b = Rim + Wall - 1, mid = Rim + Wall / 2;
             v.Box(a, Ground + 1, a, b, Tall - 1, b, Air);
@@ -199,27 +199,48 @@ namespace Autonomia
                     v.Set(x, Ground, z, r < 0.35 ? BlockType.Dirt : r < 0.5 ? Stone : r < 0.6 ? BlockType.SoftStone : BlockType.Dirt);
                     for (int y = Ground - 3; y < Ground; y++) v.Set(x, y, z, Stone);   // nobody digs in under the wall
                 }
-            // The wall, with a walk on top behind battlements, and brown spikes.
+            // The wall: calm grey stone with one brown band and a walk behind battlements. Everything wild sits on top of it and before it.
             for (int i = a; i <= b; i++)
                 foreach (bool side in new[] { false, true })
                     foreach (bool far in new[] { false, true })
+                    {
                         for (int t = 0; t < 3; t++)
                         {
-                            int q = far ? b - t : a + t, x = side ? q : i, z = side ? i : q;
-                            v.Box(x, 1, z, x, Ground + 9, z, Stone);
-                            if (t == 0)
-                            {
-                                v.Set(x, Ground + 10, z, Plate);
-                                if ((i - a) % 4 < 2) v.Set(x, Ground + 11, z, Plate);
-                                if ((i - a) % 12 == 6) v.Box(x, Ground + 1, z, x, Ground + 13, z, Plate);
-                            }
-                            if (t == 0 && (i - a) % 12 == 0 && i > a + 12 && i < b - 12 && Mathf.Abs(i - mid) > 12) v.Box(x, Ground + 6, z, x, Ground + 8, z, Banner);
+                            int q = far ? b - t : a + t;
+                            v.Box(side ? q : i, 1, side ? i : q, side ? q : i, Ground + 9, side ? i : q, Stone);
                         }
+                        int edge = far ? b : a, off = far ? 1 : -1, k = i - a;
+                        Vector3Int At(int along, int y, int outward) => side ? new Vector3Int(edge + off * outward, y, along) : new Vector3Int(along, y, edge + off * outward);
+                        bool gate = !side && !far && Mathf.Abs(i - mid) < 17, free = i > a + 13 && i < b - 13 && !gate;
+                        v.Set(At(i, Ground + 9, 0), Plate); v.Set(At(i, Ground + 10, 0), Stone);
+                        if (k % 4 < 2) { v.Set(At(i, Ground + 11, 0), Stone); if (k % 4 == 0 && rng.NextDouble() < 0.45) Spike(At(i, Ground + 12, 0), 1 + rng.Next(3)); }
+                        if (free && k % 12 == 6)      // a buttress with a horn on it
+                        {
+                            for (int y = Ground - 3; y <= Ground + 9; y++) v.Set(At(i, y, 1), Stone);
+                            v.Set(At(i, Ground + 10, 1), Plate); Horn(At(i, Ground + 11, 1), 3 + rng.Next(2));
+                        }
+                        if (free && k % 12 == 0) for (int w = -1; w <= 1; w++) for (int y = Ground + 4; y <= Ground + 8; y++) Cloth(At(i + w, y, 1));
+                        if (!gate && k % 12 != 6 && rng.NextDouble() < 0.3) Spike(At(i, Ground + 1, 2 + rng.Next(2)), 2 + rng.Next(4));   // crooked stakes before the wall
+                    }
             foreach (int x in new[] { a - 2, b - 10 }) foreach (int z in new[] { a - 2, b - 10 }) Tower(x, z, 13, 19 + rng.Next(3), x < mid, z < mid);
             Steps(a + 3, a + 24);
             Gate(mid);
             Yard(a, b, mid);
             v.Entrance = new Vector3Int(mid, Ground + 1, 3);
+        }
+
+        /// <summary>A horn or a tooth (bone) and a spike (iron), so many blocks high. They end in a point.</summary>
+        void Horn(Vector3Int at, int high) { for (int k = 0; k < high; k++) v.Set(at + Vector3Int.up * k, BlockType.FortBone); }
+        void Spike(Vector3Int at, int high) { for (int k = 0; k < high; k++) v.Set(at + Vector3Int.up * k, BlockType.FortSpike); }
+        void Fang(Vector3Int at, int high) { for (int k = 0; k < high; k++) v.Set(at + Vector3Int.down * k, BlockType.FortBone); }
+        /// <summary>A bit of a flag, where nothing else is.</summary>
+        void Cloth(Vector3Int at) { byte b = v.Raw(at.x, at.y, at.z); if (b == SiteVolume.Keep || b == (byte)Air) v.Set(at, Banner); }
+        void Cloth(int x0, int y0, int z0, int x1, int y1, int z1) { for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) Cloth(new Vector3Int(x, y, z)); }
+        /// <summary>A pole with a long pennant that flies along x.</summary>
+        void Pole(int x, int y, int z, int high, int way, int length, int wide)
+        {
+            Spike(new Vector3Int(x, y, z), high);
+            for (int i = 1; i <= length; i++) for (int k = 0; k < wide; k++) v.Set(x + way * i, y + high - 2 - k, z, BlockType.FortPennant);
         }
 
         // A square tower: a room at its foot with a door to the yard, a bow goblin on top, and a stair between them round the inside.
@@ -228,18 +249,22 @@ namespace Autonomia
             int x1 = x0 + w - 1, z1 = z0 + w - 1, g = Ground, top = g + h, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
             for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { v.Low[x + z * Size] = v.High[x + z * Size] = Ground; }
             v.Box(x0, 1, z0, x1, top, z1, Stone);
-            foreach (int x in new[] { x0, x1 }) foreach (int z in new[] { z0, z1 }) { v.Box(x, g + 1, z, x, top + 4, z, Plate); }
-            for (int i = 0; i < w; i++)
-                foreach (var (x, z) in new[] { (x0 + i, z0), (x0 + i, z1), (x0, z0 + i), (x1, z0 + i) })
+            // the head of the tower stands out a block all round, on a brown band, with battlements and crooked spikes
+            for (int i = -1; i <= w; i++)
+                foreach (var (x, z) in new[] { (x0 + i, z0 - 1), (x0 + i, z1 + 1), (x0 - 1, z0 + i), (x1 + 1, z0 + i) })
                 {
-                    if (!v.Solid(x, top + 1, z)) v.Set(x, top + 1, z, Plate);
-                    if (i % 3 == 0) { v.Set(x, top + 2, z, Plate); if (i % 6 == 0) v.Set(x, top + 3, z, Plate); }
+                    if ((i + 1) % 2 == 0) v.Set(x, top - 2, z, Stone);
+                    v.Set(x, top - 1, z, Plate); v.Set(x, top, z, Stone); v.Set(x, top + 1, z, Stone);
+                    if ((i + 1) % 4 < 2) v.Set(x, top + 2, z, Stone);
                 }
-            foreach (int s in new[] { -1, 1 })
-            {
-                int bx = west ? x0 : x1, bz = south ? z0 : z1;
-                v.Box(bx, top - 7, mz + s * 3, bx, top - 3, mz + s * 3, Banner); v.Box(mx + s * 3, top - 7, bz, mx + s * 3, top - 3, bz, Banner);
-            }
+            for (int i = 2; i < w; i += 4)
+                foreach (var (x, z) in new[] { (x0 + i, z0 - 1), (x0 + i, z1 + 1), (x0 - 1, z0 + i), (x1 + 1, z0 + i) })
+                    if (v.Is(x, top + 2, z, Stone) || rng.NextDouble() < 0.5) { v.Set(x, top + 2, z, Stone); Spike(new Vector3Int(x, top + 3, z), 1 + rng.Next(3)); }
+            foreach (int x in new[] { x0 - 1, x1 + 1 }) foreach (int z in new[] { z0 - 1, z1 + 1 }) { v.Set(x, top + 2, z, Plate); Horn(new Vector3Int(x, top + 3, z), 5 + rng.Next(2)); }
+            Pole(west ? x1 - 1 : x0 + 1, top + 1, south ? z1 - 1 : z0 + 1, 9, west ? 1 : -1, 5, 2);
+            // one great flag on each side that looks out
+            Cloth(west ? x0 - 1 : x1 + 1, top - 10, mz - 2, west ? x0 - 1 : x1 + 1, top - 4, mz + 2);
+            Cloth(mx - 2, top - 10, south ? z0 - 1 : z1 + 1, mx + 2, top - 4, south ? z0 - 1 : z1 + 1);
             // the room, 5 high, and its door toward the yard
             v.Box(x0 + 3, g + 1, z0 + 3, x1 - 3, g + 5, z1 - 3, Air);
             int dz = south ? z1 : z0;
@@ -281,45 +306,47 @@ namespace Autonomia
                 }
         }
 
-        // The gate: a goblin's face. The mouth is the way in, with teeth; fire burns behind the eyes.
+        // The gate: a goblin's face. You walk in through its open mouth, between the teeth; fire burns in its eyes.
         void Gate(int mid)
         {
             int z0 = Rim - 3, z1 = Rim + 6, g = Ground;
             for (int z = z0; z <= z1; z++) for (int x = mid - 13; x <= mid + 12; x++) v.Low[x + z * Size] = v.High[x + z * Size] = Ground;
             v.Box(mid - 11, 1, z0, mid + 10, g + 17, z1, Stone);
-            v.Box(mid - 13, 1, z0 + 1, mid - 12, g + 12, z1, Plate); v.Box(mid + 11, 1, z0 + 1, mid + 12, g + 12, z1, Plate);
-            // ears of plate, brows, horns
+            v.Box(mid - 13, 1, z0 + 1, mid - 12, g + 12, z1, Stone); v.Box(mid + 11, 1, z0 + 1, mid + 12, g + 12, z1, Stone);
+            v.Box(mid - 11, g + 17, z0, mid + 10, g + 17, z0, Plate);
+            for (int x = mid - 11; x <= mid + 10; x++)
+            {
+                v.Set(x, g + 18, z0, Stone); v.Set(x, g + 18, z1, Stone);
+                int d = x < mid ? mid - 1 - x : x - mid;
+                if (d < 6 && d % 2 == 0) Spike(new Vector3Int(x, g + 19, z0), 1 + (d == 0 ? 2 : rng.Next(3)));      // a wild crest of hair
+            }
             foreach (int s in new[] { -1, 1 })
             {
                 int X(int d) => s < 0 ? mid - 1 - d : mid + d;
-                for (int i = 0; i < 6; i++) v.Box(X(12 + i), g + 10 + i / 2, z0 + 3, X(12 + i), g + 14 - i / 2 + (i > 3 ? 1 : 0), z0 + 4, Plate);
-                for (int i = 0; i < 9; i++) v.Box(X(6 + i / 3), g + 18 + i, z0 + 3, X(7 + i / 3), g + 18 + i, z0 + 4 + (i < 4 ? 1 : 0), Plate);
-                v.Box(X(2), g + 14, z0 - 1, X(8), g + 14, z0 - 1, Plate); v.Box(X(7), g + 15, z0 - 1, X(9), g + 15, z0 - 1, Plate);
-                // the eye: a hollow with a torch in it
-                v.Box(X(3), g + 11, z0, X(6), g + 13, z0 + 2, Air); v.Set(X(3), g + 13, z0, Stone);
-                v.Set(X(5), g + 11, z0 + 2, Plate); v.Set(X(5), g + 12, z0 + 2, Torch); v.Set(X(4), g + 11, z0 + 1, Torch);
-                v.Box(X(9), g + 2, z0 - 1, X(9), g + 8, z0 - 1, Banner);
+                // pointed ears, and two great horns
+                for (int i = 0; i < 7; i++) v.Box(X(11 + i), g + 11 + i, z0 + 1, X(11 + i), g + 15 + i / 2, z0 + 2, Plate);
+                v.Box(X(7), g + 18, z0 + 1, X(9), g + 18, z0 + 3, Plate); Horn(new Vector3Int(X(8), g + 19, z0 + 2), 8);
+                Horn(new Vector3Int(X(12), g + 13, z0 + 4), 3);
+                // the eye: a hollow with fires in it, under a brow that slants down to the nose
+                for (int d = 3; d <= 7; d++) v.Box(X(d), g + 11, z0, X(d), g + 12 + d / 3, z0 + 2, Air);
+                for (int d = 1; d <= 9; d++) v.Box(X(d), g + 13 + d / 3, z0 - 1, X(d), g + 14 + d / 3, z0 - 1, Plate);
+                v.Box(X(4), g + 11, z0 + 1, X(5), g + 12, z0 + 1, BlockType.DwarfLamp); v.Set(X(7), g + 11, z0 + 1, Torch);      // it glows in the dark (a lamp they stole from the dwarfs)
+                Cloth(Mathf.Min(X(8), X(10)), g + 4, z0 - 1, Mathf.Max(X(8), X(10)), g + 9, z0 - 1);
+                // a tusk beside the mouth, a fire beside that
+                v.Box(X(7), g - 3, z0 - 2, X(7), g + 1, z0 - 2, Plate); Horn(new Vector3Int(X(7), g + 2, z0 - 2), 6);
+                v.Box(X(11), g - 3, z0 - 2, X(11), g + 1, z0 - 2, Plate); v.Set(X(11), g + 2, z0 - 2, Torch);
             }
-            v.Box(mid - 1, g + 9, z0 - 1, mid, g + 12, z0 - 1, Stone);   // the nose
-            v.Box(mid - 2, g + 9, z0 - 2, mid + 1, g + 10, z0 - 1, Stone);
-            // the mouth: six wide, pointed, all the way through
-            for (int z = z0 - 1; z <= z1; z++)
-            {
-                v.Box(mid - 3, g + 1, z, mid + 2, g + 5, z, Air);
-                v.Box(mid - 2, g + 6, z, mid + 1, g + 6, z, Air);
-                v.Box(mid - 3, g, z, mid + 2, g, z, Stone);
-            }
-            foreach (int z in new[] { z0, z1 })
-            {
-                foreach (int x in new[] { mid - 2, mid + 1 }) v.Set(x, g + 6, z, Plate);
-                foreach (int x in new[] { mid - 3, mid + 2 }) v.Box(x, g + 4, z, x, g + 5, z, Plate);
-            }
-            for (int x = mid - 11; x <= mid + 10; x++) if ((x - mid + 11) % 3 != 2) v.Set(x, g + 18, z0, Plate);
-            foreach (int s in new[] { -1, 1 })
-            {
-                int x = s < 0 ? mid - 5 : mid + 4;
-                v.Set(x, g + 1, z0 - 2, Plate); v.Set(x, g + 2, z0 - 2, Plate); v.Set(x, g + 3, z0 - 2, Torch);
-            }
+            v.Box(mid - 1, g + 10, z0 - 1, mid, g + 13, z0 - 1, Stone);   // the nose
+            v.Box(mid - 2, g + 10, z0 - 2, mid + 1, g + 11, z0 - 1, Stone);
+            // the lips, the wide mouth, and the throat behind it: six wide, all the way through
+            v.Box(mid - 7, g - 2, z0 - 1, mid + 6, g + 8, z0 - 1, Plate);
+            v.Box(mid - 6, g + 1, z0 - 1, mid + 5, g + 7, z0 + 2, Air);
+            v.Box(mid - 6, g + 1, z0 + 3, mid + 5, g + 7, z0 + 3, Plate);
+            for (int z = z0 + 3; z <= z1; z++) { v.Box(mid - 3, g + 1, z, mid + 2, g + 5, z, Air); v.Box(mid - 2, g + 6, z, mid + 1, g + 6, z, Air); }
+            v.Box(mid - 6, g, z0 - 1, mid + 5, g, z1, Stone);
+            // the teeth: long fangs at the corners, short ones over your head, none where you walk
+            int[] upper = { 2, 4, 2, 2, 1, 2, 2, 1, 2, 2, 4, 2 }, lower = { 3, 1, 2, 0, 0, 0, 0, 0, 0, 2, 1, 3 };
+            for (int i = 0; i < 12; i++) { Fang(new Vector3Int(mid - 6 + i, g + 7, z0), upper[i]); Horn(new Vector3Int(mid - 6 + i, g + 1, z0), lower[i]); }
             v.Guard(new Vector3Int(mid - 2, g + 1, z1 + 2), GoblinKind.Warrior, 2f, "gate");
             v.Guard(new Vector3Int(mid + 1, g + 1, z1 + 2), GoblinKind.Warrior, 2f, "gate");
         }
@@ -333,7 +360,7 @@ namespace Autonomia
                 foreach (int s in new[] { -1, 1 })
                 {
                     int x = s < 0 ? mid - 6 - k * 3 : mid + 5 + k * 3, z = Rim + 10 + rng.Next(2);
-                    v.Box(x, g + 1, z, x, g + 2 + rng.Next(2), z, Plate);
+                    Spike(new Vector3Int(x, g + 1, z), 2 + rng.Next(3));
                 }
             // tents of plate with a bedroll in each, round two fires
             foreach (int s in new[] { -1, 1 })
@@ -367,7 +394,7 @@ namespace Autonomia
             for (int k = 0; k < 6; k++)
             {
                 v.Set(x, g + 1, z + k, Plate); v.Set(x + 4, g + 1, z + k, Plate); v.Set(x, g + 2, z + k, Plate); v.Set(x + 4, g + 2, z + k, Plate);
-                v.Set(x + 1, g + 3, z + k, Plate); v.Set(x + 3, g + 3, z + k, Plate); v.Set(x + 2, g + 4, z + k, k % 2 == 0 ? Plate : Banner);
+                v.Set(x + 1, g + 3, z + k, Plate); v.Set(x + 3, g + 3, z + k, Plate); v.Set(x + 2, g + 4, z + k, Plate);
             }
             v.Box(x + 1, g + 1, z + 5, x + 3, g + 2, z + 5, Plate); v.Set(x + 2, g + 3, z + 5, Plate);
             Bed(new Vector3Int(x + 1, g + 1, z + 3), Vector3Int.forward);
@@ -421,9 +448,10 @@ namespace Autonomia
             v.Box(door - 2, Ground, KZ - 2, door + 2, Ground, KZ, Stone);
             DeadEndFinds();
             Throne();
+            Clutter(roof);
         }
 
-        // Buttresses, banners, barred windows, spikes on the roof.
+        // Buttresses with horns on them, great flags between them, barred windows with a light.
         void Face(int roof, int x1, int z1)
         {
             for (int i = -1; i <= Keep; i++)
@@ -432,21 +460,37 @@ namespace Autonomia
                     {
                         int x = side ? (far ? x1 + 1 : KX - 1) : KX + i, z = side ? KZ + i : (far ? z1 + 1 : KZ - 1);
                         int ox = side ? (far ? 1 : -1) : 0, oz = side ? 0 : far ? 1 : -1;
-                        v.Set(x, roof + 1, z, Plate);
-                        if (i % 3 != 2) v.Set(x, roof + 2, z, Plate);
+                        v.Set(x, roof - 1, z, Plate); v.Set(x, roof + 1, z, Stone);
+                        if (i % 4 < 2) v.Set(x, roof + 2, z, Stone);
                         if (i % P == 0)
                         {
-                            for (int y = Ground + 1; y <= roof + 4 + i / P % 2; y++) v.Set(x + ox, y, z + oz, y > roof - 2 ? Plate : Stone);
+                            for (int y = Ground + 1; y <= roof + 2; y++) v.Set(x + ox, y, z + oz, y == roof + 2 ? Plate : Stone);
+                            if (i / P % 2 == 0) Horn(new Vector3Int(x + ox, roof + 3, z + oz), 3 + rng.Next(2)); else Spike(new Vector3Int(x + ox, roof + 3, z + oz), 2 + rng.Next(4));
                             continue;
                         }
                         bool door = !side && !far && Mathf.Abs(KX + i - (KX + 3 * P + 4)) <= 4;
-                        if (i % P == 4 && i / P % 2 == 1 && !door) v.Box(x, Ground + 6, z, x, Ground + 11, z, Banner);
+                        if (i % P == 4 && i / P % 2 == 1 && !door) for (int w = -1; w <= 1; w++) for (int y = Ground + 6; y <= Ground + 10; y++) Cloth(new Vector3Int(x + ox + (side ? 0 : w), y, z + oz + (side ? w : 0)));
                         if ((i % P == 3 || i % P == 5) && i / P % 2 == 0 && !door)
                         {
                             v.Box(x, Ground + 8, z, x, Ground + 9, z, Air);   // a slit with a light behind it
                             v.Set(x, Ground + 8, z, Torch);
                         }
                     }
+        }
+
+        // What they dragged up onto the big flat roof: fires, and stakes stuck in anyhow, in heaps.
+        void Clutter(int roof)
+        {
+            for (int n = 0; n < 22; n++)
+            {
+                int x = KX + 4 + rng.Next(Keep - 8), z = KZ + 4 + rng.Next(Keep - 8);
+                bool free = true;
+                for (int a = -3; a <= 3; a++) for (int b = -3; b <= 3; b++) free &= v.Solid(x + a, roof, z + b) && !v.Solid(x + a, roof + 1, z + b) && !v.Is(x + a, roof + 1, z + b, Torch);
+                if (!free) continue;
+                if (n % 3 == 0) { v.Set(x, roof + 1, z, Plate); v.Set(x, roof + 2, z, Torch); continue; }
+                foreach (var d in Ways) if (rng.NextDouble() < 0.6) Spike(new Vector3Int(x + d.x, roof + 1, z + d.z), 1 + rng.Next(3));
+                Spike(new Vector3Int(x, roof + 1, z), 3 + rng.Next(3));
+            }
         }
 
         // Twelve half steps, three wide, up through the floor. The cell between foot and top is all stairs.
@@ -492,7 +536,7 @@ namespace Autonomia
                 if (owner[c] != -1 || rng.NextDouble() < 0.6) continue;
                 var m = Middle(c); var d = Ways[rng.Next(4)];
                 var at = m + d * 2 + Vector3Int.up * 3;
-                if (v.Is(at.x, at.y, at.z, Stone) && v.Is(at.x, at.y - 1, at.z, Stone)) v.Set(at, Banner);
+                if (v.Is(at.x, at.y, at.z, Stone) && v.Is(at.x, at.y + 1, at.z, Stone)) { Cloth(at - d); Cloth(at - d + Vector3Int.up); }
             }
         }
 
@@ -538,13 +582,24 @@ namespace Autonomia
                 v.Crate(At(mx, mz), tag, loot);
             }
             void Corners() { foreach (int x in new[] { x0, x1 }) foreach (int z in new[] { z0, z1 }) Post(new Vector3Int(x, y, z)); }
-            void Hang(int step) { for (int x = x0 + 1; x < x1; x += step) foreach (int z in new[] { z0 - 1, z1 + 1 }) if (v.Is(x, y + 3, z, Stone) && v.Is(x, y + 2, z, Stone)) v.Box(x, y + 2, z, x, y + 4, z, Banner); }
+            // flags three wide on the two long walls, wherever there is wall enough and no door
+            void Hang(int step)
+            {
+                foreach (int z in new[] { z0, z1 })
+                    for (int x = x0 + 1; x + 2 < x1; x++)
+                    {
+                        bool wall = true;
+                        for (int k = 0; k < 3; k++) for (int h = 3; h <= 5; h++) wall &= v.Is(x + k, y + h, z == z0 ? z0 - 1 : z1 + 1, Stone) && v.Air(x + k, y + h, z);
+                        if (!wall) continue;
+                        Cloth(x, y + 3, z, x + 2, y + 5, z); x += Mathf.Max(3, step);
+                    }
+            }
 
             switch (r.Kind)
             {
                 case Room.Gatehall:
                     Corners(); Hang(4);
-                    foreach (int x in new[] { mx - 6, mx + 6 }) for (int k = 1; k < Storey; k++) v.Set(x, y + k, mz, k == 3 ? Banner : Plate);
+                    foreach (int x in new[] { mx - 6, mx + 6 }) for (int k = 1; k < Storey; k++) v.Set(x, y + k, mz, Plate);
                     v.Guard(At(mx - 3, mz + 2), GoblinKind.Brute, 3f, "keeper of the gate");
                     v.Guard(At(mx + 4, mz + 1), GoblinKind.Warrior, 4f, "gate hall"); v.Guard(At(mx + 7, mz - 2), GoblinKind.Crossbowman, 3f, "gate hall");
                     break;
@@ -630,7 +685,7 @@ namespace Autonomia
                 case Room.Shaman:
                     Corners(); Hang(3);
                     foreach (int k in new[] { -2, 2 }) foreach (int q in new[] { -2, 2 }) { v.Set(mx + k, y + 1, mz + q, Plate); v.Set(mx + k, y + 2, mz + q, Torch); }
-                    v.Set(mx, y + 1, mz, Banner); v.Set(mx, y, mz, Plate);
+                    v.Set(mx, y + 1, mz, BlockType.FortIvory); Horn(new Vector3Int(mx, y + 2, mz), 2); v.Set(mx, y, mz, Plate);
                     Chest(x1 - 2, z1, "bones and stones", DungeonLoot.Roll(rng, DungeonLoot.DeepTreasure, 3));
                     v.Guard(At(mx, mz + 3), GoblinKind.Wizard, 3f, "shaman"); v.Guard(At(mx - 3, mz - 3), GoblinKind.BeastMaster, 4f, "guest of the shaman");
                     break;
@@ -677,32 +732,38 @@ namespace Autonomia
             for (int i = -2; i <= x1 - x0 + 2; i++)
                 foreach (var (x, z) in new[] { (x0 + i, z0 - 2), (x0 + i, z1 + 2), (x0 - 2, z0 + i), (x1 + 2, z0 + i) })
                 {
-                    v.Set(x, top + 1, z, Plate); if ((i + 2) % 3 != 2) v.Set(x, top + 2, z, Plate);
-                    if ((i + 2) % 9 == 0) v.Box(x, top + 1, z, x, top + 6, z, Plate);
-                    if ((i + 2) % 9 == 4) v.Box(x, top - 7, z, x, top - 2, z, Banner);
+                    v.Set(x, top, z, Plate); v.Set(x, top + 1, z, Stone); if ((i + 2) % 4 < 2) v.Set(x, top + 2, z, Stone);
+                    if ((i + 2) % 9 == 0) { v.Set(x, top + 2, z, Plate); if (i % 2 == 0) Horn(new Vector3Int(x, top + 3, z), 4); else Spike(new Vector3Int(x, top + 3, z), 3 + rng.Next(3)); }
                 }
+            for (int d = -8; d <= 8; d += 8)
+            {
+                Cloth(mx + d - 1, top - 6, z0 - 3, mx + d + 1, top - 2, z0 - 3); Cloth(mx + d - 1, top - 6, z1 + 3, mx + d + 1, top - 2, z1 + 3);
+                Cloth(x0 - 3, top - 6, mz + d - 1, x0 - 3, top - 2, mz + d + 1); Cloth(x1 + 3, top - 6, mz + d - 1, x1 + 3, top - 2, mz + d + 1);
+            }
             foreach (int a in new[] { x0, x1 }) foreach (int b in new[] { z0, z1 }) { v.Set(a, top + 1, b, Stone); v.Set(a, top + 2, b, Torch); }
-            // The great tower over the hall, seen from far away: a skull of iron looks out over the gate, fire in its eyes.
+            // The great tower over the hall, seen from far away: a skull of bone looks out over the gate, fire in its eyes.
             {
                 int a0 = mx - 6, a1 = mx + 6, b0 = z1 - 11, b1 = z1 + 1, foot = top + 1, crown = top + 15;
                 v.Box(a0, foot, b0, a1, crown, b1, Stone);
-                foreach (int a in new[] { a0, a1 }) foreach (int b in new[] { b0, b1 }) v.Box(a, foot, b, a, crown + 6, b, Plate);
+                foreach (int a in new[] { a0, a1 }) foreach (int b in new[] { b0, b1 }) { v.Box(a, foot, b, a, crown + 2, b, Plate); Horn(new Vector3Int(a, crown + 3, b), 5); }
                 for (int i = 0; i <= 12; i++)
                     foreach (var (x, z) in new[] { (a0 + i, b0 - 1), (a0 + i, b1 + 1), (a0 - 1, b0 + i), (a1 + 1, b0 + i) })
                     {
-                        v.Set(x, crown - 1, z, Plate); v.Set(x, crown, z, Plate); if (i % 3 != 2) v.Set(x, crown + 1, z, Plate); if (i % 4 == 0) v.Set(x, crown + 2, z, Plate);
+                        v.Set(x, crown - 1, z, Plate); v.Set(x, crown, z, Stone); v.Set(x, crown + 1, z, Stone); if (i % 4 == 2) Spike(new Vector3Int(x, crown + 2, z), 2 + rng.Next(3));
                     }
                 string[] skull = { ".PPPPPPP.", "PPPPPPPPP", "PP..P..PP", "PP..P..PP", "PPPP.PPPP", ".PPPPPPP.", "..P.P.P..", "..P.P.P.." };
                 for (int k = 0; k < skull.Length; k++)
-                    for (int i = 0; i < 9; i++) if (skull[k][i] == 'P') v.Set(mx - 4 + i, crown - 4 - k, b0 - 1, Plate);
+                    for (int i = 0; i < 9; i++) if (skull[k][i] == 'P') v.Set(mx - 4 + i, crown - 4 - k, b0 - 1, k < 6 ? BlockType.FortIvory : BlockType.FortBone);
                 foreach (int x in new[] { mx - 2, mx + 1 }) { v.Box(x, crown - 7, b0, x + 1, crown - 6, b0, Air); v.Set(x, crown - 7, b0, Torch); v.Set(x + 1, crown - 7, b0, Torch); }
-                foreach (int x in new[] { a0 - 1, a1 + 1 }) foreach (int z in new[] { b0 + 4, b0 + 8 }) v.Box(x, crown - 9, z, x, crown - 3, z, Banner);
+                foreach (int x in new[] { a0 - 1, a1 + 1 }) Cloth(x, crown - 10, b0 + 4, x, crown - 3, b0 + 8);
+                Cloth(mx - 2, crown - 10, b1 + 1, mx + 2, crown - 3, b1 + 1);
+                Pole(mx, crown + 1, b0 + 6, 8, 1, 6, 3);
             }
             // pillars with fires, a red way to the seat
             foreach (int a in new[] { mx - 6, mx + 6 })
                 for (int z = z0 + 3; z <= z1 - 3; z += 5)
                 {
-                    for (int k = 1; k < 14; k++) v.Set(a, y + k, z, k % 5 == 3 ? Banner : Plate);
+                    for (int k = 1; k < 14; k++) v.Set(a, y + k, z, Plate);
                     int inner = a < mx ? a + 1 : a - 1;
                     v.Set(inner, y + 1, z, Plate); v.Set(inner, y + 2, z, Torch);
                 }
@@ -713,7 +774,7 @@ namespace Autonomia
             v.Box(mx - 2, y + 2, z1 - 3, mx - 2, y + 4, z1 - 3, Plate); v.Set(mx - 2, y + 2, z1 - 4, BlockType.FortHalf); v.Set(mx - 3, y + 2, z1 - 4, Plate); v.Set(mx - 1, y + 2, z1 - 4, Plate);
             v.Box(mx + 1, y + 2, z1 - 1, mx + 1, y + 2, z1 - 1, Plate);
             v.Set(mx + 1, y + 3, z1 - 1, BlockType.GoblinTotem);
-            for (int k = -4; k <= 4; k += 2) v.Box(mx + k, y + 5, z1 + 1, mx + k, y + 9, z1 + 1, Banner);
+            Cloth(mx - 3, y + 5, z1, mx + 3, y + 12, z1);      // the chief's own great flag
             v.Crate(new Vector3Int(mx + 4, y + 2, z1), "the chief's hoard", DungeonLoot.Roll(rng, DungeonLoot.DeepTreasure, 6, ItemStack.Of(ItemId.GoldIngot, rng.Next(4, 9))));
             v.Guard(new Vector3Int(mx, y + 2, z1 - 4), GoblinKind.Elite, 4f, "the chief");
             v.Guard(new Vector3Int(mx - 4, y + 1, mz), GoblinKind.Brute, 4f, "the chief's guard"); v.Guard(new Vector3Int(mx + 4, y + 1, mz), GoblinKind.Brute, 4f, "the chief's guard");

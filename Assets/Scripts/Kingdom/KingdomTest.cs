@@ -350,7 +350,7 @@ namespace Autonomia
             Empty();
             // the blocks and the totem
             int bx = X - 6; world.BeginBatch();
-            for (var t = BlockType.FortStone; t <= BlockType.GoblinTotem; t++) { world.SetBlock(bx, Y, Z + 4, t); if (t != BlockType.GoblinTotem && !HalfBlocks.IsHalf(t)) world.SetBlock(bx, Y + 1, Z + 4, t); bx += t == BlockType.DwarfHalf ? 2 : 1; }
+            for (var t = BlockType.FortStone; t <= BlockType.GoblinTotem; t++) { world.SetBlock(bx, Y, Z + 4, t); if (t == BlockType.FortBanner) t = BlockType.FortHalf; if (t != BlockType.GoblinTotem && !HalfBlocks.IsHalf(t)) world.SetBlock(bx, Y + 1, Z + 4, t); bx += t == BlockType.DwarfHalf ? 2 : 1; }
             world.EndBatch();
             yield return new WaitForSeconds(.6f);
             Shoot("blocks", new Vector3(X, Y + 2.2f, Z - 2f), new Vector3(X, Y + .9f, Z + 4));
@@ -374,7 +374,8 @@ namespace Autonomia
                 if (kind == BigKind.Fortress)
                 {
                     Shoot("fort-front", L(mx + 16, f + 14, -32), L(mx, f + 10, 30), 62f); Shoot("fort-above", L(-22, f + 62, -26), L(mx, f, v.D * .45f), 62f);
-                    Shoot("fort-gate", L(mx + 3, f + 4, -12), L(mx, f + 8, 14), 65f); Shoot("fort-yard", L(20, f + 6, 16), L(mx + 14, f + 4, 34), 70f);
+                    Shoot("fort-gate", L(mx + 3, f + 4, -12), L(mx, f + 8, 14), 65f);
+                    Shoot("fort-mouth", L(mx - 5, f + 3, -5), L(mx, f + 6, 8), 70f); Shoot("fort-flags", L(24, f + 8, -4), L(17, f + 14, 10), 65f); Shoot("fort-roof", L(mx - 26, f + 30, 4), L(mx, f + 30, 48), 65f); Shoot("fort-yard", L(20, f + 6, 16), L(mx + 14, f + 4, 34), 70f);
                     // a look into every kind of room, from beside its first goblin or crate
                     var seen = new HashSet<string>(); int n = 0;
                     foreach (var m in v.Markers)

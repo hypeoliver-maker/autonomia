@@ -225,6 +225,7 @@ namespace Autonomia
         FortStone = 213, FortPlate = 214, FortBanner = 215, FortHalf = 216,
         DwarfStone = 217, DwarfRune = 218, DwarfCracked = 219, DwarfLamp = 220, DwarfHalf = 221,
         GoblinTotem = 222,        // one in every fortress and in every big goblin mine; it crafts into the chunk totem
+        FortPennant = 223, FortBone = 224, FortSpike = 225, FortIvory = 226,   // a pennant on a pole, horns and teeth, spikes, blocks of bone (Kingdom/ChunkMesherFort.cs)
     }
 
     public static class BlockInfo
@@ -291,8 +292,8 @@ namespace Autonomia
         /// </summary>
         public const int TitaniumTileStart = DiamondTile + 1, TitaniumChargerTile = TitaniumTileStart + 24, TitaniumCableTile = TitaniumChargerTile + 2,
                          TitaniumCrateTile = TitaniumCableTile + 1;
-        /// <summary>The fortress and the dwarf kingdom (Resources/Blocks): fort stone, plate, banner, dwarf stone, rune, cracked, lamp, totem wood.</summary>
-        public const int KingdomTile = TitaniumCrateTile + 2, KingdomTiles = 8;
+        /// <summary>The fortress and the dwarf kingdom (Resources/Blocks): fort stone, plate, banner, dwarf stone, rune, cracked, lamp, totem wood, bone, spike.</summary>
+        public const int KingdomTile = TitaniumCrateTile + 2, KingdomTiles = 10;
         public const int TileCount = KingdomTile + KingdomTiles;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
 
         /// <summary>
@@ -456,7 +457,9 @@ namespace Autonomia
                 case BlockType.TitaniumCrate: return TitaniumCrateTile + (face < 2 ? 0 : 1);
                 case BlockType.FortStone: return KingdomTile;
                 case BlockType.FortPlate: return KingdomTile + 1;
-                case BlockType.FortBanner: return KingdomTile + (face < 2 ? 1 : 2);
+                case BlockType.FortBanner: case BlockType.FortPennant: return KingdomTile + 2;
+                case BlockType.FortBone: case BlockType.FortIvory: return KingdomTile + 8;
+                case BlockType.FortSpike: return KingdomTile + 9;
                 case BlockType.DwarfStone: return KingdomTile + 3;
                 case BlockType.DwarfRune: return KingdomTile + (face < 2 ? 3 : 4);
                 case BlockType.DwarfCracked: return KingdomTile + 5;
@@ -473,7 +476,7 @@ namespace Autonomia
         }
 
         /// <summary>True for blocks you collide with and stand on. Air and water are not solid.</summary>
-        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.HomeDecor && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type) && type != BlockType.RoofSpike;
+        public static bool IsSolid(BlockType type) => type != BlockType.Air && type != BlockType.HomeDecor && !IsFlag(type) && !IsLiquid(type) && type != BlockType.Fire && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsOpenWoodPiece(type) && type != BlockType.RoofSpike;
 
         /// <summary>Thin cables and pipes: drawn as a small core with arms to what they join, walked through, don't hide neighbours.</summary>
         public static bool IsCable(BlockType type) => type == BlockType.CopperWire || type == BlockType.InsulatedCopperWire || type == BlockType.GoldCable || type == BlockType.TitaniumCable || type == BlockType.TeleportCable || IsPipe(type);
@@ -489,7 +492,12 @@ namespace Autonomia
         public static bool IsFramePipe(BlockType type) => IsPipe(type) || type == BlockType.TeleportCable;
 
         /// <summary>True for blocks that hide the faces behind them. Water is see-through.</summary>
-        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.HomeShape && type != BlockType.HomeDecor && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type) && !HalfBlocks.IsHalf(type) && type != BlockType.RoofSpike;
+        public static bool IsOpaque(BlockType type) => type != BlockType.Air && type != BlockType.HomeShape && type != BlockType.HomeDecor && type != BlockType.Water && type != BlockType.Glass && type != BlockType.Fire && type != BlockType.FluidTank && type != BlockType.Anvil && !Rockets.IsRocket(type) && !IsPebble(type) && !IsSmallBox(type) && !IsCable(type) && !IsWoodPiece(type) && !HalfBlocks.IsHalf(type) && type != BlockType.RoofSpike && !IsFortShape(type);
+
+        /// <summary>The goblins' flags: cloth, you walk through it, and look and dig past it.</summary>
+        public static bool IsFlag(BlockType type) => type == BlockType.FortBanner || type == BlockType.FortPennant;
+        /// <summary>Everything Kingdom/ChunkMesherFort.cs draws: flags, horns, teeth and spikes.</summary>
+        public static bool IsFortShape(BlockType type) => IsFlag(type) || type == BlockType.FortBone || type == BlockType.FortSpike;
 
         /// <summary>Small things lying on the ground: drawn as a little flat stone (or a stick), walked through, picked up by hand.</summary>
         public static bool IsPebble(BlockType type) => type == BlockType.FlintPebble || type == BlockType.IronPebble || type == BlockType.LooseStick || IsStonePebble(type);
@@ -544,7 +552,7 @@ namespace Autonomia
         public static bool IsLight(BlockType type) => type == BlockType.Torch || type == BlockType.Lantern;
 
         /// <summary>Blocks you can target with the mouse (break, open). Pebbles count; air and liquids do not.</summary>
-        public static bool IsTargetable(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire;
+        public static bool IsTargetable(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsFlag(type);
 
         public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog || type == BlockType.PineLog;
         public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;

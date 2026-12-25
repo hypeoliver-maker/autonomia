@@ -195,7 +195,7 @@ namespace Autonomia.EditorTools
             }
             Check(bad == "", "10 kingdoms: every crate, spider and the dwarf can be reached, nobody gets stuck, no hole in the shell" + (bad.Length > 1200 ? bad.Substring(0, 1200) : bad));
             Check(dwarfs == 10, "one dwarf in each");
-            Check(spiders >= 10 && chests >= 10, "at least " + spiders + " lone spiders and " + chests + " crates in each");
+            Check(spiders >= 30 && chests >= 10, "at least " + spiders + " lone spiders and " + chests + " crates in each");
             Check(coins == 0, "no gold coins in the kingdom's own crates");
             Check(Enumerable.SequenceEqual(DwarfKingdom.Build(5).Cells, DwarfKingdom.Build(5).Cells) && Enumerable.SequenceEqual(GoblinFortress.Build(5).Cells, GoblinFortress.Build(5).Cells), "the same seed gives the same place");
         });
@@ -332,9 +332,9 @@ namespace Autonomia.EditorTools
                 // Names, stacks, pictures.
                 for (int id = (int)ItemId.GoldCoin; id <= (int)ItemId.StorageRune; id++)
                     if (string.IsNullOrEmpty(ItemInfo.Name((ushort)id)) || ItemInfo.Name((ushort)id) == ((ItemId)id).ToString() || !ItemIcons.TryGet((ushort)id, out _) || ItemInfo.ExtraInfo((ushort)id) == null) Check(false, "name, picture and tooltip of " + (ItemId)id);
-                for (var b = BlockType.FortStone; b <= BlockType.GoblinTotem; b++)
+                for (var b = BlockType.FortStone; b <= BlockType.FortIvory; b++)
                 {
-                    if (string.IsNullOrEmpty(ItemInfo.Name((ushort)b)) || !BlockInfo.IsSolid(b)) Check(false, "name and body of " + b);
+                    if (string.IsNullOrEmpty(ItemInfo.Name((ushort)b)) || BlockInfo.IsSolid(b) == BlockInfo.IsFlag(b)) Check(false, "name and body of " + b);
                     bool breaks = Mining.BreakTime(b, (ushort)ItemId.QuantumDrill, out _, out _);
                     if (breaks != (b == BlockType.GoblinTotem)) Check(false, b + (breaks ? " can be dug with the quantum drill" : " cannot be taken"));
                 }

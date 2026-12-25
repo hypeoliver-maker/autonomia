@@ -79,12 +79,12 @@ namespace Autonomia
                 for (int x = 0; x < W; x++)
                 {
                     int y = H - 1;
-                    while (y >= 0 && !Solid(x, y, z)) y--;
+                    while (y >= 0 && (!Solid(x, y, z) || BlockInfo.IsFortShape((BlockType)Raw(x, y, z)))) y--;   // a horn or a spike makes no shade
                     top[x + z * W] = (short)y;
                 }
             Top = top;
             var shade = new short[W * D];
-            bool Open(int x, int y, int z) => In(x, y, z) && (Air(x, y, z) || Raw(x, y, z) == Keep && y > Floor && z < RockFrom);
+            bool Open(int x, int y, int z) => In(x, y, z) && (Air(x, y, z) || BlockInfo.IsFlag((BlockType)Raw(x, y, z)) || Raw(x, y, z) == Keep && y > Floor && z < RockFrom);
             bool Sky(int x, int y, int z) => Open(x, y, z) && y > top[x + z * W];
             // Daylight reaches a covered place from an open one at most three blocks away in a straight line.
             bool Lit(int x, int y, int z)
