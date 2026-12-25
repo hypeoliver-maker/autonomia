@@ -63,6 +63,7 @@ namespace Autonomia
             Instance = this;
             gm = GetComponent<GameManager>();
             gameObject.AddComponent<Ambience>();   // wind, cave echo, drips
+            gameObject.AddComponent<MusicPlayer>();   // the music of the place you are in
             var voice = new GameObject("Goblin voice");
             voice.transform.SetParent(transform,false);
             taunt = MakeSource(voice,false);
