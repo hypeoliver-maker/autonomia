@@ -37,6 +37,9 @@ namespace Autonomia
         public static int CableMade = 8;   // from 3 titanium ingots and 3 rubber
         /// <summary>Titanium crate: 12 rows of 27 (gold: 9 rows).</summary>
         public const int CrateSlots = 324;
+        /// <summary>Uranium reactor (Oliver, 25 Dec 2026: uranium in tier 3; what it is used for is mine). Burns fuel rods only,
+        /// and one rod holds as much as 33 gasoline in the titanium turbine.</summary>
+        public static float ReactorW = 40000f, RodSeconds = 400f;
 
         // ---- diamond tools --------------------------------------------------------------------------------------
         /// <summary>The diamond drill: tier 3 like the Voltite drill, but it digs this many times faster and holds more.</summary>
@@ -49,10 +52,14 @@ namespace Autonomia
     public static class Titanium
     {
         /// <summary>The ores of hard stone. Only a tier 3 drill digs them.</summary>
-        public static bool IsOre(BlockType t) => t == BlockType.TitaniumOre || t == BlockType.DiamondOre;
+        public static bool IsOre(BlockType t)
+        {
+            t = BlockInfo.BaseOre(t);   // a vein of uranium may hold one rich block
+            return t == BlockType.TitaniumOre || t == BlockType.DiamondOre || t == BlockType.UraniumOre;
+        }
 
-        /// <summary>The titanium machines, cable and crate.</summary>
-        public static bool IsMade(BlockType t) => t >= BlockType.TitaniumFurnace && t <= BlockType.TitaniumCrate;
+        /// <summary>The titanium machines, cable and crate, and the uranium reactor.</summary>
+        public static bool IsMade(BlockType t) => t >= BlockType.TitaniumFurnace && t <= BlockType.TitaniumCrate || t == BlockType.UraniumReactor;
 
         public static string Name(BlockType t)
         {
@@ -83,16 +90,21 @@ namespace Autonomia
                 case ItemId.DiamondDrill: return "Diamond drill";
                 case ItemId.DiamondSword: return "Diamond sword";
                 case ItemId.TitaniumCrateUpgrade: return "Titanium crate upgrade";
+                case ItemId.UraniumOreChunk: return "Uranium ore";
+                case ItemId.UraniumDust: return "Uranium dust";
+                case ItemId.UraniumIngot: return "Uranium ingot";
+                case ItemId.UraniumRod: return "Uranium fuel rod";
                 default: return null;   // Diamond
             }
         }
 
-        static readonly Color Metal = new Color(0.72f, 0.77f, 0.88f), Violet = new Color(0.47f, 0.42f, 0.80f), Gem = new Color(0.62f, 0.93f, 0.98f);
+        static readonly Color Metal = new Color(0.72f, 0.77f, 0.88f), Violet = new Color(0.47f, 0.42f, 0.80f), Gem = new Color(0.62f, 0.93f, 0.98f), Green = new Color(0.60f, 0.78f, 0.30f);
 
         public static Color? Colour(BlockType t)
         {
             if (t == BlockType.TitaniumOre) return new Color(0.42f, 0.44f, 0.54f);
             if (t == BlockType.DiamondOre) return new Color(0.42f, 0.62f, 0.66f);
+            if (BlockInfo.BaseOre(t) == BlockType.UraniumOre) return new Color(0.40f, 0.52f, 0.27f);
             if (t == BlockType.TitaniumSolarPanel) return new Color(0.28f, 0.28f, 0.62f);
             return IsMade(t) ? Metal : (Color?)null;
         }
@@ -102,6 +114,7 @@ namespace Autonomia
             switch (id)
             {
                 case ItemId.Diamond: case ItemId.DiamondDrill: case ItemId.DiamondSword: return Gem;
+                case ItemId.UraniumOreChunk: case ItemId.UraniumDust: case ItemId.UraniumIngot: case ItemId.UraniumRod: return Green;
                 case ItemId.TitaniumCircuit: case ItemId.DiamondCircuit: case ItemId.TitaniumCoil: case ItemId.TitaniumBatteryCell: return Violet;
                 default: return id >= ItemId.TitaniumOreChunk && id <= ItemId.TitaniumCrateUpgrade ? Metal : (Color?)null;
             }
@@ -123,6 +136,9 @@ namespace Autonomia
                 case ItemId.DiamondDrill: return "DD";
                 case ItemId.DiamondSword: return "DS";
                 case ItemId.TitaniumCrateUpgrade: return "TU";
+                case ItemId.UraniumOreChunk: case ItemId.UraniumIngot: return "U";
+                case ItemId.UraniumDust: return "U.";
+                case ItemId.UraniumRod: return "UR";
                 default: return null;
             }
         }
@@ -131,13 +147,15 @@ namespace Autonomia
         public static string Info(ushort id)
         {
             if (id == (ushort)ItemId.DiamondDrill) return "Mines hard stone, " + TitaniumSettings.DrillSpeed.ToString("0.#") + " times as fast as the Voltite drill";
-            if (id == (ushort)ItemId.TitaniumOreChunk || id == (ushort)ItemId.TitaniumDust) return "Only an electric furnace gets hot enough for it";
+            if (id == (ushort)ItemId.TitaniumOreChunk || id == (ushort)ItemId.TitaniumDust || id == (ushort)ItemId.UraniumOreChunk || id == (ushort)ItemId.UraniumDust) return "Only an electric furnace gets hot enough for it";
+            if (id == (ushort)ItemId.UraniumRod) return "Fuel for the uranium reactor";
             if (id == (ushort)ItemId.Diamond) return "From the lower half of the hard stone";
             if (!ItemInfo.IsBlock(id)) return null;
             string W(float w) => w.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " W";
             switch ((BlockType)id)
             {
-                case BlockType.TitaniumOre: case BlockType.DiamondOre: return "Needs a tier 3 drill";
+                case BlockType.TitaniumOre: case BlockType.DiamondOre: case BlockType.UraniumOre: case BlockType.RichUraniumOre: return "Needs a tier 3 drill";
+                case BlockType.UraniumReactor: return "Burns uranium fuel rods, makes " + W(TitaniumSettings.ReactorW) + "\nA rod lasts " + TitaniumSettings.RodSeconds.ToString("0") + " seconds";
                 case BlockType.TitaniumFurnace: return "Smelts " + TitaniumSettings.FurnaceSpeed.ToString("0.#") + " times as fast as an electric furnace\nUses " + W(TitaniumSettings.FurnaceW);
                 case BlockType.TitaniumMacerator: return TitaniumSettings.MaceratorDust + " dusts from every ore\nUses " + W(TitaniumSettings.MaceratorW);
                 case BlockType.TitaniumSmasher: return "A plate every " + TitaniumSettings.SmasherSeconds.ToString("0.#") + " seconds\nUses " + W(TitaniumSettings.SmasherW);

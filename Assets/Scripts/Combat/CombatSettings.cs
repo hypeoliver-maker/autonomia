@@ -38,14 +38,17 @@ namespace Autonomia
         public static bool CanBlock(ushort held) => held == (ushort)ItemId.IronSword || held == (ushort)ItemId.RubySword || held == (ushort)ItemId.DiamondSword;
         public static float BlockTakes = 0.25f, BlockPace = 0.6f;
 
-        // ---- the step dodge: block + a direction + jump --------------------------------------------------------------
-        // A little hop of nearly two blocks. Whatever was already swinging at you when you stepped misses, always; and nothing at all
-        // can hit you for a moment. It takes a lot of stamina.
-        public static float DashDistance = 1.75f, DashTime = 0.22f, DashHop = 2.6f;
-        public static float DashStamina = 20f;
+        // ---- the dodge: sword up + walking any way + Space -----------------------------------------------------------
+        // A big quick step with a little jump, three blocks the way you walk (Oliver, 25 Dec 2026, like Valheim's roll). Nothing can
+        // hit you while you are in it, and whatever was already swinging at you when you stepped misses.
+        public static float DashDistance = 3f, DashTime = 0.28f, DashHop = 4.4f;
+        public static float DashStamina = 15f;
         /// <summary>Nothing can hit you for this long from the start of a dodge.</summary>
-        public static float DashSafe = 0.35f;
+        public static float DashSafe = 0.5f;
         public static float DashEvery = 0.6f;
+        /// <summary>A Space pressed this long before you land (or before the last dodge is over) still counts, and so does one just
+        /// after you stepped off an edge: you should not have to be exact.</summary>
+        public static float DashEarly = 0.2f, DashLate = 0.15f;
 
         // ---- your attacks --------------------------------------------------------------------------------------------
         /// <summary>Stamina of one hit with this in hand. Heavy things cost more.</summary>

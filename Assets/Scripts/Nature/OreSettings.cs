@@ -257,11 +257,13 @@ namespace Autonomia
                            Shape = VeinShape.Lump, VeinsPerChunk = VoltiteVeins, MinSize = 2, MaxSize = 4, AverageSize = 3f, MinY = 1, MaxY = 560, NoiseId = 236,
                            StripMineOnly = true, DepthByLayer = true, LayerFrom = 0f, LayerTo = 0.5f },
 
-            // ---- tier 3 (Oliver, 24 Dec 2026): hard stone holds only these two. Few veins, so it is long from find to find, but 6 to 10 blocks in each. ----
+            // ---- tier 3 (Oliver, 24 Dec 2026): hard stone holds only these (uranium joined on 25 Dec). Few veins, so it is long from find to find, but 6 to 10 blocks in each. ----
             new OreEntry { Note = "Titanium (tier 3): few veins, 6-10 in each", Ore = BlockType.TitaniumOre, Layer = StoneLayer.Hard, Shape = VeinShape.Lump,
                            VeinsPerChunk = 9f, MinSize = 6, MaxSize = 10, AverageSize = 8f, MinY = 1, MaxY = 560, NoiseId = 237, DepthByLayer = true, LayerFrom = 0f, LayerTo = 1f },
             new OreEntry { Note = "Diamond (tier 3): fewer still, lower half of the hard stone, 6-10 in each", Ore = BlockType.DiamondOre, Layer = StoneLayer.Hard, Shape = VeinShape.Lump,
                            VeinsPerChunk = 3.5f, MinSize = 6, MaxSize = 10, AverageSize = 8f, MinY = 1, MaxY = 560, NoiseId = 238, DepthByLayer = true, LayerFrom = 0f, LayerTo = 0.5f },
+            new OreEntry { Note = "Uranium (tier 3): the rarest, at the bottom of the hard stone, 6-10 in each", Ore = BlockType.UraniumOre, Layer = StoneLayer.Hard, Shape = VeinShape.Lump,
+                           VeinsPerChunk = 2.2f, MinSize = 6, MaxSize = 10, AverageSize = 8f, MinY = 1, MaxY = 560, NoiseId = 240, DepthByLayer = true, LayerFrom = 0f, LayerTo = 0.35f },
         };
 
         /// <summary>Voltite veins per chunk (Oliver: a rare find, rarer than cobaltine).</summary>

@@ -226,6 +226,7 @@ namespace Autonomia
         DwarfStone = 217, DwarfRune = 218, DwarfCracked = 219, DwarfLamp = 220, DwarfHalf = 221,
         GoblinTotem = 222,        // one in every fortress and in every big goblin mine; it crafts into the chunk totem
         FortPennant = 223, FortBone = 224, FortSpike = 225, FortIvory = 226,   // a pennant on a pole, horns and teeth, spikes, blocks of bone (Kingdom/ChunkMesherFort.cs)
+        UraniumReactor = 230,     // tier 3 (Tier3/Titanium.cs)
     }
 
     public static class BlockInfo
@@ -292,8 +293,10 @@ namespace Autonomia
         /// </summary>
         public const int TitaniumTileStart = DiamondTile + 1, TitaniumChargerTile = TitaniumTileStart + 24, TitaniumCableTile = TitaniumChargerTile + 2,
                          TitaniumCrateTile = TitaniumCableTile + 1;
+        /// <summary>Lid, side and front of the uranium reactor.</summary>
+        public const int ReactorTile = TitaniumCrateTile + 2;
         /// <summary>The fortress and the dwarf kingdom (Resources/Blocks): fort stone, plate, banner, dwarf stone, rune, cracked, lamp, totem wood, bone, spike.</summary>
-        public const int KingdomTile = TitaniumCrateTile + 2, KingdomTiles = 10;
+        public const int KingdomTile = ReactorTile + 3, KingdomTiles = 10;
         public const int TileCount = KingdomTile + KingdomTiles;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
 
         /// <summary>
@@ -465,6 +468,7 @@ namespace Autonomia
                 case BlockType.DwarfCracked: return KingdomTile + 5;
                 case BlockType.DwarfLamp: return KingdomTile + 6;
                 case BlockType.GoblinTotem: return KingdomTile + 7;
+                case BlockType.UraniumReactor: return face == 1 ? MachinePanels.Face(0, 1) : ReactorTile + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
                 case BlockType.RocketPad: return face < 2 ? MoonTileStart + 2 : MoonTileStart + 3;

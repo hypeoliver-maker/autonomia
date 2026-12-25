@@ -460,7 +460,7 @@ namespace Autonomia
 
         void Update()
         {
-            if (!MenuScenes.Running) cam.fieldOfView = GameSettings.Fov - SneakView.Narrower;
+            if (!MenuScenes.Running) cam.fieldOfView = GameSettings.Fov - SneakView.Narrower + (Player != null ? Player.DashWiden : 0f);
             if (Input.GetKeyDown(Keys.Of(KeyCode.F11))) GameSettings.Fullscreen = !GameSettings.Fullscreen;
 
             if (!InGame) return;

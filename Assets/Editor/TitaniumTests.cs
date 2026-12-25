@@ -49,7 +49,7 @@ namespace Autonomia.EditorTools
         static void Ores()
         {
             const int S = Chunk.S, Wide = 12;
-            int chunks = 0, small = 0, big = 0, veins = 0; long titanium = 0, diamond = 0, alien = 0, hard = 0, tier1 = 0, tier2 = 0, high = 0;
+            int chunks = 0, small = 0, big = 0, veins = 0; long titanium = 0, diamond = 0, uranium = 0, uraniumHigh = 0, alien = 0, hard = 0, tier1 = 0, tier2 = 0, high = 0;
             var gaps = new List<int>(); long dug = 0; int finds = 0, diamondFinds = 0;
             foreach (int seed in new[] { 12345, 777, 2024 })
             {
@@ -65,7 +65,13 @@ namespace Autonomia.EditorTools
                         var b = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
                         bool deep = y < c.HardTop[x + z * S];
                         if (deep && b == BlockType.HardStone) hard++;
-                        if (Titanium.IsOre(b)) { if (b == BlockType.TitaniumOre) titanium++; else { diamond++; if (y > c.HardTop[x + z * S] * 0.55f) high++; } if (!deep) alien++; }
+                        if (Titanium.IsOre(b))
+                        {
+                            if (b == BlockType.TitaniumOre) titanium++;
+                            else if (b == BlockType.DiamondOre) { diamond++; if (y > c.HardTop[x + z * S] * 0.55f) high++; }
+                            else { uranium++; if (y > c.HardTop[x + z * S] * 0.4f) uraniumHigh++; }
+                            if (!deep) alien++;
+                        }
                         else if (BlockInfo.IsOre(b)) { if (deep) alien++; else if (y >= c.SoftBottom[x + z * S]) tier1++; else tier2++; }
                     }
                     // the veins of this chunk
@@ -80,7 +86,7 @@ namespace Autonomia.EditorTools
                             foreach (var s in Sides)
                             {
                                 var q = p + s; int lx = q.x - i * S;
-                                if (lx < 0 || lx >= S || q.z < 0 || q.z >= S || q.y < 1 || vein.ContainsKey(q) || c.Blocks[Chunk.Index(lx, q.y, q.z)] != kind) continue;
+                                if (lx < 0 || lx >= S || q.z < 0 || q.z >= S || q.y < 1 || vein.ContainsKey(q) || BlockInfo.BaseOre((BlockType)c.Blocks[Chunk.Index(lx, q.y, q.z)]) != BlockInfo.BaseOre((BlockType)kind)) continue;
                                 vein[q] = veins; open.Push(q);
                             }
                         }
@@ -105,13 +111,14 @@ namespace Autonomia.EditorTools
                 }
             }
             float per = 1f / chunks;
-            report.AppendLine($"Hard stone, {chunks} chunks: {titanium * per:F1} titanium and {diamond * per:F1} diamond ore a chunk in {veins * per:F1} veins; all ores of tier 1 {tier1 * per:F0}, tier 2 {tier2 * per:F0}");
+            report.AppendLine($"Hard stone, {chunks} chunks: {titanium * per:F1} titanium and {diamond * per:F1} diamond and {uranium * per:F1} uranium ore a chunk in {veins * per:F1} veins; all ores of tier 1 {tier1 * per:F0}, tier 2 {tier2 * per:F0}");
             report.AppendLine($"Tunnel 1 x 2: a find every {dug / (float)Mathf.Max(1, finds):F0} blocks, diamonds every {dug / (float)Mathf.Max(1, diamondFinds):F0}");
             Check(titanium > 0 && diamond > 0 && diamond < titanium, "both ores are there, diamonds are the rarer one");
-            Check(alien == 0, "no other ore lies in hard stone, and these two lie nowhere else: " + alien);
+            Check(uranium > 0 && uranium < diamond && uraniumHigh == 0, "uranium is rarer still, and only at the bottom of the hard stone: " + uraniumHigh + " higher up");
+            Check(alien == 0, "no other ore lies in hard stone, and these three lie nowhere else: " + alien);
             Check(small == 0, $"every vein has at least 6 blocks ({small} smaller)");
             Check(big < veins * 0.08f, $"and at most 10 (two that touch may look like more: {big} of {veins})");
-            Check((titanium + diamond) * 2 < Math.Min(tier1, tier2), "tier 3 has the least ore of all tiers");
+            Check((titanium + diamond + uranium) * 2 < Math.Min(tier1, tier2), "tier 3 has the least ore of all tiers");
             Check(high == 0, "diamonds only in the lower half: " + high);
             float walk = dug / (float)Mathf.Max(1, finds);
             Check(walk > 120f && walk < 320f, "a long way from find to find");
@@ -120,7 +127,7 @@ namespace Autonomia.EditorTools
         static void Digging()
         {
             bool Can(BlockType b, ItemId tool, out float s) => Mining.BreakTime(b, (ushort)tool, out s, out _);
-            foreach (var ore in new[] { BlockType.TitaniumOre, BlockType.DiamondOre })
+            foreach (var ore in new[] { BlockType.TitaniumOre, BlockType.DiamondOre, BlockType.UraniumOre, BlockType.RichUraniumOre })
             {
                 Check(!Can(ore, ItemId.IronPickaxe, out _) && !Can(ore, ItemId.RubyPickaxe, out _) && !Can(ore, ItemId.BasicDrill, out _) && !Can(ore, ItemId.IndustrialDrill, out _), ore + " is too hard for everything below tier 3");
                 float fast = 0f;
@@ -129,7 +136,9 @@ namespace Autonomia.EditorTools
             var drops = new List<ItemStack>();
             Mining.Drops(BlockType.TitaniumOre, 0, 0, 0, drops); Mining.Drops(BlockType.DiamondOre, 0, 0, 0, drops);
             Check(drops.Count == 2 && drops[0].id == (ushort)ItemId.TitaniumOreChunk && drops[1].id == (ushort)ItemId.Diamond, "they drop titanium ore and a diamond");
-            Check(!Quarry.Allowed(BlockType.TitaniumOre, Quarry.AdvancedTier) && !Quarry.Allowed(BlockType.DiamondOre, Quarry.AdvancedTier), "no quarry takes them");
+            drops.Clear(); Mining.Drops(BlockType.UraniumOre, 0, 0, 0, drops); Mining.Drops(BlockType.RichUraniumOre, 0, 0, 0, drops);
+            Check(drops.Count == 2 && drops[0].id == (ushort)ItemId.UraniumOreChunk && drops[0].count == 1 && drops[1].count > 1, "uranium drops its ore, the rich block more of it");
+            Check(!Quarry.Allowed(BlockType.TitaniumOre, Quarry.AdvancedTier) && !Quarry.Allowed(BlockType.DiamondOre, Quarry.AdvancedTier) && !Quarry.Allowed(BlockType.UraniumOre, Quarry.AdvancedTier), "no quarry takes them");
             Can(BlockType.HardStone, ItemId.VoltiteDrill, out float a); Can(BlockType.HardStone, ItemId.DiamondDrill, out float d);
             Check(d < a, $"hard stone: {a:F2} s and {d:F2} s");
         }
@@ -141,6 +150,8 @@ namespace Autonomia.EditorTools
         {
             for (int b = (int)BlockType.TitaniumOre; b <= (int)BlockType.TitaniumCrate; b++) yield return (ushort)b;
             for (int i = (int)ItemId.TitaniumOreChunk; i <= (int)ItemId.TitaniumCrateUpgrade; i++) yield return (ushort)i;
+            yield return (ushort)BlockType.UraniumOre; yield return (ushort)BlockType.UraniumReactor;
+            for (int i = (int)ItemId.UraniumOreChunk; i <= (int)ItemId.UraniumRod; i++) yield return (ushort)i;
         }
 
         static void Names()
@@ -150,7 +161,7 @@ namespace Autonomia.EditorTools
             foreach (ushort id in All())
             {
                 string n = ItemInfo.Name(id);
-                if (n.Length < 4 || !names.Add(n) && id != (ushort)ItemId.TitaniumOreChunk || ItemInfo.Colour(id) == Color.magenta || !Enum.IsDefined(ItemInfo.IsBlock(id) ? typeof(BlockType) : typeof(ItemId), ItemInfo.IsBlock(id) ? (object)(byte)id : id)) bad.Add(id + " " + n);
+                if (n.Length < 4 || !names.Add(n) && id != (ushort)ItemId.TitaniumOreChunk && id != (ushort)ItemId.UraniumOreChunk || ItemInfo.Colour(id) == Color.magenta || !Enum.IsDefined(ItemInfo.IsBlock(id) ? typeof(BlockType) : typeof(ItemId), ItemInfo.IsBlock(id) ? (object)(byte)id : id)) bad.Add(id + " " + n);
                 if (!ItemIcons.TryGet(id, out var r)) { bad.Add(n + " has no icon"); continue; }
                 var px = atlas.GetPixels(Mathf.RoundToInt(r.x * atlas.width), Mathf.RoundToInt(r.y * atlas.height), Mathf.RoundToInt(r.width * atlas.width), Mathf.RoundToInt(r.height * atlas.height));
                 int full = 0; var h = new Hash128(); foreach (var c in px) { if (c.a > 0.5f) full++; h.Append(c.r + c.g * 3f + c.b * 7f + c.a); }
@@ -158,9 +169,10 @@ namespace Autonomia.EditorTools
             }
             report.AppendLine("Names: " + string.Join(", ", names));
             Check(bad.Count == 0, "every block and item has a name, a colour and a picture of its own: " + string.Join("; ", bad));
-            for (int b = (int)BlockType.TitaniumFurnace; b <= (int)BlockType.TitaniumCrate; b++)
+            for (int b = (int)BlockType.TitaniumFurnace; b <= (int)BlockType.UraniumReactor; b++)
             {
                 var t = (BlockType)b;
+                if (b > (int)BlockType.TitaniumCrate && t != BlockType.UraniumReactor) continue;
                 if (t == BlockType.TitaniumCable) { Check(BlockInfo.IsCable(t) && !BlockInfo.IsSolid(t), "the cable is a cable"); continue; }
                 Check(Faces(t, 0) > 0 && Faces(t, 2) > 0 && Faces(t, 3) > 0, $"{t} has a 3D body ({Faces(t, 0)} + {Faces(t, 2)} + {Faces(t, 3)} faces)");
                 Check(Machines.IsEntityBlock(t) && (Mining.BreakTime(t, 0, out float s, out _) && s > 1f && s < 3f), t + " is a machine that you can take down again");
@@ -176,6 +188,7 @@ namespace Autonomia.EditorTools
             Vector3 Cost(ushort id, int deep)
             {
                 if (id == (ushort)ItemId.TitaniumIngot) return new Vector3(1, 0, 0);
+                if (id == (ushort)ItemId.UraniumIngot) return Vector3.zero;
                 if (id == (ushort)ItemId.Diamond) return new Vector3(0, 1, 0);
                 if (id == (ushort)ItemId.Voltite) return new Vector3(0, 0, 1);
                 if (Anvil.Ingot(id) != ItemId.None && id == (ushort)ItemId.TitaniumPlate) return new Vector3(1, 0, 0);
@@ -194,7 +207,8 @@ namespace Autonomia.EditorTools
             foreach (ushort id in All())
             {
                 if (id == (ushort)BlockType.TitaniumOre || id == (ushort)BlockType.DiamondOre || id == (ushort)ItemId.TitaniumOreChunk || id == (ushort)ItemId.TitaniumDust || id == (ushort)ItemId.TitaniumIngot ||
-                    id == (ushort)ItemId.TitaniumPlate || id == (ushort)ItemId.Diamond) continue;
+                    id == (ushort)ItemId.TitaniumPlate || id == (ushort)ItemId.Diamond ||
+                    id == (ushort)BlockType.UraniumOre || id == (ushort)ItemId.UraniumOreChunk || id == (ushort)ItemId.UraniumDust || id == (ushort)ItemId.UraniumIngot) continue;
                 Recipe made = null; int size = 0;
                 foreach (var r in Recipes.All) if (r.Output == id && r.Pattern != null)
                 {
@@ -208,6 +222,8 @@ namespace Autonomia.EditorTools
             }
             var smelt = Recipes.SmeltFor((ushort)ItemId.TitaniumOreChunk); var dust = Recipes.SmeltFor((ushort)ItemId.TitaniumDust);
             Check(smelt != null && smelt.ElectricOnly && smelt.Output == (ushort)ItemId.TitaniumIngot && dust != null && dust.ElectricOnly && dust.Output == (ushort)ItemId.TitaniumIngot, "titanium smelts in electric furnaces only");
+            smelt = Recipes.SmeltFor((ushort)ItemId.UraniumOreChunk); dust = Recipes.SmeltFor((ushort)ItemId.UraniumDust);
+            Check(smelt != null && smelt.ElectricOnly && smelt.Output == (ushort)ItemId.UraniumIngot && dust != null && dust.ElectricOnly && dust.Output == (ushort)ItemId.UraniumIngot, "and so does uranium");
             Check(Anvil.Plate((ushort)ItemId.TitaniumIngot) == ItemId.TitaniumPlate, "the anvil makes titanium plates");
             var drill = new ItemStack[9]; for (int i = 0; i < 3; i++) drill[i] = ItemStack.Of(ItemId.Diamond);
             drill[4] = ItemStack.Of(ItemId.VoltiteDrill); drill[4].ChargeWh = 123; drill[7] = ItemStack.Of(ItemId.TitaniumCircuit);
@@ -250,6 +266,22 @@ namespace Autonomia.EditorTools
             e = Fed(BlockType.TitaniumExtractor); e.Fluid = BlockType.LiquidRubber; e.FluidAmount = 400f; Step(10.5f);
             Check(e.Slots[0].id == (ushort)ItemId.Rubber && e.Slots[0].count == 2, $"the rubber extractor makes 2 rubber in 10 s: {e.Slots[0].count}");
 
+            e = Fed(BlockType.TitaniumMacerator);
+            e.Slots[0] = ItemStack.Of(ItemId.UraniumOreChunk, 10); Step(10.5f);
+            Check(e.Slots[1].id == (ushort)ItemId.UraniumDust && e.Slots[1].count == 6, "and of uranium");
+
+            var at = Site();
+            var core = Put(at, BlockType.UraniumReactor); core.Slots[0] = ItemStack.Of(ItemId.UraniumRod, 2);
+            world.SetBlock(at.x + 1, at.y, at.z, BlockType.TitaniumCable);
+            // one box takes in 16 000 W, so three of them take all the reactor makes
+            var stores = new[] { Put(at + new Vector3Int(2, 0, 0), BlockType.TitaniumBatteryBox), Put(at + new Vector3Int(1, 0, 1), BlockType.TitaniumBatteryBox), Put(at + new Vector3Int(1, 0, -1), BlockType.TitaniumBatteryBox) };
+            Step(20f);
+            float got = stores[0].Energy + stores[1].Energy + stores[2].Energy;
+            float made = TitaniumSettings.ReactorW * 20f / 3600f;
+            Check(got > made * 0.95f && got <= made * 1.01f && core.Slots[0].count == 1 && core.Fuel > TitaniumSettings.RodSeconds - 21f,
+                  $"the reactor puts {got:0} Wh into three battery boxes in 20 s, and one rod has {core.Fuel:0} s left");
+            Check(Inventory.Accepts(core, 0, (ushort)ItemId.UraniumRod) && !Inventory.Accepts(core, 0, (ushort)ItemId.Gasoline) && !Inventory.Accepts(core, 0, (ushort)ItemId.Coal), "the reactor takes fuel rods only");
+
             var p = Site();
             var gen = Put(p, BlockType.TitaniumGenerator); gen.Slots[0] = ItemStack.Of(ItemId.Gasoline, 4);
             world.SetBlock(p.x + 1, p.y, p.z, BlockType.TitaniumCable);
@@ -277,7 +309,7 @@ namespace Autonomia.EditorTools
             Check(crate.Slots.Length == TitaniumSettings.CrateSlots && crate.Slots[242].count == 5, $"the titanium crate has {crate.Slots.Length} slots and keeps what the golden one held");
 
             // Item pipes give to and take from every one of them.
-            foreach (var t in new[] { BlockType.TitaniumFurnace, BlockType.TitaniumMacerator, BlockType.TitaniumSmasher, BlockType.TitaniumGenerator, BlockType.TitaniumRefinery, BlockType.TitaniumExtractor, BlockType.TitaniumCrate })
+            foreach (var t in new[] { BlockType.TitaniumFurnace, BlockType.TitaniumMacerator, BlockType.TitaniumSmasher, BlockType.TitaniumGenerator, BlockType.TitaniumRefinery, BlockType.TitaniumExtractor, BlockType.TitaniumCrate, BlockType.UraniumReactor })
                 Check((bool)Hidden("PipeRouting", "Compatible", t), t + " joins item pipes");
         }
     }

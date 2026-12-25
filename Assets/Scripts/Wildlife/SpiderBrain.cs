@@ -9,7 +9,7 @@ namespace Autonomia
     /// <summary>What one spider does. The nest decides when; SpiderMover carries it over the blocks.</summary>
     public sealed class SpiderBrain
     {
-        public enum Doing : byte { Rest, Scout, Startled, RunHome, Waking, Hunt, GoHome }
+        public enum Doing : byte { Rest, Scout, Startled, RunHome, Waking, Hunt, GoHome, Watching }
 
         /// <summary>A web spider: from lifting its abdomen to the end of the shot.</summary>
         public const float WebSeconds = 1.1f;
@@ -22,7 +22,7 @@ namespace Autonomia
         /// <summary>One of the few that are going in to bite (Score: smaller is keener).</summary>
         public bool Closing { get; private set; }
         public float Score { get; private set; } = 99f;
-        public bool Rearing => State == Doing.Startled || State == Doing.Waking && now > rearAt;
+        public bool Rearing => State == Doing.Startled || State == Doing.Waking && now > rearAt || State == Doing.Watching && peeking;
         /// <summary>How many times it had to be freed after getting nowhere (tests).</summary>
         public int Stuck { get; private set; }
         public static bool Trace;                   // tests: say why
@@ -62,7 +62,7 @@ namespace Autonomia
             sorry = 0;
         }
 
-        public void GoScouting() { now = Time.time; Set(Doing.Scout); until = now + Random.Range(.5f, 2f); walking = false; trail.Clear(); trail.Add(nest.Home.Point); }
+        public void GoScouting() { now = Time.time; Set(Doing.Scout); until = now + Random.Range(.5f, 2f); walking = false; scared = false; trail.Clear(); trail.Add(nest.Home.Point); }
 
         // The way it went out, a mark every few blocks, with the loops cut off: the way home however far it has got.
         readonly List<Vector3> trail = new List<Vector3>();
@@ -76,13 +76,30 @@ namespace Autonomia
         float fleeBest, fleeAt;
         public void GoHome() { now = Time.time; Set(Doing.GoHome); }
 
-        /// <summary>The scout sees a player: a start, then home.</summary>
+        /// <summary>The scout sees a player: a start, a curious look (Watching), then home.</summary>
         public void Spot(WorldPlayer who)
         {
             now = Time.time;
-            if (State == Doing.RunHome || State == Doing.Startled) return;
+            if (State == Doing.RunHome || State == Doing.Startled || State == Doing.Watching) return;
+            scared = false;
             Set(Doing.Startled);
             until = now + .55f;
+            me.Cry(SpiderCry.Hiss);
+        }
+
+        /// <summary>Hurt while it was looking: no more curiosity.</summary>
+        public void Alarmed()
+        {
+            now = Time.time;
+            if (State == Doing.Watching) Bolt();
+            else scared = true;
+        }
+
+        void Bolt()
+        {
+            Set(Doing.RunHome);
+            fleeBest = float.MaxValue;
+            fleeAt = now;
             me.Cry(SpiderCry.Hiss);
         }
 
@@ -127,8 +144,15 @@ namespace Autonomia
                     case Doing.Scout: Scouting(world); break;
                     case Doing.Startled:
                         look = nest.LastSeen - Body.Point;
-                        if (now > until) { Set(Doing.RunHome); fleeBest = float.MaxValue; fleeAt = now; }
+                        if (now < until) break;
+                        // A hunting spider with a family behind it is curious: it has a good look before it goes to tell them.
+                        if (scared || nest.Members.Count < 2) { Bolt(); break; }
+                        Set(Doing.Watching);
+                        watchUntil = now + Random.Range(SpiderNest.WatchMin, SpiderNest.WatchMax);
+                        walking = false; peeking = true;
+                        moveUntil = now + Random.Range(.6f, 1.2f);
                         break;
+                    case Doing.Watching: Watching(world); break;
                     case Doing.RunHome: Fleeing(world); break;
                     case Doing.Waking:
                         look = nest.LastSeen - Body.Point;
@@ -148,6 +172,40 @@ namespace Autonomia
             else if (pounce) Pouncing();
             if (State != Doing.Hunt || Body.Air && !weaver) me.Attack = 0f;
             Body.Tick(world, wish, look, dt);
+        }
+
+        // ---- curious -------------------------------------------------------------------------------------------------
+
+        bool scared, peeking;
+        float watchUntil, moveUntil;
+
+        // Creeps nearer, stops, stares (now and then up on its hind legs), tries another side. Come at it and it is off.
+        void Watching(VoxelWorld world)
+        {
+            var seen = nest.LastSeen;
+            var to = seen - Body.Point;
+            look = to;
+            if (now > watchUntil || to.sqrMagnitude < SpiderNest.TooNear * SpiderNest.TooNear) { Bolt(); return; }
+            if (walking)
+            {
+                if (Travel(world, goal, Calm * 1.5f, 2000, SpiderTaste.Home(seed)) || now > moveUntil || to.magnitude < SpiderNest.WatchFrom - 1f)
+                { walking = false; peeking = Random.value < .5f; moveUntil = now + Random.Range(.5f, 1.3f); }
+                return;
+            }
+            if (now < moveUntil) return;
+            var away = -to;
+            away.y = 0f;
+            float far = away.magnitude;
+            if (far < .1f) return;
+            float keep = Mathf.Clamp(far - 3f, SpiderNest.WatchFrom, 12f);
+            var want = seen + Quaternion.Euler(0f, Random.Range(-50f, 50f), 0f) * (away / far) * keep + Vector3.up * Random.Range(0f, 3f);
+            moveUntil = now + .4f;
+            if (!SpiderGrid.Nearest(world, want, 2, out var spot) || (spot.Point - seen).magnitude < SpiderNest.TooNear + 1f) return;
+            Breadcrumb();
+            goal = spot.Point;
+            walking = true; peeking = false;
+            route.Clear(); at = 0; nextPath = 0f;
+            moveUntil = now + 2.5f;
         }
 
         // ---- at home and on patrol -----------------------------------------------------------------------------------
@@ -180,21 +238,33 @@ namespace Autonomia
                 { Set(Doing.Scout); walking = false; until = now + Random.Range(.5f, 1.6f); circle = Random.value < .5f ? -1 : 1; }
                 return;
             }
-            // Looks round before it goes on.
-            look = Quaternion.AngleAxis(circle * 50f * Time.deltaTime, Body.Up) * Body.Forward;
+            var players = WorldPlayers.All();
+            // Curious: somebody about, even out of sight (it hears them, less if they sneak), draws it.
+            Vector3 sensed = default;
+            float nearest = float.MaxValue;
+            if (nest.Members.Count > 1)
+                foreach (var p in players)
+                {
+                    if (p.Ignored) continue;
+                    float d = (p.Feet - Body.Point).magnitude;
+                    if (d < SpiderNest.SenseRange * p.SeenFrom && d < nearest) { nearest = d; sensed = p.Feet; }
+                }
+            bool senses = nearest < float.MaxValue;
+            // Looks round before it goes on; towards them, when it hears somebody.
+            look = senses ? sensed - Body.Point : Quaternion.AngleAxis(circle * 50f * Time.deltaTime, Body.Up) * Body.Forward;
+            if (senses) until = Mathf.Min(until, stateAt + .8f);
             if (now < until) return;
             // On from where it is, further and further out (RoamRange from home at most), more often than not towards a player.
             float best = float.MaxValue;
             bool found = false;
-            var players = WorldPlayers.All();
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < (senses ? 14 : 8); i++)
             {
                 var way = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(10f, 22f);
                 way.y = Random.Range(-5f, 8f);
                 if (!SpiderGrid.Nearest(world, Body.Point + way, 2, out var spot)) continue;
                 float gone = (spot.Point - nest.Home.Point).magnitude;
                 if (gone > SpiderNest.RoamRange || !world.IsStreamed(spot.Cell.x / Chunk.S, spot.Cell.z / Chunk.S)) continue;
-                float score = Random.Range(0f, 14f) + Mathf.Min(WorldPlayers.Nearest(players, spot.Point), 90f) * .5f
+                float score = Random.Range(0f, 14f) + (senses ? (spot.Point - sensed).magnitude * 1.5f : Mathf.Min(WorldPlayers.Nearest(players, spot.Point), 90f) * .5f)
                     - gone * .2f + (spot.Face == SpiderGrid.Floor ? 4f : 0f);
                 if (score >= best) continue;
                 best = score; goal = spot.Point; found = true;

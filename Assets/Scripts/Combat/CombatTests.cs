@@ -220,7 +220,7 @@ namespace Autonomia
             held.Clear();
             for (int i = 0; i < 60; i++) yield return null;
 
-            // The step dodge: sword up, a direction and jump: nearly two blocks the way you walk.
+            // The dodge: sword up, a direction and jump: a big step with a little jump, the way you walk.
             Give(ItemId.IronSword);
             float want = CombatSettings.DashDistance;
             foreach (var (key, dir, label) in new[] { (KeyCode.S, Vector3.back, "backwards"), (KeyCode.W, Vector3.forward, "forward"), (KeyCode.A, Vector3.left, "left"), (KeyCode.D, Vector3.right, "right") })

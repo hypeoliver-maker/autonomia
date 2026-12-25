@@ -449,7 +449,7 @@ namespace Autonomia
                 case BlockType.ClayKiln:
                 case BlockType.BlastFurnace:
                 case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator:
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor:
                 case BlockType.ElectricFurnace:
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
                 case BlockType.ItemPump: return true;
@@ -466,7 +466,7 @@ namespace Autonomia
                 case BlockType.ClayKiln:
                 case BlockType.BlastFurnace: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Furnace : -1;
                 case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
                 case BlockType.ElectricFurnace:
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
                 case BlockType.Quarry:
@@ -590,7 +590,7 @@ namespace Autonomia
                 case BlockType.SaplingOak:
                 case BlockType.SaplingPine:
                 case BlockType.SaplingRubber: return SfxMat.Leaves;
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator:
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor:
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
                 case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator:
                 case BlockType.TitaniumBatteryBox: case BlockType.AdvancedIndustrialBatteryBox:

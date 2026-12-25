@@ -56,6 +56,7 @@ namespace Autonomia
             ItemId.BronzeIngot => ItemId.BronzeDust,
             ItemId.RefinedIronIngot => ItemId.RefinedIronDust,
             ItemId.TitaniumIngot => ItemId.TitaniumDust,
+            ItemId.UraniumIngot => ItemId.UraniumDust,
             ItemId.Coal => ItemId.CoalDust,
             _ => ItemId.None
         };
@@ -68,6 +69,7 @@ namespace Autonomia
             ItemId.CopperOreChunk => ItemId.CopperDust,
             ItemId.TinOreChunk => ItemId.TinDust,
             ItemId.TitaniumOreChunk => ItemId.TitaniumDust,
+            ItemId.UraniumOreChunk => ItemId.UraniumDust,
             ItemId.Coal => ItemId.CoalDust,
             _ => ItemId.None
         };

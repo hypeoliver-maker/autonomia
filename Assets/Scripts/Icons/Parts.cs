@@ -284,6 +284,14 @@ namespace Autonomia
                     case "StorageRune": Tablet(0,0x7d5a14,0xffd24a,0xfff4c4,3); break;
                     // tier 3 (Tier3/Titanium.cs)
                     case "Diamond": Sapphire(true); break;
+                    case "UraniumOreChunk": Nugget(0x7a9a38,0x2f4418,0xe8ffb0,true); break;
+                    case "UraniumDust": Dust(0x35501a,0x5c7a2a,0x9acb4c,0xe8ffb0); break;
+                    case "UraniumIngot": Metal(false,0x35501a,0x5c7a2a,0x7a9a38,0x9acb4c,0xe8ffb0); break;
+                    case "UraniumRod":   // a titanium tube with a cap at each end and a green window on the fuel
+                        Box(11,2,10,4,0x3d4566); Box(12,3,7,1,0xf2f6ff);
+                        Box(12,6,8,20,0x7b84a8); Box(13,6,3,20,0xc6cfe6);
+                        Box(14,9,4,14,0x35501a); Box(15,10,2,12,0x9acb4c); Box(15,10,1,12,0xe8ffb0);
+                        Box(11,26,10,4,0x3d4566); Box(12,27,7,1,0xa3aecb); break;
                     case "TitaniumOreChunk": Nugget(0xa3aecb,0x3b3d55,0xf2f6ff,true); break;
                     case "TitaniumDust": Dust(0x4b5478,0x7b84a8,0xb3bdd8,0xf2f6ff); break;
                     case "TitaniumIngot": case "TitaniumPlate": Metal(name=="TitaniumPlate",0x3d4566,0x7b84a8,0xa3aecb,0xc6cfe6,0xf6f8ff); break;

@@ -666,7 +666,7 @@ namespace Autonomia
                     }
                     break;
                 case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator:
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor:
                     float genW=Machines.GeneratorOutputW(m.Type);
                     Text(At(top,9,13,80,24),"Fuel",14,Ink,0,true);
                     Slot(At(top,24,44,50,50),m.Slots,0,ref held,s);
