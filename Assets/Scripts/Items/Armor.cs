@@ -32,6 +32,8 @@ namespace Autonomia
 
         public static readonly string[] TierNames =
             { "Iron", "Ruby", "Refined", "Sapphire", "Kelvar", "Advanced Kelvar", "Titanium-platinum" };
+        /// <summary>The tier power armor counts as (DeepDark/PowerSuit.cs): it has its own numbers, names and look.</summary>
+        public const int PowerTier = Tiers;
         static readonly string[] PieceNames = { "helmet", "chestplate", "greaves" };
         static readonly string[] SlotNames = { "Head", "Torso", "Legs and feet", "Back pack", "Wristwatch" };
         static readonly string[] PieceCodes = { "H", "C", "G" };
@@ -39,9 +41,10 @@ namespace Autonomia
 
         public static string SlotName(EquipSlot s) => SlotNames[(int)s];
 
-        public static bool IsArmorPiece(ushort id) => id >= (ushort)ItemId.IronHelmet && id < (ushort)ItemId.IronHelmet + Tiers * PiecesPerTier;
-        public static int TierOf(ushort id) => IsArmorPiece(id) ? (id - (ushort)ItemId.IronHelmet) / PiecesPerTier : -1;
-        static int PieceOf(ushort id) => (id - (ushort)ItemId.IronHelmet) % PiecesPerTier;
+        static bool IsPlain(ushort id) => id >= (ushort)ItemId.IronHelmet && id < (ushort)ItemId.IronHelmet + Tiers * PiecesPerTier;
+        public static bool IsArmorPiece(ushort id) => IsPlain(id) || PowerSuit.IsArmor(id);
+        public static int TierOf(ushort id) => PowerSuit.IsArmor(id) ? PowerTier : IsPlain(id) ? (id - (ushort)ItemId.IronHelmet) / PiecesPerTier : -1;
+        static int PieceOf(ushort id) => PowerSuit.IsArmor(id) ? id - (ushort)ItemId.PowerHelmet : (id - (ushort)ItemId.IronHelmet) % PiecesPerTier;
 
         public static ItemId Piece(int tier, EquipSlot slot) => (ItemId)((int)ItemId.IronHelmet + tier * PiecesPerTier + (int)slot);
 
@@ -69,18 +72,22 @@ namespace Autonomia
         public static int DefenceOf(ushort id)
         {
             if (id == (ushort)ItemId.LanternHelmet) return ArmorSettings.LanternHelmetDefence;
-            if (!IsArmorPiece(id)) return 0;
+            if (PowerSuit.IsArmor(id)) return PowerSuit.Defence(new ItemStack { id = id, count = 1 });
+            if (!IsPlain(id)) return 0;
             int tier = TierOf(id);
             var table = PieceOf(id) == 0 ? ArmorSettings.HeadDefence : PieceOf(id) == 1 ? ArmorSettings.TorsoDefence : ArmorSettings.LegsDefence;
             return tier < table.Length ? table[tier] : 0;
         }
+
+        /// <summary>The same with the upgrades of this very piece.</summary>
+        public static int DefenceOf(ItemStack st) => PowerSuit.IsArmor(st.id) ? PowerSuit.Defence(st) : DefenceOf(st.id);
 
         /// <summary>Total defence of what is worn (before the cap).</summary>
         public static int TotalDefence(ItemStack[] equip)
         {
             int total = 0;
             if (equip == null) return 0;
-            for (int i = 0; i < equip.Length && i < SlotCount; i++) if (!equip[i].IsEmpty) total += DefenceOf(equip[i].id);
+            for (int i = 0; i < equip.Length && i < SlotCount; i++) if (!equip[i].IsEmpty) total += DefenceOf(equip[i]);
             return total;
         }
 
@@ -122,7 +129,7 @@ namespace Autonomia
 
         public static string NameOf(ushort id)
         {
-            if (IsArmorPiece(id)) return TierNames[TierOf(id)] + " " + PieceNames[PieceOf(id)];
+            if (IsPlain(id)) return TierNames[TierOf(id)] + " " + PieceNames[PieceOf(id)];
             switch ((ItemId)id)
             {
                 case ItemId.HeavyCompressedCarbon: return "Heavy compressed carbon";
@@ -143,7 +150,7 @@ namespace Autonomia
 
         public static Color? ColourOf(ushort id)
         {
-            if (IsArmorPiece(id)) return TierColours[TierOf(id)];
+            if (IsPlain(id)) return TierColours[TierOf(id)];
             switch ((ItemId)id)
             {
                 case ItemId.HeavyCompressedCarbon: return new Color(0.12f, 0.13f, 0.16f);
@@ -158,7 +165,7 @@ namespace Autonomia
 
         public static string CodeOf(ushort id)
         {
-            if (IsArmorPiece(id)) return TierCodes[TierOf(id)] + PieceCodes[PieceOf(id)];
+            if (IsPlain(id)) return TierCodes[TierOf(id)] + PieceCodes[PieceOf(id)];
             switch ((ItemId)id)
             {
                 case ItemId.HeavyCompressedCarbon: return "HC";

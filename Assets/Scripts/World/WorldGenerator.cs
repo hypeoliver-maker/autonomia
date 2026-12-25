@@ -63,6 +63,7 @@ namespace Autonomia
         public readonly OilPools Oil;   // underground oil lakes, springs and seeps (World/OilPools.cs)
         public readonly OilLakes Lakes; // the rare tier 2 oil lake in a hidden domed cavern off a regular-stone cave (World/OilLakes.cs)
 
+        public readonly Jungles Jungles; // the jungles in the hard stone (DeepDark/Jungle.cs)
         public readonly WaterLakes WaterLakes; // the water lakes under the ground in tier 1 (World/WaterLakes.cs)
         /// <summary>Where the newest shape of the ground may come: only in land nobody had seen (World/GroundLayout.cs).</summary>
         public readonly GroundLayout Ground;
@@ -121,6 +122,7 @@ namespace Autonomia
             Oil = new OilPools(this);
             Lakes = new OilLakes(this);
             WaterLakes = new WaterLakes(this);
+            Jungles = new Jungles(this, save);
         }
 
         Pond LavaLake(int cx, int cz)
@@ -533,6 +535,8 @@ namespace Autonomia
             OreGenerator.Stamp(c, Seed, legacy);
             OreGenerator.StampCaveBonus(c, Seed, legacy);
             StoneDeposits.Stamp(c, Seed);   // marble and sandstone in the soft stone (World/StoneDeposits.cs)
+            Jungles.Stamp(c);   // the jungle in the hard stone, over the ore veins there
+            c.UpdateOpenSlices();
             // The flat stonelands stay pure stone on top: no marble or sandstone showing.
             for (int z = 0; z < S; z++)
                 for (int x = 0; x < S; x++)

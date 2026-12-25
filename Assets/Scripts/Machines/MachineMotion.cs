@@ -6,8 +6,10 @@ namespace Autonomia
 {
     /// <summary>
     /// The moving parts of machines at work (Oliver, 23 Dec 2026): glowing bars and fans in the electric furnaces, the ram of the
-    /// ingot smasher, fire in the generator and the clay kiln, the gasoline generator's fans, and a little smoke. The bodies are in
-    /// the chunk's mesh (World/MachineShapes.cs).
+    /// ingot smasher, fire in the generator and the clay kiln, and a little smoke. Since 25 Dec 2026 also the
+    /// toothed rollers of the macerators, the wheels of the extractors, the pumps' impellers and piston rods, the cutter of the
+    /// automatic farms, bubbles in the refineries, the engine's rocker covers, the boiler's gauge, and how full a battery box is.
+    /// The bodies are in the chunk's mesh (World/MachineShapes.cs).
     ///
     /// Made to cost next to nothing: only machines near the player have moving parts at all, one component runs them all, the
     /// meshes are shared by every machine of a kind, fire and heat are ready-made meshes shown in turn (nothing is
@@ -25,7 +27,14 @@ namespace Autonomia
         /// <summary>Machines that have moving parts.</summary>
         public static bool Moves(BlockType t) => t == BlockType.ClayKiln || t == BlockType.Generator || t == BlockType.GasolineGenerator ||
             t == BlockType.ElectricFurnace || t == BlockType.IndustrialElectricFurnace || t == BlockType.IngotSmasher ||
-            t == BlockType.TitaniumFurnace || t == BlockType.TitaniumGenerator || t == BlockType.TitaniumSmasher;
+            t == BlockType.TitaniumFurnace || t == BlockType.TitaniumGenerator || t == BlockType.TitaniumSmasher ||
+            Rolls(t) || Machines.IsRefinery(t) || Machines.IsExtractor(t) || Machines.IsAutoFarm(t) || Pumps(t) || Gauged(t);
+
+        static bool Rolls(BlockType t) => t == BlockType.Macerator || t == BlockType.IndustrialMacerator || t == BlockType.TitaniumMacerator;
+        static bool Pumps(BlockType t) => t == BlockType.ItemPump || t == BlockType.FluidPump || t == BlockType.GroundPump;
+        static bool Burns(BlockType t) => t == BlockType.Generator || t == BlockType.ClayKiln;
+        /// <summary>Battery boxes with lights that show the charge. Nothing on them moves.</summary>
+        public static bool Gauged(BlockType t) => t == BlockType.BatteryBox || t == BlockType.IndustrialBatteryBox || t == BlockType.AdvancedIndustrialBatteryBox;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install() { if (instance == null) instance = new GameObject("Machine motion").AddComponent<MachineMotion>(); }
@@ -84,6 +93,40 @@ namespace Autonomia
                 }
                 Face(P(0.8f, -w * 0.45f, 0f), P(r, -w, 0f), P(r, w, 0.9f), P(0.8f, w * 0.45f, 0.5f), Mix(colour, 0.85f, light));
                 return this;
+            }
+
+            /// <summary>A roller lying along x, round (0, 0): eight sides, and rings of teeth, each ring turned a little on from the last.</summary>
+            public Parts Roller(float x0, float x1, float r, float teeth, int rings, Color metal, Color tooth, Color32 light)
+            {
+                // At angle a (0 up, a quarter turn is out of the face), so far from the axle and so far along the way round.
+                Vector3 P(float x, float a, float far, float on) =>
+                    new Vector3(x / 32f, (Mathf.Cos(a) * far - Mathf.Sin(a) * on) / 32f, -(Mathf.Sin(a) * far + Mathf.Cos(a) * on) / 32f);
+                const float eighth = Mathf.PI / 4f;
+                for (int i = 0; i < 8; i++)
+                    Face(P(x0, (i + 1) * eighth, r, 0), P(x0, i * eighth, r, 0), P(x1, i * eighth, r, 0), P(x1, (i + 1) * eighth, r, 0), Mix(metal, i % 2 == 0 ? 0.62f : 0.74f, light));
+                float step = (x1 - x0) / rings;
+                for (int k = 0; k < rings; k++)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = i * Mathf.PI / 2f + k * 0.55f, l = x0 + step * (k + 0.2f), h = x0 + step * (k + 0.8f), w = 0.75f, low = r * 0.85f;
+                        Face(P(l, a, teeth, w), P(l, a, teeth, -w), P(h, a, teeth, -w), P(h, a, teeth, w), Mix(tooth, 1f, light));
+                        Face(P(l, a, low, w * 1.5f), P(l, a, teeth, w), P(h, a, teeth, w), P(h, a, low, w * 1.5f), Mix(tooth, 0.62f, light));
+                        Face(P(l, a, teeth, -w), P(l, a, low, -w * 1.5f), P(h, a, low, -w * 1.5f), P(h, a, teeth, -w), Mix(tooth, 0.88f, light));
+                        Face(P(l, a, low, w * 1.5f), P(l, a, low, -w * 1.5f), P(l, a, teeth, -w), P(l, a, teeth, w), Mix(tooth, 0.75f, light));
+                        Face(P(h, a, teeth, w), P(h, a, teeth, -w), P(h, a, low, -w * 1.5f), P(h, a, low, w * 1.5f), Mix(tooth, 0.75f, light));
+                    }
+                return this;
+            }
+
+            /// <summary>A wheel that looks out of the face, round (0, 0), with four dark spokes so that you see it turn.</summary>
+            public Parts Wheel(float r, float d0, float d1, Color metal, Color32 light)
+            {
+                const int n = 12;
+                Vector3 P(int i, float far, float d) { float a = i * Mathf.PI * 2f / n; return new Vector3(Mathf.Sin(a) * far / 32f, Mathf.Cos(a) * far / 32f, -d / 32f); }
+                for (int i = 0; i < n; i++) Face(P(i, r, d1), P(i, r, d0), P(i + 1, r, d0), P(i + 1, r, d1), Mix(metal, 0.66f, light));
+                for (int i = 0; i < n; i += 2) Face(P(0, 0f, d1), P(i, r, d1), P(i + 1, r, d1), P(i + 2, r, d1), Mix(metal, 0.86f, light));
+                for (int i = 0; i < 4; i++) Face(P(i * 3, r * 0.3f, d1 + 0.1f), P(i * 3, r * 0.86f, d1 + 0.1f), P(i * 3 + 1, r * 0.86f, d1 + 0.1f), P(i * 3 + 1, r * 0.3f, d1 + 0.1f), Mix(Dark, 0.8f, light));
+                return Box(-r * 0.22f, -r * 0.22f, r * 0.22f, r * 0.22f, d1, d1 + 0.8f, Copper, light);
             }
 
             public Mesh Done(string name)
@@ -161,11 +204,15 @@ namespace Autonomia
         /// <summary>Hotter than the other furnaces: from dark violet over blue to white.</summary>
         static Color PlasmaColour(float h) => h < 0.5f ? Color.Lerp(new Color(0.16f, 0.10f, 0.34f), new Color(0.52f, 0.42f, 1f), h * 2f) : Color.Lerp(new Color(0.52f, 0.42f, 1f), new Color(0.86f, 0.97f, 1f), h * 2f - 1f);
 
-        static Mesh Fan(float r, Color32 light, Color metal) => Get("Fan " + r + metal, 0, light, p =>
+        static Mesh Fan(float r, Color32 light, Color metal, int blades = 4) => Get("Fan " + r + metal, blades, light, p =>
         {
-            for (int i = 0; i < 4; i++) p.Blade(i * Mathf.PI / 2f, r, r * 0.36f, 0f, metal, light);
-            p.Box(-1.1f, -1.1f, 1.1f, 1.1f, 0f, 1.5f, Dark, light);
+            for (int i = 0; i < blades; i++) p.Blade(i * Mathf.PI * 2f / blades, r, r * 1.44f / blades, 0f, i % 2 == 0 ? metal : metal * 0.86f, light);
+            float hub = Mathf.Max(1.1f, r * 0.2f);
+            p.Box(-hub, -hub, hub, hub, 0f, 1.5f, Dark, light);
         });
+
+        static readonly Color Violet = new Color(0.49f, 0.43f, 0.84f), PaleMetal = new Color(0.74f, 0.79f, 0.90f), Diamond = new Color(0.62f, 0.93f, 1f),
+            Brass = new Color(0.70f, 0.48f, 0.26f), Gold = new Color(0.85f, 0.68f, 0.26f), Teal = new Color(0.44f, 0.71f, 0.77f);
 
         // ---- one machine ------------------------------------------------------------------------------------------
 
@@ -181,7 +228,13 @@ namespace Autonomia
             public bool Struck;
             public bool Covered;                  // something stands on its lid: the ram's rod must not poke through
             public float Down;                    // where the ram is, 0 up .. 1 down
-            public readonly List<Transform> Fans = new List<Transform>(), Rams = new List<Transform>(), Rods = new List<Transform>(), Ingots = new List<Transform>();
+            public float Turn;                    // seconds at work: runs down with the machine, so that nothing stops with a jerk
+            public readonly List<Renderer> All = new List<Renderer>();
+            public readonly List<(Transform part, Vector3 axis, float speed)> Spins = new List<(Transform, Vector3, float)>();   // degrees a second
+            public readonly List<(Transform part, Vector3 at, Vector3 way, System.Func<float, float> path)> Slides = new List<(Transform, Vector3, Vector3, System.Func<float, float>)>();
+            public readonly List<Transform> Bubbles = new List<Transform>(), Needles = new List<Transform>();
+            public readonly List<Renderer> Lamps = new List<Renderer>();
+            public readonly List<Transform> Rams = new List<Transform>(), Rods = new List<Transform>(), Ingots = new List<Transform>();
             public readonly List<MeshFilter> Hot = new List<MeshFilter>();
             public readonly List<Renderer> HotLook = new List<Renderer>();
             public Mesh[] Steps;                  // fire frames or heat steps
@@ -206,6 +259,7 @@ namespace Autonomia
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
             if (rig.Seen == null) rig.Seen = r;
+            rig.All.Add(r);
             return go.transform;
         }
 
@@ -215,6 +269,36 @@ namespace Autonomia
             var r = t.GetComponent<MeshRenderer>();
             r.enabled = false;
             rig.Hot.Add(t.GetComponent<MeshFilter>()); rig.HotLook.Add(r);
+        }
+
+        static void Spin(Rig rig, Transform part, Vector3 axis, float speed) => rig.Spins.Add((part, axis, speed));
+
+        // Two toothed rollers that pull the ore down between them. down: they lie one under the other.
+        static void Rollers(Rig rig, Transform parent, Mesh mesh, float x, float y, float apart, float d)
+        {
+            Spin(rig, Part(rig, parent, "Roller", mesh, x, y, d), Vector3.right, -170f);
+            Spin(rig, Part(rig, parent, "Roller", mesh, x, y + apart, d), Vector3.right, 170f);
+        }
+
+        static void Lamp(Rig rig, Transform face)
+        {
+            var at = MachineShapes.LampOf(rig.E.Type);
+            var r = Part(rig, face, "Lamp", Get("Lamp", 0, NoLight, p => p.Sheet(0.5f, 0.5f, 2f, 2f, 1.15f, new Color(0.45f, 1f, 0.55f))), at.x, at.y, 0).GetComponent<Renderer>();
+            r.enabled = false;
+            rig.Lamps.Add(r);
+        }
+
+        // Bubbles that rise behind a sight glass, from y1 up to y0.
+        static void Bubbles(Rig rig, Transform face, float x0, float x1, float y0, float y1, float d)
+        {
+            var mesh = Get("Bubble", 0, rig.Light, p => p.Box(-0.7f, -0.7f, 0.7f, 0.7f, 0f, 0.5f, new Color(1f, 0.86f, 0.55f), rig.Light));
+            for (int i = 0; i < 4; i++)
+            {
+                float x = Mathf.Lerp(x0, x1, (i * 5 % 4 + 0.5f) / 4f), begin = i * 0.27f, speed = 0.34f + 0.07f * (i % 3);
+                var part = Part(rig, face, "Bubble", mesh, x, y1, d);
+                rig.Slides.Add((part, part.localPosition, new Vector3(0, (y1 - y0) / 32f, 0), t => Mathf.Repeat(t * speed + begin, 1f)));
+                rig.Bubbles.Add(part);
+            }
         }
 
         static Rig Make(BlockEntity e, Color32 light)
@@ -240,24 +324,24 @@ namespace Autonomia
                         rig.Steps = Heat("Bars", (p, h) =>
                         {
                             var c = HeatColour(h);
-                            for (int i = 0; i < 5; i++) p.Box(6.1f + i * 4.4f, 16.1f, 8.3f + i * 4.4f, 27.9f, -6.3f, -4.4f, c, NoLight, true);
-                            p.Sheet(4, 16, 28, 28, -7.9f, new Color(0.62f * h + 0.05f, 0.17f * h + 0.02f, 0.05f * h + 0.01f));     // the back wall in their light
-                            p.Sheet(25.1f, 5.8f, 26.7f, 7.4f, 1.8f, Color.Lerp(new Color(0.2f, 0.5f, 0.45f), new Color(0.55f, 1f, 0.90f), h));  // the lamp
-                            for (int i = 0; i < 4; i++) p.Sheet(19.3f + i * 1.15f, 8.6f - (1 + i * 5 % 3) * h, 20.1f + i * 1.15f, 8.9f, 1.3f, new Color(1f, 0.70f, 0.25f));
+                            for (int i = 0; i < 5; i++) p.Box(6.7f + i * 4.1f, 15.1f, 8.9f + i * 4.1f, 26.9f, -6.3f, -4.4f, c, NoLight, true);
+                            p.Sheet(5, 15, 27, 27, -7.9f, new Color(0.62f * h + 0.05f, 0.17f * h + 0.02f, 0.05f * h + 0.01f));     // the back wall in their light
+                            p.Sheet(25.1f, 5.9f, 26.5f, 7.3f, 1.95f, Color.Lerp(new Color(0.2f, 0.5f, 0.45f), new Color(0.55f, 1f, 0.90f), h));  // the lamp
+                            for (int i = 0; i < 4; i++) p.Sheet(18.7f + i * 1.15f, 8.3f - (0.4f + i * 5 % 3) * h, 19.5f + i * 1.15f, 8.6f, 1.36f, new Color(1f, 0.70f, 0.25f));
                         });
                         Glow(rig, face, rig.Steps[0]);
-                        rig.Fans.Add(Part(rig, face, "Fan", Fan(4.4f, light, Steel), 9.5f, 9f, -2.8f));
+                        Spin(rig, Part(rig, face, "Fan", Fan(3.4f, light, Steel), 8.5f, 8.7f, -2.4f), Vector3.back, 540f);
                         break;
                     case BlockType.IndustrialElectricFurnace:
                         rig.Steps = Heat("Rods", (p, h) =>
                         {
                             var c = HeatColour(Mathf.Min(1f, h * 1.12f));
-                            for (int i = 0; i < 3; i++) p.Box(6.2f, 15.1f + i * 4.3f, 25.8f, 17.8f + i * 4.3f, -7.1f, -4.6f, c, NoLight, true);
-                            p.Sheet(4, 13, 28, 28, -8.9f, new Color(0.72f * h + 0.05f, 0.22f * h + 0.02f, 0.06f * h + 0.01f));
-                            for (int i = 0; i < 3; i++) p.Sheet(15f, 5f + i * 1.6f, 17f, 6f + i * 1.6f, 1.1f, h * 3f > i ? new Color(0.55f, 1f, 0.90f) : new Color(0.1f, 0.25f, 0.24f));
+                            for (int i = 0; i < 3; i++) p.Box(6.5f, 14.6f + i * 4.2f, 25.5f, 17.1f + i * 4.2f, -7.1f, -4.6f, c, NoLight, true);
+                            p.Sheet(4.5f, 13, 27.5f, 27, -8.9f, new Color(0.72f * h + 0.05f, 0.22f * h + 0.02f, 0.06f * h + 0.01f));
+                            for (int i = 0; i < 3; i++) p.Sheet(15f, 5.2f + i * 1.9f, 17f, 6.4f + i * 1.9f, 1.26f, h * 3f > i ? new Color(0.55f, 1f, 0.90f) : new Color(0.1f, 0.25f, 0.24f));
                         });
                         Glow(rig, face, rig.Steps[0]);
-                        foreach (float x in new[] { 8.5f, 23.5f }) rig.Fans.Add(Part(rig, face, "Fan", Fan(3.8f, light, Copper), x, 6.8f, -2.8f));
+                        foreach (float x in new[] { 8.5f, 23.5f }) Spin(rig, Part(rig, face, "Fan", Fan(2.9f, light, Copper), x, 7.5f, -2.4f), Vector3.back, 860f);
                         break;
                     case BlockType.TitaniumFurnace:
                         rig.Steps = Heat("Plasma", (p, h) =>
@@ -269,13 +353,71 @@ namespace Autonomia
                         Glow(rig, face, rig.Steps[0]);
                         break;
                     case BlockType.TitaniumGenerator:
-                        rig.Fans.Add(Part(rig, face, "Turbine", Turbine(light), 16f, 15f, -3.4f));
+                        Spin(rig, Part(rig, face, "Turbine", Turbine(light), 16f, 15f, -3.4f), Vector3.back, 860f);
                         break;
                     case BlockType.GasolineGenerator:
-                        foreach (float x in new[] { 9.6f, 22.4f }) rig.Fans.Add(Part(rig, face, "Fan", Fan(5.3f, light, Copper), x, 21.4f, -3.2f));
+                        Spin(rig, Part(rig, face, "Fan", Fan(6.6f, light, Copper, 6), 11.5f, 16f, -3.2f), Vector3.back, 860f);
                         break;
                     case BlockType.Generator:
-                        rig.Steps = Fire("Boiler fire", 4.6f, 27.4f, 26.4f, 11.5f, -6.2f, -2f);
+                        rig.Steps = Fire("Boiler fire", 5.6f, 26.4f, 26.2f, 10.5f, -6.2f, -1.7f);
+                        Glow(rig, face, rig.Steps[0]);
+                        rig.Needles.Add(Part(rig, face, "Needle", Get("Needle", 0, light, p => p.Box(-0.35f, -2.5f, 0.35f, 0.7f, 0f, 0.3f, new Color(0.72f, 0.18f, 0.12f), light)), 8.6f, 8.6f, 1.62f));
+                        break;
+                    case BlockType.Macerator:
+                    case BlockType.IndustrialMacerator:
+                    case BlockType.TitaniumMacerator:
+                    {
+                        bool best = e.Type == BlockType.TitaniumMacerator;
+                        Color metal = best ? Violet : Steel, tooth = best ? Diamond : e.Type == BlockType.IndustrialMacerator ? Gold : PaleMetal;
+                        Rollers(rig, face, Get("Rollers " + e.Type, 0, light, p => p.Roller(-9.5f, 9.5f, 2.9f, 3.7f, 6, metal, tooth, light)), 16f, 9.6f, 7.8f, -4.3f);
+                        if (!best) Lamp(rig, face);
+                        break;
+                    }
+                    case BlockType.RubberExtractor:
+                    case BlockType.TitaniumExtractor:
+                    {
+                        var wheel = Get("Wheel " + e.Type, 0, light, p => p.Wheel(4.7f, -2.6f, 0f, e.Type == BlockType.TitaniumExtractor ? PaleMetal : Steel, light));
+                        Spin(rig, Part(rig, face, "Wheel", wheel, 10.7f, 22.5f, -1f), Vector3.back, 150f);
+                        Spin(rig, Part(rig, face, "Wheel", wheel, 21.3f, 22.5f, -1f), Vector3.back, -150f);
+                        break;
+                    }
+                    case BlockType.ItemPump:
+                    case BlockType.FluidPump:
+                        Spin(rig, Part(rig, face, "Impeller", Fan(8f, light, e.Type == BlockType.FluidPump ? Teal : Copper, 6), 16f, 15.8f, -3f), Vector3.back, 420f);
+                        Lamp(rig, face);
+                        break;
+                    case BlockType.GroundPump:
+                        for (int i = 0; i < 2; i++)
+                        {
+                            float begin = i * Mathf.PI;
+                            var rod = Part(rig, face, "Piston", Get("Piston", 0, light, p => p.Box(-1.1f, 1.6f, 1.1f, 11f, -1f, 1f, PaleMetal, light).Box(-2.6f, 0f, 2.6f, 1.8f, -1.4f, 1.4f, Dark, light)), 11f + i * 10f, 6f, -2.9f);
+                            rig.Slides.Add((rod, rod.localPosition, new Vector3(0, -6f / 32f, 0), t => 0.5f + 0.5f * Mathf.Sin(t * 4.2f + begin)));
+                        }
+                        break;
+                    case BlockType.Refinery: Bubbles(rig, face, 6.2f, 12.8f, 9f, 24f, -2.6f); break;
+                    case BlockType.TitaniumRefinery: foreach (float x in new[] { 5f, 18f }) Bubbles(rig, face, x + 1.2f, x + 7.8f, 8f, 21f, -2.2f); break;
+                    case BlockType.AutoFarm:
+                    case BlockType.IndustrialAutoFarm:
+                    case BlockType.AdvancedAutoFarm:
+                    {
+                        var arm = Part(rig, face, "Cutter", Get("Cutter", 0, light, p => p.Box(-1.8f, -1.2f, 1.8f, 1.4f, 0f, 1.4f, Copper, light).Box(-0.5f, 1.4f, 0.5f, 7.6f, 0.2f, 1f, Steel, light).Box(-2.4f, 7.6f, 2.4f, 8.6f, 0f, 1.2f, PaleMetal, light)), 7f, 8f, -1.8f);
+                        rig.Slides.Add((arm, arm.localPosition, new Vector3(18f / 32f, 0, 0), t => Mathf.SmoothStep(0f, 1f, Mathf.PingPong(t * 0.45f, 1f))));
+                        Lamp(rig, face);
+                        break;
+                    }
+                    case BlockType.BatteryBox:
+                    case BlockType.IndustrialBatteryBox:
+                    case BlockType.AdvancedIndustrialBatteryBox:
+                        rig.Steps = new Mesh[Machines.ChargeLights];
+                        for (int n = 0; n < rig.Steps.Length; n++)
+                        {
+                            int lit = n + 1;
+                            rig.Steps[n] = Get("Charge", lit, NoLight, p =>
+                            {
+                                var c = lit <= 1 ? new Color(1f, 0.32f, 0.20f) : lit <= 3 ? new Color(1f, 0.74f, 0.28f) : new Color(0.42f, 0.95f, 0.52f);
+                                for (int i = 0; i < lit; i++) p.Sheet(6.6f + i * 2.4f, 23.8f, 8.4f + i * 2.4f, 26f, 1.2f, c);
+                            });
+                        }
                         Glow(rig, face, rig.Steps[0]);
                         break;
                     case BlockType.ClayKiln:
@@ -301,8 +443,34 @@ namespace Autonomia
                         break;
                 }
             }
+            Top(rig, e, front, light);
             Pose(rig, 0f);
             return rig;
+        }
+
+        // What moves on the lid: the rollers down in a macerator's hopper, and the rocker covers of the engine.
+        static void Top(Rig rig, BlockEntity e, int front, Color32 light)
+        {
+            if (!Rolls(e.Type) && e.Type != BlockType.GasolineGenerator) return;
+            ChunkMesher.FaceFrame(0, front, out var corner, out _, out var up, out var outward);
+            var lid = new GameObject("Lid").transform;
+            lid.SetParent(rig.Root.transform, false);
+            lid.localPosition = corner + up;
+            lid.localRotation = Quaternion.LookRotation(-outward, up);
+            if (Rolls(e.Type))
+            {
+                bool best = e.Type == BlockType.TitaniumMacerator;
+                Color metal = best ? Violet : Steel, tooth = best ? Diamond : e.Type == BlockType.IndustrialMacerator ? Gold : PaleMetal;
+                Rollers(rig, lid, Get("Hopper rollers " + e.Type, 0, light, p => p.Roller(-6.9f, 6.9f, 2.5f, 3.2f, 5, metal, tooth, light)), 16f, 12.6f, 6.8f, -4f);
+                return;
+            }
+            var cover = Get("Rocker cover", 0, light, p => p.Box(-3.2f, -2.2f, 3.2f, 2.2f, -1f, 1.4f, Brass, light).Box(-0.8f, -0.8f, 0.8f, 0.8f, 1.4f, 2.2f, Dark, light));
+            for (int i = 0; i < 4; i++)
+            {
+                float begin = i * Mathf.PI / 2f;
+                var part = Part(rig, lid, "Rocker cover", cover, i % 2 == 0 ? 12.2f : 19.8f, i < 2 ? 15.5f : 23.1f, 3.4f);
+                rig.Slides.Add((part, part.localPosition, new Vector3(0, 0, -1.1f / 32f), t => Mathf.Max(0f, Mathf.Sin(t * 19f + begin))));
+            }
         }
 
         const float Stroke = 1.3f;   // seconds from blow to blow
@@ -330,18 +498,24 @@ namespace Autonomia
 
         void Run(Rig rig, float dt)
         {
-            bool works = Machines.Works(rig.E);
             var type = rig.E.Type;
-            bool fire = type == BlockType.Generator || type == BlockType.ClayKiln;
+            if (Gauged(type)) { Show(rig, Machines.ChargeOf(rig.E) - 1); return; }
+            bool works = Pretend || Machines.Works(rig.E);
+            bool fire = Burns(type);
             float was = rig.Warm;
             rig.Warm = Mathf.MoveTowards(rig.Warm, works ? 1f : 0f, dt / (fire ? 0.5f : works ? 1.6f : 2.4f));
             if (rig.Warm <= 0f && was <= 0f && !works) return;        // idle: nothing to do
             rig.Clock += dt;
+            rig.Turn += dt * rig.Warm;
             if (works && (rig.NextPuff -= dt) <= 0f) Puff(rig);
             // Out of sight it rests, but the last step to cold is always taken: a fire that went out behind your back must not burn on.
             if (rig.Seen == null || rig.Warm > 0f && !rig.Seen.isVisible && !AnyVisible(rig)) return;
 
-            foreach (var fan in rig.Fans) fan.Rotate(0f, 0f, -dt * rig.Warm * (type == BlockType.ElectricFurnace ? 540f : 860f), Space.Self);
+            foreach (var (part, axis, speed) in rig.Spins) part.Rotate(axis, dt * rig.Warm * speed, Space.Self);
+            foreach (var (part, at, way, path) in rig.Slides) part.localPosition = at + way * path(rig.Turn);
+            foreach (var bubble in rig.Bubbles) bubble.localScale = Vector3.one * rig.Warm;
+            foreach (var needle in rig.Needles) needle.localRotation = Quaternion.Euler(0f, 0f, 120f - rig.Warm * (175f + 7f * Mathf.Sin(rig.Clock * 5.3f) + 4f * Mathf.Sin(rig.Clock * 13.7f)));
+            foreach (var lamp in rig.Lamps) lamp.enabled = works;
             if (type == BlockType.IngotSmasher || type == BlockType.TitaniumSmasher)
             {
                 float t = Mathf.Repeat(rig.Clock / (type == BlockType.TitaniumSmasher ? Stroke * 0.5f : Stroke), 1f), at = RamAt(t) * rig.Warm;
@@ -362,6 +536,12 @@ namespace Autonomia
             int step;
             if (fire) step = rig.Warm < 0.3f ? -1 : (int)(rig.Clock * 11f) % FireFrames;
             else step = rig.Warm < 0.06f ? -1 : Mathf.Clamp(Mathf.RoundToInt((rig.Warm - 0.10f * rig.Warm * (0.5f + 0.5f * Mathf.Sin(rig.Clock * 3.1f))) * (HeatSteps - 1)), 0, HeatSteps - 1);
+            Show(rig, step);
+        }
+
+        /// <summary>One of the ready-made pictures of its fire, heat or charge; -1 for none.</summary>
+        static void Show(Rig rig, int step)
+        {
             if (step == rig.Shown) return;
             rig.Shown = step;
             for (int i = 0; i < rig.Hot.Count; i++)
@@ -373,9 +553,8 @@ namespace Autonomia
 
         static bool AnyVisible(Rig rig)
         {
-            foreach (var r in rig.HotLook) if (!r.enabled || r.isVisible) return true;
-            foreach (var f in rig.Fans) if (f.GetComponent<Renderer>().isVisible) return true;
-            foreach (var m in rig.Rams) if (m.GetComponent<Renderer>().isVisible) return true;
+            foreach (var r in rig.HotLook) if (!r.enabled) return true;
+            foreach (var r in rig.All) if (r.isVisible) return true;
             return false;
         }
 
@@ -415,9 +594,11 @@ namespace Autonomia
             if (world == null || BlockInfo.IsOpaque(world.GetBlock(p.x, p.y + 1, p.z))) return;   // built over: the smoke has nowhere to go
             if (smoke == null) smoke = System("Machine smoke", 160, -0.02f, new AnimationCurve(new Keyframe(0f, 0.45f), new Keyframe(1f, 1.5f)));
             // The chimneys of MachineShapes.Lid, on a lid whose lower edge is at the front.
-            float x = type == BlockType.ClayKiln ? 16f : type == BlockType.Generator ? 24.5f : type == BlockType.TitaniumGenerator ? 24.9f : Random.value < 0.5f ? 7.2f : 24.8f, y = type == BlockType.ClayKiln ? 16f : 5.6f;
+            bool middle = type == BlockType.ClayKiln;
+            float x = middle ? 16f : type == BlockType.Generator ? 24.5f : type == BlockType.TitaniumGenerator ? 24.9f : Random.value < 0.5f ? 7.25f : 24.75f, y = middle ? 16f : 5.6f;
+            float high = type == BlockType.ClayKiln ? 0.10f : type == BlockType.Generator ? 0.31f : type == BlockType.GasolineGenerator ? 0.28f : 0.22f;
             ChunkMesher.FaceFrame(0, Machines.FaceOf(rig.E.Facing), out var corner, out var right, out var up, out _);
-            var at = p + corner + right * (x / 32f) + up * (1f - y / 32f) + Vector3.up * (type == BlockType.ClayKiln ? 0.10f : 0.22f);
+            var at = p + corner + right * (x / 32f) + up * (1f - y / 32f) + Vector3.up * high;
             float night = Mathf.Lerp(1f, 0.32f, Shader.GetGlobalFloat("_NightDim")), sky = rig.Light.a / 255f, dim = Mathf.Lerp(Mathf.Max(0.22f, rig.Light.g / 255f), night, sky);
             float grey = (type == BlockType.GasolineGenerator || type == BlockType.TitaniumGenerator ? 0.34f : 0.50f) * dim;
             smoke.Emit(new ParticleSystem.EmitParams
@@ -504,7 +685,7 @@ namespace Autonomia
             foreach (var rig in instance.rigs.Values)
             {
                 if (rig.Warm < 0.1f || rig.Steps == null) continue;
-                bool fire = rig.E.Type == BlockType.Generator || rig.E.Type == BlockType.ClayKiln;
+                bool fire = Burns(rig.E.Type);
                 float flicker = fire ? 1f + 0.09f * Mathf.Sin(rig.Clock * 11f) + 0.06f * Mathf.Sin(rig.Clock * 23f) : 0.8f;
                 foreach (var m in rig.Mouths) into.Add((m, rig.Warm * flicker, (m - eye).sqrMagnitude));
             }
@@ -521,6 +702,9 @@ namespace Autonomia
         }
 
         // ---- for tests and pictures --------------------------------------------------------------------------------
+
+        /// <summary>Pictures: every machine moves as if it were at work.</summary>
+        internal static bool Pretend;
 
         /// <summary>How many machines have moving parts right now, and how warm the one at this block is (-1: it has none).</summary>
         public static int Count => instance == null ? 0 : instance.rigs.Count;

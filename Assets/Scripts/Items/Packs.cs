@@ -119,6 +119,11 @@ namespace Autonomia
             if (p.PackClock < Step) return;
             float span = p.PackClock, thrust = p.ThrustTime;
             p.PackClock = 0f; p.ThrustTime = 0f;
+            // Power armor (DeepDark/PowerSuit.cs): with jets in the chestplate it is the suit that flies, not the pack.
+            var went = p.Position - p.SuitFeet; went.y = 0f; p.SuitFeet = p.Position;
+            bool jets = PowerSuit.Worn(p.Equip, Upgrade.Jets) > 0;
+            PowerSuit.Tick(p, span, thrust, went.magnitude > span, Moon.Contains(p.Position));
+            if (jets) thrust = 0f;
             ref var pack = ref p.Equip[(int)EquipSlot.Pack];
             switch (KindOf(pack))
             {
@@ -158,12 +163,20 @@ namespace Autonomia
                 int i = k < 0 ? sel : k;
                 if (k >= 0 && i == sel) continue;
                 if (slots[i].IsEmpty || !ItemInfo.IsPoweredTool(slots[i].id) || KindOf(slots[i]) != PackKind.None || slots[i].id == (ushort)ItemId.Hoverpack) continue;
-                float room = ItemInfo.CapacityWh(slots[i].id) - slots[i].ChargeWh;
+                float room = ItemInfo.CapacityWh(slots[i]) - slots[i].ChargeWh;
                 float give = Mathf.Min(Mathf.Min(room, budget), pack.ChargeWh);
                 if (give <= 0f) continue;
                 slots[i].ChargeWh += give;
                 pack.ChargeWh -= give;
                 budget -= give;
+            }
+            for (int i = 0; i < 3 && budget > 0f && pack.ChargeWh > 0f; i++)   // and the power armor on your body
+            {
+                ref var worn = ref p.Equip[i];
+                if (!PowerSuit.IsArmor(worn.id)) continue;
+                float give = Mathf.Min(Mathf.Min(PowerSuit.CapacityWh(worn) - worn.ChargeWh, budget), pack.ChargeWh);
+                if (give <= 0f) continue;
+                worn.ChargeWh += give; pack.ChargeWh -= give; budget -= give;
             }
         }
     }

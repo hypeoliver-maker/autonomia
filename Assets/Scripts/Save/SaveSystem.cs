@@ -37,6 +37,7 @@ namespace Autonomia
         public string dungeonLayout;       // where the older, rarer dungeons stay (Structures/DungeonLayout.cs)
         public string detailLayout;        // where the caves stay without spikes, pillars, half blocks and pebbles (World/DetailLayout.cs)
         public string groundLayout;        // where the land keeps its shape from before the flat stonelands and open lakes (World/GroundLayout.cs)
+        public string jungleLayout;        // the squares without a jungle in their hard stone, in a world from before there were any (DeepDark/Jungle.cs)
         public MapWaypoint[] waypoints;
         public bool hasHome;
         public float homeX, homeY, homeZ, homeYaw;
@@ -45,6 +46,8 @@ namespace Autonomia
         public List<PlayerSave> players;   // multiplayer: each friend's inventory and position, by player id (Net/NetServer)
         public double worldSeconds;        // the shared world clock (Net/SharedClock.cs)
         public double sleptSeconds;        // nights skipped in bed, for counting days (the same file)
+        public int tierReached;            // highest tier opened + 1; 0 in older saves (ItemBook/TierProgress.cs)
+        public ResearchSave research;      // what the AI has found out (DeepDark/Research.cs); null in older saves
         public List<AnimalSave> animals;   // your goats, pigs and chickens (Animals/AnimalFarm.cs)
         public long[] home;                // which building piece or piece of furniture stands where (Home/Home.cs)
         public int[] zips;                 // zip lines: the two anchors of each cable (ZipLine/ZipLines.cs)
@@ -172,7 +175,7 @@ namespace Autonomia
             for (int i = 2; Directory.Exists(Path.Combine(Root, unique)); i++) unique = folder + " (" + i + ")";
             Directory.CreateDirectory(Path.Combine(Root, unique));
             long now = DateTime.UtcNow.Ticks;
-            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, difficulty = Difficulties.Pack(difficulty), oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current, detailLayout = DetailLayout.Current, groundLayout = GroundLayout.Current } };
+            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, difficulty = Difficulties.Pack(difficulty), oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current, detailLayout = DetailLayout.Current, groundLayout = GroundLayout.Current, jungleLayout = Jungles.Current } };
             File.WriteAllText(FileOf(unique), JsonUtility.ToJson(info.Data));
             return info;
         }
@@ -206,6 +209,8 @@ namespace Autonomia
             AnimalFarm.Instance?.Export(info);
             NetServer.Instance?.StoreAll(d);   // friends who are connected right now (the ones who left were stored then)
             d.worldSeconds = SharedClock.Seconds; d.sleptSeconds = SharedClock.Slept;
+            TierProgress.Store(d);
+            Research.Store(d);
             string path = FileOf(info.Folder), tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonUtility.ToJson(d));   // write then swap, so a crash never leaves a half-written save
             // Preserve the last good save if the replacement fails (e.g. a locked file).

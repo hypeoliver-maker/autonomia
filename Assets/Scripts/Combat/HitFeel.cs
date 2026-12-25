@@ -89,7 +89,7 @@ namespace Autonomia
         enum Tool { Blade, Heavy, Knife, Fist, Motor }
         static Tool Of(ushort held)
         {
-            if (HeldModels.IsBlade(held)) return Tool.Blade;
+            if (HeldModels.IsBlade(held) || PowerSuit.IsClaw(held)) return Tool.Blade;
             if (HeldModels.IsKnife(held)) return Tool.Knife;
             if (held == (ushort)ItemId.Chainsaw || DrillModes.IsDrill(held)) return Tool.Motor;   // their own motor is loud enough
             var tool = ItemInfo.Tool(held);

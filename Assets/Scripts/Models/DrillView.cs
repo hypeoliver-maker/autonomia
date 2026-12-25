@@ -9,7 +9,7 @@ namespace Autonomia
     /// spins up (slowly, it is heavy), the whole drill shudders as it bites, and it kicks back when the block
     /// gives way. Reads the game, changes nothing in it. The ordinary hand (BreakEffects) is hidden meanwhile.
     /// </summary>
-    public sealed class DrillView : MonoBehaviour
+    public sealed partial class DrillView : MonoBehaviour
     {
         /// <summary>True while the drill is drawn (the plain first-person hand stays hidden then).</summary>
         public static bool Showing { get; private set; }
@@ -25,6 +25,7 @@ namespace Autonomia
 
         ushort builtFor;
         DrillMode builtMode = (DrillMode)(-1);
+        int builtHands = -1;
 
         FreeHand left, right;
         // where the hands hold on, and how they are turned (of the drill or of the chainsaw)
@@ -40,6 +41,8 @@ namespace Autonomia
 
         internal FreeHand LeftHand => left;
         internal FreeHand RightHand => right;
+        /// <summary>Tests and pictures: the button is held.</summary>
+        internal static bool TestPull;
 
         void Start()
         {
@@ -92,15 +95,17 @@ namespace Autonomia
             return new Style { Body = new Color(0.90f, 0.52f, 0.14f), Trim = new Color(0.30f, 0.17f, 0.09f), Accent = new Color(0.98f, 0.80f, 0.25f), Steel = new Color(0.66f, 0.67f, 0.70f), SteelDark = new Color(0.26f, 0.27f, 0.30f) };
         }
 
-        static Color ModeLight(DrillMode m) => m == DrillMode.Single ? new Color(0.40f, 0.95f, 0.40f) : m == DrillMode.Wide3x3 ? new Color(1f, 0.75f, 0.20f) : new Color(1f, 0.35f, 0.25f);
+        static Color ModeLight(DrillMode m) => m == DrillMode.Single ? new Color(0.40f, 0.95f, 0.40f) : m == DrillMode.Wide3x3 ? new Color(1f, 0.75f, 0.20f) : m == DrillMode.Vein ? new Color(0.75f, 0.45f, 1f) : new Color(1f, 0.35f, 0.25f);
 
         void Rebuild(ushort id, DrillMode mode)
         {
             builtFor = id; builtMode = mode;
-            teeth.gameObject.SetActive(id == (ushort)ItemId.Chainsaw);
+            teeth.gameObject.SetActive(id == (ushort)ItemId.Chainsaw || PowerSuit.IsClaw(id));
+            teeth.localRotation = Quaternion.identity;
             spinner.localPosition = id == (ushort)ItemId.Chainsaw ? new Vector3(0f, BarHalf, 0.22f) : new Vector3(0f, 0f, 0.35f);
             spinner.localRotation = Quaternion.identity;
             if (id == (ushort)ItemId.Chainsaw) { BuildSaw(); return; }
+            if (PowerSuit.IsClaw(id)) { BuildClaw(mode); return; }   // DeepDark/ClawModel.cs
             var s = StyleOf(id);
             var rubber = new Color(0.13f, 0.13f, 0.14f);
 
@@ -213,7 +218,7 @@ namespace Autonomia
         bool CanRun(ushort held)
         {
             if (player.DevMode) return true;
-            int cost = ItemInfo.MiningCostWh(held);
+            float cost = PowerSuit.IsClaw(held) ? Mining.DrillCost(gm.Inventory.SelectedStack, DrillMode.Single) : ItemInfo.MiningCostWh(held);
             return cost == 0 || gm.Inventory.SelectedStack.ChargeWh >= cost;
         }
 
@@ -224,11 +229,13 @@ namespace Autonomia
             float dt = Time.deltaTime;
             bool playing = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !RocketRide.Riding && !ZipRide.Riding;
             ushort held = m.Held;
-            bool saw = held == (ushort)ItemId.Chainsaw;
+            bool saw = held == (ushort)ItemId.Chainsaw, claw = PowerSuit.IsClaw(held);
+            var mode = held == gm.Inventory.SelectedId ? DrillModes.For(gm.Inventory.SelectedStack) : builtMode;   // while it is put away: as it was
             bool show = playing && (saw || DrillModes.IsDrill(held));
             Showing = show;
             bool drawn = show && m.Climb <= 0.5f;
             if (rig.gameObject.activeSelf != drawn) rig.gameObject.SetActive(drawn);
+            right.Covered = claw;   // that hand is in the gauntlet (DeepDark/ClawModel.cs)
             left.Shown = right.Shown = drawn;
             if (!show)
             {
@@ -237,7 +244,7 @@ namespace Autonomia
                 return;
             }
             if (dt <= 0f) return;
-            if (held != builtFor || DrillModes.Current != builtMode) Rebuild(held, DrillModes.Current);
+            if (held != builtFor || mode != builtMode || builtHands != HandColours.Version) { builtHands = HandColours.Version; Rebuild(held, mode); }
 
             // how the vertical speed changes (steps, jumps, landings)
             dipVel -= Mathf.Clamp(m.Vy - lastVy, -25f, 25f) * 0.010f; lastVy = m.Vy;
@@ -261,7 +268,7 @@ namespace Autonomia
             kick += kickVel * dt;
 
             // the trigger: spin up while the button is held (slowly, then spin down even slower)
-            bool trigger = Input.GetMouseButton(0) && CanRun(held) && !player.Frozen;
+            bool trigger = (Input.GetMouseButton(0) || TestPull) && CanRun(held) && !player.Frozen;
             bool biting = blocks.BreakProgress > 0f;
             float target = trigger ? (biting ? MaxSpin : MaxSpin * 0.6f) : saw && CanRun(held) ? MaxSpin * 0.10f : 0f;   // a chainsaw idles
             // Bored: look at its side, wipe it off, and two short turns to hear if it still runs.
@@ -278,6 +285,7 @@ namespace Autonomia
                 spinner.localPosition = new Vector3(0f, BarHalf, 0.22f + chain);
                 teeth.localPosition = new Vector3(0f, -BarHalf, 0.22f + ToothGap - chain);
             }
+            else if (claw) Swipe(dt, trigger, biting);
             else spinner.localRotation = Quaternion.Euler(0f, 0f, angle);
 
             press = Mathf.MoveTowards(press, biting && trigger ? 1f : 0f, dt * 5f);
@@ -285,7 +293,8 @@ namespace Autonomia
             lastProgress = blocks.BreakProgress;
 
             // walking: a slow, heavy roll, in step with the footsteps
-            calm = Mathf.MoveTowards(calm, trigger ? 0f : 1f, dt * (trigger ? 10f : 3f));
+            bool still = !trigger && !(claw && blocks.SwingTimer > 0f);
+            calm = Mathf.MoveTowards(calm, still ? 1f : 0f, dt * (still ? 3f : 10f));
             float run = Ease(m.Run) * Ease(calm), beat = Mathf.Sin(m.Stride) * run * GameSettings.HandSway;
             float walk = Mathf.Clamp01(m.Speed / 4f) * (Mathf.Abs(m.Vy) < 1.5f ? 1f : 0.2f) * GameSettings.HandSway;
             Vector3 bob = new Vector3(Mathf.Sin(m.Stride * 0.5f) * 0.016f * walk, -Mathf.Abs(Mathf.Sin(m.Stride)) * 0.022f * walk, 0f);
@@ -294,25 +303,25 @@ namespace Autonomia
             Vector3 shudder = Vector3.zero;
             if (biting && spin > 300f) shudder = Random.insideUnitSphere * 0.0035f * (spin / MaxSpin);
 
-            Vector3 pos = (saw ? SawPos : BasePos) + bob + shudder
+            Vector3 pos = (saw ? SawPos : claw ? ClawPos + clawAt : BasePos) + bob + shudder
                 + new Vector3(-sway.x * 0.0035f, sway.y * 0.003f + dip + breath - (1f - lift) * 0.45f, kick * 0.12f + press * 0.045f);
-            var rot = (saw ? SawTurn : Quaternion.identity) * Quaternion.Euler(3f + sway.y + kick * 18f + press * 2f + (1f - lift) * 38f + bob.y * 40f,
+            var rot = (saw ? SawTurn : claw ? clawTurn : Quaternion.identity) * Quaternion.Euler(3f + sway.y + kick * 18f + press * 2f + (1f - lift) * 38f + bob.y * 40f,
                                                  -4f + sway.x + bob.x * 30f, -sway.x * 0.45f + bob.x * 25f);
             // Running: held low across the body, swinging from side to side with your steps.
-            if (run > 0f)
+            if (run > 0f && claw) { pos += new Vector3(0.03f * beat, -0.045f * beat - 0.03f * run, -0.085f * beat); rot = Quaternion.Euler(10f * beat, 0f, 3f * beat) * rot; }
+            else if (run > 0f)
             {
                 pos += new Vector3(-0.02f + 0.045f * beat / Mathf.Max(run, 0.01f), -0.055f, -0.05f) * run;
                 rot = Quaternion.Euler(9f * run, -20f * run + 5f * beat, 7f * run + 5f * beat) * rot;
             }
             if (m.Fall > 0f) pos += new Vector3(0f, 0.07f, -0.02f) * Ease(m.Fall);
             if (m.Land > 0f) { pos += new Vector3(0f, -0.10f, 0f) * m.Land; rot = Quaternion.Euler(9f * m.Land, 0f, 0f) * rot; }
-            var reach = new HandReach { Shape = HandShape.Fist, Weight = 1f };
             float wipe = 0f, along = 0f;
             if (idle > 0f)
             {
                 float turn = Ease(it / 0.6f) * (1f - Ease((it - 3.1f) / 0.5f)) * idle;
-                pos += (saw ? new Vector3(0.02f, 0.06f, 0.04f) : new Vector3(0.10f, 0.065f, 0.06f)) * turn;
-                rot = Quaternion.Slerp(Quaternion.identity, saw ? Quaternion.Euler(4f, -16f, 6f) : Quaternion.Euler(6f, -52f, -8f), turn) * rot;
+                pos += (saw ? new Vector3(0.02f, 0.06f, 0.04f) : claw ? new Vector3(-0.05f, 0.075f, 0.05f) : new Vector3(0.10f, 0.065f, 0.06f)) * turn;
+                rot = Quaternion.Slerp(Quaternion.identity, saw ? Quaternion.Euler(4f, -16f, 6f) : claw ? Quaternion.Euler(-10f, -34f, 14f) : Quaternion.Euler(6f, -52f, -8f), turn) * rot;
                 wipe = Ease((it - 0.55f) / 0.35f) * (1f - Ease((it - 1.95f) / 0.35f)) * idle;
                 along = 0.5f - 0.5f * Mathf.Cos((it - 0.7f) * 5.4f);
                 if (blip) pos += Random.insideUnitSphere * 0.002f;
@@ -324,14 +333,22 @@ namespace Autonomia
             if (drawn)
             {
                 Vector3 lean = bob * 0.5f;
+                var hold = new HandReach { At = pos + rot * gripL, Turn = rot * turnL, Shape = HandShape.Fist, Weight = 1f };
                 right.Place(new HandReach { At = pos + rot * gripR, Turn = rot * turnR, Shape = HandShape.Fist, Weight = 1f }, lean);
-                reach.At = pos + rot * gripL; reach.Turn = rot * turnL;
+                if (claw)   // worn on one hand: the other one is free
+                {
+                    CuffOn(right.Arm, pos, rot);
+                    hold = HandReach.Away(true);
+                    float swing = Mathf.Sin(m.Stride) * Mathf.Lerp(0.25f, 1f, GameSettings.HandSway);
+                    hold.Lay(HandView.Pump(true, swing), HandView.PumpTurn(true, swing), HandShape.Fist, run);
+                    hold.At += bob;
+                }
                 if (wipe > 0f)
                 {
-                    Vector3 top = pos + rot * new Vector3(-0.02f, saw ? 0.105f : 0.128f, Mathf.Lerp(-0.05f, 0.22f, along)), fingers = rot * (saw ? new Vector3(0.75f, 0.10f, 0.45f) : new Vector3(0.90f, 0.05f, 0.10f));
-                    reach.Lay(top - fingers.normalized * 0.09f + rot * Vector3.up * 0.022f, fingers, rot * Vector3.down, HandShape.Open, wipe);
+                    Vector3 top = pos + rot * new Vector3(-0.02f, saw ? 0.105f : claw ? 0.080f : 0.128f, claw ? Mathf.Lerp(-0.08f, 0.06f, along) : Mathf.Lerp(-0.05f, 0.22f, along)), fingers = rot * (saw ? new Vector3(0.75f, 0.10f, 0.45f) : new Vector3(0.90f, 0.05f, 0.10f));
+                    hold.Lay(top - fingers.normalized * 0.09f + rot * Vector3.up * 0.022f, fingers, rot * Vector3.down, HandShape.Open, wipe);
                 }
-                left.Place(reach, lean);
+                left.Place(hold, lean);
             }
 
             // the motor
@@ -343,8 +360,8 @@ namespace Autonomia
                     if (motorClip == null) motorClip = SoundLib.MakeLoop(SoundLib.LoopKind.Drill);
                     if (motor.clip != motorClip) motor.clip = motorClip;
                     if (!motor.isPlaying) motor.Play();
-                    motor.pitch = saw ? 0.42f + 0.75f * k : 0.55f + 0.85f * k;
-                    motor.volume = Mathf.Clamp01(k * 0.55f * GameSettings.Volume(SoundGroup.Player));
+                    motor.pitch = claw ? 1.1f + 0.7f * k : saw ? 0.42f + 0.75f * k : 0.55f + 0.85f * k;
+                    motor.volume = Mathf.Clamp01(k * (claw ? 0.22f : 0.55f) * GameSettings.Volume(SoundGroup.Player));
                 }
                 else if (motor.isPlaying) motor.Stop();
             }

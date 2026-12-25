@@ -37,15 +37,28 @@ Open-world survival automation game in Unity, Tekkit style. This README is the d
 - Gold (good for electronics, maybe a first simple computer) and oil as the diamond moment.
 - Oil is extracted with a pump, which brings in plastic production and fluids as a new mechanic.
 - Macerator (or similar) to double ore production.
+- **Lithium** for batteries (lithium cells, data cartridges, power cores).
+- **Research** (from the end of tier 2): an AI research table, with server racks cabled to it, a small data center. It takes data cartridges and a lot of power. Without power it stops, but nothing is lost. What is found out counts for everybody in the world. It locks only the big things: power armor, power claw, tier 3 quarry, rocket, reactor. What is already built keeps working.
+- **Power armor** (end of tier 2): made as a plain set, then improved piece by piece at the armor workbench: battery, wiring, plating, night vision (key V), oxygen, jets with gliding, energy shield, arm motors, leg motors. No ore scanner (too strong). Getting the set is quick, the upgrades are the long part.
+- The 3 x 3 automatic crafting table really works by itself: pipes in, power, pipes out. The 4 x 4 comes in tier 3, the 5 x 5 on the moon.
 
 ### Tier 3: Hard stone
-- Two ores of its own and no others: titanium, and in the lower half diamonds. The least ore of all tiers: about 230 blocks of tunnel from find to find, but 6 to 10 ores in every vein. Only a tier 3 drill digs them.
+- Its ores: titanium, silver (for electronics), tungsten (needs the super-hot blast furnace), in the lower half diamonds, and uranium only in the jungles. Little ore: long tunnels from find to find, but 6 to 10 ores in every vein. Only a tier 3 drill digs them.
+- **Always dark.** You see a few blocks round you and no more. Torches, lamps and night vision do nothing down there.
+- **The jungle in the hard stone**: a big cave with trees, vines, a small ruin with treasure, and all the uranium. The only light is the **glowback**, a gentle animal that glows and grows beside uranium. Packs of **rotjaws** hunt there. Tunnels with moss on the floor lead to it. Radiation does not hurt you.
+- **The Stalker**: tall, thin and black with pale eyes. It shows itself at the edge of your view and is gone when you look, a few times, before it ever hunts. It hits hard, runs when it is hurt and comes back. It stays away from the light of the glowbacks.
+- **5 x 5 crafting table**, only for the big end products: power claw, tier 3 quarry, rocket and the automatic 5 x 5 table. Small parts stay at the small tables.
+- **Power claw**: digs like a drill and hits like a weapon. Modules: 3 x 3, whole veins, power punch (two of them on at once), and digging speed, damage, battery, wiring. The **titanium quarry** digs the ores of tier 3; the advanced quarry stops at tier 2.
 - Titanium machines: electric furnace, macerator, smasher, battery box, solar panel, gasoline turbine, refinery, rubber extractor, charging table, cable and crate (324 slots). They need titanium and diamond circuits. The diamond drill digs twice as fast as the Voltite drill; the diamond sword is the strongest. All numbers are in `Tier3/Titanium.cs`.
 - Uranium is found here and the player starts building nuclear reactors.
-- Heavy industry tier leading up to space. The rest is open. Idea (not confirmed): a rare, dangerous glowing ore needed for the rocket engine.
+- Heavy industry tier leading up to space: the rocket needs its research, silver electronics, lithium cells and tungsten nozzles.
+- All numbers of this update: `DeepDark/DeepSettings.cs` and `DeepDark/PowerSuit.cs`.
 
 ### Tier 4: The Moon
 - Build a rocket and make rocket fuel (from oil).
+- No air: with the oxygen upgrade of the power armor you can stay as long as it has power, without it about 25 seconds. Beside your rocket you can breathe.
+- Meteor showers break what you built (never the rocket) and leave **iridium**. Aliens guard the crystals of **lunite**. Also there: platinum and helium-3 (a better fuel for the reactor).
+- Idea for tier 5, not locked in: ores in the meteorite itself.
 - Endgame: destroy the meteorite on the moon.
 - Idea, not locked in: a giant laser that needs a huge amount of power, and the power has to be generated on the moon itself.
 

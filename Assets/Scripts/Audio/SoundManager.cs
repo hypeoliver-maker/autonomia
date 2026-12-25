@@ -447,7 +447,8 @@ namespace Autonomia
             switch (t)
             {
                 case BlockType.ClayKiln:
-                case BlockType.BlastFurnace:
+                case BlockType.BlastFurnace: case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5:
+                case BlockType.ResearchTable: case BlockType.ServerRack:
                 case BlockType.Generator:
                 case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor:
                 case BlockType.ElectricFurnace:
@@ -463,13 +464,14 @@ namespace Autonomia
             if (Net.IsClient && Hums(e.Type)) return e.Hum;
             switch (e.Type)
             {
-                case BlockType.ClayKiln:
-                case BlockType.BlastFurnace: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Furnace : -1;
+                case BlockType.ClayKiln: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Furnace : -1;
                 case BlockType.Generator:
                 case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return e.Fuel > 0f ? (int)SoundLib.LoopKind.Generator : -1;
                 case BlockType.ElectricFurnace:
+                case BlockType.BlastFurnace: case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5:
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: return e.Progress > 0f ? (int)SoundLib.LoopKind.Electric : -1;
-                case BlockType.Quarry:
+                case BlockType.ServerRack: case BlockType.ResearchTable: return e.Running ? (int)SoundLib.LoopKind.Electric : -1;
+                case BlockType.Quarry: case BlockType.TitaniumQuarry:
                 case BlockType.AdvancedQuarry: return e.Quarry != null && e.Quarry.Moving ? (int)SoundLib.LoopKind.Drill : -1;
                 case BlockType.ChargingTable:
                 case BlockType.IndustrialChargingTable:
@@ -580,16 +582,18 @@ namespace Autonomia
                 case BlockType.Planks:
                 case BlockType.CraftingTable:
                 case BlockType.LargeCraftingTable:
-                case BlockType.AutoCraftingTable:
+                case BlockType.AutoCraftingTable: case BlockType.HugeCraftingTable: case BlockType.JungleLog:
                 case BlockType.Crate:
                 case BlockType.TreeTapBlock:
                 case BlockType.Torch: return SfxMat.Wood;
                 case BlockType.Leaves:
                 case BlockType.LeavesLight:
-                case BlockType.PineNeedles:
+                case BlockType.PineNeedles: case BlockType.JungleLeaves: case BlockType.JungleVine: case BlockType.JungleFern: case BlockType.JungleMoss:
                 case BlockType.SaplingOak:
                 case BlockType.SaplingPine:
                 case BlockType.SaplingRubber: return SfxMat.Leaves;
+                case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5: case BlockType.ResearchTable: case BlockType.ServerRack:
+                case BlockType.ArmorWorkbench: case BlockType.TitaniumQuarry:
                 case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor:
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
                 case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator:
@@ -674,6 +678,8 @@ namespace Autonomia
         /// <summary>A craft came out double (Engineer).</summary>
         /// <summary>Gold on the dwarf's counter.</summary>
         public static void Coins() { M?.PlayId(SfxId.MachineComplete, 0.4f, 1.7f); M?.PlayId(SfxId.Pickup, 0.5f, 0.8f); }
+        /// <summary>A research project is finished.</summary>
+        public static void Researched() { M?.PlayId(SfxId.MachineComplete, 0.6f, 0.8f); M?.PlayId(SfxId.MachineComplete, 0.5f, 1.2f); }
         public static void Lucky() => M?.PlayId(SfxId.MachineComplete, 0.45f, 1.25f);
         /// <summary>A hit bounced off you (Brawler): a short high clang.</summary>
         public static void Blocked() => M?.PlayId(SfxId.Forge, 0.6f, 1.55f);

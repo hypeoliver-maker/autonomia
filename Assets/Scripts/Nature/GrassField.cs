@@ -160,23 +160,44 @@ namespace Autonomia
 
         static byte Byte(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(v), 0, 255);
 
-        /// <summary>The tall grass and flowers in this column, wherever they stand: also under a roof or on a ledge.</summary>
+        /// <summary>The tall grass and flowers in this column, wherever they stand: also under a roof, on a ledge or in a room deep down.</summary>
         bool Plants(int x, int z, int lx, int lz)
         {
             var c = world.GetChunk(x / Chunk.S, z / Chunk.S);
             int cx = x % Chunk.S, cz = z % Chunk.S;
             bool any = false;
-            for (int y = Mathf.Min(c.MaxY, Chunk.H - 1), low = Mathf.Max(1, c.GroundAt(cx, cz) - 12); y >= low; y--)
+            // By themselves they grow on the surface only; where somebody dug they can stand anywhere.
+            int low = Mathf.Max(1, world.HasEdits(x / Chunk.S, z / Chunk.S) ? c.MinY : c.GroundAt(cx, cz) - 12);
+            for (int y = Mathf.Min(c.MaxY, Chunk.H - 1); y >= low; y--)
             {
                 var b = (BlockType)c.Blocks[Chunk.Index(cx, y, cz)];
                 if (!MeadowPlants.Is(b)) continue;
                 any = true;
                 float foot = y - 1f + HalfBlocks.Fill((BlockType)c.Blocks[Chunk.Index(cx, y - 1, cz)]) - 0.02f;
                 float light = Covered(x, y, z) ? 0.76f : 1f, warmth = Noise.Gradient(x * .115f, z * .115f, 179u);
+                int first = colors.Count;
                 if (b == BlockType.TallGrass) TallGrass(x, z, new Vector3(lx, foot, lz), light, warmth);
                 else Flowers(b, x, z, new Vector3(lx, foot, lz), light);
+                var sky = ChunkMesher.SmallLight(c, cx, y, cz);
+                if (sky.a < 255)
+                    for (int i = first; i < colors.Count; i++) { var own = colors[i]; colors[i] = new Color32((byte)(own.r * sky.r / 255), (byte)(own.g * sky.g / 255), (byte)(own.b * sky.b / 255), sky.a); }
             }
             return any;
+        }
+
+        /// <summary>Tests: how many corners of plants stand in this cell, and how much sky reaches them (0 to 255).</summary>
+        internal (int corners, int sky) Drawn(Vector3Int cell)
+        {
+            var k = new Vector2Int(cell.x / P, cell.z / P);
+            if (!patches.TryGetValue(k, out var p) || p.Mesh == null) return (0, 0);
+            int n = 0, sky = 0;
+            var v = p.Mesh.vertices; var col = p.Mesh.colors32;
+            for (int i = 0; i < v.Length; i++)
+            {
+                var d = v[i] + new Vector3(k.x * P, 0f, k.y * P) - (cell + new Vector3(.5f, .5f, .5f));
+                if (Mathf.Abs(d.x) < .6f && Mathf.Abs(d.z) < .6f && Mathf.Abs(d.y) < .6f) { n++; sky = Mathf.Max(sky, col[i].a); }
+            }
+            return (n, sky);
         }
 
         void TallGrass(int x, int z, Vector3 at, float light, float warmth)

@@ -92,20 +92,24 @@ namespace Autonomia
             e.Type == BlockType.FluidTank || e.Type == BlockType.FluidPump || e.Type == BlockType.GroundPump ||
             JoinsTanksDirectly(e.Type) || SoundManager.Hums(e.Type) || MachineMotion.Moves(e.Type);
 
+        // Machines that move and also tell which liquid runs through them, for the pipes.
+        static bool TellsFluid(BlockType t) => t == BlockType.FluidPump || t == BlockType.GroundPump || JoinsTanksDirectly(t);
+
         static int LookHash(BlockEntity e)
         {
             unchecked
             {
                 int h = (int)e.Type * 7919;
                 if (MachineMotion.Moves(e.Type)) h = h * 31 + (Works(e) ? 1 : 0);
+                if (MachineMotion.Gauged(e.Type)) h = h * 31 + ChargeOf(e);
                 if (SoundManager.Hums(e.Type)) return h * 31 + SoundManager.LoopFor(e);
-                if (MachineMotion.Moves(e.Type)) return h;
+                if (MachineMotion.Moves(e.Type) && !TellsFluid(e.Type)) return h;
                 switch (e.Type)
                 {
                     case BlockType.Anvil: h = h * 31 + e.Slots[0].id; h = h * 31 + Mathf.RoundToInt(e.Progress); break;
                     case BlockType.Crank: h = h * 31 + Mathf.RoundToInt(e.Progress); break;
                     case BlockType.Windmill: h = h * 31 + e.Slots[TurbineSlot].id; h = h * 31 + Mathf.RoundToInt(e.FuelMax * 200f); h = h * 31 + e.Slots[TurbineSlot].wear / 30; break;
-                    case BlockType.Quarry:
+                    case BlockType.Quarry: case BlockType.TitaniumQuarry:
                     case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         h = h * 31 + q.Cursor; h = h * 31 + q.Layer; h = h * 31 + (int)q.TargetType; h = h * 31 + QuarryFlags(q);
@@ -136,14 +140,15 @@ namespace Autonomia
                 w.Write(e.Pos.x); w.Write(e.Pos.y); w.Write(e.Pos.z);
                 w.Write((byte)e.Type);
                 if (MachineMotion.Moves(e.Type)) w.Write(Works(e));
+                if (MachineMotion.Gauged(e.Type)) w.Write((byte)ChargeOf(e));
                 if (SoundManager.Hums(e.Type)) { w.Write((sbyte)SoundManager.LoopFor(e)); continue; }
-                if (MachineMotion.Moves(e.Type)) continue;
+                if (MachineMotion.Moves(e.Type) && !TellsFluid(e.Type)) continue;
                 switch (e.Type)
                 {
                     case BlockType.Anvil: w.Write(e.Slots[0].id); w.Write(e.Progress); break;
                     case BlockType.Crank: w.Write(e.Progress); break;
                     case BlockType.Windmill: w.Write(e.Slots[TurbineSlot].id); w.Write(e.Slots[TurbineSlot].wear); w.Write(e.FuelMax); w.Write(e.Facing.x); w.Write(e.Facing.z); break;
-                    case BlockType.Quarry:
+                    case BlockType.Quarry: case BlockType.TitaniumQuarry:
                     case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         w.Write(q.Cursor); w.Write(q.Layer); w.Write(q.Stroke); w.Write((byte)q.TargetType); w.Write((byte)QuarryFlags(q));
@@ -199,13 +204,18 @@ namespace Autonomia
                     bool busy = r.ReadBoolean();
                     if (here) e.Busy = busy;
                 }
+                if (MachineMotion.Gauged(type))
+                {
+                    int charge = r.ReadByte();
+                    if (here) e.Charge = charge;
+                }
                 if (SoundManager.Hums(type))
                 {
                     int hum = r.ReadSByte();
                     if (here) e.Hum = hum;
                     continue;
                 }
-                if (moves) continue;
+                if (moves && !TellsFluid(type)) continue;
                 switch (type)
                 {
                     case BlockType.Anvil:
@@ -243,7 +253,7 @@ namespace Autonomia
                         e.FuelMax = site; e.Facing = facing;
                         break;
                     }
-                    case BlockType.Quarry:
+                    case BlockType.Quarry: case BlockType.TitaniumQuarry:
                     case BlockType.AdvancedQuarry:
                     {
                         int cursor = r.ReadInt32(), layer = r.ReadInt32();
@@ -310,7 +320,7 @@ namespace Autonomia
                     case BlockType.Anvil: AnvilView.Refresh(e); break;
                     case BlockType.Crank: CrankView.Refresh(e); break;
                     case BlockType.Windmill: WindmillView.Refresh(e); break;
-                    case BlockType.Quarry:
+                    case BlockType.Quarry: case BlockType.TitaniumQuarry:
                     case BlockType.AdvancedQuarry:
                         var q = e.Quarry;
                         if (q == null || world == null) break;

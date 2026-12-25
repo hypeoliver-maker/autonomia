@@ -137,12 +137,23 @@ namespace Autonomia
             public Sheet(int x, int y, int span) { X = x; Y = y; Span = span; }
         }
 
-        public const int Rows = HomeArt.FirstRow + HomeArt.AtlasRows;   // the last two hold the pictures of the building pieces (Home/HomeArt.cs)
+        public const int Rows = HomeArt.FirstRow + HomeArt.AtlasRows + 1;   // the two before the last hold the pictures of the building pieces (Home/HomeArt.cs)
+        /// <summary>The row of the tiles from BlockInfo.MoreTiles on: the last one, in the world's atlas and in the small one (which has two).</summary>
+        public const int MoreRow = Rows - 1, PlainRows = 2;
+
+        /// <summary>Where a tile's first pixel is in an atlas of this many rows, in blocks.</summary>
+        internal static void Spot(int tile, int rows, out int column, out int row) { column = tile % BlockInfo.TileCount; row = tile < BlockInfo.TileCount ? 0 : rows - 1; }
+
+        /// <summary>A place in the world's atlas: u as tile / TileCount (over 1 for the tiles of the last row), v in rows.</summary>
+        internal static Vector2 Place(Vector2 uv) => uv.x > 1f ? new Vector2(uv.x - 1f, (uv.y + MoreRow) / Rows) : new Vector2(uv.x, uv.y / Rows);
+        /// <summary>The same in the small atlas of icons and drops, v from 0 to 1 within the tile.</summary>
+        internal static Vector2 PlainPlace(Vector2 uv) => uv.x > 1f ? new Vector2(uv.x - 1f, (uv.y + PlainRows - 1) / PlainRows) : new Vector2(uv.x, uv.y / PlainRows);
+
         public static readonly Sheet[] Terrain = Layout();
 
         static Sheet[] Layout()
         {
-            var sheets = new Sheet[BlockInfo.TileCount];
+            var sheets = new Sheet[BlockInfo.AllTiles];
             sheets[0] = new Sheet(0, 1, 16); // grass
             sheets[3] = new Sheet(16, 1, 16); // stone
             // Two rows of eight smaller sheets. The grass banks and dirt share a soil field.
@@ -172,6 +183,11 @@ namespace Autonomia
             sheets[BlockInfo.KingdomTile + 2] = new Sheet(196, 9, 4);
             sheets[BlockInfo.KingdomTile + 8] = new Sheet(200, 9, 4);
             sheets[BlockInfo.KingdomTile + 9] = new Sheet(204, 9, 4);
+            // the deep dark: its ores, moss and leaves in the columns after those, log, log end and fern in the corner under the fort's cloth
+            int[] deep = { 0, 1, 2, 3, 4, 5, 6, 7, 10 };
+            for (int i = 0; i < deep.Length; i++) sheets[BlockInfo.DeepTile + deep[i]] = i == 8 ? new Sheet(208, 9, 8) : new Sheet(224 + i % 4 * 8, 1 + i / 4 * 8, 8);
+            sheets[BlockInfo.DeepTile + 8] = new Sheet(192, 13, 4);
+            sheets[BlockInfo.DeepTile + 9] = new Sheet(196, 13, 4);
             return sheets;
         }
 
@@ -1050,13 +1066,12 @@ namespace Autonomia
 
         public static Texture2D Create(bool detailed = false, bool small = false)
         {
-            int rows = detailed ? Rows : 1;
+            int rows = detailed ? Rows : PlainRows;
             var pixels = new Color32[Size * Size * BlockInfo.TileCount * rows];
             var painter = new Painter();
             for (int tile = 0; tile < BlockInfo.BaseTileCount; tile++)
                 if (!MachinePanels.IsFront(tile) && !BlockSheets.Has(tile)) painter.Paint(tile, pixels);
             MachinePanels.PaintInto(pixels);
-            QuarryRig.PaintController(pixels);
             for (int i = 0; i < BlockInfo.TransportTiles; i++) PaintTransport(BlockInfo.TransportTileStart + i, pixels);
             for (int i = 0; i < BlockInfo.StoneTiles; i++) painter.Paint(BlockInfo.StoneTileStart + i, pixels);
             painter.Paint(BlockInfo.BerryBushTile, pixels);
@@ -1070,7 +1085,7 @@ namespace Autonomia
             FarmArt.PaintInto(pixels, Size);      // tilled soil and the crop sheets (Farming/FarmArt.cs)
             PipeArt.PaintInto(pixels, Size);      // valve, sorting, gold and teleport pipes (Machines/PipeArt.cs)
             ShapeArt.PaintInto(pixels, Size);     // metal, wood and embers for the 3D parts (World/ShapeArt.cs)
-            WindChargeArt.PaintInto(pixels);      // windmill, charging tables, advanced quarry (Machines/WindChargeArt.cs)
+            MachineArt.PaintSmall(pixels, rows);        // every machine, half size (World/MachineArt.cs)
             // Four horizontal swatches for cast steel, black scale, polished face and copper.
             for (int y=0;y<Size;y++)
             for (int x=0;x<Size;x++)
@@ -1082,7 +1097,7 @@ namespace Autonomia
                 pixels[(y*BlockInfo.TileCount+BlockInfo.AnvilTile)*Size+x] = new Color(c.r*light,c.g*light,c.b*light,1);
             }
 
-            BlockSheets.PaintSmall(pixels);   // the realistic ground, stone, ore, wood and leaves (Resources/Blocks)
+            BlockSheets.PaintSmall(pixels, rows);   // the realistic ground, stone, ore, wood and leaves (Resources/Blocks)
 
             if (detailed)
             {
@@ -1096,7 +1111,7 @@ namespace Autonomia
                     int stride = BlockInfo.TileCount * Size;    // no picture: the single painted tile, over and over
                     for (int y = 0; y < sheet.Span * Size; y++)
                         for (int x = 0; x < sheet.Span; x++)
-                            System.Array.Copy(pixels, (y & (Size - 1)) * stride + tile * Size, pixels, (sheet.Y * Size + y) * stride + (sheet.X + x) * Size, Size);
+                            System.Array.Copy(pixels, ((tile < BlockInfo.TileCount ? 0 : MoreRow * Size) + (y & (Size - 1))) * stride + tile % BlockInfo.TileCount * Size, pixels, (sheet.Y * Size + y) * stride + (sheet.X + x) * Size, Size);
                 }
             }
 
@@ -1129,6 +1144,7 @@ namespace Autonomia
             }
             BlockSheets.PaintFull(data, width, size);
             HomeArt.PaintInto(data, width, size);   // the building pieces (Resources/Home)
+            MachineArt.PaintFull(data, width, size);
             BlockSheets.Close();
             for (int level = 1; level < levels; level++) Smaller(tex.GetPixelData<Color32>(level - 1), tex.GetPixelData<Color32>(level), width >> (level - 1));
             tex.Apply(false, Application.isPlaying);   // the game never reads it back
@@ -1143,7 +1159,8 @@ namespace Autonomia
         static Vector4 Area(int tile)
         {
             var s = Terrain[tile];
-            return s.Span == 0 ? new Vector4(tile, 0, tile + 1, 1) : new Vector4(s.X, s.Y, s.X + s.Span, s.Y + s.Span);
+            Spot(tile, Rows, out int column, out int row);
+            return s.Span == 0 ? new Vector4(column, row, column + 1, row + 1) : new Vector4(s.X, s.Y, s.X + s.Span, s.Y + s.Span);
         }
 
         // The next mip level. Every level ends on exact tile boundaries, down to one texel per block.

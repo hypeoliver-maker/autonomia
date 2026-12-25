@@ -439,22 +439,64 @@ MonoBehaviour:
     AwayFromLava: 0
     RateBoost: 1
     CaveChance: 1
-  - Note: 'Uranium (tier 3): the rarest, at the bottom of the hard stone, 6-10 in each'
-    Ore: 16
-    Layer: 2
+  - Note: 'Lithium (tier 2): lower two thirds of the regular stone, 3-6 in each'
+    Ore: 231
+    Layer: 1
     Shape: 0
-    VeinsPerChunk: 2.2
-    MinSize: 6
-    MaxSize: 10
-    AverageSize: 8
+    VeinsPerChunk: 3.2
+    MinSize: 3
+    MaxSize: 6
+    AverageSize: 4.5
     RibbonLength: 6
     MinY: 1
     MaxY: 560
-    NoiseId: 240
+    NoiseId: 241
     StripMineOnly: 0
     DepthByLayer: 1
     LayerFrom: 0
-    LayerTo: 0.35
+    LayerTo: 0.66
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+    CaveChance: 1
+  - Note: 'Silver (tier 3): the whole hard stone, 5-9 in each'
+    Ore: 232
+    Layer: 2
+    Shape: 0
+    VeinsPerChunk: 6.5
+    MinSize: 5
+    MaxSize: 9
+    AverageSize: 7
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 242
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 1
+    RateOf: 0
+    Lava: 0
+    AwayFromLava: 0
+    RateBoost: 1
+    CaveChance: 1
+  - Note: 'Tungsten (tier 3): lower half of the hard stone, 5-8 in each'
+    Ore: 233
+    Layer: 2
+    Shape: 0
+    VeinsPerChunk: 3
+    MinSize: 5
+    MaxSize: 8
+    AverageSize: 6.5
+    RibbonLength: 6
+    MinY: 1
+    MaxY: 560
+    NoiseId: 243
+    StripMineOnly: 0
+    DepthByLayer: 1
+    LayerFrom: 0
+    LayerTo: 0.5
     RateOf: 0
     Lava: 0
     AwayFromLava: 0

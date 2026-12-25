@@ -117,7 +117,7 @@ namespace Autonomia
         {
             var p = Doer;
             if (p == null) return damage;
-            int dealt = Mathf.Max(damage > 0 ? 1 : 0, Mathf.RoundToInt(damage * (1f + SkillSettings.CombatDamage * p.Skills.Share(Skill.Combat)) * Classes.Damage(p.Class)));
+            int dealt = Mathf.Max(damage > 0 ? 1 : 0, Mathf.RoundToInt(damage * (1f + SkillSettings.CombatDamage * p.Skills.Share(Skill.Combat)) * Classes.Damage(p.Class) * PowerSuit.Strength(p.Equip)));
             if (Learns(p)) p.Skills.Add(Skill.Combat, enemy ? SkillSettings.HitEnemy : SkillSettings.HitAnimal);
             return dealt;
         }

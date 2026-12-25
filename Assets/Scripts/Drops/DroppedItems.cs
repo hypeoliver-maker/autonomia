@@ -179,7 +179,7 @@ namespace Autonomia
                 while (left > 0)
                 {
                     int n = Mathf.Min(left, Mathf.Max(1, max));
-                    joined.Add(new ItemStack { id = st.id, count = n, wear = st.wear });
+                    joined.Add(new ItemStack { id = st.id, count = n, wear = st.wear, mods = st.mods });
                     left -= n;
                 }
             }
@@ -487,7 +487,7 @@ namespace Autonomia
                 {
                     float high = Corners[f, k, 1] * HalfBlocks.Fill(type);   // a half block is a flat little box on the same floor
                     verts.Add(new Vector3((Corners[f, k, 0] * 2 - 1) * CubeHalf, (high * 2 - 1) * CubeHalf, (Corners[f, k, 2] * 2 - 1) * CubeHalf));
-                    uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(f >= 2 && HalfBlocks.IsHalf(type) ? HalfBlocks.Height : pad, 1f - pad, QuadUv[k].y)));
+                    uvs.Add(BlockAtlas.PlainPlace(new Vector2(Mathf.Lerp(u0, u1, QuadUv[k].x), Mathf.Lerp(f >= 2 && HalfBlocks.IsHalf(type) ? HalfBlocks.Height : pad, 1f - pad, QuadUv[k].y))));
                     cols.Add(col);
                 }
                 tris.Add(start); tris.Add(start + 1); tris.Add(start + 2);

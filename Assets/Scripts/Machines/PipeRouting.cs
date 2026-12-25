@@ -36,6 +36,7 @@ namespace Autonomia
         public static bool Compatible(BlockType type) => Quarry.IsController(type) || Crates.IsCrate(type) || type == BlockType.ClayKiln ||
             type == BlockType.ElectricFurnace || type == BlockType.Generator || Machines.IsProcessor(type) ||
             type == BlockType.IndustrialElectricFurnace || type == BlockType.GasolineGenerator || type == BlockType.Refinery ||
+            DeepItems.AutoSize(type) > 0 || type == BlockType.ResearchTable ||
             Machines.IsElectricFurnace(type) || Machines.IsGenerator(type) || Machines.IsRefinery(type) || Machines.IsExtractor(type) || Machines.IsAutoFarm(type);
 
 
@@ -45,11 +46,14 @@ namespace Autonomia
             switch (type)
             {
                 case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.TitaniumCrate: case BlockType.GoldCrate: return 0;
-                case BlockType.Quarry:
+                case BlockType.Quarry: case BlockType.TitaniumQuarry:
                 case BlockType.AdvancedQuarry: return 0;
+                case BlockType.AutoCraftingTable: return 9;   // what it made; the ingredients stay in
+                case BlockType.AutoCraftingTable4: return 16;
+                case BlockType.AutoCraftingTable5: return 25;
                 case BlockType.ClayKiln: return 2;
                 case BlockType.ElectricFurnace:
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: return 1;
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace: return 1;
                 case BlockType.TitaniumRefinery: case BlockType.Refinery: return 0;   // the gasoline it made
                 case BlockType.TitaniumExtractor: case BlockType.RubberExtractor: return 0;   // the rubber it made
                 case BlockType.Grinder:
@@ -76,7 +80,7 @@ namespace Autonomia
         static bool Smeltable(BlockType machine, ushort id)
         {
             var r = Recipes.SmeltFor(id);
-            return r != null && (machine != BlockType.ClayKiln || !r.ElectricOnly);
+            return r != null && (machine != BlockType.ClayKiln || !r.ElectricOnly) && (machine == BlockType.BlastFurnace || !r.BlastOnly);
         }
 
         /// <summary>The slot an arriving item goes into, or -1 if it does not fit.</summary>
@@ -103,13 +107,17 @@ namespace Autonomia
                     return Machines.ProcessResult(e.Type, item.id, out _, out _) && SlotRoom(e.Slots[0], item) > 0 ? 0 : -1;
                 case BlockType.ClayKiln:
                 case BlockType.ElectricFurnace:
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace:
                     if (Smeltable(e.Type, item.id) && SlotRoom(e.Slots[0], item) > 0) return 0;
                     return e.Type == BlockType.ClayKiln && ItemInfo.HeatUnits(item.id) > 0 && SlotRoom(e.Slots[1], item) > 0 ? 1 : -1;
                 case BlockType.AutoFarm:
                 case BlockType.IndustrialAutoFarm:
                 case BlockType.AdvancedAutoFarm:   // seeds go into the store of their crop
                     return Crops.IsSeed(item.id) && Machines.SeedRoom(e, Crops.KindOf(item.id)) > 0 ? (int)Crops.KindOf(item.id) : -1;
+                case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5: return Machines.AutoInput(e, item);
+                case BlockType.ResearchTable:
+                    int slot = item.id == (ushort)ItemId.DataCartridge ? 0 : item.id == (ushort)ItemId.AdvancedCartridge ? 1 : -1;
+                    return slot >= 0 && SlotRoom(e.Slots[slot], item) > 0 ? slot : -1;
                 default: return -1;
             }
         }
@@ -134,7 +142,7 @@ namespace Autonomia
                     return Machines.ProcessResult(e.Type, item.id, out _, out _) ? SlotRoom(e.Slots[0], item) : 0;
                 case BlockType.ClayKiln:
                 case BlockType.ElectricFurnace:
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace:
                     int n = Smeltable(e.Type, item.id) ? SlotRoom(e.Slots[0], item) : 0;
                     if (e.Type == BlockType.ClayKiln && ItemInfo.HeatUnits(item.id) > 0) n += SlotRoom(e.Slots[1], item);
                     return n;
@@ -142,6 +150,8 @@ namespace Autonomia
                 case BlockType.IndustrialAutoFarm:
                 case BlockType.AdvancedAutoFarm:
                     return Crops.IsSeed(item.id) ? Machines.SeedRoom(e, Crops.KindOf(item.id)) : 0;
+                case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5: return Machines.AutoRoom(e, item);
+                case BlockType.ResearchTable: return Input(e, item) is int at && at >= 0 ? SlotRoom(e.Slots[at], item) : 0;
                 default: return 0;
             }
         }

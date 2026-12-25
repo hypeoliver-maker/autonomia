@@ -64,6 +64,7 @@ namespace Autonomia
             if (part == "all" || part == "wood") yield return Wood();
             if (part == "speed") yield return Speed();
             if (part == "check") yield return Moving();
+            MachineMotion.Pretend = false;
             GameSettings.FancyLook = had; GameSettings.ShowDebug = debug; GameSettings.Save();
             gm.ExitToTitle(); SaveSystem.Delete(info);
             Debug.Log("[ShapeShot] FINISHED");
@@ -95,6 +96,7 @@ namespace Autonomia
                 case BlockType.ElectricFurnace: case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); break;
                 case BlockType.TitaniumSmasher: case BlockType.IngotSmasher: e.Slots[0] = Some(ItemId.IronIngot, 64); break;
                 case BlockType.Macerator: case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); break;
+                case BlockType.BatteryBox: case BlockType.IndustrialBatteryBox: case BlockType.AdvancedIndustrialBatteryBox: e.Energy = 0.7f * Machines.CapacityWh(e.Type); break;
             }
         }
 
@@ -108,6 +110,7 @@ namespace Autonomia
         IEnumerator Yard()
         {
             Clear(20, 16, 10, BlockType.Stone);
+            MachineMotion.Pretend = true;
             gm.World.BeginBatch();
             var all = new List<BlockEntity>();
             for (int r = 0; r < 3; r++)
@@ -118,6 +121,9 @@ namespace Autonomia
             Fill(Machine(11, 0, 7, BlockType.Generator, Vector3Int.left));
             Put(10, 0, 6, BlockType.Air); Put(12, 0, 6, BlockType.TransportPipe); Put(13, 0, 6, BlockType.TransportPipe); Put(11, 1, 6, BlockType.InsulatedCopperWire); Put(11, 1, 7, BlockType.InsulatedCopperWire);
             Machine(14, 0, 6, BlockType.IngotSmasher, Vector3Int.zero); Put(14, 1, 6, BlockType.TransportPipe);
+            // The ones the three rows leave out.
+            BlockType[] more = { BlockType.Quarry, BlockType.AdvancedQuarry, BlockType.IndustrialAutoFarm, BlockType.AdvancedAutoFarm, BlockType.AdvancedIndustrialBatteryBox, BlockType.IndustrialSolarPanel, BlockType.Windmill, BlockType.ChargingTable, BlockType.IndustrialChargingTable, BlockType.AdvancedChargingTable };
+            for (int i = 0; i < 10; i++) { var e = Machine(12 + i % 5, i / 5, 10 + i / 5, more[i], Vector3Int.back); if (e != null) Fill(e); if (i < 5) Put(12 + i, 0, 11, BlockType.Stone); }
             gm.World.EndBatch();
             var c = new Vector3(px, top, pz);
             yield return Shot("machines-all", c + new Vector3(4f, 3.6f, 0.2f), 0, 18, 0.42f, 4f);
@@ -130,19 +136,22 @@ namespace Autonomia
             yield return Shot("machines-6", c + new Vector3(6f, 3.7f, 5.9f), 0, 24, 0.42f, 0.5f);
             yield return Shot("machines-side", c + new Vector3(9.2f, 1.9f, 4.4f), 48, 24, 0.42f, 0.5f);
             yield return Shot("machines-pipe", c + new Vector3(13.4f, 1.9f, 4.3f), -40, 26, 0.42f, 0.5f);
+            yield return Shot("machines-more", c + new Vector3(14.5f, 2.6f, 7.4f), 0, 22, 0.42f, 0.5f);
             yield return Shot("machines-top", c + new Vector3(3.5f, 4.0f, 4.0f), 0, 58, 0.42f, 0.5f);
             yield return Shot("machines-night", c + new Vector3(4f, 2.4f, 2.0f), 0, 12, 0.98f, 1f);
             GameSettings.FancyLook = false;
             yield return Shot("machines-plain", c + new Vector3(1.6f, 1.5f, 3.9f), 0, 22, 0.42f, 1f);
             GameSettings.FancyLook = true;
             foreach (var e in all) if (e.Slots != null) for (int i = 0; i < e.Slots.Length; i++) e.Slots[i] = default;
-            foreach (var e in all) e.Fuel = 0f;
+            foreach (var e in all) { e.Fuel = 0f; e.Energy = 0f; }
+            MachineMotion.Pretend = false;
             yield return Shot("machines-off", c + new Vector3(2.5f, 1.3f, 3.9f), 0, 20, 0.42f, 5f);
         }
 
         /// <summary>The tier 3 machines (Tier3/Titanium.cs) at work, and their ores in hard stone.</summary>
         IEnumerator TitaniumYard()
         {
+            MachineMotion.Pretend = true;
             Clear(20, 16, 10, BlockType.Stone);
             BlockType[] row = { BlockType.TitaniumFurnace, BlockType.TitaniumMacerator, BlockType.TitaniumSmasher, BlockType.TitaniumGenerator, BlockType.TitaniumBatteryBox,
                                 BlockType.TitaniumRefinery, BlockType.TitaniumExtractor, BlockType.TitaniumSolarPanel, BlockType.TitaniumChargingTable, BlockType.TitaniumCrate };
@@ -176,14 +185,15 @@ namespace Autonomia
             var all = new List<BlockEntity>();
             gm.World.BeginBatch();
             for (int i = 0; i < kinds.Length; i++) all.Add(Machine(i, 0, 6, kinds[i], Vector3Int.back));
-            all.Add(Machine(7, 0, 6, BlockType.ClayKiln, Vector3Int.back));
+            all.Add(Machine(5, 0, 6, BlockType.Macerator, Vector3Int.back)); all.Add(Machine(6, 0, 6, BlockType.IndustrialMacerator, Vector3Int.back));
+            all.Add(Machine(8, 0, 6, BlockType.ClayKiln, Vector3Int.back));
             var alone = Machine(12, 0, 6, BlockType.ElectricFurnace, Vector3Int.back);   // no power here
-            Machine(14, 0, 6, BlockType.Macerator, Vector3Int.back);
+            Machine(14, 0, 6, BlockType.Grinder, Vector3Int.back);
             gm.World.EndBatch();
             gm.Player.Teleport(new Vector3(px + 4f, top, pz + 2f));
             yield return new WaitForSeconds(1f);
             Debug.Log($"[ShapeShot] finding lumps and bark took {BlockRelief.Spent:0} ms at the start, fingerprint {BlockRelief.Fingerprint()}");
-            Check(MachineMotion.Count == 7, "the seven moving machines have their parts, the macerator has none: " + MachineMotion.Count);
+            Check(MachineMotion.Count == 9, "the nine moving machines have their parts, the grinder has none: " + MachineMotion.Count);
             foreach (var e in all) Check(MachineMotion.WarmthAt(e.Pos) == 0f && !MachineMotion.GlowsAt(e.Pos), e.Type + " rests while it is empty");
             foreach (var e in all) Fill(e);
             Fill(alone);
@@ -195,10 +205,17 @@ namespace Autonomia
             foreach (var e in all) Check(MachineMotion.WarmthAt(e.Pos) == 0f && !MachineMotion.GlowsAt(e.Pos), e.Type + " goes out when its work is gone");
             Put(1, 0, 6, BlockType.Air);
             yield return null;
-            Check(MachineMotion.WarmthAt(all[1].Pos) == -1f && MachineMotion.Count == 6, "a broken furnace takes its parts along");
+            Check(MachineMotion.WarmthAt(all[1].Pos) == -1f && MachineMotion.Count == 8, "a broken furnace takes its parts along");
             gm.Player.Teleport(new Vector3(px + 4f, top + 60f, pz + 2f));
             yield return new WaitForSeconds(0.5f);
             Check(MachineMotion.Count == 0, "no parts for machines far away: " + MachineMotion.Count);
+            var box = Machine(10, 0, 6, BlockType.BatteryBox, Vector3Int.back);
+            Check(Machines.ChargeOf(box) == 0, "an empty battery box shows no light");
+            box.Energy = Machines.CapacityWh(box.Type) * 0.02f; Check(Machines.ChargeOf(box) == 1, "nearly empty shows one");
+            box.Energy = Machines.CapacityWh(box.Type) * 0.5f; int half = Machines.ChargeOf(box); Check(half == 4, "half full shows four: " + half);
+            box.Energy *= 1.01f; Check(Machines.ChargeOf(box) == 4, "a little more does not make it flicker");
+            box.Energy = Machines.CapacityWh(box.Type); Check(Machines.ChargeOf(box) == Machines.ChargeLights, "full shows all");
+            box.Energy = 0f; Check(Machines.ChargeOf(box) == 0, "and empty again none");
             gm.World.BeginBatch();
             for (int x = 0; x < 18; x++) for (int y = 0; y < 4; y++) Machine(x, y, 8, BlockType.Generator, Vector3Int.back);
             gm.World.EndBatch();
@@ -269,10 +286,12 @@ namespace Autonomia
             yield return Time_("wood", wood, 40, 4);
             // A factory: 100 machines at work.
             gm.World.BeginBatch();
-            BlockType[] kinds = { BlockType.Generator, BlockType.ElectricFurnace, BlockType.IndustrialElectricFurnace, BlockType.IngotSmasher, BlockType.Macerator };
-            for (int x = 0; x < 20; x++) for (int r = 0; r < 5; r++) Fill(Machine(x, r, 8 + r, kinds[(x + r) % 5], Vector3Int.back));
+            BlockType[] kinds = { BlockType.Generator, BlockType.ElectricFurnace, BlockType.IndustrialElectricFurnace, BlockType.IngotSmasher, BlockType.Macerator, BlockType.GasolineGenerator, BlockType.AutoFarm, BlockType.BatteryBox, BlockType.RubberExtractor, BlockType.Refinery };
+            for (int x = 0; x < 20; x++) for (int r = 0; r < 5; r++) Fill(Machine(x, r, 8 + r, kinds[(x + r) % kinds.Length], Vector3Int.back));
             gm.World.EndBatch();
+            MachineMotion.Pretend = true;
             yield return Time_("factory", c + new Vector3(10f, 4f, 0f), 0, 8);
+            MachineMotion.Pretend = false;
             // An ore-rich cave: a hall of rock with every third block ore.
             int ground = top; top -= 60;
             gm.World.BeginBatch();

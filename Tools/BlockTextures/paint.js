@@ -289,8 +289,24 @@ const dwarfLamp = k => k.S((u, v, x, y) => {
 // carved, weathered wood for the totem
 const totemWood = k => { const s = log(k); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = s.get(x, y); s.set(x, y, mix(mul(c, 0.95), hex(0x9a5a34), 0.32)); if (y % 32 < 2) s.scale(x, y, 0.45); else if (y % 32 === 2) s.scale(x, y, 1.3); } return s; };
 
+// ---- the deep dark (Oliver, 25 Dec 2026): the moon's rock, a burnt meteor, and the jungle under the hard stone ------
+const moonRock = k => k.shade(rock(k, 840, 8, 11, 0.9, 0.6, 0.5), 2.6, (u, v, x, y, h) => {
+  const c = mix(hex(0x3b3b3e), hex(0x6e6d70), clamp(0.42 + h * 0.6)), f = hash(x, y, 846);
+  return f > 0.985 ? mul(c, 1.4) : f < 0.03 ? mul(c, 0.7) : c;
+});
+const meteor = k => k.shade(rock(k, 850, 11, 11, 1.2, 0.8, 0.7), 3.2, (u, v, x, y, h) => {
+  const pit = k.W(u, v, 16, 16, 857), c = mix(hex(0x1b1614), hex(0x4a3b34), clamp(0.35 + h * 0.6));
+  return mix(mul(c, 1 - smooth(0.5, 0.15, pit.d1) * 0.5), hex(0xc4562a), smooth(0.72, 0.9, k.F(u, v, 12, 12, 858, 4)) * 0.55);
+});
+// cushions of moss with small stars of leaves on them
+const jungleMoss = k => {
+  const g = k.H((u, v, x, y) => { const a = k.W(u, v, 10, 10, 860), b = k.W(u, v, 34, 34, 861); return (1 - a.d1) * 0.9 + (1 - b.d1) * 0.35 + k.F(u, v, 30, 30, 862, 4, 0.6) * 0.5 + hash(x, y, 863) * 0.12; });
+  return k.shade(g, 3.4, (u, v, x, y, h) => { const c = mix(hex(0x142a20), hex(0x4f8d4a), clamp((h - 0.55) * 0.85)); return hash(x, y, 864) > 0.985 ? hex(0xa5d977) : mix(c, hex(0x2f6f73), smooth(0.55, 0.75, k.F(u, v, 7, 7, 865, 3)) * 0.45); });
+};
+const jungleLog = k => bark(k, 0x1f2220, 0x5c5a4c, 0x3f7a55), jungleLogTop = k => { const s = logTop(k); for (let i = 0; i < s.d.length; i += 3) { s.d[i] *= 0.62; s.d[i + 1] *= 0.72; s.d[i + 2] *= 0.7; } return s; };
+
 // The game's own light and contrast darken things, so the dark materials are lifted a little (gamma, 1 = as painted).
-const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85, fortstone: 0.85, fortplate: 0.8, dwarfstone: 0.85, dwarfcracked: 0.85, dwarfrune: 0.85, totem: 0.8 };
+const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, silver: 0.55, platinum: 0.6, lithium: 0.65, tungsten: 0.8, iridium: 0.6, junglelog: 0.85, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85, fortstone: 0.85, fortplate: 0.8, dwarfstone: 0.85, dwarfcracked: 0.85, dwarfrune: 0.85, totem: 0.8 };
 // Less difference between light and dark pixels, for ground that would look like noise up close (1 = as painted).
 const calm = { grass: 0.8 };
 // Greens a little greyer and warmer: the game makes colours stronger in the sun (1 = as painted, only where a pixel is green).
@@ -307,6 +323,9 @@ const all = {
   cobaltine: [4, gem(760, 0x16305e, 0x5a8ee0, 0xd8e8ff)], ruby: [4, gem(770, 0x5a0c1e, 0xdc2c4c, 0xffc4cc)], sapphire: [4, gem(780, 0x101f66, 0x3a6cf0, 0xcfdcff)],
   titanium: [4, metal(790, 0x4b4a68, 0xc9cfe6, 0xffffff, 0x8f86d8)], diamond: [4, gem(795, 0x2f7f92, 0xb4f4ff, 0xffffff)],
   oilstone: [8, oil],
+  lithium: [4, metal(870, 0x6a5a62, 0xf0dfe4, 0xffffff, 0xc98fa6)], silver: [4, metal(875, 0x4c545c, 0xe4ecf2, 0xffffff, 0x9fb4c4)], tungsten: [4, metal(880, 0x1d2622, 0x6f8a7c, 0xd8f0dc, 0xb08a3c)],
+  platinum: [4, metal(885, 0x6c6a58, 0xf2efdc, 0xffffff, 0xb9c4c8)], lunite: [4, gem(890, 0x3a2a86, 0x9db4ff, 0xffffff)], helium: [4, gem(895, 0x7a5a1c, 0xffe28a, 0xfffbe0)], iridium: [4, metal(900, 0x3a3a52, 0xd8d4ff, 0xffffff, 0xe08fd0)],
+  moonrock: [8, moonRock], meteor: [8, meteor], junglemoss: [8, jungleMoss], junglelog: [4, jungleLog], junglelogtop: [4, jungleLogTop], jungleleaves: [8, leaves(910, 0x0f2418, 0x2c6b45, 0x7cc267)], junglefern: [1, leaves(915, 0x173a22, 0x3c8a4a, 0x9ce07a)],
   fortstone: [8, fortStone], fortplate: [8, fortPlate], fortbanner: [4, fortBanner], fortbone: [4, fortBone], fortspike: [4, fortSpike], dwarfstone: [8, k => dwarfWork(k, false)], dwarfcracked: [8, k => dwarfWork(k, true)], dwarfrune: [4, dwarfRune], dwarflamp: [1, dwarfLamp], totem: [1, totemWood],
 };
 module.exports = { all, kit };

@@ -188,7 +188,7 @@ namespace Autonomia.EditorTools
             {
                 int count = 0;
                 foreach (var r in Recipes.All) if (Armor.IsArmorPiece(r.Output)) count++;
-                Check(count == 21, "all 21 armor pieces have a recipe", count + " recipes");
+                Check(count == 24, "all 24 armor pieces have a recipe (three of them power armor)", count + " recipes");
                 string Make(int size, params object[] cells)
                 {
                     var g = new ItemStack[size * size];

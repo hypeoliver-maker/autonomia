@@ -164,6 +164,14 @@ namespace Autonomia
         // Dwarf gold and the runes the last dwarf sells (Oliver, 25 Dec 2026; Kingdom/). Kept together: 445-455.
         GoldCoin = 445, SpeedRune1 = 446, SpeedRune2 = 447, SpeedRune3 = 448, ThriftRune1 = 449, ThriftRune2 = 450, ThriftRune3 = 451,
         BountyRune1 = 452, BountyRune2 = 453, BountyRune3 = 454, StorageRune = 455,
+
+        // The deep dark (Oliver, 25 Dec 2026; DeepDark/DeepItems.cs). Ids from 1600: 500-1523 are building pieces.
+        LithiumOreChunk = 1600, LithiumDust = 1601, LithiumIngot = 1602, SilverOreChunk = 1603, SilverDust = 1604, SilverIngot = 1605, SilverPlate = 1606,
+        TungstenOreChunk = 1607, TungstenDust = 1608, TungstenIngot = 1609, TungstenPlate = 1610, LithiumCell = 1611, SilverWire = 1612, SilverCoil = 1613,
+        SilverCircuit = 1614, ProcessorBlade = 1615, SilverProcessor = 1616, TungstenCarbide = 1617, TungstenBlade = 1618, Servo = 1619, ArmorFrame = 1620,
+        PowerCore = 1621, DataCartridge = 1622, AdvancedCartridge = 1623, PowerHelmet = 1624, PowerChestplate = 1625, PowerGreaves = 1626, PowerClaw = 1627,
+        RocketNozzle = 1628, PlatinumOreChunk = 1629, PlatinumDust = 1630, PlatinumIngot = 1631, PlatinumPlate = 1632, LuniteCrystal = 1633, HeliumCell = 1634,
+        IridiumOreChunk = 1635, IridiumDust = 1636, IridiumIngot = 1637, IridiumPlate = 1638, StalkerEye = 1639,
     }
 
     public enum ToolKind { None, Axe, Pickaxe, Drill }
@@ -181,6 +189,7 @@ namespace Autonomia
             if (HomeBlocks.OfItem(id) is HomeDef piece) return piece.Name;
             if (Titanium.Name((ItemId)id) is string made) return made;
             if (Runes.Name((ItemId)id) is string rune) return rune;
+            if (DeepItems.Name((ItemId)id) is string deep) return deep;
             switch ((ItemId)id)
             {
                 case ItemId.SteelDust: return "Steel dust";
@@ -297,6 +306,7 @@ namespace Autonomia
         {
             if (Titanium.Name(b) is string made) return made;
             if (Runes.Name(b) is string old) return old;
+            if (DeepItems.Name(b) is string deep) return deep;
             switch (b)
             {
                 case BlockType.Crate: return "Crate";
@@ -390,6 +400,7 @@ namespace Autonomia
             if (IsBlock(id)) return BlockColour((BlockType)id);
             if (Titanium.Colour((ItemId)id) is Color metal) return metal;
             if (Runes.Colour((ItemId)id) is Color rune) return rune;
+            if (DeepItems.Colour((ItemId)id) is Color deep) return deep;
             switch ((ItemId)id)
             {
                 case ItemId.RecipeBook: return new Color(0.55f, 0.25f, 0.15f);
@@ -509,6 +520,7 @@ namespace Autonomia
             if (b == BlockType.HardStonePebble) b = BlockType.HardStone;
             if (Titanium.Colour(b) is Color metal) return metal;
             if (Runes.Colour(b) is Color old) return old;
+            if (DeepItems.Colour(b) is Color deep) return deep;
             switch (b)
             {
                 case BlockType.Grass: return new Color(0.35f, 0.65f, 0.2f);
@@ -624,6 +636,7 @@ namespace Autonomia
             if (worn != null) return worn;
             if (Titanium.Code((ItemId)id) is string made) return made;
             if (Runes.Code((ItemId)id) is string rune) return rune;
+            if (DeepItems.Code((ItemId)id) is string deep) return deep;
             switch ((ItemId)id)
             {
                 case ItemId.RecipeBook: return "Bk";
@@ -744,7 +757,7 @@ namespace Autonomia
         // ---- tools ------------------------------------------------------------------------------
 
         public static bool IsTool(ushort id) => Tool(id) != ToolKind.None || id == (ushort)ItemId.TreeTap ||
-            id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword || id == (ushort)ItemId.DiamondSword || id == (ushort)ItemId.Chisel || id == (ushort)ItemId.Hammer ||
+            id == (ushort)ItemId.PowerClaw || id == (ushort)ItemId.IronSword || id == (ushort)ItemId.RubySword || id == (ushort)ItemId.DiamondSword || id == (ushort)ItemId.Chisel || id == (ushort)ItemId.Hammer ||
             id == (ushort)ItemId.Hoe || IsCraftingTool(id);
 
         /// <summary>Tools that sit in the crafting grid and wear a little each craft instead of being used up.</summary>
@@ -763,6 +776,7 @@ namespace Autonomia
                 case ItemId.IndustrialDrill:
                 case ItemId.VoltiteDrill:
                 case ItemId.DiamondDrill:
+                case ItemId.PowerClaw:
                 case ItemId.RubyPickaxe:
                 case ItemId.IronPickaxe: return ToolKind.Pickaxe;
                 case ItemId.QuantumDrill: return ToolKind.Drill;
@@ -783,6 +797,7 @@ namespace Autonomia
                 case ItemId.Chainsaw:
                 case ItemId.IndustrialDrill: return 2;
                 case ItemId.DiamondDrill:
+                case ItemId.PowerClaw:
                 case ItemId.VoltiteDrill: return 3;
                 case ItemId.QuantumDrill: return 9;
                 default: return 0;
@@ -790,9 +805,11 @@ namespace Autonomia
         }
 
         public static int CapacityWh(ushort id) => id == (ushort)ItemId.DiamondDrill ? TitaniumSettings.DrillCapacityWh : id == (ushort)ItemId.BasicDrill ? 50 : id == (ushort)ItemId.IndustrialDrill ? 150 :
-                                                   id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCapacityWh : id == (ushort)ItemId.Chainsaw ? Chainsaw.CapacityWh : Packs.CapacityWh(id);
+                                                   id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCapacityWh : id == (ushort)ItemId.Chainsaw ? Chainsaw.CapacityWh : PowerSuit.IsPart(id) ? PowerSuit.BaseWh(id) : Packs.CapacityWh(id);
+        /// <summary>The Wh this very thing holds: power armor and the claw hold more with a better battery (DeepDark/PowerSuit.cs).</summary>
+        public static int CapacityWh(ItemStack st) => PowerSuit.IsPart(st.id) ? PowerSuit.CapacityWh(st) : CapacityWh(st.id);
         public static int MiningCostWh(ushort id) => id == (ushort)ItemId.DiamondDrill ? TitaniumSettings.DrillCostWh : id == (ushort)ItemId.BasicDrill ? 1 : id == (ushort)ItemId.IndustrialDrill ? 2 :
-                                                     id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCostWh : id == (ushort)ItemId.Chainsaw ? Chainsaw.CutWh : 0;
+                                                     id == (ushort)ItemId.VoltiteDrill ? Tier3Settings.DrillCostWh : id == (ushort)ItemId.Chainsaw ? Chainsaw.CutWh : id == (ushort)ItemId.PowerClaw ? PowerSuit.ClawDigWh : 0;
         public static bool IsPoweredTool(ushort id) => CapacityWh(id) > 0;
 
         /// <summary>How many times a tool can be used before it breaks (0 = never breaks).</summary>
@@ -869,7 +886,7 @@ namespace Autonomia
             if (id == (ushort)BlockType.Windmill) s = "Up to " + WindmillSettings.PeakW.ToString("0") + " W, best " + WindmillSettings.FullHeight + " blocks above the ground\nNeeds a wind turbine";
             if (Machines.IsChargingTable((BlockType)Mathf.Min(id, 255))) s = "Stand on it or put a tool in it to charge fast\nStores " + Machines.CapacityWh((BlockType)id).ToString("0") + " Wh";
             if (id == (ushort)BlockType.AdvancedQuarry) s = Quarry.AdvancedWidth + " x " + Quarry.AdvancedWidth + ", mines stone and tier 2 ores\nUses " + Quarry.AdvancedWatts.ToString("0") + " W";
-            if ((Titanium.Info(id) ?? Runes.Info(id)) is string more) s = s == null ? more : s + "\n" + more;
+            if ((Titanium.Info(id) ?? Runes.Info(id) ?? DeepItems.Info(id)) is string more) s = s == null ? more : s + "\n" + more;
             float burn = FuelSeconds(id);
             if (burn > 0f) s = (s == null ? "" : s + "\n") + "Burn time " + burn.ToString("0.#") + "s";
             return s;

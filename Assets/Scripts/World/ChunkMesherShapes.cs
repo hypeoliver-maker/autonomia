@@ -196,14 +196,15 @@ namespace Autonomia
         /// <summary>One side of a log that can be seen: enough to raise its bark later without looking at the blocks again.</summary>
         public struct LogFace
         {
-            public byte X, Z, F, Column, Row, Tile;
+            public byte X, Z, F, Column, Row;
+            public ushort Tile;
             public short Y;
             public Color32 Light;
         }
 
 
         static void NoteLog(int x, int y, int z, int f, int tile, int column, int row, Color32 light) =>
-            Logs.Add(new LogFace { X = (byte)x, Y = (short)y, Z = (byte)z, F = (byte)f, Tile = (byte)tile, Column = (byte)(column & 15), Row = (byte)(row & 15), Light = light });
+            Logs.Add(new LogFace { X = (byte)x, Y = (short)y, Z = (byte)z, F = (byte)f, Tile = (ushort)tile, Column = (byte)(column & 15), Row = (byte)(row & 15), Light = light });
 
         /// <summary>The raised bark of a chunk's logs, or null if it has none.</summary>
         public static Mesh BuildBark(LogFace[] faces)
@@ -253,7 +254,7 @@ namespace Autonomia
             if (Verts.Count == 0) return null;
             var mesh = new Mesh { name = "Bark", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.SetVertices(Verts);
-            for (int i = 0; i < Uvs.Count; i++) Uvs[i] = new Vector2(Uvs[i].x, Uvs[i].y / BlockAtlas.Rows);
+            for (int i = 0; i < Uvs.Count; i++) Uvs[i] = BlockAtlas.Place(Uvs[i]);
             mesh.SetUVs(0, Uvs); mesh.SetColors(Colors); mesh.SetTriangles(Tris, 0);
             mesh.RecalculateBounds();
             return mesh;

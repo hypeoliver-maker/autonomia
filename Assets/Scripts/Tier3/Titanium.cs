@@ -55,7 +55,7 @@ namespace Autonomia
         public static bool IsOre(BlockType t)
         {
             t = BlockInfo.BaseOre(t);   // a vein of uranium may hold one rich block
-            return t == BlockType.TitaniumOre || t == BlockType.DiamondOre || t == BlockType.UraniumOre;
+            return t == BlockType.TitaniumOre || t == BlockType.DiamondOre || t == BlockType.UraniumOre || DeepItems.IsHardOre(t);
         }
 
         /// <summary>The titanium machines, cable and crate, and the uranium reactor.</summary>

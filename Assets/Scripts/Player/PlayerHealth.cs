@@ -42,6 +42,9 @@ namespace Autonomia
         /// <summary>When a Brawler last blocked a hit completely (Combat HUD).</summary>
         public float LastBlock { get; private set; } = -10f;
 
+        /// <summary>When the energy shield of the power armor last took part of a hit (DeepDark/DeepHud.cs).</summary>
+        public float LastShield { get; private set; } = -10f;
+
         /// <summary>A hit bounced off: the class's own trait. On a joined game the host decides it.</summary>
         public void Blocked()
         {
@@ -69,7 +72,9 @@ namespace Autonomia
             LastHurtTime = Time.time;
             if (Controller != null && Controller.Blocking) { Sfx.SwordBlock(); if (!force) points = Behind(points); }
             // A joined game applies the host's hit as it is (force): the host already took the block and the armor off.
-            Damage(force ? points : Armor.Reduce(points, Worn, ref armorCarry));
+            var worn = Worn;
+            if (PowerSuit.Worn(worn, Upgrade.Shield) > 0) LastShield = Time.time;
+            Damage(force ? points : PowerSuit.Shielded(Armor.Reduce(points, worn, ref armorCarry), worn));
             Vector3 away = transform.position - from; away.y = 0f;
             if (Controller != null) Controller.Knockback(away.normalized * push + Vector3.up * Mathf.Min(push, 5f));
             return true;

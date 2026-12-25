@@ -27,7 +27,7 @@ namespace Autonomia
         public static float DrawW(BlockEntity e)
         {
             var t = e.Type;
-            float w = IsElectricFurnace(t) ? FurnaceDrawW(t) : IsProcessor(t) ? ProcessW(t) : IsRefinery(t) ? RefineryW(t) : IsExtractor(t) ? ExtractorW(t) : IsAutoFarm(t) ? FarmW(t) : 0f;
+            float w = IsElectricFurnace(t) ? FurnaceDrawW(t) : IsProcessor(t) ? ProcessW(t) : IsRefinery(t) ? RefineryW(t) : IsExtractor(t) ? ExtractorW(t) : IsAutoFarm(t) ? FarmW(t) : DeepItems.AutoSize(t) is int size && size > 0 ? DeepSettings.AutoW[size - 3] : 0f;
             return w * Runes.Power(e);
         }
 

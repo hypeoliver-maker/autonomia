@@ -85,13 +85,17 @@ Shader "Autonomia/VoxelWater"
                 }
                 if (n.y < 0.997 && n.y > -0.3 && AtlasIn(AtlasCell(i.uv), _WaterSheet))
                     c.rgb = lerp(c.rgb, float3(0.74, 0.90, 0.97) * lerp(0.10, 1.0, (1.0 - _NightDim) * i.color.a), LiquidStream(i.wpos + _WorldSpaceCameraPos, n) * 0.34);
+                float deep = DeepAmount(i.wpos);
+                c.rgb *= lerp(1.0, DeepSee(i.wpos, i.color.a), deep);
                 if (_PtCount > 0.5)
                 {
-                    float dark = saturate(max(1.0 - i.color.a, _NightDim * i.color.a));
+                    float dark = saturate(max(max(1.0 - i.color.a, _NightDim * i.color.a), deep));
                     c.rgb = VoxelApplyPointLight(c.rgb, tex.rgb, VoxelPointLight(i.wpos, n), lerp(0.10, 0.9, dark));
                 }
+                float3 clear = c.rgb;
                 UNITY_APPLY_FOG(i.fogCoord, c);
                 c.rgb = lerp(c.rgb, fixed3(0.036, 0.050, 0.068), i.haze * (1.0 - _CaveFog));
+                c.rgb = lerp(c.rgb, clear, deep);
                 c.rgb = ApplyCaveFog(c.rgb, i.wpos, i.pos.xy, 0);
                 c.a = alpha;
                 return c;

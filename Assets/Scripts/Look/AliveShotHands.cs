@@ -93,7 +93,7 @@ namespace Autonomia
 
             // Everything at rest, then the idle scenes.
             Stand();
-            var things = new[] { (ushort)0, (ushort)ItemId.IronSword, (ushort)ItemId.Ruby, (ushort)BlockType.Planks, (ushort)ItemId.IronPickaxe, (ushort)ItemId.Hammer, (ushort)ItemId.BasicDrill, (ushort)ItemId.Chainsaw };
+            var things = new[] { (ushort)0, (ushort)ItemId.IronSword, (ushort)ItemId.Ruby, (ushort)BlockType.Planks, (ushort)ItemId.IronPickaxe, (ushort)ItemId.Hammer, (ushort)ItemId.BasicDrill, (ushort)ItemId.Chainsaw, (ushort)ItemId.PowerClaw };
             foreach (var id in things) { Hold(id, 1); yield return Watch(1.1f); yield return Film("rest " + (id < 256 ? ((BlockType)id).ToString() : ((ItemId)id).ToString()), 1, 1f); }
             Check(!single.LeftHand.Shown, "standing still with nothing to do: the left hand is away");
             Sheet("hands-rest", 4);
@@ -101,7 +101,7 @@ namespace Autonomia
             {
                 (Fidget.Look, (ushort)ItemId.Ruby), (Fidget.Edge, (ushort)ItemId.IronSword), (Fidget.Twirl, (ushort)ItemId.RubySword), (Fidget.Flip, (ushort)ItemId.FlintKnife), (Fidget.Warm, (ushort)BlockType.Torch),
                 (Fidget.Lift, (ushort)BlockType.Lantern), (Fidget.Smell, (ushort)ItemId.CookedChicken), (Fidget.Toss, (ushort)BlockType.Planks), (Fidget.Palm, 0), (Fidget.Stretch, 0),
-                (Fidget.Brush, (ushort)ItemId.IronPickaxe), (Fidget.Shoulder, (ushort)ItemId.IronAxe), (Fidget.Wipe, (ushort)ItemId.BasicDrill),
+                (Fidget.Brush, (ushort)ItemId.IronPickaxe), (Fidget.Shoulder, (ushort)ItemId.IronAxe), (Fidget.Wipe, (ushort)ItemId.BasicDrill), (Fidget.Wipe, (ushort)ItemId.PowerClaw),
             };
             foreach (var (what, id) in scenes)
             {
@@ -109,7 +109,7 @@ namespace Autonomia
                 yield return Watch(1.1f);
                 hands.Begin(what);
                 yield return Film(what.ToString(), 12, Fidgets.Length(what) / 12f);
-                Sheet("idle-" + what, 4);
+                Sheet("idle-" + what + (id == (ushort)ItemId.PowerClaw ? "-claw" : ""), 4);
                 yield return Watch(0.6f);
                 Check(hands.Idle == Fidget.None, what + ": is over by itself");
             }
@@ -133,16 +133,27 @@ namespace Autonomia
             Stand();
 
             // Running, with one hand and with two.
-            foreach (var (name, id) in new[] { ("fists", (ushort)0), ("sword", (ushort)ItemId.IronSword), ("block", (ushort)BlockType.Planks), ("pickaxe", (ushort)ItemId.IronPickaxe), ("drill", (ushort)ItemId.BasicDrill) })
+            foreach (var (name, id) in new[] { ("fists", (ushort)0), ("sword", (ushort)ItemId.IronSword), ("block", (ushort)BlockType.Planks), ("pickaxe", (ushort)ItemId.IronPickaxe), ("drill", (ushort)ItemId.BasicDrill), ("claw", (ushort)ItemId.PowerClaw) })
             {
                 Stand(); Hold(id, 1);
                 yield return Watch(0.9f);
                 keys.Add(KeyCode.W); keys.Add(KeyCode.LeftShift);
                 yield return Watch(0.7f);
                 yield return Film("run " + name, 4, 0.11f);
+                if (id == (ushort)ItemId.PowerClaw)   // one hand in the claw: the other one swings into the picture and out again
+                {
+                    float high = -9f, low = 9f;
+                    for (float t = 0f; t < 1.2f; t += Time.deltaTime) { yield return null; float y = drill.LeftHand.At.y; high = Mathf.Max(high, y); low = Mathf.Min(low, y); }
+                    Check(high > -0.36f && high - low > 0.05f, $"running with the claw: the left arm swings from {low:F2} up to {high:F2}");
+                    continue;
+                }
                 Check(hands.Run > 0.9f && (id == (ushort)ItemId.BasicDrill || LeftOut), "running with " + name + ": both arms");
             }
             Sheet("hands-run", 4);
+            Stand(); gm.SetDevMode(true); DrillView.TestPull = true;   // no battery needed
+            yield return Watch(0.6f); yield return Film("claw tears", 8, 0.07f);
+            DrillView.TestPull = false; gm.SetDevMode(false);
+            Sheet("hands-claw", 4);
             Stand();
             yield return Watch(0.8f);
 

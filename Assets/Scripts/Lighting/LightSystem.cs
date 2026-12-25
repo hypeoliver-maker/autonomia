@@ -71,6 +71,7 @@ namespace Autonomia
         void Update()
         {
             UpdateSun();
+            UpdateDark();
             var gm = GameManager.Instance;
             if (gm != null && !gm.InGame && MenuScenes.Running && Camera.main != null) { MenuLights(Camera.main.transform.position); return; }
             if (gm == null || gm.Player == null || gm.Player.CameraPivot == null || !gm.InGame)
@@ -111,6 +112,15 @@ namespace Autonomia
             // The Miner's own trait: a cool even light round the eyes that only they see (Classes/PlayerClass.cs). Full in caves, less under the open sky.
             if (Classes.NightEyes)
                 Add(ref n, eye, ClassSettings.SightRadius, ClassSettings.SightColour * Mathf.Lerp(1f, 0.55f, Look.Outdoors), 0f);
+
+            // Night vision of the power armor (DeepDark/DeepHud.cs): a wide green light only its wearer sees. Like every lamp it does nothing in the hard stone.
+            if (DeepHud.NightSight > 0.01f)
+                Add(ref n, eye, DeepSettings.NightReach, new Color(0.62f, 1f, 0.70f) * (2.6f * DeepHud.NightSight * Mathf.Lerp(1f, 0.6f, Look.Outdoors)), 0f);
+
+            // The glowbacks: the only light that works down there.
+            foreach (var m in DeepMob.All)
+                if (m is Glowback g && (g.transform.position - eye).sqrMagnitude < 70f * 70f)
+                    Add(ref n, g.LightAt, g.Radius, g.Light, (g.LightAt - eye).sqrMagnitude, true);
 
             // Tier 3: a faint pale light around uncovered Voltite (Tier3/VoltiteGlow.cs, numbers in Tier3/Tier3Settings.cs).
             foreach (var v in VoltiteGlow.Near(gm.World, eye))
@@ -178,6 +188,31 @@ namespace Autonomia
             Shader.SetGlobalFloat("_PtCount", n);
         }
 
+        float darkTop, darkEye, nextDark;
+        /// <summary>Tells the shaders where the hard stone begins (DeepDark/DeepSettings.cs): below it no lamp works.</summary>
+        void UpdateDark()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null || !gm.InGame || gm.Player == null || gm.Player.CameraPivot == null || gm.World.Generator == null || Moon.Contains(gm.Player.transform.position))
+            {
+                Shader.SetGlobalVector("_Deep", Vector4.zero); Shader.SetGlobalFloat("_DeepEye", 0f); darkTop = 0f;
+                return;
+            }
+            var eye = gm.Player.CameraPivot.position;
+            gm.World.Generator.StoneLayers(Mathf.FloorToInt(eye.x), Mathf.FloorToInt(eye.z), out int top, out _);
+            darkTop = darkTop == 0f || Mathf.Abs(darkTop - top) > 12f ? top : Mathf.MoveTowards(darkTop, top, Time.deltaTime * 5f);
+            Shader.SetGlobalVector("_Deep", new Vector4(darkTop, DeepSettings.DarkFade, DeepSettings.DarkSight, DeepSettings.DarkReach));
+            if (Time.time >= nextDark)
+            {
+                nextDark = Time.time + .2f;
+                darkEye = eye.y > top ? 0f : Mathf.Clamp01((top - eye.y) / DeepSettings.DarkFade) * CaveFog.Shelter(gm.World, eye);
+            }
+            Dark = Mathf.MoveTowards(Dark, darkEye, Time.deltaTime);
+            Shader.SetGlobalFloat("_DeepEye", Dark);
+        }
+        /// <summary>How deep in the dark of the hard stone this player's eyes are, 0 to 1.</summary>
+        public static float Dark { get; private set; }
+
         /// <summary>Behind the title menu: the lamps of the scene and its campfires.</summary>
         void MenuLights(Vector3 eye)
         {
@@ -190,7 +225,7 @@ namespace Autonomia
         }
 
         /// <summary>Adds a light, or (when the list is full) replaces the farthest one if this is closer.</summary>
-        void Add(ref int n, Vector3 where, float radius, Color colour, float sqrDist)
+        void Add(ref int n, Vector3 where, float radius, Color colour, float sqrDist, bool deep = false)
         {
             int slot = n;
             if (n >= MaxLights)
@@ -202,7 +237,7 @@ namespace Autonomia
             }
             else n++;
             pos[slot] = new Vector4(where.x, where.y, where.z, radius);
-            col[slot] = new Vector4(colour.r, colour.g, colour.b, 1f);
+            col[slot] = new Vector4(colour.r, colour.g, colour.b, deep ? 1f : 0f);
             dist[slot] = sqrDist;
         }
     }

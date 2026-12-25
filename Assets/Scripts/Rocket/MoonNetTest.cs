@@ -55,6 +55,7 @@ namespace Autonomia
             gm.OpenWorld(info);
             yield return new WaitForSeconds(2f);
             gm.GetComponent<GoblinSpawner>().enabled = false;
+            gm.GetComponent<MoonDanger>().enabled = false;   // air, meteors and guards: DeepDark/DeepDarkTest.cs
             gm.GetComponent<WildlifeSpawner>().enabled = false;
             World.BeginBatch();
             for (int x = -6; x <= 18; x++) for (int z = -6; z <= 6; z++) World.SetBlock(A.x + x, A.y - 1, A.z + z, BlockType.Stone);

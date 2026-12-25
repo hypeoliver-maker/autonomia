@@ -63,6 +63,7 @@ namespace Autonomia
                 case ItemId.IronPickaxe: case ItemId.RubyPickaxe: return 14f;
                 case ItemId.Chainsaw: return 5f;      // the motor does the work
                 case ItemId.QuantumDrill: return 5f;
+                case ItemId.PowerClaw: return PowerSuit.StrikeStamina;
                 default: return 5f;                   // a fist, or anything that is no weapon
             }
         }

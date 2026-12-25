@@ -164,6 +164,18 @@ namespace Autonomia
             yield return Shot("plants-4-wheat", new Vector3(m.x - 3f, m.y + 2.3f, m.z + 5.2f), 0, 16, 0.42f, 1f);
             yield return Shot("plants-5-wheat", new Vector3(m.x - 3f, m.y + 2.3f, m.z + 5.2f), 0, 16, 0.42f, 0.7f);
 
+            // Planted in a room far under the ground: drawn there too, and as dark as the room.
+            int hard = 0; { var c = w.GetChunk(m.x / Chunk.S, m.z / Chunk.S); hard = c.HardTop[m.x % Chunk.S + m.z % Chunk.S * Chunk.S]; }
+            foreach (var (name, floor) in new[] { ("6-cellar", m.y - 40), ("7-hard-stone", hard - 40) })
+            {
+                for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) for (int y = 0; y <= 5; y++) w.SetBlock(m.x + x, floor + y, m.z + z, y == 0 || y == 5 || x == -4 || x == 4 || z == -4 || z == 4 ? BlockType.Planks : BlockType.Air);
+                var pot = new Vector3Int(m.x, floor + 1, m.z);
+                w.SetBlock(pot.x, pot.y, pot.z, BlockType.Flower); w.SetBlock(pot.x + 1, pot.y, pot.z, BlockType.TallGrass); w.SetBlock(pot.x - 2, pot.y, pot.z + 1, BlockType.Torch);
+                yield return Shot("plants-" + name, new Vector3(m.x + .5f, floor + 2.3f, m.z - 2.5f), 0, 14, 0.42f, 2.5f);
+                var (corners, sky) = FindAnyObjectByType<GrassField>().Drawn(pot);
+                Check(corners > 10 && sky < 30, $"{name}: the flower is drawn ({corners} corners) without daylight ({sky})");
+            }
+
             // You aim at the plant, not at the whole block.
             var tuft = new Vector3Int(m.x - 3, m.y + 1, m.z + 5);
             bool Aim(Vector3 from, Vector3 to, out Vector3Int hit) => BlockInteraction.Raycast(w, from, (to - from).normalized, 6f, out hit, out _);

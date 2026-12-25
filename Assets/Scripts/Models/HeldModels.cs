@@ -34,6 +34,12 @@ namespace Autonomia
                 case ItemId.DiamondSword:   // the same blade, clear as ice, in titanium
                     GemSword(m, new Color(0.45f, 0.80f, 0.88f), new Color(0.20f, 0.48f, 0.60f), new Color(0.82f, 0.98f, 1f), new Color(0.72f, 0.77f, 0.88f), new Color(0.37f, 0.32f, 0.69f), Color.white);
                     return true;
+                case ItemId.PowerClaw: Claw(m); return true;
+                case ItemId.SilverIngot: Ingot(m, new Color(0.90f, 0.93f, 0.96f)); return true;
+                case ItemId.TungstenIngot: Ingot(m, new Color(0.30f, 0.37f, 0.33f)); return true;
+                case ItemId.LithiumIngot: Ingot(m, new Color(0.86f, 0.78f, 0.83f)); return true;
+                case ItemId.PlatinumIngot: Ingot(m, new Color(0.92f, 0.91f, 0.85f)); return true;
+                case ItemId.IridiumIngot: Ingot(m, new Color(0.72f, 0.69f, 0.90f)); return true;
                 case ItemId.TitaniumIngot: Ingot(m, new Color(0.72f, 0.77f, 0.88f)); return true;
                 case ItemId.FlintKnife: FlintKnife(m); return true;
                 case ItemId.FlintSaw: FlintSaw(m); return true;
@@ -67,6 +73,18 @@ namespace Autonomia
                 case BlockType.Lantern: Lantern(m); return id < 256;
             }
             return false;
+        }
+
+        /// <summary>The power claw as others see it: the gauntlet round the fist, the blades out over the knuckles (DeepDark/ClawModel.cs).</summary>
+        static void Claw(ModelBuilder m)
+        {
+            m.Box(V(0f, -0.10f, 0f), V(0.125f, 0.20f, 0.125f), DrillView.ClawPlate);
+            m.Box(V(0f, -0.21f, 0f), V(0.14f, 0.05f, 0.14f), DrillView.ClawDark);
+            m.Box(V(0f, 0.01f, 0f), V(0.13f, 0.085f, 0.13f), DrillView.ClawPlate);
+            m.Box(V(0.068f, -0.06f, 0f), V(0.012f, 0.14f, 0.05f), DrillView.ClawGlow);
+            m.Box(V(-0.068f, -0.06f, 0f), V(0.012f, 0.14f, 0.05f), DrillView.ClawGlow);
+            m.Box(V(0f, 0.058f, 0f), V(0.135f, 0.028f, 0.075f), DrillView.ClawDark);
+            DrillView.Blades(m, V(0f, 0.06f, 0f), Quaternion.Euler(-90f, 0f, 0f) * Quaternion.Euler(0f, 0f, 180f), 1.05f);
         }
 
         // ---- weapons -----------------------------------------------------------------------------------------------
@@ -440,7 +458,7 @@ namespace Autonomia
                 for (int i = 0; i < 4; i++)
                 {
                     verts.Add(centre + V(Corners[f, i, 0] * 2 - 1, Corners[f, i, 1] * 2 - 1, Corners[f, i, 2] * 2 - 1) * half);
-                    uvs.Add(new Vector2(Mathf.Lerp(u0, u1, QuadUv[i].x), Mathf.Lerp(pad, 1f - pad, QuadUv[i].y)));
+                    uvs.Add(BlockAtlas.PlainPlace(new Vector2(Mathf.Lerp(u0, u1, QuadUv[i].x), Mathf.Lerp(pad, 1f - pad, QuadUv[i].y))));
                     cols.Add(new Color32(k, k, k, 255));
                 }
                 tris.Add(s); tris.Add(s + 1); tris.Add(s + 2); tris.Add(s); tris.Add(s + 2); tris.Add(s + 3);

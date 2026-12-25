@@ -61,16 +61,28 @@ namespace Autonomia
         public void Land(Job job) { land.Enqueue(job); waiting.Release(); }
         public bool Take(out Job job) => done.TryDequeue(out job);
 
-        /// <summary>
-        /// The threads end after the piece they are at; what is still waiting is forgotten. wait: until they really have (when the game
-        /// closes: a thread still at work then takes the whole program down with it).
-        /// </summary>
-        public void Stop(bool wait)
+        // Threads told to stop that may still be at their last piece: leaving a world does not wait for them.
+        static readonly System.Collections.Generic.List<Thread> leaving = new System.Collections.Generic.List<Thread>();
+
+        /// <summary>The threads end after the piece they are at; what is still waiting is forgotten. Nobody waits for them here.</summary>
+        public void Stop()
         {
             stop = true; waiting.Release(Count);
-            if (!wait) return;
+            lock (leaving) { leaving.RemoveAll(t => !t.IsAlive); leaving.AddRange(threads); }
+        }
+
+        /// <summary>
+        /// Waits for every thread that was told to stop: the last world's and any left just before it. For when the game closes: a
+        /// thread still at work then takes the whole program down with it.
+        /// </summary>
+        public static void WaitForStopped()
+        {
             var end = DateTime.UtcNow.AddSeconds(5);
-            foreach (var t in threads) { var left = end - DateTime.UtcNow; t.Join(left > TimeSpan.Zero ? left : TimeSpan.Zero); }
+            lock (leaving)
+            {
+                foreach (var t in leaving) { var left = end - DateTime.UtcNow; t.Join(left > TimeSpan.Zero ? left : TimeSpan.Zero); }
+                leaving.RemoveAll(t => !t.IsAlive);
+            }
         }
 
         void Work(Mind own)

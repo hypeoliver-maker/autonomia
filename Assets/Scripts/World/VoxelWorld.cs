@@ -120,6 +120,7 @@ namespace Autonomia
             // Mushrooms grow only where nobody had been before they came, as with the mazes: a cave you know does not change.
             if (Sites != null && Sites.Dungeons.Layout.Mazes(c.X, c.Z)) MushroomPatches.Stamp(c, generator);
             Sites?.Dungeons.StampBig(c, key);   // last: the fortress and the kingdom take their place whole
+            Sites?.Dungeons.StampJungle(generator.Jungles, c, key);
             ApplyEdits(c, key);
             chunks[key] = c;
             if (LiquidSystem.Instance != null) LiquidSystem.Instance.OnChunkLoaded(c.X, c.Z); // liquid that waited for this chunk flows on
@@ -224,6 +225,9 @@ namespace Autonomia
             int dx = lx == 0 ? -1 : lx == S - 1 ? 1 : 0, dz = lz == 0 ? -1 : lz == S - 1 ? 1 : 0;
             if (dx != 0 && dz != 0) TouchNeighbour(cx + dx, cz + dz, y, BlockType.Stone, false);
         }
+
+        /// <summary>Somebody dug or built in this chunk.</summary>
+        internal bool HasEdits(int cx, int cz) => edits.TryGetValue(Key(cx, cz), out var own) && own.Count > 0;
 
         internal bool HasEdit(Vector3Int p) =>
             edits.TryGetValue(Key(p.x / S, p.z / S), out var own) && own.ContainsKey(Chunk.Index(p.x % S, p.y, p.z % S));

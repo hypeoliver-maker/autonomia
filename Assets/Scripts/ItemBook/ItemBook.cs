@@ -6,45 +6,58 @@ using static Autonomia.Workshop;
 namespace Autonomia
 {
     /// <summary>
-    /// The recipe book (Oliver, 22 Dec 2026). A list of every item sits on the right of every panel. Clicking an item opens
-    /// its recipe where the inventory normally is; ingredients are clickable, with back and forward. Shift+click crafts one
-    /// straight from the backpack, Ctrl+click puts all the material there is into the crafting grid. Only developers can
-    /// take items ("Give" switch).
+    /// The item panel (Oliver, 25 Dec 2026), at the right edge whenever the inventory is open: a search field, one tier
+    /// button and pages of icons in panel ID order (ItemCatalog), with names only on hover. Items of tiers not yet opened
+    /// (TierProgress) are silhouettes, and search does not find them. Clicking an item opens its recipe where the inventory
+    /// normally is; ingredients are clickable, with back and forward. Shift+click crafts one straight from the backpack,
+    /// Ctrl+click puts all the material there is into the crafting grid. Only developers can take items ("Give" switch),
+    /// and in dev mode nothing is locked.
     /// </summary>
     public static class ItemBook
     {
-        /// <summary>Width of the list panel in design units (the panels beside it are laid out in the same units).</summary>
-        public const int Width = 320;
+        // The panel in its own design units; PanelScale says how big a unit is on this screen.
+        const int Columns = 8, Rows = 10, Pitch = 46, Pad = 12, Wide = Columns * Pitch + 2 * Pad, High = 12 + 34 + 8 + 30 + 8 + Rows * Pitch + 8 + 30 + 12;
+
+        static float PanelScale => Mathf.Min(Screen.width * .29f / Wide, (Screen.height - 24f) / High);
+
+        /// <summary>Screen pixels the panel takes at the right edge, its margin included.</summary>
+        public static float Taken => (Wide + 8) * PanelScale;
+
+        /// <summary>Where the panel is on screen.</summary>
+        public static Rect Area
+        {
+            get
+            {
+                float u = PanelScale;
+                return new Rect(Mathf.Round(Screen.width - (Wide + 8) * u), Mathf.Round((Screen.height - High * u) / 2), Wide * u, High * u);
+            }
+        }
 
         /// <summary>True while the search box has the keyboard (so E must not close the inventory).</summary>
         public static bool TextFocused { get; private set; }
 
-        /// <summary>The list on the right is shown (kept between games).</summary>
-        public static bool Open
-        {
-            get { if (open == null) open = PlayerPrefs.GetInt("book.open", 1) != 0; return open.Value; }
-            private set => open = value;
-        }
-        static bool? open;
-
         /// <summary>A recipe is on screen where the inventory normally is.</summary>
         public static bool Viewing { get; private set; }
 
-        static readonly string[] TabNames = { "Everything", "Blocks", "Machines", "Materials", "Tools", "Armor and gear", "Food", "Building" };
-        static ushort TabIcon(int i) => i == 1 ? (ushort)BlockType.Stone : i == 2 ? (ushort)BlockType.Generator : i == 3 ? (ushort)ItemId.IronIngot :
-            i == 4 ? (ushort)ItemId.BasicDrill : i == 5 ? (ushort)ItemId.IronChestplate : i == 6 ? (ushort)ItemId.Cheeseburger : HomeBlocks.ItemOf(HomeBlocks.TimberStart);
+        /// <summary>What the tier button shows: my tier, all of them, or one tier.</summary>
+        public const int MyTier = 0, AllTiers = 1, FirstTier = 2;
+        static int view = MyTier;
 
         static List<ushort> all;
-        static readonly List<ushort> pieces = new List<ushort>();
         static readonly List<ushort> shown = new List<ushort>();
         static string shownSearch;
-        static int shownTab = -1, shownStock;
-        static bool shownMakeable, makeableOnly, give = true;
-        static int tab, page;
+        static int shownView = -1, shownReached = -1;
+        static bool shownDev, give = true;
+        static int page;
         static string search = "";
         static ushort inspecting;
         static int variant;
         static bool showUses;
+
+        static bool Dev => GameManager.Instance != null && GameManager.Instance.Player != null && GameManager.Instance.Player.DevMode;
+
+        /// <summary>Has this item's tier been opened? In dev mode everything counts as open.</summary>
+        public static bool Unlocked(ushort id) => Dev || ItemCatalog.TierOf(id) <= TierProgress.Reached;
 
         /// <summary>Every block and item the book lists (used by the checks).</summary>
         public static List<ushort> Catalogue() { if (all == null) Build(); return all; }
@@ -60,16 +73,13 @@ namespace Autonomia
                 if (b == BlockType.Air || HomeBlocks.IsHome(b) || BlockInfo.IsWoodPiece(b) || b == BlockType.Water || b == BlockType.Lava || BlockInfo.IsPebble(b) || b == BlockType.TreeTapBlock || b == BlockType.LiquidRubber || b == BlockType.RocketHull || Crops.IsCrop(b) || b == BlockType.CaveMushroom) continue;   // crops: the item and its seeds are listed
                 if (seen.Add((ushort)b)) all.Add((ushort)b);
             }
-            foreach (var piece in HomeBlocks.All) if (seen.Add(piece.Item)) { all.Add(piece.Item); pieces.Add(piece.Item); }   // building pieces and furniture
+            foreach (var piece in HomeBlocks.All) if (seen.Add(piece.Item)) all.Add(piece.Item);   // building pieces and furniture
             foreach (ItemId i in Enum.GetValues(typeof(ItemId)))
             {
                 if (i == ItemId.RecipeBook || i == ItemId.None || i == ItemId.OilCanister) continue;   // the canister is retired (Items.cs)
                 if (seen.Add((ushort)i)) all.Add((ushort)i);
             }
-            all.Sort((a,b) => {
-                int order=StringComparer.OrdinalIgnoreCase.Compare(ItemInfo.Name(a),ItemInfo.Name(b));
-                return order!=0 ? order : a.CompareTo(b);
-            });
+            all.Sort((a,b) => ItemCatalog.Number(a).CompareTo(ItemCatalog.Number(b)));
             foreach(var recipe in Recipes.All) Index(new Entry { Output=recipe.Output, Craft=recipe });
             foreach(var smelt in Recipes.Smelting) Index(new Entry { Output=smelt.Output, Smelt=smelt });
             foreach(var id in all) if(Anvil.Ingot(id)!=ItemId.None) Index(new Entry { Output=id });
@@ -82,26 +92,6 @@ namespace Autonomia
                 foreach (var input in all)
                     if (Machines.ProcessResult((BlockType)station,input,out var output,out int count))
                         Index(new Entry { Processor=(BlockType)station, Input=input, Output=output, Produced=count });
-            }
-        }
-
-        static bool IsMachine(ushort id)
-        {
-            if (Machines.IsPowerBlock((BlockType)id) || Crates.IsCrate((BlockType)id)) return true;
-            switch ((BlockType)id)
-            {
-                case BlockType.ClayKiln: case BlockType.Generator: case BlockType.ElectricFurnace: case BlockType.BlastFurnace:
-                case BlockType.Anvil: case BlockType.Quarry: case BlockType.AdvancedQuarry: case BlockType.Windmill: case BlockType.ChargingTable: case BlockType.IndustrialChargingTable: case BlockType.TitaniumChargingTable: case BlockType.AdvancedChargingTable: case BlockType.SolarPanel: case BlockType.BatteryBox: case BlockType.Grinder: case BlockType.ItemPump:
-                case BlockType.FluidPipe: case BlockType.FluidPump: case BlockType.FluidTank:
-                case BlockType.AutoTreeTap:   // the extractor is a power block
-                case BlockType.RocketPad: case BlockType.Rocket:
-                case BlockType.TitaniumRefinery: case BlockType.Refinery: case BlockType.Crank: case BlockType.Beacon: case BlockType.BeaconLit:
-                case BlockType.CopperWire: case BlockType.InsulatedCopperWire: case BlockType.TransportPipe:
-                case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.GoldPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:
-                case BlockType.CraftingTable: case BlockType.Torch: case BlockType.Lantern:
-                case BlockType.LargeCraftingTable: case BlockType.AutoCraftingTable:   // industrial tier 2 (the power blocks are covered above)
-                    return true;
-                default: return false;
             }
         }
 
@@ -151,19 +141,21 @@ namespace Autonomia
             }
         }
 
-        static List<Entry> Entries(bool byUse) =>
-            (byUse?uses:sources).TryGetValue(inspecting,out var found)?found:empty;
+        static readonly List<Entry> open=new List<Entry>();
+
+        // How it is made, or what it is used in; what it is used in leaves out the things not yet opened.
+        static List<Entry> Entries(bool byUse)
+        {
+            if (!(byUse?uses:sources).TryGetValue(inspecting,out var found)) return empty;
+            if (!byUse) return found;
+            open.Clear();
+            foreach (var entry in found) if (Unlocked(entry.Output)) open.Add(entry);
+            return open;
+        }
 
         // ---------------------------------------------------------------- opening, history
 
-        public static void Toggle()
-        {
-            open = !Open;
-            PlayerPrefs.SetInt("book.open", open.Value ? 1 : 0);
-            if (!open.Value) Close();
-        }
-
-        /// <summary>Back to the inventory. The book remembers the recipe: "Last recipe" brings it back.</summary>
+        /// <summary>Back to the inventory.</summary>
         public static void Close()
         {
             GUI.FocusControl(null);
@@ -177,11 +169,8 @@ namespace Autonomia
         /// <summary>Shows how an item is made (the screenshot check).</summary>
         public static void Show(ushort id) => Inspect(id,false);
 
-        /// <summary>Opens one of the lists (the screenshot check).</summary>
-        public static void ShowTab(int t) { open=true; tab=t; }
-
-        /// <summary>The book item was used: show the list and the recipe side.</summary>
-        public static void ShowBook() { open=true; Viewing=true; }
+        /// <summary>Sets the tier button and the search field (the screenshot check).</summary>
+        public static void ShowList(int tierView, string find = "") { view=tierView; search=find; }
 
         static void Inspect(ushort id,bool byUse,GameManager gm=null,ItemStack[] grid=null)
         {
@@ -234,9 +223,11 @@ namespace Autonomia
 
         // ---------------------------------------------------------------- crafting from the book
 
-        static int GridSize(ItemStack[] grid) => grid==null ? 0 : grid.Length==4 ? 2 : grid.Length==9 ? 3 : 4;
-        static int NeedsSize(Recipe r) => r.FitsInInventory ? 2 : r.Width>3 || r.Height>3 ? 4 : 3;
-        static string StationName(int size) => size==2 ? "Hand crafting" : size==3 ? "Crafting table" : "4x4 crafting table";
+        static int GridSize(ItemStack[] grid) => grid==null ? 0 : grid.Length==4 ? 2 : grid.Length==9 ? 3 : grid.Length==16 ? 4 : 5;
+        static int NeedsSize(Recipe r) => r.Width>4 || r.Height>4 ? 5 : r.FitsInInventory ? 2 : r.Width>3 || r.Height>3 ? 4 : 3;
+        static string StationName(int size) => size==2 ? "Hand crafting" : size==3 ? "Crafting table" : size==4 ? "4x4 crafting table" : "5x5 crafting table";
+        /// <summary>The automatic crafting table whose screen is open, or null: a recipe then sets it to work (ContainerUI).</summary>
+        public static BlockEntity AutoTable;
 
         static int Available(Inventory bag,ItemStack[] grid,ushort id)
         {
@@ -260,20 +251,6 @@ namespace Autonomia
             return true;
         }
 
-        /// <summary>0: nothing to make it from; 1: have the material but not the table; 2: can make it right here.</summary>
-        static int Makeable(ushort id,Inventory bag,ItemStack[] grid)
-        {
-            if (!sources.TryGetValue(id,out var list)) return 0;
-            int best=0;
-            foreach (var entry in list)
-            {
-                if (entry.Craft==null || !HaveMaterials(entry.Craft,bag,grid)) continue;
-                if (NeedsSize(entry.Craft)<=GridSize(grid)) return 2;
-                best=1;
-            }
-            return best;
-        }
-
         /// <summary>The recipe Shift / Ctrl+click on an item uses: one that can be made now, else the first.</summary>
         static Recipe Pick(ushort id,Inventory bag,ItemStack[] grid)
         {
@@ -292,9 +269,17 @@ namespace Autonomia
         static void Quick(Recipe rec,bool fill,GameManager gm,ItemStack[] grid)
         {
             if (rec==null) { Message("That is not made by crafting",true); return; }
-            int size=GridSize(grid), needs=NeedsSize(rec);
+            int size=AutoTable!=null ? DeepItems.AutoSize(AutoTable.Type) : GridSize(grid), needs=NeedsSize(rec);
             if (size==0) { Message("Open your inventory or a crafting table first",true); return; }
             if (needs>size) { Message("Needs a "+StationName(needs).ToLowerInvariant(),true); return; }
+            if (!Research.Allows(rec.Output,Dev)) { Message("Needs research: "+Research.Needs(rec.Output).Name,true); return; }
+            if (AutoTable!=null)
+            {
+                ContainerOps.Run(new UiOp { Kind = UiOpKind.AutoButton, Extra = Recipes.All.IndexOf(rec) });
+                Viewing=false;
+                Message("Now makes "+ItemInfo.Name(rec.Output));
+                return;
+            }
             if (!HaveMaterials(rec,gm.Inventory,grid)) { Message("Missing material",true); return; }
             // Try it on copies first, to know what will happen (the host does the same to the real slots).
             var bag=new Inventory();
@@ -320,45 +305,36 @@ namespace Autonomia
             e.Use();
         }
 
-        // ---------------------------------------------------------------- the list on the right
+        // ---------------------------------------------------------------- the panel at the right edge
 
-        static bool InTab(ushort id, int t)
-        {
-            if (HomeBlocks.OfItem(id) != null) return t == 0 || t == 7;   // building pieces have a tab of their own
-            bool block=ItemInfo.IsBlock(id), gear=Armor.IsEquipment(id), tool=!block && (ItemInfo.IsTool(id) || ItemInfo.IsPoweredTool(id));
-            switch (t)
-            {
-                case 1: return block && !IsMachine(id);
-                case 2: return block && IsMachine(id);
-                case 3: return !block && !gear && !tool && ItemInfo.Food(id) <= 0;
-                case 4: return tool && !gear;
-                case 5: return gear;
-                case 6: return !block && ItemInfo.Food(id) > 0;
-                case 7: return false;
-                default: return true;
-            }
-        }
-
-        static int Stock(GameManager gm,ItemStack[] grid)
-        {
-            int h=17;
-            foreach (var s in gm.Inventory.Slots) h=h*31+s.id*67+s.count;
-            if (grid!=null) foreach (var s in grid) h=h*31+s.id*67+s.count;
-            return h;
-        }
-
-        static void Refresh(GameManager gm,ItemStack[] grid)
+        /// <summary>What the panel lists, in order (the checks use this too). Searching looks through every opened tier.</summary>
+        public static List<ushort> Listed(int tierView, string find, bool dev)
         {
             if (all == null) Build();
-            int stock=makeableOnly ? Stock(gm,grid) : 0;
-            if (shownTab == tab && shownSearch == search && shownMakeable == makeableOnly && shownStock == stock) return;
-            if (shownTab != tab || shownSearch != search || shownMakeable != makeableOnly) page = 0;
-            shownTab = tab; shownSearch = search; shownMakeable = makeableOnly; shownStock = stock;
+            var list = new List<ushort>();
+            string q = (find ?? "").Trim().ToLowerInvariant();
+            int reached = TierProgress.Reached;
+            foreach (var id in all)
+            {
+                if (!dev && ItemCatalog.DevOnly(id)) continue;
+                int tier = ItemCatalog.TierOf(id);
+                if (q.Length > 0)
+                {
+                    if ((dev || tier <= reached) && ItemInfo.Name(id).ToLowerInvariant().Contains(q)) list.Add(id);
+                }
+                else if (tierView == AllTiers || tier == (tierView == MyTier ? reached : tierView - FirstTier)) list.Add(id);
+            }
+            return list;
+        }
+
+        static void Refresh()
+        {
+            bool dev = Dev;
+            if (shownView == view && shownSearch == search && shownReached == TierProgress.Reached && shownDev == dev) return;
+            if (shownView != view || shownSearch != search) page = 0;
+            shownView = view; shownSearch = search; shownReached = TierProgress.Reached; shownDev = dev;
             shown.Clear();
-            string q = search.Trim().ToLowerInvariant();
-            foreach (var id in tab == 7 ? pieces : all)   // building pieces keep their own order: by wood, by stone, roofs, furniture
-                if (InTab(id, tab) && (q.Length == 0 || ItemInfo.Name(id).ToLowerInvariant().Contains(q)) &&
-                    (!makeableOnly || Makeable(id,gm.Inventory,grid)>0)) shown.Add(id);
+            shown.AddRange(Listed(view, search, dev));
         }
 
         static void Search(Rect r)
@@ -378,47 +354,48 @@ namespace Autonomia
             string query=GUI.TextField(r,search,40,field);
             TextFocused=GUI.GetNameOfFocusedControl()=="itembooksearch";
             if(query!=search) search=query;
-            if(search.Length==0 && !TextFocused) Text(At(r,12,0,250,34),"Search...",15,Muted,-1);
+            if(search.Length==0 && !TextFocused) Text(new Rect(r.x+12*Scale,r.y,r.width-12*Scale,r.height),"Search...",15,Muted,-1);
         }
 
-        /// <summary>The list, in the rect to the right of the panels (Width x the panel's height).</summary>
-        public static void DrawList(Rect r,GameManager gm,float s,ItemStack[] grid)
-        {
-            Panel(r,Glass.Violet);
-            float height=r.height/s;
-            Search(At(r,14,16,256,34));
-            if (Button(At(r,274,16,32,34),"×",false,search.Length>0,18)) search="";
-            string hover=null;
-            for (int i=0;i<TabNames.Length;i++)
-            {
-                var tr=At(r,14+i*36.8f,58,35,36);
-                if (Button(tr,i==0?"All":"",tab==i,true,13)) tab=i;
-                if (i>0) Icon(At(tr,5.5f,6,24,24),TabIcon(i));
-                if (tab==i) Glass.Ring(tr,Glass.Gold,2*s,9*s);
-                if (tr.Contains(Event.current.mousePosition)) hover=TabNames[i];
-            }
-            bool dev=gm.Player.DevMode;
-            if (Button(At(r,14,100,dev?190:292,28),makeableOnly?"Showing what I can make":"Show what I can make",makeableOnly,true,13)) makeableOnly=!makeableOnly;
-            if (dev && Button(At(r,210,100,96,28),give?"Give: ON":"Give: OFF",give,true,13)) give=!give;
-            Refresh(gm,grid);
+        static string ViewName => view == MyTier ? "My tier" : view == AllTiers ? "All" : "Tier " + (view - FirstTier);
 
-            const int columns=6, pitch=49;
-            int rows=Mathf.Max(1,Mathf.FloorToInt((height-136-84)/pitch)), perPage=columns*rows;
-            int pages=Math.Max(1,(shown.Count+perPage-1)/perPage);
+        /// <summary>The panel, at its own scale (Workshop's scale is left there: the caller sets its own again).</summary>
+        public static void DrawList(GameManager gm,ItemStack[] grid)
+        {
+            var r=Area;
+            float u=PanelScale;
+            Workshop.Begin(u);
+            Panel(r,Glass.Violet);
+            Search(At(r,Pad,12,Wide-2*Pad-40,34));
+            if (Button(At(r,Wide-Pad-34,12,34,34),"×",false,search.Length>0,18)) search="";
+
+            bool dev=gm.Player.DevMode;
+            var tierButton=At(r,Pad,54,dev?Wide-2*Pad-104:Wide-2*Pad,30);
             var e=Event.current;
+            if (e.type==EventType.MouseDown && e.button==1 && tierButton.Contains(e.mousePosition)) { view=(view+FirstTier+ItemCatalog.Tiers-1)%(FirstTier+ItemCatalog.Tiers); UiKit.PlayClick(); e.Use(); }
+            if (Button(tierButton,ViewName)) view=(view+1)%(FirstTier+ItemCatalog.Tiers);
+            if (dev && Button(At(r,Wide-Pad-96,54,96,30),give?"Give: ON":"Give: OFF",give,true,13)) give=!give;
+            Refresh();
+
+            const int perPage=Columns*Rows;
+            int pages=Math.Max(1,(shown.Count+perPage-1)/perPage);
             if(e.type==EventType.ScrollWheel && r.Contains(e.mousePosition)) { page+=e.delta.y>0?1:-1; e.Use(); }
             page=Mathf.Clamp(page,0,pages-1);
+            string hover=null;
             for (int k=0;k<perPage;k++)
             {
                 int ix=page*perPage+k;
                 if (ix>=shown.Count) break;
-                var cell=At(r,14+k%columns*pitch,136+k/columns*pitch,46,46);
+                var cell=At(r,Pad+1+k%Columns*Pitch,92+k/Columns*Pitch,Pitch-2,Pitch-2);
                 ushort id=shown[ix];
-                ContainerUI.DrawSlot(cell,ItemStack.Of(id),Viewing && id==inspecting,s);
-                int can=Makeable(id,gm.Inventory,grid);
-                if (can>0) Glass.Box(At(cell,34,5,7,7),can==2?Glass.Green:Glass.Gold,4*s);
-                if (!cell.Contains(e.mousePosition)) continue;
+                bool have=Unlocked(id), over=have && cell.Contains(e.mousePosition), chosen=Viewing && id==inspecting;
+                float radius=8*u;
+                Glass.Box(cell,over?Glass.A(Glass.Cyan,.28f):new Color(.52f,.80f,1f,have?.11f:.07f),radius);
+                Glass.Ring(cell,chosen?Glass.Gold:over?Glass.Cyan:new Color(.62f,.86f,1f,have?.30f:.14f),Mathf.Max(1f,(chosen?2.6f:1.2f)*u),radius);
+                ContainerUI.DrawIcon(Inset(cell,4),id,!have);
+                if (!over) continue;
                 hover=ItemInfo.Name(id);
+                Hover(id);
                 if (e.type!=EventType.MouseDown || e.button>1) continue;
                 if (dev && give && e.control) { Inspect(id,e.button==1,gm,grid); UiKit.PlayClick(); e.Use(); }   // giving: Ctrl looks
                 else if (dev && give)
@@ -431,23 +408,13 @@ namespace Autonomia
                 }
                 else Click(cell,id,gm,grid);
             }
-            if(shown.Count==0) Text(At(r,14,200,292,30),makeableOnly?"Nothing you can make from this":"No matching items",15,Muted);
 
-            float y=height-80;
-            if(Button(At(r,14,y,44,30),"‹",false,page>0,20)) page--;
-            if(Button(At(r,262,y,44,30),"›",false,page+1<pages,20)) page++;
-            Text(At(r,60,y,200,30),$"Page {page+1} / {pages}",14,Muted,0,true);
-            bool message=feedback!=null && Time.unscaledTime<feedbackUntil;
-            if (!Viewing && inspecting!=0 && !message)
-            {
-                if (Button(At(r,14,height-44,292,30),"Last recipe: "+ItemInfo.Name(inspecting),false,true,13)) Viewing=true;
-            }
-            else
-            {
-                TextToFit(At(r,10,height-46,300,18),message?feedback:dev&&give?"Click: take 1   Right: 10   Shift: stack":"Click: recipe   Right click: uses",12,
-                    message?(feedbackBad?Red:Moss):Muted);
-                if (!message) TextToFit(At(r,10,height-28,300,18),dev&&give?"Ctrl+click: see the recipe":"Shift+click: craft   Ctrl+click: fill all",12,Muted);
-            }
+            float y=High-12-30;
+            if(Button(At(r,Pad,y,54,30),"‹",false,page>0,20)) page--;
+            if(Button(At(r,Wide-Pad-54,y,54,30),"›",false,page+1<pages,20)) page++;
+            var middle=At(r,Pad+60,y,Wide-2*Pad-120,30);
+            if (!Viewing && feedback!=null && Time.unscaledTime<feedbackUntil) TextToFit(middle,feedback,13,feedbackBad?Red:Moss,0,true);
+            else Text(middle,$"{page+1} / {pages}",14,Muted,0,true);
             if (hover!=null) ContainerUI.Hint(hover);
         }
 
@@ -455,6 +422,12 @@ namespace Autonomia
 
         static void Item(Rect r,ushort id,int count,GameManager gm,ItemStack[] grid,float s,bool missing=false)
         {
+            if (id!=0 && !Unlocked(id))   // of a tier not yet opened: only its shape
+            {
+                ContainerUI.DrawSlot(r,default,false,s);
+                ContainerUI.DrawIcon(Inset(r,5),id,true);
+                return;
+            }
             ContainerUI.DrawSlot(r,id==0?default:ItemStack.Of(id,count),false,s);
             if (missing) Glass.Ring(r,Glass.Red,2*s,8*s);
             if (id!=0 && r.Contains(Event.current.mousePosition)) ContainerUI.Hint(ItemInfo.Name(id));
@@ -468,14 +441,7 @@ namespace Autonomia
             if (Button(At(r,12,14,42,36),"‹",false,back.Count>0,22)) Step(back,forward);
             if (Button(At(r,60,14,42,36),"›",false,forward.Count>0,22)) Step(forward,back);
             if (Button(At(r,454,14,42,36),"×",false,true,20)) { Close(); return; }
-            if (inspecting==0)
-            {
-                Text(At(r,110,14,288,36),"Recipe book",21,Ink,0,true);
-                Text(At(r,24,190,460,30),"Click an item on the right to see how to make it.",17,Ink);
-                Text(At(r,24,230,460,26),"Right click: what it is used for.",14,Muted);
-                Text(At(r,24,256,460,26),"Shift+click: craft one.   Ctrl+click: put all your material in.",14,Muted);
-                return;
-            }
+            if (inspecting==0) { Close(); return; }
             TextToFit(At(r,110,14,336,36),ItemInfo.Name(inspecting),21,Ink,0,true);
 
             var make=Entries(false);
@@ -498,7 +464,7 @@ namespace Autonomia
             var smelt=entry.Smelt;
             var processor=entry.Processor;
             string station=entry.Kit!=ItemId.None ? "Upgrade a placed crate" : processor!=BlockType.Air ? ItemInfo.Name((ushort)processor) :
-                entry.Forge ? "Anvil" : smelt!=null ? (smelt.ElectricOnly?"Electric furnace":"Kiln or electric furnace") : StationName(NeedsSize(rec));
+                entry.Forge ? "Anvil" : smelt!=null ? (smelt.BlastOnly?"Blast furnace":smelt.ElectricOnly?"Electric furnace":"Kiln or electric furnace") : StationName(NeedsSize(rec));
             if (choices.Count>1)
             {
                 if (Button(At(r,12,104,42,30),"‹",false,variant>0,20)) variant--;
@@ -511,7 +477,7 @@ namespace Autonomia
             if (rec!=null)
             {
                 int size=NeedsSize(rec);
-                float cell=size==4?46:size==3?56:64, pitch=cell+4, gx=36+(200-size*pitch)/2f, gy=146+(196-size*pitch)/2f;
+                float cell=size==5?37:size==4?46:size==3?56:64, pitch=cell+4, gx=36+(200-size*pitch)/2f, gy=146+(196-size*pitch)/2f;
                 for (int i=0;i<size*size;i++)
                 {
                     ushort id=entry.Part(i,size);
@@ -534,6 +500,7 @@ namespace Autonomia
                 if (processor!=BlockType.Air) { Text(At(r,54,282,170,22),"in the",13,Muted); Item(At(r,116,308,46,46),(ushort)processor,1,gm,grid,s); }
                 string how=entry.Kit!=ItemId.None ? "Hold the kit and right click the crate" :
                     entry.Forge ? $"On an anvil: {Anvil.Blows} strikes, right click to take it" :
+                    smelt!=null && smelt.BlastOnly ? $"{Machines.ElectricSmeltTime(ItemStack.Of(smelt.Input))/DeepSettings.BlastSpeed:0.#} s at {DeepSettings.BlastW:0} W" :
                     smelt!=null ? (smelt.ElectricOnly?"":$"Kiln {smelt.Seconds:0.#} s   /   ")+$"Electric {Machines.ElectricSmeltTime(ItemStack.Of(smelt.Input)):0.#} s" :
                     processor==BlockType.Grinder ? $"Right click the crank {Machines.GrindClicks} times" :
                     $"{Machines.ProcessSeconds(processor):0.#} s at {Machines.ProcessW(processor):0} W";
@@ -559,14 +526,19 @@ namespace Autonomia
                 TextToFit(At(r,x+24,y,150,22),ItemInfo.Name(id),14,Ink,-1);
                 Text(At(r,x+176,y,48,22),$"{have} / {need}",14,have>=need?Moss:Red,1,true);
             }
+            if (!Research.Allows(rec.Output,Dev)) Text(At(r,12,432,484,24),"Needs research: "+Research.Needs(rec.Output).Name,14,Red,0,true);
+            if (AutoTable!=null)
+            {
+                bool small=DeepItems.AutoSize(AutoTable.Type)<NeedsSize(rec);
+                if (Button(At(r,135,456,238,40),small?"Too big for this table":"Make this over and over",false,!small,15)) Quick(rec,false,gm,grid);
+                if (feedback!=null && Time.unscaledTime<feedbackUntil) Text(At(r,12,506,484,24),feedback,14,feedbackBad?Red:Moss,0,true);
+                return;
+            }
             int dim=GridSize(grid);
             bool fits=dim>=NeedsSize(rec);
-            if (Button(At(r,12,456,238,40),"Craft one   (Shift+click)",false,fits && !missing,15)) Quick(rec,false,gm,grid);
-            if (Button(At(r,258,456,238,40),"Fill all   (Ctrl+click)",false,fits && !missing,15)) Quick(rec,true,gm,grid);
-            bool message=feedback!=null && Time.unscaledTime<feedbackUntil;
-            string note=message ? feedback : dim==0 ? "To craft, open your inventory or a crafting table" :
-                !fits ? "Needs a "+StationName(NeedsSize(rec)).ToLowerInvariant() : missing ? "Red: you are missing that material" : "You can make this here";
-            Text(At(r,12,506,484,24),note,14,message?(feedbackBad?Red:Moss):!fits||missing?Gold:Moss,0,true);
+            if (Button(At(r,12,456,238,40),"Craft one",false,fits && !missing,15)) Quick(rec,false,gm,grid);
+            if (Button(At(r,258,456,238,40),"Fill all",false,fits && !missing,15)) Quick(rec,true,gm,grid);
+            if (feedback!=null && Time.unscaledTime<feedbackUntil) Text(At(r,12,506,484,24),feedback,14,feedbackBad?Red:Moss,0,true);
         }
     }
 }

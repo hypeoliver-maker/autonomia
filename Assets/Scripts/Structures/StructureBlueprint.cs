@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    public enum StructureKind { GoblinHut, GoblinHouse, GoblinPrison, GoblinBunker, GoblinFort, ShipCrash, AbandonedMineshaft, GoblinMineshaft, GoblinHideout, GoblinMaze, GoblinFortress, DwarfKingdom }
+    public enum StructureKind { GoblinHut, GoblinHouse, GoblinPrison, GoblinBunker, GoblinFort, ShipCrash, AbandonedMineshaft, GoblinMineshaft, GoblinHideout, GoblinMaze, GoblinFortress, DwarfKingdom, JungleRuin }
 
     /// <summary>Which rock layer a structure belongs to (README tiers). Nothing places structures yet.</summary>
     public enum StructureLayer { Surface, SoftStone, RegularStone, HardStone }

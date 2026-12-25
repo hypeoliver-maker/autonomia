@@ -8,8 +8,10 @@ namespace Autonomia
     /// The 3D bodies of machines and crafting tables (Oliver, 23 Dec 2026: "3D textures ... don't overdo it"). A machine still fills
     /// its block, but its faces have depth: chambers sunk into the front, louvres, frames, lids and chimneys. They go into the
     /// chunk's own mesh (ChunkMesherShapes.cs), so a machine costs no extra object or draw call. What moves is Machines/MachineMotion.cs.
+    /// Since 25 Dec 2026 all of them stand in the same steel casing (Casing below): a head rail in the colour of the tier, a dark
+    /// foot rail and two posts, with the one thing the machine does in the middle of its front.
     ///
-    /// Everything is measured in pixels of the 32 px machine pictures (World/MachinePanels.cs): x to the right, y down from the
+    /// Everything is measured in 32nds of a block, like the machine pictures (World/MachineArt.cs): x to the right, y down from the
     /// top left corner, d out of the face (negative = into the machine). On a lid, down is towards the machine's front.
     /// </summary>
     public static class MachineShapes
@@ -24,8 +26,8 @@ namespace Autonomia
         }
 
         // ---- sizes the moving parts share with the bodies (MachineMotion) ----
-        internal static readonly Vector4 FireBox = new Vector4(4, 14, 28, 28), KilnMouth = new Vector4(8, 9, 24, 23),
-            Oven = new Vector4(4, 16, 28, 28), BigOven = new Vector4(4, 13, 28, 28), Press = new Vector4(4, 3, 28, 28);
+        internal static readonly Vector4 FireBox = new Vector4(5, 14, 27, 26.5f), KilnMouth = new Vector4(8, 9, 24, 23),
+            Oven = new Vector4(5, 15, 27, 27), BigOven = new Vector4(4.5f, 13, 27.5f, 27), Press = new Vector4(4.5f, 3.6f, 27.5f, 28);
 
         /// <summary>Builds the pieces of one face.</summary>
         internal sealed class Relief
@@ -106,6 +108,23 @@ namespace Autonomia
                 return this;
             }
 
+            /// <summary>A twelve-sided ring: the rim of a round opening. It covers the corners of a square chamber behind it.</summary>
+            public Relief Ring(float cx, float cy, float outer, float inner, float d0, float d1, int look, float tone = 1f)
+            {
+                const int n = 12;
+                Vector3 C(int i, float r, float d) { float a = (i + 0.5f) * Mathf.PI * 2f / n; return P(cx + Mathf.Sin(a) * r, cy - Mathf.Cos(a) * r, d); }
+                for (int i = 0; i < n; i++)
+                {
+                    float a = (i + 1) * Mathf.PI * 2f / n, w = outer - inner, s = i * 2.6f % 4f;
+                    var way = new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0);
+                    Vector2 low = Uv(look, s, 0.8f), low1 = Uv(look, s + 3f, 0.8f), high = Uv(look, s, 0.8f + w), high1 = Uv(look, s + 3f, 0.8f + w);
+                    Add(C(i + 1, inner, d1), C(i, inner, d1), C(i, outer, d1), C(i + 1, outer, d1), Vector3.forward, low1, low, high, high1, look, tone, false);
+                    Add(C(i + 1, outer, d0), C(i + 1, outer, d1), C(i, outer, d1), C(i, outer, d0), way, low1, high1, high, low, look, tone * 0.92f, false);
+                    Add(C(i, inner, d0), C(i, inner, d1), C(i + 1, inner, d1), C(i + 1, inner, d0), -way, low, high, high1, low1, look, tone * 0.85f, false);
+                }
+                return this;
+            }
+
             /// <summary>A raised frame round a rectangle.</summary>
             public Relief Frame(float x0, float y0, float x1, float y1, float w, float high, int look, float tone = 1f) =>
                 Box(x0 - w, y0 - w, x1 + w, y0, 0f, high, look, tone).Box(x0 - w, y1, x1 + w, y1 + w, 0f, high, look, tone)
@@ -168,8 +187,9 @@ namespace Autonomia
             switch (type)
             {
                 case BlockType.CraftingTable: return Bench(r, kind).Done();
-                case BlockType.LargeCraftingTable:
-                case BlockType.AutoCraftingTable: return Workshop(r, kind, type == BlockType.AutoCraftingTable).Done();
+                case BlockType.LargeCraftingTable: case BlockType.HugeCraftingTable: case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5:
+                    return Workshop(r, kind, type).Done();
+                case BlockType.ResearchTable: case BlockType.ServerRack: case BlockType.ArmorWorkbench: return DeepShapes.Make(r, type, kind).Done();   // DeepDark/DeepShapes.cs
                 case BlockType.ClayKiln: return Kiln(r, kind).Done();
             }
             if (type == BlockType.GoblinTotem) return KingdomShapes.Totem(r, kind);
@@ -177,7 +197,7 @@ namespace Autonomia
             bool machine = type == BlockType.Generator || type == BlockType.GasolineGenerator || Machines.IsElectricFurnace(type) || type == BlockType.BlastFurnace ||
                 Machines.IsBattery(type) || Machines.IsSolar(type) || type == BlockType.Grinder || type == BlockType.Macerator || type == BlockType.IndustrialMacerator ||
                 type == BlockType.IngotSmasher || type == BlockType.ItemPump || type == BlockType.FluidPump || type == BlockType.GroundPump || type == BlockType.Refinery ||
-                type == BlockType.RubberExtractor || type == BlockType.Quarry || type == BlockType.ChunkTotem || type == BlockType.GridMonitor || Machines.IsAutoFarm(type);
+                type == BlockType.RubberExtractor || Quarry.IsController(type) || type == BlockType.Windmill || type == BlockType.ChunkTotem || type == BlockType.GridMonitor || Machines.IsAutoFarm(type);
             if (!machine) return null;
             if (kind == 3) return Side(r, type).Done();
             return (kind == 0 ? Lid(r, type) : Front(r, type))?.Done();
@@ -185,187 +205,282 @@ namespace Autonomia
 
         // ---- sides ----------------------------------------------------------------------------------------------
 
-        // Corner irons and feet of the painted shell (MachinePanels.Shell).
-        static Relief Corners(Relief r)
+        /// <summary>The colour of the tier: what the head rail and the frame of the front are made of.</summary>
+        static int Accent(BlockType type)
         {
-            foreach (int x in new[] { 1, 26 }) r.Box(x, 2, x + 5, 7, 0f, 0.7f).Box(x, 25, x + 5, 31, 0f, 0.9f);
-            return r;
+            switch (type)
+            {
+                case BlockType.GasolineGenerator: case BlockType.IndustrialElectricFurnace: case BlockType.Macerator: case BlockType.IndustrialBatteryBox: case BlockType.IndustrialSolarPanel:
+                case BlockType.IndustrialAutoFarm: case BlockType.Refinery: case BlockType.GroundPump: case BlockType.Windmill: case BlockType.IndustrialChargingTable: return Bronze;
+                case BlockType.IndustrialMacerator: case BlockType.AdvancedIndustrialBatteryBox: case BlockType.AdvancedIndustrialSolarPanel: case BlockType.AdvancedAutoFarm:
+                case BlockType.AdvancedQuarry: case BlockType.AdvancedChargingTable: return Gold;
+                case BlockType.TitaniumQuarry: case BlockType.HugeCraftingTable: case BlockType.AutoCraftingTable5: return Violet;
+                case BlockType.AutoCraftingTable4: return Gold;
+                case BlockType.AutoFarm: return Leaf;
+                case BlockType.ChargingTable: return Copper;
+                default: return Titanium.IsMade(type) ? Violet : Dark;
+            }
         }
+
+        /// <summary>What every machine stands in: a rail along the head, a foot and two posts.</summary>
+        internal static Relief Casing(Relief r, int accent) =>
+            r.Box(0.4f, 0.3f, 31.6f, 3f, 0f, 1f, accent).Box(0.4f, 28.6f, 31.6f, 31.7f, 0f, 1.2f, Foot).Box(0.4f, 3f, 2f, 28.6f, 0f, 0.6f, Frame).Box(30f, 3f, 31.6f, 28.6f, 0f, 0.6f, Frame);
+
+        static bool Piped(BlockType type) => Machines.IsRefinery(type) || Machines.IsExtractor(type) || type == BlockType.FluidPump || type == BlockType.GroundPump ||
+            type == BlockType.ItemPump || type == BlockType.GasolineGenerator;
 
         static Relief Side(Relief r, BlockType type)
         {
-            const float deep = 1.7f;
-            Corners(r).Sink(6, 8, 26, 25, deep, Own, 0.94f);
-            if (Machines.IsAutoFarm(type))
-                for (int i = 0; i < 5; i++) r.Box(9.6f + i * 4, 9, 11.2f + i * 4, 19, -deep, -0.4f);      // between the seed windows
-            else if (Machines.IsElectricFurnace(type) || Machines.IsProcessor(type) && type != BlockType.IngotSmasher || type == BlockType.Refinery ||
-                     type == BlockType.RubberExtractor || type == BlockType.Quarry || type == BlockType.ChunkTotem)
-                r.Box(10, 9, 22, 20, -deep, -0.2f);                                                         // a cover full of holes
+            const float deep = 2.2f;
+            int accent = Accent(type);
+            Casing(r, accent);
+            if (Machines.IsChargingTable(type)) return Cells(r, accent);
+            r.Frame(6, 7, 26, 25, 1f, 0.8f, Plate, 1.05f);
+            if (Piped(type))   // two pipes with their flanges
+            {
+                r.Sink(6, 7, 26, 25, deep, Dark, 0.75f);
+                foreach (float x in new[] { 9f, 18.5f })
+                    r.Box(x, 7, x + 4.5f, 25, -deep, 0.6f, x < 10f ? Copper : Steel).Box(x - 0.7f, 10, x + 5.2f, 12, -deep, 1.1f, Dark).Box(x - 0.7f, 20, x + 5.2f, 22, -deep, 1.1f, Dark);
+                return r;
+            }
+            if (Machines.IsAutoFarm(type))   // between the seed windows
+            {
+                r.Sink(6, 7, 26, 25, 1.2f, Own, 0.95f);
+                for (int i = 0; i < 4; i++) r.Box(10.1f + i * 3.7f, 7, 10.8f + i * 3.7f, 25, -1.2f, 0.2f, Frame);
+                return r;
+            }
+            r.Sink(6, 7, 26, 25, deep, Dark, 0.7f);
+            if (type == BlockType.BlastFurnace || Machines.IsProcessor(type) || Quarry.IsController(type) || type == BlockType.Windmill || type == BlockType.ChunkTotem)
+                for (int i = 0; i < 4; i++) r.Box(7.6f + i * 4.6f, 7, 10.6f + i * 4.6f, 25, -deep, 0.3f, Plate, 0.95f);        // ribs that carry the weight
             else
-                for (int i = 0; i < 3; i++) r.Box(8, 11.9f + i * 3, 24, 13.2f + i * 3, -deep, 0.2f);      // louvres
-            return r.Box(8, 21, 16, 23, -deep, -0.4f).Box(17, 21, 21, 23, -deep, 0.1f);
+                for (int i = 0; i < 5; i++) r.Box(7, 8.4f + i * 3.3f, 25, 10.2f + i * 3.3f, -deep, 0.1f, Plate, 0.95f);         // louvres
+            return r;
+        }
+
+        // Three cells behind glass, lit: the charging tables, round all sides.
+        static Relief Cells(Relief r, int accent)
+        {
+            r.Sink(5, 7, 27, 24, 2.6f, Black, 1.1f, Dark);
+            for (int i = 0; i < 3; i++)
+                r.Box(6.6f + i * 6.8f, 9.4f, 11.6f + i * 6.8f, 24, -2.6f, 0f, Steel).Box(8 + i * 6.8f, 11.4f, 10.2f + i * 6.8f, 21, 0f, 0.4f, Teal, 1.2f, true).Box(7.8f + i * 6.8f, 7.8f, 10.4f + i * 6.8f, 9.4f, -2.2f, -0.4f, Copper);
+            return r.Box(7, 25.4f, 25, 27, 0f, 0.8f, accent);
         }
 
         // ---- lids -----------------------------------------------------------------------------------------------
 
+        // A pipe that lets the smoke out, with a heavy collar.
         static Relief Chimney(Relief r, float x, float y, float w, float high)
         {
-            return r.Box(x, y, x + w, y + w, 0f, high, Dark).Box(x - 0.7f, y - 0.7f, x + w + 0.7f, y + w + 0.7f, high - 1.4f, high, Steel)
-                .Box(x + 1f, y + 1f, x + w - 1f, y + w - 1f, high, high + 0.05f, Black);
+            float c = w / 2f;
+            return r.Box(x - 1f, y - 1f, x + w + 1f, y + w + 1f, 0f, 1.4f, Foot).Disc(x + c, y + c, c, 1.4f, high, Steel).Ring(x + c, y + c, c + 0.8f, c - 0.8f, high - 1.4f, high + 0.4f, Dark).Disc(x + c, y + c, c - 0.7f, high, high + 0.05f, Black);
         }
+
+        static Relief Insulator(Relief r, float x, int foot) =>   // a terminal on porcelain rings
+            r.Disc(x, 16, 5f, 0f, 1.2f, foot).Disc(x, 16, 3.4f, 1.2f, 2.2f, Cream).Disc(x, 16, 2.4f, 2.2f, 3f, Cream, 0.9f).Disc(x, 16, 3f, 3f, 3.8f, Cream).Disc(x, 16, 1.5f, 3.8f, 5.6f, Copper);
 
         static Relief Lid(Relief r, BlockType type)
         {
+            int accent = Accent(type);
+            r.Frame(2.4f, 2.4f, 29.6f, 29.6f, 2f, 0.8f, Dark);
             if (Machines.IsSolar(type))
             {
-                r.Sink(3, 3, 29, 29, 1.3f, Own, 1f);
-                foreach (int x in new[] { 9, 15, 21 }) r.Box(x, 3, x + 1, 29, -1.3f, -0.5f);
-                foreach (int y in new[] { 11, 19 }) r.Box(3, y, 29, y + 1, -1.3f, -0.4f);
-                return r;
+                r.Sink(3, 3, 29, 29, 1f, Own, 1.12f);
+                return r.Frame(3, 3, 29, 29, 1.4f, 1.2f, accent == Dark ? Steel : accent);
             }
-            if (type == BlockType.GroundPump) return null;
-            Corners(r);
+            if (Machines.IsChargingTable(type))   // low enough to stand on
+                return r.Disc(16, 16, 13f, 0f, 0.5f, Dark).Ring(16, 16, 11.6f, 9.4f, 0.5f, 0.9f, accent).Ring(16, 16, 7.6f, 5.4f, 0.5f, 0.9f, accent)
+                    .Box(15.2f, 13.2f, 17.6f, 15.8f, 0.5f, 1f, Amber, 1f, true).Box(14.2f, 15.8f, 17.6f, 16.8f, 0.5f, 1f, Amber, 1f, true).Box(14.2f, 16.8f, 16.4f, 19.4f, 0.5f, 1f, Amber, 1f, true);
             switch (type)
             {
-                case BlockType.Generator:
-                    return Chimney(r.Disc(15.5f, 16.5f, 9.5f, 0f, 1.3f), 21.5f, 2.8f, 6f, 7f);
-                case BlockType.GasolineGenerator:
-                    return Chimney(Chimney(r.Box(8, 12, 24, 26, 0f, 2.2f, Dark).Box(10, 14, 22, 16, 2.2f, 3f, Steel).Box(10, 18, 22, 20, 2.2f, 3f, Steel).Box(10, 22, 22, 24, 2.2f, 3f, Steel),
-                        5f, 3f, 4.5f, 6f), 22.5f, 3f, 4.5f, 6f);
+                case BlockType.Generator:   // a boiler drum with its manhole, and the flue
+                    return Chimney(r.Disc(13.5f, 17.5f, 10f, 0f, 1.8f, Dark).Disc(13.5f, 17.5f, 7.4f, 1.8f, 3.4f, Steel).Ring(13.5f, 17.5f, 4.4f, 3f, 3.4f, 4.4f, Dark), 21.7f, 2.8f, 5.6f, 9f);
+                case BlockType.GasolineGenerator:   // an engine block with two exhausts; the rocker covers on it jump (MachineMotion)
+                    return Chimney(Chimney(r.Box(6, 11.4f, 26, 27.4f, 0f, 2.6f, Dark).Box(8, 13, 24, 18, 2.6f, 3.4f, Steel, 0.9f).Box(8, 20.6f, 24, 25.6f, 2.6f, 3.4f, Steel, 0.9f), 5f, 3.4f, 4.5f, 8f), 22.5f, 3.4f, 4.5f, 8f);
                 case BlockType.ElectricFurnace:
                 case BlockType.IndustrialElectricFurnace:
-                    r.Sink(7, 8, 25, 24, 3.5f, Black, 0.9f, Dark);
-                    for (int i = 0; i < 4; i++) r.Box(7, 9 + i * 4, 25, 11 + i * 4, -2f, 0f, Steel, 0.95f);
-                    r.Frame(7, 8, 25, 24, 1f, 0.8f, Dark);
-                    if (type == BlockType.IndustrialElectricFurnace) r.Box(8, 3, 24, 5.5f, 0f, 2.4f, Copper).Box(10, 2.4f, 12, 6.1f, 0f, 3f, Dark).Box(20, 2.4f, 22, 6.1f, 0f, 3f, Dark);
+                    r.Sink(7, 9, 25, 24, 3.5f, Black, 0.9f, Dark);
+                    for (int i = 0; i < 4; i++) r.Box(7, 10 + i * 3.8f, 25, 12 + i * 3.8f, -2f, 0.4f, Steel, 0.95f);
+                    r.Frame(7, 9, 25, 24, 1.2f, 1f, Frame);
+                    if (accent != Dark) { r.Box(7, 4, 25, 6.6f, 0f, 2.6f, Copper); foreach (float x in new[] { 9f, 15f, 21f }) r.Box(x, 3.5f, x + 2, 7.1f, 0f, 3.2f, Dark); }   // a thick bus bar
                     return r;
-                case BlockType.BlastFurnace:
-                    return r.Disc(15.5f, 15.5f, 12f, 0f, 1.2f).Disc(15.5f, 15.5f, 8f, 1.2f, 4f, Dark).Disc(15.5f, 15.5f, 6.3f, 4f, 4.05f, Black);
+                case BlockType.BlastFurnace:   // a brick throat in an iron hoop
+                    return r.Disc(16, 16, 12f, 0f, 1.6f, Dark).Disc(16, 16, 9f, 1.6f, 5f, Brick).Ring(16, 16, 9.8f, 6.6f, 4f, 6f, Dark).Disc(16, 16, 6.8f, 5f, 5.05f, Black);
                 case BlockType.BatteryBox:
                 case BlockType.IndustrialBatteryBox:
                 case BlockType.AdvancedIndustrialBatteryBox:
-                    return r.Disc(10.5f, 15.5f, 4.6f, 0f, 1.6f, Red).Disc(10.5f, 15.5f, 2.2f, 1.6f, 3.6f, Copper)
-                        .Disc(21.5f, 15.5f, 4.6f, 0f, 1.6f, Dark).Disc(21.5f, 15.5f, 2.2f, 1.6f, 3.6f, Steel);
+                    return Insulator(Insulator(r, 10f, Red), 22f, accent).Box(15.2f, 7, 16.8f, 25, 0f, 0.8f, Frame);
                 case BlockType.Macerator:
-                case BlockType.IndustrialMacerator:
-                {
-                    int metal = type == BlockType.Macerator ? Bronze : Gold;
-                    r.Sink(9, 9, 23, 23, 7f, Black, 0.8f, Dark).Frame(9, 9, 23, 23, 2.2f, 3f, metal);
-                    foreach (float y in new[] { 9.6f, 16.6f })   // two toothed rollers down in the hopper
-                    {
-                        r.Box(9, y, 23, y + 5.8f, -7f, -3f, Steel, 0.8f);
-                        for (int i = 0; i < 4; i++) r.Box(9.6f + i * 3.5f, y + 1f, 11.4f + i * 3.5f, y + 4.8f, -3f, -1.8f, Steel, 0.95f);
-                    }
+                case BlockType.IndustrialMacerator:   // the hopper; the two rollers in it are MachineMotion's
+                    r.Sink(9, 9, 23, 23, 7f, Black, 0.8f, Dark).Frame(9, 9, 23, 23, 2f, 3.6f, accent).Frame(9, 9, 23, 23, 3.6f, 1.4f, Dark);
+                    foreach (float y in new[] { 12.6f, 19.4f }) r.Box(9, y - 1.8f, 23, y + 1.8f, -5.8f, -2.2f, Steel, 0.8f);
                     return r;
-                }
-                case BlockType.IngotSmasher:   // the cylinder that drives the ram
-                    r.Disc(16, 16, 8.5f, 0f, 1.6f, Dark).Disc(16, 16, 6f, 1.6f, 5f, Steel).Disc(16, 16, 3f, 5f, 6f, Copper);
-                    return r.Box(23, 14.8f, 28, 17.2f, 0f, 2.4f, Copper);
-                case BlockType.Refinery:
-                    return r.Disc(13, 17, 8f, 0f, 3f, Steel).Disc(13, 17, 5.5f, 3f, 5f, Steel, 0.94f).Disc(24.5f, 8.5f, 3f, 0f, 7f, Copper).Disc(24.5f, 8.5f, 2f, 7f, 7.05f, Black);
+                case BlockType.IngotSmasher:   // what drives the ram
+                    // Two pressure tanks feed the collar at the front, through which the ram's rod comes up.
+                    foreach (float x in new[] { 9.6f, 22.4f }) r.Disc(x, 12, 5.8f, 0f, 1.4f, Dark).Disc(x, 12, 4.8f, 1.4f, 6.4f, Steel).Ring(x, 12, 5.4f, 3.4f, 5.4f, 7f, Dark).Box(x - 0.9f, 16, x + 0.9f, 24, 1.4f, 3.2f, Copper);
+                    return r.Box(9, 22.6f, 13, 24.4f, 1.4f, 3.2f, Copper).Box(19, 22.6f, 23, 24.4f, 1.4f, 3.2f, Copper).Ring(16, 25.2f, 4.3f, 2.5f, 0f, 3.6f, Dark);
+                case BlockType.Refinery:   // the still, a thin column beside it, and the pipe from one to the other
+                    return r.Disc(12.5f, 18.5f, 9f, 0f, 3.4f, Steel).Ring(12.5f, 18.5f, 9.6f, 7f, 2.6f, 4.2f, Dark).Disc(12.5f, 18.5f, 5f, 3.4f, 6.4f, Bronze).Disc(24.5f, 8, 3.6f, 0f, 9f, Copper).Ring(24.5f, 8, 4.4f, 2.6f, 7.6f, 9.6f, Dark)
+                        .Box(12f, 7, 23, 9, 3.4f, 5.4f, Copper).Box(11.4f, 7, 13.6f, 16, 3.4f, 5.4f, Copper);
                 case BlockType.RubberExtractor:
-                    return r.Disc(15.5f, 15.5f, 9.5f, 0f, 1.2f).Disc(15.5f, 15.5f, 5f, 1.2f, 3f, Cream, 0.9f);
+                    return r.Disc(16, 16, 10f, 0f, 1.4f, Dark).Ring(16, 16, 8.4f, 6f, 1.4f, 3f, Steel).Disc(16, 16, 6.2f, 1.4f, 2f, Cream, 0.95f);
                 case BlockType.AutoFarm:
                 case BlockType.IndustrialAutoFarm:
-                case BlockType.AdvancedAutoFarm:
-                    return r.Disc(15.5f, 15.5f, 11f, 0f, 1f).Box(5, 15, 26, 17, 1f, 2f).Box(15, 5, 17, 26, 1f, 2.1f).Box(13, 13, 19, 19, 1f, 3f);
+                case BlockType.AdvancedAutoFarm:   // a hatch over the seed bed, the harvester's arms folded across it
+                    return r.Ring(16, 16, 11.6f, 9.4f, 0f, 1.6f, accent).Box(6, 15, 26, 17, 0f, 1.8f, Steel).Box(15, 6, 17, 26, 0f, 1.9f, Steel).Disc(16, 16, 3.4f, 1.9f, 3.2f, Dark);
                 case BlockType.ItemPump:
                 case BlockType.FluidPump:
-                    return r.Disc(16.5f, 16.5f, 8.3f, 0f, 1.2f).Disc(16.5f, 16.5f, 3.5f, 1.2f, 2.4f, Copper);
-                case BlockType.GridMonitor:
-                    return r.Box(10, 10, 22, 22, 0f, 1f).Box(23.4f, 4, 24.6f, 5.2f, 0f, 9f, Dark).Box(22.9f, 3.5f, 25.1f, 5.7f, 9f, 10.6f, Red);   // a little mast
-                default:   // grinder (its crank stands on this), quarry, chunk totem
-                    return r.Disc(15.5f, 15.5f, 10.5f, 0f, 0.8f);
+                case BlockType.GroundPump:   // the motor
+                    return r.Disc(16, 16, 9f, 0f, 1.4f, Dark).Disc(16, 16, 6.6f, 1.4f, 4f, type == BlockType.FluidPump ? Blue : accent == Dark ? Steel : accent).Ring(16, 16, 7.2f, 5.4f, 3.4f, 4.6f, Dark).Disc(16, 16, 2.4f, 4f, 5f, Copper);
+                case BlockType.GridMonitor:   // a little mast
+                    return r.Box(9, 9, 23, 23, 0f, 1.2f, Frame).Box(23.4f, 4.4f, 24.6f, 5.6f, 0f, 9f, Dark).Box(22.9f, 3.9f, 25.1f, 6.1f, 9f, 10.6f, Red);
+                case BlockType.Quarry:
+                case BlockType.AdvancedQuarry:
+                case BlockType.TitaniumQuarry:
+                    return r.Disc(16, 16, 11f, 0f, 1.4f, Dark).Ring(16, 16, 9f, 6f, 1.4f, 2.6f, accent == Dark ? Amber : accent, 0.85f);
+                case BlockType.Windmill:   // the mast's foot
+                    return r.Disc(16, 16, 11f, 0f, 1.6f, Dark).Disc(16, 16, 8f, 1.6f, 3f, accent).Disc(16, 16, 4.6f, 3f, 5f, Steel);
+                default:   // grinder (its crank stands on this), chunk totem
+                    return r.Disc(16, 16, 10f, 0f, 0.8f, Frame).Disc(16, 16, 6f, 0.8f, 1.2f, Steel);
             }
         }
 
         // ---- fronts ---------------------------------------------------------------------------------------------
 
         static Relief Chamber(Relief r, Vector4 at, float deep, int back, float tone, int wall) => r.Sink(at.x, at.y, at.z, at.w, deep, back, tone, wall);
+        static Relief Round(Relief r, Vector4 at, float w, float high, int look) => r.Frame(at.x, at.y, at.z, at.w, w, high, look);
+
+        /// <summary>A round opening: a square chamber whose corners are under the ring. half = half its side.</summary>
+        static Relief Porthole(Relief r, float cx, float cy, float half, float deep, float high, int ring) =>
+            r.Sink(cx - half, cy - half, cx + half, cy + half, deep, Black, 1.2f, Dark).Ring(cx, cy, half * 1.49f, half * 1.05f, 0f, high, ring);
+
+        static Relief Lamp(Relief r, float x, float y) => r.Box(x, y, x + 2.5f, y + 2.5f, 0f, 0.7f, Dark).Box(x + 0.5f, y + 0.5f, x + 2f, y + 2f, 0.7f, 1.1f, Leaf, 0.6f);
+
+        // Where the status lamps sit, for the moving parts to light them.
+        internal static Vector2 LampOf(BlockType type) => Machines.IsAutoFarm(type) || type == BlockType.Macerator || type == BlockType.IndustrialMacerator ? new Vector2(24.4f, 24.2f) :
+            type == BlockType.TitaniumRefinery ? new Vector2(22f, 24.8f) : new Vector2(3.4f, 22.6f);
 
         static Relief Front(Relief r, BlockType type)
         {
+            int accent = Accent(type);
+            Casing(r, accent);
+            var lamp = LampOf(type);
             switch (type)
             {
-                case BlockType.Generator:   // a pressure dial over a fire box with coal behind bars
-                    r.Sink(6, 4, 26, 13, 1.4f, Own, 1f).Box(15, 6, 17, 11, -1.4f, -0.5f);
-                    Chamber(r, FireBox, 9f, Black, 1f, Dark).Frame(4, 14, 28, 28, 1f, 0.9f, Dark);
-                    for (int i = 0; i < 6; i++) r.Box(4.2f + i * 3.95f, 24.6f - i * 7 % 3 * 0.8f, 7.9f + i * 3.95f, 28, -8.6f, -2.4f + i % 2 * 0.5f, Coal, 1.3f);
-                    for (int i = 0; i < 4; i++) r.Box(7.6f + i * 5, 14, 8.9f + i * 5, 28, -1.4f, -0.1f, Dark, 1.1f);
-                    return r.Box(3.5f, 28, 28.5f, 29.4f, 0.9f, 2.4f, Steel);
-                case BlockType.GasolineGenerator:   // the dial over two cooling fans
-                    r.Sink(6, 4, 26, 12, 1.4f, Own, 1f).Box(15, 6, 17, 11, -1.4f, -0.5f);
-                    foreach (float x in new[] { 4f, 16.8f })
-                    {
-                        r.Sink(x, 15.4f, x + 11.2f, 27.4f, 4f, Black, 1.2f, Dark).Frame(x, 15.4f, x + 11.2f, 27.4f, 0.8f, 0.8f, Dark);
-                        r.Box(x, 18.6f, x + 11.2f, 19.3f, -0.7f, 0f, Steel).Box(x, 23.5f, x + 11.2f, 24.2f, -0.7f, 0f, Steel);
-                    }
-                    return r;
+                case BlockType.Generator:   // a pressure gauge over a cast iron fire door with bars, and the ash ledge
+                    r.Disc(8.6f, 8.6f, 4.2f, 0f, 1.4f, Dark).Disc(8.6f, 8.6f, 3.2f, 1.4f, 1.6f, Cream);
+                    for (int i = 0; i < 3; i++) r.Box(15.5f, 5.4f + i * 2.4f, 27, 6.8f + i * 2.4f, 0f, 1f, Frame);
+                    Round(Chamber(r, FireBox, 9f, Black, 1f, Dark), FireBox, 1.6f, 1.8f, Dark);
+                    for (int i = 0; i < 6; i++) r.Box(5.2f + i * 3.6f, 23.2f - i * 7 % 3 * 0.8f, 8.6f + i * 3.6f, 26.5f, -8.6f, -2.4f + i % 2 * 0.5f, Coal, 1.3f);
+                    for (int i = 0; i < 4; i++) r.Box(8.2f + i * 4.6f, 14, 9.5f + i * 4.6f, 26.5f, -1.4f, 0.4f, Dark, 1.1f);
+                    r.Box(2.4f, 15.6f, 4.4f, 18, 0f, 2.6f, Steel).Box(2.4f, 22.4f, 4.4f, 24.8f, 0f, 2.6f, Steel).Box(27.2f, 18.6f, 29.4f, 21.6f, 0f, 3f, Copper);   // hinges and latch
+                    return r.Box(4.4f, 27, 27.6f, 28.4f, 1.8f, 3.6f, Steel);
+                case BlockType.GasolineGenerator:   // one great cooling fan, the glass that shows the fuel, and its cock
+                    Porthole(r, 11.5f, 16, 6.4f, 5f, 2f, accent).Box(4.8f, 15.4f, 18.2f, 16.6f, -0.9f, 0.6f, Steel).Box(10.9f, 9.3f, 12.1f, 22.7f, -0.9f, 0.4f, Steel);
+                    r.Sink(23.6f, 6, 27.4f, 20, 1.4f, Black, 1f, Dark).Frame(23.6f, 6, 27.4f, 20, 1f, 1.2f, Dark).Box(24.2f, 10, 26.8f, 20, -1.4f, -0.3f, Amber, 0.85f);
+                    return r.Disc(25.5f, 24.6f, 2.6f, 0f, 1.4f, Red).Box(24.9f, 22.4f, 26.1f, 26.8f, 1.4f, 2.4f, Dark);
                 case BlockType.ElectricFurnace:   // a fan and a control panel over an oven with five glowing bars
-                    r.Sink(4.5f, 4, 14.5f, 14, 3.4f, Black, 1.2f, Dark).Frame(4.5f, 4, 14.5f, 14, 0.8f, 0.8f, Dark);
-                    r.Box(4.5f, 6.8f, 14.5f, 7.4f, -0.7f, 0f, Steel).Box(4.5f, 10.6f, 14.5f, 11.2f, -0.7f, 0f, Steel);
-                    Panel(r, 17.5f, 4);
-                    Chamber(r, Oven, 8f, Brick, 0.55f, Brick).Frame(4, 16, 28, 28, 0.9f, 1f, Dark);
-                    for (int i = 0; i < 5; i++) r.Box(6.3f + i * 4.4f, 16, 8.1f + i * 4.4f, 28, -6.2f, -4.6f, Copper, 0.62f);
+                    Porthole(r, 8.5f, 8.7f, 3.4f, 3.4f, 1.6f, Dark);
+                    Panel(r, 17.2f, 4.2f);
+                    Round(Chamber(r, Oven, 8f, Brick, 0.55f, Brick), Oven, 1.2f, 1.8f, accent);
+                    for (int i = 0; i < 5; i++) r.Box(6.9f + i * 4.1f, 15, 8.7f + i * 4.1f, 27, -6.2f, -4.6f, Copper, 0.62f);
                     return r;
                 case BlockType.IndustrialElectricFurnace:   // two fans, and a wide oven with three thick rods
-                    foreach (float x in new[] { 4f, 19f })
-                    {
-                        r.Sink(x, 2.6f, x + 9f, 11f, 3.4f, Black, 1.2f, Dark).Frame(x, 2.6f, x + 9f, 11f, 0.7f, 0.8f, Dark);
-                        r.Box(x, 6.4f, x + 9f, 7.1f, -0.7f, 0f, Steel);
-                    }
-                    r.Box(14.2f, 4, 17.8f, 10, 0f, 1f, Dark);
-                    Chamber(r, BigOven, 9f, Brick, 0.55f, Brick).Frame(4, 13, 28, 28, 0.9f, 1.2f, Gold, 0.9f);
+                    foreach (float x in new[] { 8.5f, 23.5f }) Porthole(r, x, 7.5f, 2.8f, 3.4f, 1.6f, Dark);
+                    r.Box(14.2f, 4.2f, 17.8f, 11, 0f, 1.2f, Dark);
+                    Round(Chamber(r, BigOven, 9f, Brick, 0.55f, Brick), BigOven, 1.2f, 2f, accent);
                     for (int i = 0; i < 3; i++)
-                        r.Box(4, 15.3f + i * 4.3f, 28, 17.6f + i * 4.3f, -7f, -4.8f, Copper, 0.6f).Box(4, 14.7f + i * 4.3f, 6.2f, 18.2f + i * 4.3f, -7.4f, -4.2f, Steel, 0.8f).Box(25.8f, 14.7f + i * 4.3f, 28, 18.2f + i * 4.3f, -7.4f, -4.2f, Steel, 0.8f);
+                        r.Box(4.5f, 14.7f + i * 4.2f, 27.5f, 17f + i * 4.2f, -7f, -4.8f, Copper, 0.6f).Box(4.5f, 14.1f + i * 4.2f, 6.5f, 17.6f + i * 4.2f, -7.4f, -4.2f, Cream, 0.8f).Box(25.5f, 14.1f + i * 4.2f, 27.5f, 17.6f + i * 4.2f, -7.4f, -4.2f, Cream, 0.8f);
                     return r;
-                case BlockType.IngotSmasher:   // two guide columns and a bed; the ram and the ingot are MachineMotion's
-                    Chamber(r, Press, 11f, Black, 1.5f, Dark).Frame(4, 3, 28, 28, 1f, 1f, Dark);
-                    r.Box(5.5f, 3, 8, 23, -8f, -4.5f, Steel, 0.8f).Box(24, 3, 26.5f, 23, -8f, -4.5f, Steel, 0.8f);
-                    r.Box(4, 23, 28, 28, -11f, -1.5f, Dark, 0.95f).Box(9, 21.8f, 23, 23, -9.5f, -2.8f, Steel, 0.95f);
-                    for (int i = 0; i < 4; i++) r.Box(5 + i * 6, 24.6f, 8 + i * 6, 26.4f, -1.5f, -1.1f, Amber, 0.9f);   // warning stripes on the bed
+                case BlockType.IngotSmasher:   // two guide columns and a bed with warning stripes; the ram and the ingot are MachineMotion's
+                    PressFrame(r, Dark, Steel);
+                    for (int i = 0; i < 7; i++) r.Box(5.2f + i * 3.1f, 24.8f, 8.3f + i * 3.1f, 26.8f, -1.5f, -1f, i % 2 == 0 ? Amber : Black, i % 2 == 0 ? 0.85f : 1.2f);
                     return r;
-                case BlockType.BlastFurnace:
-                    return r.Sink(5, 5, 27, 12, 1.2f, Own, 1f).Sink(4, 13, 28, 27, 4f, Own, 1f).Frame(4, 13, 28, 27, 0.9f, 1f, Dark).Box(9, 27.9f, 23, 29.4f, 0f, 2.4f, Dark);
+                case BlockType.BlastFurnace:   // the air main with its flanges over a deep hearth with its fire (it can't be made yet, so nothing in it moves)
+                    r.Box(2.6f, 5, 29.4f, 8.6f, 0f, 3f, Copper);
+                    foreach (float x in new[] { 6f, 15f, 24f }) r.Box(x, 4.4f, x + 2, 9.2f, 0f, 3.6f, Dark);
+                    r.Sink(6, 12, 26, 27, 8f, Own, 1.1f, Brick).Frame(6, 12, 26, 27, 2f, 2f, Dark).Box(6, 12, 8.6f, 14.6f, -8f, 0f, Brick, 0.8f).Box(23.4f, 12, 26, 14.6f, -8f, 0f, Brick, 0.8f);
+                    return r.Box(9, 26.4f, 23, 28.4f, 2f, 4f, Foot);
                 case BlockType.BatteryBox:
                 case BlockType.IndustrialBatteryBox:
-                case BlockType.AdvancedIndustrialBatteryBox:
-                    r.Sink(5, 6, 27, 18, 2.4f, Own, 0.95f);
-                    for (int i = 0; i < 4; i++) r.Box(8 + i * 4, 9, 11 + i * 4, 15, -2.4f, -0.5f);
-                    return r.Box(21, 21, 25, 25, 0f, 0.9f).Box(6, 21.9f, 18, 23.1f, 0f, 0.8f).Box(6, 24.9f, 18, 26.1f, 0f, 0.8f);
+                case BlockType.AdvancedIndustrialBatteryBox:   // three cells, and under them how full they are (MachineMotion lights it)
+                    r.Sink(5, 6, 27, 20.2f, 3.4f, Black, 1.2f, Dark).Frame(5, 6, 27, 20.2f, 1.2f, 1.4f, accent);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float x = 6.5f + i * 6.8f;
+                        r.Box(x, 9, x + 5.4f, 20.2f, -3.4f, -0.2f, Steel).Box(x + 1.4f, 7.2f, x + 4, 9, -2.8f, -0.8f, Copper).Box(x - 0.2f, 13, x + 5.6f, 16, -3.4f, 0.2f, i == 1 ? Red : Dark);
+                    }
+                    r.Box(5, 22.6f, 27, 27.2f, 0f, 0.9f, Dark);
+                    for (int i = 0; i < 8; i++) r.Box(6.6f + i * 2.4f, 23.8f, 8.4f + i * 2.4f, 26, 0.9f, 1.1f, Black, 1.2f);
+                    return r;
                 case BlockType.SolarPanel:
                 case BlockType.IndustrialSolarPanel:
-                case BlockType.AdvancedIndustrialSolarPanel:
-                    for (int i = 0; i < 3; i++) r.Box(5, 7.9f + i * 3, 27, 9.1f + i * 3, 0f, 0.8f);
-                    return r.Sink(6, 18, 26, 26, 1.4f);
-                case BlockType.Grinder:
-                case BlockType.Macerator:
-                case BlockType.IndustrialMacerator:   // jaws: an upper and a lower row of teeth
-                    r.Sink(4, 6, 28, 21, 6f, Black, 1.2f, Dark).Frame(4, 6, 28, 21, 0.9f, 0.9f, Dark);
-                    r.Box(4, 6, 28, 9, -6f, -1.6f, Steel, 0.8f).Box(4, 18, 28, 21, -6f, -1.6f, Steel, 0.8f);
+                case BlockType.AdvancedIndustrialSolarPanel:   // the inverter: cooling fins over a meter
+                    for (int i = 0; i < 4; i++) r.Box(5, 5 + i * 2.9f, 27, 6.6f + i * 2.9f, 0f, 1.4f, Steel);
+                    return r.Sink(6, 18.6f, 26, 25.8f, 1.4f, Own, 1.05f).Frame(6, 18.6f, 26, 25.8f, 1f, 0.8f, accent);
+                case BlockType.Grinder:   // turned by hand: teeth that never move by themselves
+                    r.Sink(5, 6, 27, 21, 6f, Black, 1.2f, Dark).Frame(5, 6, 27, 21, 1.3f, 1.4f, accent);
+                    r.Box(5, 6, 27, 9, -6f, -1.6f, Steel, 0.8f).Box(5, 18, 27, 21, -6f, -1.6f, Steel, 0.8f);
                     for (int i = 0; i < 5; i++)
-                        r.Box(5.4f + i * 4.6f, 9, 7.8f + i * 4.6f, 12.6f, -5f, -2f, Steel, 0.95f).Box(7.7f + i * 4.2f, 14.6f, 10.1f + i * 4.2f, 18, -5f, -2f, Steel, 0.95f);
-                    return r.Box(21, 23, 25, 27, 0f, 0.9f);
-                case BlockType.RubberExtractor:
-                    return r.Sink(5, 4, 27, 15, 1.6f, Own, 1f).Sink(4, 16, 28, 28, 4f, Own, 0.9f).Disc(10.5f, 21.5f, 4.2f, -4f, -0.4f).Disc(21.5f, 21.5f, 4.2f, -4f, -0.4f);
+                        r.Box(6.2f + i * 4.2f, 9, 8.6f + i * 4.2f, 12.6f, -5f, -2f, Steel, 0.95f).Box(8.3f + i * 3.8f, 14.6f, 10.7f + i * 3.8f, 18, -5f, -2f, Steel, 0.95f);
+                    return Chute(r, accent);
+                case BlockType.Macerator:
+                case BlockType.IndustrialMacerator:   // two toothed rollers turn towards each other behind this window (MachineMotion)
+                    r.Sink(5, 6, 27, 21, 8f, Black, 1.2f, Dark).Frame(5, 6, 27, 21, 1.3f, 1.8f, accent);
+                    foreach (float y in new[] { 9.6f, 17.4f }) r.Box(5, y - 1.7f, 27, y + 1.7f, -6f, -2.6f, Steel, 0.8f);   // their axles, seen from afar
+                    r.Box(5, 6, 6.4f, 21, -6.4f, -0.6f, Frame).Box(25.6f, 6, 27, 21, -6.4f, -0.6f, Frame);
+                    return Lamp(Chute(r, accent), lamp.x, lamp.y);
+                case BlockType.Refinery:   // a glass column with the oil in it, two pipes and a hand wheel
+                    r.Sink(5, 5, 14, 25.2f, 2.6f, Own, 1.05f).Frame(5, 5, 14, 25.2f, 1.2f, 1.6f, accent);
+                    r.Box(17.6f, 3, 21, 28.6f, 0f, 2.4f, Steel).Box(24, 3, 27.4f, 28.6f, 0f, 2.4f, Copper);
+                    foreach (float y in new[] { 7f, 23.4f }) r.Box(16.8f, y, 21.8f, y + 2, 0f, 3f, Dark).Box(23.2f, y, 28.2f, y + 2, 0f, 3f, Dark);
+                    return r.Box(21, 14.8f, 24, 17.2f, 0f, 2.2f, Steel).Ring(22.5f, 16, 3.9f, 2.9f, 3.4f, 4.2f, Red).Box(19.4f, 15.5f, 25.6f, 16.5f, 3.2f, 3.9f, Red).Box(22, 12.9f, 23, 19.1f, 3.2f, 3.9f, Red);
+                case BlockType.RubberExtractor:   // the sight glass over two rollers (MachineMotion turns them)
+                    r.Sink(5, 4, 27, 15, 1.8f, Own, 1.05f).Frame(5, 4, 27, 15, 1f, 1.4f, accent).Sink(5, 17, 27, 28, 4.6f, Black, 1.2f, Dark);
+                    return r.Disc(10.7f, 22.5f, 3f, -4.6f, -1.4f, Steel, 0.8f).Disc(21.3f, 22.5f, 3f, -4.6f, -1.4f, Steel, 0.8f);
                 case BlockType.AutoFarm:
                 case BlockType.IndustrialAutoFarm:
-                case BlockType.AdvancedAutoFarm:
-                    return r.Sink(3, 4, 29, 22, 3f, Own, 1f).Sink(6, 23, 19, 28, 1.2f).Box(21, 23, 25, 27, 0f, 0.9f).Box(13, 9, 19, 11, -3f, -1f);
+                case BlockType.AdvancedAutoFarm:   // a lit window onto a row of crops; the cutter runs along the rail
+                    r.Sink(4, 4.8f, 28, 21.2f, 3.4f, Own, 1.05f).Frame(4, 4.8f, 28, 21.2f, 1.2f, 1.4f, accent).Box(4, 7.4f, 28, 8.6f, -2.2f, -1.4f, Steel);
+                    return Lamp(r.Sink(5, 24, 20, 27, 1.6f, Black, 1.2f, Dark).Frame(5, 24, 20, 27, 0.8f, 0.8f, Dark), lamp.x, lamp.y);
                 case BlockType.GridMonitor:
-                    return r.Sink(4, 4, 28, 24, 1.6f, Own, 1f).Box(22, 26, 26, 30, 0f, 0.8f);
+                    return r.Sink(4, 4.6f, 28, 23.4f, 1.2f, Own, 1.15f).Frame(4, 4.6f, 28, 23.4f, 1.3f, 1.6f, Dark).Box(5, 25.6f, 19, 27, 0f, 0.7f, Frame).Box(24, 25.4f, 26.4f, 27.6f, 0f, 1f, Red);
                 case BlockType.ItemPump:
-                    return r.Disc(15.5f, 15.5f, 11.2f, 0f, 1f).Disc(15.5f, 15.5f, 3.4f, 1f, 2.4f).Box(23, 23, 27, 27, 0f, 1.5f);
+                case BlockType.FluidPump:   // the impeller is MachineMotion's
+                    return Lamp(Porthole(r, 16, 15.8f, 7.9f, 5f, 2.2f, type == BlockType.FluidPump ? Blue : Dark).Disc(16, 15.8f, 2f, -5f, -3.4f, Steel), lamp.x, lamp.y);
+                case BlockType.GroundPump:   // two cylinders; their rods go up and down in turn
+                    r.Sink(6, 5.4f, 26, 26.4f, 5.4f, Black, 1.2f, Dark).Frame(6, 5.4f, 26, 26.4f, 1.3f, 1.8f, accent);
+                    foreach (float x in new[] { 8f, 18f }) r.Box(x, 16, x + 6, 26.4f, -5f, -0.6f, Steel).Box(x - 0.6f, 15, x + 6.6f, 17, -5.2f, 0f, Copper);
+                    return r;
                 case BlockType.Quarry:
-                    return r.Sink(7, 6, 25, 21, 2.2f, Own, 0.96f);
-                default: return null;   // pump, refinery and totem keep their picture in front
+                case BlockType.AdvancedQuarry:
+                case BlockType.TitaniumQuarry:
+                    return r.Sink(7, 9.6f, 25, 21.4f, 2.2f, Own, 1f).Frame(7, 9.6f, 25, 21.4f, 1.1f, 1.4f, accent).Box(3, 4, 29, 7.4f, 0f, 0.6f);
+                case BlockType.Windmill:   // the bearing the turbine turns in
+                    return r.Disc(16, 16, 11f, 0f, 1.4f, Dark).Ring(16, 16, 9.6f, 6f, 1.4f, 2.6f, accent);
+                case BlockType.ChunkTotem:   // a red crystal held in a dark frame
+                    r.Sink(6, 5.4f, 26, 26.4f, 5f, Black, 1.3f, Dark).Frame(6, 5.4f, 26, 26.4f, 1.6f, 2f, Dark);
+                    r.Box(10, 23.4f, 22, 26.4f, -5f, -0.4f, Steel, 0.8f).Box(10, 5.4f, 22, 7.6f, -5f, -0.8f, Steel, 0.8f);
+                    r.Box(13.4f, 9.6f, 18.6f, 22.4f, -4.4f, -0.8f, Red, 1.25f).Box(14.8f, 8.2f, 17.2f, 23.6f, -3.8f, -0.2f, Red, 1.6f).Box(12, 12.4f, 20, 19.6f, -4f, -1.4f, Red, 1.05f);
+                    foreach (float x in new[] { 7.4f, 22.6f }) r.Box(x, 14.6f, x + 2f, 17.4f, -5f, -0.8f, Copper).Box(x < 16 ? 9.4f : 20f, 15.4f, x < 16 ? 12f : 22.6f, 16.6f, -3.6f, -2f, Steel);
+                    return r;
+                default: return Cells(r, accent);   // charging tables
             }
+        }
+
+        static Relief Chute(Relief r, int accent) => r.Sink(9, 24, 20, 27, 2.4f, Black, 1.2f, Dark).Frame(9, 24, 20, 27, 0.9f, 1f, Dark).Box(8.4f, 27, 20.6f, 28.4f, 1f, 2.8f, accent);
+
+        /// <summary>The chamber, columns and bed of a press, the same for all of them: one ram fits.</summary>
+        internal static Relief PressFrame(Relief r, int frame, int column)
+        {
+            r.Sink(Press.x, Press.y, Press.z, Press.w, 11f, Black, 1.5f, Dark).Frame(Press.x, Press.y, Press.z, Press.w, 1.2f, 1.6f, frame);
+            r.Box(5.5f, 3.6f, 8, 23, -8f, -4.5f, column, 0.85f).Box(24, 3.6f, 26.5f, 23, -8f, -4.5f, column, 0.85f);
+            return r.Box(4.5f, 23, 27.5f, 28, -11f, -1.5f, Foot, 1.1f).Box(9, 21.8f, 23, 23, -9.5f, -2.8f, column, 0.95f);
         }
 
         // The furnace's control panel: a dark screen, a lamp and three buttons.
         static void Panel(Relief r, float x, float y) =>
-            r.Box(x, y, x + 10.5f, y + 10f, 0f, 1f, Steel).Box(x + 1.2f, y + 1.4f, x + 6.4f, y + 5.4f, 1f, 1.2f, Black).Box(x + 7.4f, y + 1.6f, x + 9.4f, y + 3.6f, 1f, 1.7f, Teal, 0.55f)
-             .Box(x + 1.4f, y + 7f, x + 3.2f, y + 8.6f, 1f, 1.7f, Red).Box(x + 4.3f, y + 7f, x + 6.1f, y + 8.6f, 1f, 1.7f, Dark).Box(x + 7.2f, y + 7f, x + 9f, y + 8.6f, 1f, 1.7f, Dark);
+            r.Box(x, y, x + 10.8f, y + 8.8f, 0f, 1.2f, Dark).Box(x + 1f, y + 1f, x + 6.4f, y + 4.8f, 1.2f, 1.3f, Black).Box(x + 7.6f, y + 1.4f, x + 9.6f, y + 3.4f, 1.2f, 1.9f, Teal, 0.55f)
+             .Box(x + 1.4f, y + 6f, x + 3.4f, y + 7.8f, 1.2f, 2f, Red).Box(x + 4.5f, y + 6f, x + 6.5f, y + 7.8f, 1.2f, 2f, Steel).Box(x + 7.6f, y + 6f, x + 9.6f, y + 7.8f, 1.2f, 2f, Steel);
 
         // ---- the clay kiln --------------------------------------------------------------------------------------
 
@@ -404,19 +519,23 @@ namespace Autonomia
             return r.Box(4, 28.4f, 28, 30.4f, -4.5f, -1.2f, WoodDark);   // a rail between the legs
         }
 
-        static Relief Workshop(Relief r, int kind, bool auto)
+        static Relief Workshop(Relief r, int kind, BlockType type)
         {
+            bool auto = type != BlockType.LargeCraftingTable && type != BlockType.HugeCraftingTable;
+            int accent = Accent(type);
             if (kind == 0)
             {
-                Corners(r).Box(5, 5, 27, 27, 0f, 1.2f);
+                r.Frame(2.4f, 2.4f, 29.6f, 29.6f, 2f, 0.8f, accent).Box(4, 4, 28, 28, 0f, 1.2f);
+                if (type == BlockType.HugeCraftingTable)   // room for big things: only a lamp on an arm at the back and a vice in front
+                    return r.Box(3, 1.4f, 5.4f, 3.8f, 0f, 9f, Violet).Box(3.4f, 1.8f, 12, 3.4f, 9f, 10f, Pale).Box(10, 1.2f, 14, 4.2f, 7.6f, 9.4f, Ice, 1f, true).Box(23, 26, 28, 30.4f, 0f, 3f, Pale).Box(24.4f, 25, 26.6f, 31, 3f, 4f, Violet);
                 if (!auto) return r.Box(8, 21, 19, 22.4f, 1.2f, 2.4f, Wood).Box(5.8f, 19.4f, 8.6f, 24, 1.2f, 3.2f, Steel).Box(20, 7, 22, 15, 1.2f, 1.8f, Steel).Box(19.6f, 14.6f, 22.4f, 18.6f, 1.2f, 2.4f, Red);
                 // A folded arm at the back, its gripper over the grid.
                 return r.Box(13.5f, 1.2f, 18.5f, 5, 0f, 7f, Dark).Box(14.6f, 2.2f, 17.4f, 15.6f, 7f, 9f, Steel).Box(14.2f, 13.6f, 17.8f, 16.8f, 5f, 7f, Copper).Box(14.4f, 14f, 15.2f, 16.4f, 3f, 5f, Dark).Box(16.8f, 14f, 17.6f, 16.4f, 3f, 5f, Dark);
             }
-            if (kind == 3) { Corners(r).Sink(6, 8, 26, 25, 1.7f, Own, 0.94f); for (int i = 0; i < 3; i++) r.Box(8, 11.9f + i * 3, 24, 13.2f + i * 3, -1.7f, 0.2f); return r.Box(8, 21, 16, 23, -1.7f, -0.4f).Box(17, 21, 21, 23, -1.7f, 0.1f); }
-            r.Sink(4, 6, 28, 25, 4f, Own, 0.85f).Box(7, 9, 25, 11, -4f, -1.6f).Box(7, 14, 25, 16, -4f, -1.6f);
-            for (int i = 0; i < 4; i++) r.Box(9 + i * 4, 17, 11 + i * 4, 23, -4f, -2.6f);
-            return r.Box(22, 26, 26, 30, 0f, 0.9f);
+            if (kind == 3) return Side(r, type);
+            Casing(r, accent).Sink(4, 6, 28, 25, 4f, Own, 0.85f).Frame(4, 6, 28, 25, 1.2f, 1.2f, accent).Box(4, 9, 28, 11, -4f, -1.6f, Steel).Box(4, 14, 28, 16, -4f, -1.6f, Steel);
+            for (int i = 0; i < 4; i++) r.Box(9 + i * 4, 16, 11 + i * 4, 23, -4f, -2.2f, i % 2 == 0 ? Steel : Copper);   // the tools on the rack
+            return r;
         }
     }
 }

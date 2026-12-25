@@ -1,7 +1,7 @@
 Shader "Autonomia/GrassWind"
 {
     // The living grass on the grass blocks (Nature/GrassField.cs): small painted tufts, cut out, bending with the wind.
-    // Vertex: colour = the ground's own tint, uv = picture, uv2 = (height over the ground, own number).
+    // Vertex: colour = the ground's own tint, its alpha = how much sky gets there (0 deep under the ground), uv = picture, uv2 = (height over the ground, own number).
     Properties { _MainTex ("Tufts", 2D) = "white" {} }
     CGINCLUDE
     #include "UnityCG.cginc"
@@ -59,18 +59,22 @@ Shader "Autonomia/GrassWind"
                 float3 c = tex.rgb * i.color.rgb;
                 c *= 1.0 + i.tip.x * i.tip.y * 0.22;      // a gust shows as a light wave running over the field
                 float3 base = c;
-                c *= lerp(float3(1, 1, 1), float3(0.11, 0.14, 0.27), _NightDim);
+                c *= lerp(float3(1, 1, 1), float3(0.11, 0.14, 0.27), _NightDim * i.color.a);
                 if (_Look > 0.5)
                 {
-                    float day = saturate(_SunDir.y * 6.0 + 0.6), shadow = SHADOW_ATTENUATION(i);
+                    float day = i.color.a * saturate(_SunDir.y * 6.0 + 0.6), shadow = SHADOW_ATTENUATION(i);
                     c *= LookLight(float3(0, 1, 0), day, shadow, _NightDim);
                     // Sun behind the blades shines through them.
                     float through = pow(saturate(dot(normalize(i.rel), _SunDir.xyz)), 4.0) * i.tip.x * shadow * (1.0 - _NightDim) * day;
                     c += tex.rgb * _SunLight.rgb * float3(0.75, 0.85, 0.25) * through * 0.55 * _SunLight.a;
                 }
-                if (_PtCount > 0.5) c = VoxelApplyPointLight(c, base, VoxelPointLight(i.rel, float3(0, 1, 0)), lerp(0.10, 0.9, _NightDim));
+                float deep = DeepAmount(i.rel);
+                c *= lerp(1.0, DeepSee(i.rel, i.color.a), deep);
+                if (_PtCount > 0.5) c = VoxelApplyPointLight(c, lerp(tex.rgb, base, i.color.a), VoxelPointLight(i.rel, float3(0, 1, 0)), lerp(0.10, 0.9, saturate(max(max(1.0 - i.color.a, _NightDim * i.color.a), deep))));
                 fixed4 o = fixed4(c, 1);
+                float3 clear = c;
                 UNITY_APPLY_FOG_COLOR(i.fogCoord, o, fixed4(LookFogColour(i.rel, unity_FogColor.rgb), 1));
+                o.rgb = lerp(o.rgb, clear, deep);
                 o.rgb = ApplyCaveFog(o.rgb, i.rel, i.pos.xy, 0);
                 o.a = 1;
                 return o;

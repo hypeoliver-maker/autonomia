@@ -5,17 +5,18 @@ namespace Autonomia
 {
     /// <summary>
     /// Every panel with slots: the inventory (worn gear and a 2 x 2 crafting grid), the crafting tables,
-    /// crates, machines; the recipe book (ItemBook) sits on their right. The look is in Glass.cs.
+    /// crates, machines; the item panel (ItemBook) stands at the right edge of the screen. The look is in Glass.cs.
     /// Left click picks up / puts down / swaps, right click splits or puts down one. Clicking a
     /// crafting output crafts once (and costs a little food).
     /// </summary>
-    public static class ContainerUI
+    public static partial class ContainerUI   // the tier 3 screens: DeepDark/DeepPanels.cs
     {
         // The crafting grids belong to the local player (Net/PlayerState.cs); every slot change goes through ContainerOps,
         // so in multiplayer the host does it too, for the real inventory.
         static ItemStack[] grid2 => GameManager.Instance?.Local?.Grid2;   // null with no game (the batch checks)
         static ItemStack[] grid3 => GameManager.Instance?.Local?.Grid3;
         static ItemStack[] grid4 => GameManager.Instance?.Local?.Grid4;
+        static ItemStack[] grid5 => GameManager.Instance?.Local?.Grid5;
         static ItemStack[] worn => GameManager.Instance?.Local?.Equip;   // the character screen' slots (head, torso, legs and feet, back pack, wristwatch)
 
         /// <summary>The panel's view of ContainerOps.Accepts: also gasoline onto a worn jetpack (it pours in, see Packs.Refuel).</summary>
@@ -24,7 +25,7 @@ namespace Autonomia
             arr == worn && i == (int)EquipSlot.Pack && id == (ushort)ItemId.Gasoline && Packs.KindOf(arr[i]) == PackKind.Jetpack;
 
         static SlotArea AreaOf(ItemStack[] arr) =>
-            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : arr == worn ? SlotArea.Equip : machine != null && arr == machine.Slots ? SlotArea.Machine : machine != null && arr != null && arr == machine.Runes ? SlotArea.Upgrade : SlotArea.Bag;
+            arr == grid2 ? SlotArea.Grid2 : arr == grid3 ? SlotArea.Grid3 : arr == grid4 ? SlotArea.Grid4 : arr == grid5 ? SlotArea.Grid5 : arr == worn ? SlotArea.Equip : machine != null && arr == machine.Slots ? SlotArea.Machine : machine != null && arr != null && arr == machine.Runes ? SlotArea.Upgrade : SlotArea.Bag;
         static string tooltip;
         public static void Hint(string message) => tooltip=message;
 
@@ -57,6 +58,7 @@ namespace Autonomia
             Collect(grid2);
             Collect(grid3);
             Collect(grid4);
+            Collect(grid5);
 
             void Collect(ItemStack[] grid)
             {
@@ -81,21 +83,23 @@ namespace Autonomia
             float radius = Mathf.Min(9f*s, r.height*.24f);
             Glass.Box(r,selected ? Glass.A(Glass.Gold,.20f) : hover ? Glass.A(Glass.Cyan,.28f) : new Color(.52f,.80f,1f,.11f),radius);
             Glass.Ring(r,selected ? Glass.Gold : hover ? Glass.Cyan : new Color(.62f,.86f,1f,.30f),Mathf.Max(1f,(selected?2.6f:1.2f)*s),radius);
+            DrawStack(r, st, s);
+            if (!st.IsEmpty && r.Contains(pointer)) Describe(st);
+            GUI.color = Color.white;
+        }
+
+        /// <summary>A stack without a slot round it: the picture, the count and the wear, charge or fuel. This is what follows the mouse.</summary>
+        static void DrawStack(Rect r, ItemStack st, float s)
+        {
             if (!st.IsEmpty)
             {
                 float p = Mathf.Max(3,r.width * .095f);
                 var icon = new Rect(r.x + p, r.y + p, r.width - 2 * p, r.height - 2 * p);
-                if (ItemIcons.TryGet(st.id, out Rect tc))
-                {
-                    // Pixel-art icon (Scripts/Icons/ItemIcons.cs).
-                    GUI.color = Color.white;
-                    GUI.DrawTextureWithTexCoords(icon, ItemIcons.Atlas, tc);
-                }
+                GUI.color = Color.white;
+                if (ItemIcons.TryGet(st.id, out Rect tc)) GUI.DrawTextureWithTexCoords(icon, ItemIcons.Atlas, tc);   // pixel art (Scripts/Icons/ItemIcons.cs)
                 else
                 {
-                    GUI.color = ItemInfo.Colour(st.id);
-                    GUI.DrawTexture(icon, Texture2D.whiteTexture);
-                    GUI.color = Color.white;
+                    DrawIcon(icon, st.id);
                     string code = ItemInfo.Code(st.id);
                     if (code.Length > 0) GUI.Label(icon, code, r.width < 40f * s ? tiny : centre);
                 }
@@ -109,7 +113,7 @@ namespace Autonomia
                     GUI.Label(cr, st.count.ToString(), small);
                 }
                 int dur = ItemInfo.Durability(st.id);
-                int capacity = ItemInfo.CapacityWh(st.id);
+                int capacity = ItemInfo.CapacityWh(st);
                 if (capacity > 0 || dur > 0 && st.wear > 0)
                 {
                     float left = capacity > 0 ? st.ChargeWh / capacity : 1f - st.wear / (float)dur;
@@ -126,26 +130,46 @@ namespace Autonomia
                     GUI.color = new Color(1f, 0.65f, 0.2f);
                     GUI.DrawTexture(new Rect(icon.x, icon.yMax - 4f * s, icon.width * fuel, 3f * s), Texture2D.whiteTexture);
                 }
-                if (r.Contains(Event.current.mousePosition))
-                {
-                    tooltip = ItemInfo.Name(st.id);
-                    if (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id))
-                        tooltip += $"  /  {Crates.Capacity((BlockType)st.id)} slots";
-                    if (Crates.IsKit(st.id))
-                        foreach (var tier in Crates.Upgrades)
-                            if ((ushort)tier.Kit==st.id)
-                                tooltip += "  /  Right-click a placed " + ItemInfo.Name((ushort)tier.From).ToLowerInvariant();
-                    ItemBook.Hover(st.id);
-                    var extra = ItemInfo.ExtraInfo(st.id);
-                    if (extra != null) tooltip += "\n" + extra;
-                    int defence = Armor.DefenceOf(st.id);
-                    if (defence > 0) tooltip += $"  (defence {defence})";
-                    if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
-                    if (st.id == (ushort)ItemId.Jetpack) tooltip += $"  (fuel {Packs.FuelSeconds(st):0}/{PackSettings.JetpackFuelSeconds:0} s)  -  put gasoline on it to refuel";
-                    if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
-                }
             }
             GUI.color = Color.white;
+        }
+
+        // The tooltip of the stack under the mouse.
+        static void Describe(ItemStack st)
+        {
+            int dur = ItemInfo.Durability(st.id), capacity = ItemInfo.CapacityWh(st);
+            tooltip = ItemInfo.Name(st.id);
+            if (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id))
+                tooltip += $"  /  {Crates.Capacity((BlockType)st.id)} slots";
+            if (Crates.IsKit(st.id))
+                foreach (var tier in Crates.Upgrades)
+                    if ((ushort)tier.Kit==st.id)
+                        tooltip += "  /  Right-click a placed " + ItemInfo.Name((ushort)tier.From).ToLowerInvariant();
+            ItemBook.Hover(st.id);
+            var extra = ItemInfo.ExtraInfo(st.id);
+            if (extra != null) tooltip += "\n" + extra;
+            int defence = Armor.DefenceOf(st);
+            if (defence > 0) tooltip += $"  (defence {defence})";
+            if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
+            if (st.id == (ushort)ItemId.Jetpack) tooltip += $"  (fuel {Packs.FuelSeconds(st):0}/{PackSettings.JetpackFuelSeconds:0} s)  -  put gasoline on it to refuel";
+            if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
+        }
+
+        /// <summary>Only the picture of an item; as a silhouette it is one dark shape.</summary>
+        public static void DrawIcon(Rect r, ushort id, bool silhouette = false)
+        {
+            var keep = GUI.color;
+            if (ItemIcons.TryGet(id, out Rect uv))
+            {
+                GUI.color = silhouette ? new Color(0f, 0.015f, 0.04f, 0.78f) : Color.white;
+                GUI.DrawTextureWithTexCoords(r, ItemIcons.Atlas, uv);
+            }
+            else
+            {
+                GUI.color = silhouette ? new Color(0f, 0.015f, 0.04f, 0.78f) : ItemInfo.Colour(id);
+                GUI.DrawTexture(r, Texture2D.whiteTexture);
+            }
+            GUI.color = keep;
         }
 
         static readonly System.Collections.Generic.List<(ItemStack[] slots, int index)> drag =
@@ -208,35 +232,43 @@ namespace Autonomia
 
         static int lastDrawnFrame = -10;
 
-        // The panels sit in the middle; the recipe list is on their right (ItemBook). A recipe takes the panel's place.
+        // The inventory screen: gear and hand crafting (GearHigh units) over the backpack, one group in the middle of the screen.
+        const int BackpackHigh = 268, GearHigh = 186, InventoryHigh = 14 + GearHigh + BackpackHigh;
+
+        // The panels sit in the middle; the item panel (ItemBook) has the right edge. A recipe takes the panel's place.
         public static void Draw(GameManager gm, ref ItemStack held, float s)
         {
             var type = gm.Screen == UiScreen.Machine ? gm.ScreenEntity?.Type : null;
             bool wide = type == BlockType.GoldCrate || type == BlockType.TitaniumCrate;
+            bool hands = gm.Screen == UiScreen.Inventory;
             float width = wide ? GoldColumns * GoldPitch + 40 : 508;
-            float h = wide ? 378 + Crates.Capacity(type.Value) / GoldColumns * GoldPitch : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.Trade ? TradePanel.Height : gm.Screen == UiScreen.CraftingTable4 ? 582 :
+            float h = wide ? 378 + Crates.Capacity(type.Value) / GoldColumns * GoldPitch : hands ? InventoryHigh : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.Trade ? TradePanel.Height : gm.Screen == UiScreen.CraftingTable4 ? 582 :
                 type != null && Quarry.IsController(type.Value) ? 666 : type == BlockType.GridMonitor ? 846 :
                 type != null && Machines.IsAutoFarm(type.Value) ? 482 + FarmSettings.OutputSlots[Machines.FarmTier(type.Value)] / 9 * 52 : 542;
 
-            if (Time.frameCount - lastDrawnFrame > 1)   // the panels were just opened
-            {
-                ItemBook.Reopened();
-                if (gm.Screen == UiScreen.RecipeBook) ItemBook.ShowBook();
-            }
+            if (gm.Screen == UiScreen.CraftingTable5) h = 634;
+            if (type != null && DeepHeight(type.Value) is float tall && tall > 0f) h = tall;   // DeepDark/DeepPanels.cs
+            if (Time.frameCount - lastDrawnFrame > 1) ItemBook.Reopened();   // the panels were just opened
             lastDrawnFrame = Time.frameCount;
 
-            bool list = ItemBook.Open || gm.Screen == UiScreen.RecipeBook;
-            var others = gm.Screen == UiScreen.Inventory && !ItemBook.Viewing ? OtherPlayers() : null;
+            var others = hands && !ItemBook.Viewing ? OtherPlayers() : null;
             float left = others != null && others.Count > 0 ? 204 : gm.Screen == UiScreen.Machine && gm.ScreenEntity?.Runes != null ? 98 : 0;
-            float total = left + width + (list ? 14 + ItemBook.Width : 0);
-            s = Mathf.Min(Screen.width / (total + 32), Screen.height / Mathf.Max(680, h + 32), 2.6f);
+            float gap = 8, taken = ItemBook.Taken + gap;
+            s = Mathf.Min(Screen.height / Mathf.Max(680, h + 32), 2.6f);
+            if (wide) s = Mathf.Min(s, (Screen.width - taken - gap) / (width + left));   // too wide to centre: beside the item panel
+            else
+            {
+                s = Mathf.Min(s, (Screen.width - 2 * taken) / width);   // in the middle of the screen, clear of the item panel
+                if (left > 0) s = Mathf.Min(s, (Screen.width / 2f - gap) / (width / 2 + left));
+            }
             Workshop.Begin(s);
             Styles(s);
             tooltip = null;
             var input = Event.current;
             var entity = gm.ScreenEntity;
             machine = gm.Screen == UiScreen.Machine && entity != null && Machines.Instance?.Get(entity.Pos) == entity ? entity : null;
-            activeGrid = gm.Screen == UiScreen.CraftingTable ? grid3 : gm.Screen == UiScreen.CraftingTable4 ? grid4 : gm.Screen == UiScreen.Inventory ? grid2 : null;
+            activeGrid = gm.Screen == UiScreen.CraftingTable ? grid3 : gm.Screen == UiScreen.CraftingTable4 ? grid4 : gm.Screen == UiScreen.CraftingTable5 ? grid5 : hands ? grid2 : null;
+            ItemBook.AutoTable = machine != null && DeepItems.AutoSize(machine.Type) > 0 ? machine : null;
             if (input.type == EventType.MouseDown) drag.Clear();
             if (gm.Screen == UiScreen.Machine && machine == null) { gm.SetInventoryOpen(false); return; }
             if (machine?.Type == BlockType.GridMonitor)
@@ -245,21 +277,20 @@ namespace Autonomia
                 return;
             }
 
-            var r = new Rect(Mathf.Round((Screen.width-total*s)/2+left*s), Mathf.Round((Screen.height-h*s)/2),width*s,h*s);
-            var listRect = new Rect(r.xMax+14*s,r.y,ItemBook.Width*s,r.height);
+            float x = Mathf.Min((Screen.width - width * s) / 2, Screen.width - taken - width * s);
+            var r = new Rect(Mathf.Round(x), Mathf.Round((Screen.height-h*s)/2),width*s,h*s);
             Fill(new Rect(0,0,Screen.width,Screen.height),new Color(.01f,.05f,.11f,.26f));   // a light tint: the world stays visible
 
             if (ItemBook.Viewing)
             {
                 DrawRecipeView(gm,r,s);
-                if (list) ItemBook.DrawList(listRect,gm,s,activeGrid);
-                Cursor(ref held,s);
+                Side(gm,ref held,s);
                 return;
             }
-            if (gm.Screen == UiScreen.RecipeBook) { gm.SetInventoryOpen(false); return; }   // the book item: its × closes it
+            if (gm.Screen == UiScreen.RecipeBook) { gm.SetInventoryOpen(false); return; }   // the old book item (no world has one any more)
 
             bool quarry = machine != null && Quarry.IsController(machine.Type);
-            bool titanium = machine != null && Titanium.IsMade(machine.Type);
+            bool titanium = machine != null && (Titanium.IsMade(machine.Type) || DeepItems.IsMachine(machine.Type) || machine.Type == BlockType.BlastFurnace);
             bool advanced = quarry || machine?.Type == BlockType.IndustrialBatteryBox ||
                 machine?.Type == BlockType.IndustrialSolarPanel || machine?.Type == BlockType.Macerator ||
                 machine?.Type == BlockType.GroundPump || machine?.Type == BlockType.Refinery || machine?.Type == BlockType.RubberExtractor ||
@@ -277,31 +308,33 @@ namespace Autonomia
             if (titanium) accent=Glass.Violet;   // tier 3
             if (machine?.Type==BlockType.ClayKiln) accent=Glass.Orange;
 
-            float invY=h-268;
-            var backpack=At(r,(width-508)/2,invY,508,268);
+            float invY=h-BackpackHigh;
+            var backpack=At(r,(width-508)/2,invY,508,BackpackHigh);
             Panel(r,accent);
-            bool trade=gm.Screen==UiScreen.Trade;
-            string name = trade ? Craftsman.CalledName : machine!=null ? ItemInfo.Name((ushort)machine.Type) :
-                gm.Screen==UiScreen.CraftingTable4 ? "4x4 crafting table" : gm.Screen==UiScreen.CraftingTable ? "Crafting table" : "Inventory";
-            if (machine!=null || gm.Screen==UiScreen.CraftingTable || gm.Screen==UiScreen.CraftingTable4)
-                Icon(At(r,20,15,34,34),(ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
+            if (hands)
+            {
+                // No title here: the Skills button stands by itself in the top left corner of the screen.
+                var skills = new Rect(12 * s, 12 * s, 104 * s, 40 * s);
+                Glass.Box(skills, Glass.Fill, 9 * s);
+                if (Button(skills,"Skills",SkillsPanel.Open,true,16)) SkillsPanel.Open=!SkillsPanel.Open;
+                var top=At(r,20,14,width-40,GearHigh);
+                if (SkillsPanel.Open) SkillsPanel.Draw(gm,top);   // in place of the character and hand crafting
+                else DrawHandAndCharacter(top,ref held,s);
+            }
             else
-                Icon(At(r,20,15,34,34),trade ? (ushort)ItemId.GoldCoin : (ushort)BlockType.Crate);
-            bool hands=activeGrid==grid2 && machine==null;
-            TextToFit(At(r,64,12,width-140-(hands?96:0),40),name,21,Ink,-1,true);
-            var toggle=At(r,width-60,13,42,38);
-            if (hands && Button(At(r,width-150,13,82,38),"Skills",SkillsPanel.Open,true,15)) SkillsPanel.Open=!SkillsPanel.Open;
-            if (Button(toggle,"",ItemBook.Open)) ItemBook.Toggle();
-            Icon(At(toggle,7,5,28,28),(ushort)ItemId.RecipeBook);
-            if (toggle.Contains(input.mousePosition)) Hint(ItemBook.Open ? "Hide the recipe book" : "Show the recipe book");
-            Fill(At(r,20,60,width-40,1),Shadow);
+            {
+                bool trade=gm.Screen==UiScreen.Trade;
+                string name = trade ? Craftsman.CalledName : machine!=null ? ItemInfo.Name((ushort)machine.Type) :
+                    gm.Screen==UiScreen.CraftingTable5 ? "5x5 crafting table" : gm.Screen==UiScreen.CraftingTable4 ? "4x4 crafting table" : "Crafting table";
+                Icon(At(r,20,15,34,34),trade ? (ushort)ItemId.GoldCoin : (ushort)(machine?.Type ?? (gm.Screen==UiScreen.CraftingTable5 ? BlockType.HugeCraftingTable : gm.Screen==UiScreen.CraftingTable4 ? BlockType.LargeCraftingTable : BlockType.CraftingTable)));
+                TextToFit(At(r,64,12,width-84,40),name,21,Ink,-1,true);
+                Fill(At(r,20,60,width-40,1),Shadow);
 
-            var top=At(r,20,69,width-40,invY-80);
-            if (trade) TradePanel.Draw(gm,top,s);
-            else if (machine!=null) DrawMachine(gm,top,ref held,s);
-            else if (hands && SkillsPanel.Open) SkillsPanel.Draw(gm,top);   // in place of the character and hand crafting
-            else if (activeGrid==grid2) DrawHandAndCharacter(top,ref held,s);
-            else DrawCrafting(gm,top,activeGrid,activeGrid==grid4?4:3,ref held,s);
+                var top=At(r,20,69,width-40,invY-80);
+                if (trade) TradePanel.Draw(gm,top,s);
+                else if (machine!=null) DrawMachine(gm,top,ref held,s);
+                else DrawCrafting(gm,top,activeGrid,activeGrid==grid5?5:activeGrid==grid4?4:3,ref held,s);
+            }
 
             var inv=gm.Inventory;
             Fill(At(backpack,20,-2,468,1),Shadow);
@@ -317,7 +350,15 @@ namespace Autonomia
             if (machine?.Runes!=null) DrawRunes(At(r,-98,0,86,58+machine.Runes.Length*56),accent,ref held,s);
             else if (left>0) DrawOtherPlayers(At(r,-left,0,190,46+Mathf.Min(others.Count,6)*40),others);
             if (input.rawType==EventType.MouseUp && input.button==dragButton && drag.Count>0) ReleaseDrag(ref held);
-            if (list) ItemBook.DrawList(listRect,gm,s,activeGrid);
+            Side(gm,ref held,s);
+        }
+
+        // The item panel, then what is on the mouse, on top of everything.
+        static void Side(GameManager gm, ref ItemStack held, float s)
+        {
+            ItemBook.DrawList(gm,activeGrid);
+            Workshop.Begin(s);
+            Styles(s);
             Cursor(ref held,s);
         }
 
@@ -345,7 +386,7 @@ namespace Autonomia
             if (!held.IsEmpty)
             {
                 var mp=Event.current.mousePosition;
-                DrawSlot(new Rect(mp.x-24*s,mp.y-24*s,48*s,48*s),held,false,s);
+                DrawStack(new Rect(mp.x-24*s,mp.y-24*s,48*s,48*s),held,s);
             }
             else DrawTooltip(s);
         }
@@ -402,24 +443,20 @@ namespace Autonomia
                     if (sr.Contains(Event.current.mousePosition)) tooltip = Armor.SlotName((EquipSlot)i) + ": " + WornHint[i];
                 }
 
-                int total = Armor.TotalDefence(eq), cut = Armor.ReductionPercent(eq);
-                Text(At(top,0,160,240,18),"Defence " + total + "   /   you take " + (100-cut) + " %",13,total>0?Moss:Muted,-1,true);
-                var about = At(top,0,160,240,18);
-                if (about.Contains(Event.current.mousePosition)) tooltip = "At most " + ArmorSettings.MaxReductionPercent + " % of a hit is taken off";
                 string packText = Packs.Describe(eq[(int)EquipSlot.Pack], out float packLeft);
                 if (packText != null)
                 {
-                    Text(At(top,0,177,170,16),packText,12,Ink,-1);
-                    Meter(At(top,172,182,62,7),packLeft,false);
+                    Text(At(top,0,166,170,16),packText,12,Ink,-1);
+                    Meter(At(top,172,171,62,7),packLeft,false);
                 }
             }
 
-            Text(At(top,262,4,120,22),"Crafting",14,Muted,-1,true);
             var grid = activeGrid;
             if (grid == null) return;
-            for (int i=0; i<4; i++) Slot(At(top,262+i%2*52,40+i/2*52,50,50),grid,i,ref held,s);
-            Arrow(At(top,370,74,28,36));
-            DrawResult(grid,2,At(top,404,60,62,62),s);
+            // Level with the middle of the gear.
+            for (int i=0; i<4; i++) Slot(At(top,262+i%2*52,28+i/2*52,50,50),grid,i,ref held,s);
+            Arrow(At(top,370,61,28,36));
+            DrawResult(grid,2,At(top,404,48,62,62),s);
         }
 
         static void DrawOtherPlayers(Rect r, System.Collections.Generic.List<(string name, ushort[] ids)> others)
@@ -459,10 +496,10 @@ namespace Autonomia
 
         static void DrawCrafting(GameManager gm, Rect top, ItemStack[] grid, int size, ref ItemStack held, float s)
         {
-            Text(At(top,0,0,220,23),size==2?"Hand crafting":size==4?"Large workbench":"Workbench",16,Ink,-1,true);
-            Text(At(top,248,0,218,23),size==2?"2 × 2":size==4?"4 × 4":"3 × 3",14,Muted,1,true);
+            Text(At(top,0,0,220,23),size==2?"Hand crafting":size==5?"Engineering bench":size==4?"Large workbench":"Workbench",16,Ink,-1,true);
+            Text(At(top,248,0,218,23),size==2?"2 × 2":size==5?"5 × 5":size==4?"4 × 4":"3 × 3",14,Muted,1,true);
             // The 4 x 4 panel is 40 taller (Draw), so its grid and result sit lower, clear of the heading..
-            float dy=size==4?22:0;
+            float dy=size==5?48:size==4?22:0;
             float gx=234-size*26-67, gy=109+dy-size*26;
             for (int i=0; i<size*size; i++)
                 Slot(At(top,gx+i%size*52,gy+i/size*52,50,50),grid,i,ref held,s);
@@ -476,8 +513,10 @@ namespace Autonomia
         {
             var recipe=Recipes.Match(grid,size);
             var output=recipe==null ? default : ItemStack.Of(recipe.Output,recipe.Count);
+            bool locked=recipe!=null && !Research.Allows(recipe.Output,GameManager.Instance!=null && GameManager.Instance.Player.DevMode);
             DrawSlot(orect,output,false,s);
-            if (recipe!=null) Glass.Ring(orect,Glass.Green,2*s,8*s);
+            if (recipe!=null) Glass.Ring(orect,locked?Glass.Red:Glass.Green,2*s,8*s);
+            if (locked && orect.Contains(Event.current.mousePosition)) Hint(ItemInfo.Name(recipe.Output)+"\nNeeds research: "+Research.Needs(recipe.Output).Name);
             var e=Event.current;
             if (recipe != null && e.type == EventType.MouseDown && e.button <= 1 && orect.Contains(e.mousePosition))
             {
@@ -646,7 +685,7 @@ namespace Autonomia
                     break;
                 case BlockType.ClayKiln:
                 case BlockType.ElectricFurnace:
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
+                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace:
                     bool electric=Machines.IsElectricFurnace(m.Type);
                     Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
                     Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
@@ -713,7 +752,7 @@ namespace Autonomia
                     Meter(At(top,120,42,335,25),m.Energy/boxWh);
                     Text(At(top,120,73,335,25),$"Charge / discharge limit   {Machines.RateW(m.Type):0} W",14,Muted,-1);
                     Text(At(top,14,142,441,24),m.PowerW>0.05f?$"Charging   {m.PowerW:0} W":m.PowerW<-0.05f?$"Discharging   {-m.PowerW:0} W":"Idle",14,Moss,-1,true);
-                    int capacity=ItemInfo.CapacityWh(m.Slots[0].id);
+                    int capacity=ItemInfo.CapacityWh(m.Slots[0]);
                     if (capacity>0)
                     {
                         Text(At(top,14,108,236,24),$"Tool   {m.Slots[0].ChargeWh:0.##} / {capacity} Wh",14,Moss,-1,true);
@@ -783,7 +822,11 @@ namespace Autonomia
                 case BlockType.AdvancedAutoFarm:
                     DrawFarm(m,top,ref held,s);
                     break;
-                case BlockType.Quarry:
+                case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5: DrawAutoTable(m,top,ref held,s); break;
+                case BlockType.ResearchTable: DrawResearch(m,top,ref held,s); break;
+                case BlockType.ServerRack: DrawRack(m,top,ref held,s); break;
+                case BlockType.ArmorWorkbench: DrawArmorBench(m,top,ref held,s); break;
+                case BlockType.Quarry: case BlockType.TitaniumQuarry:
                 case BlockType.AdvancedQuarry:
                     var q=m.Quarry;
                     if(q==null) { Text(top,"Missing survey"); break; }
@@ -792,7 +835,7 @@ namespace Autonomia
                     var target=q.Target;
                     string status=q.Complete?"Complete":q.Paused?"Paused":q.Status;
                     Text(At(top,1,0,340,31),status,17,Ink,-1,true);
-                    Text(At(top,1,34,466,23),$"Tier {(q.Advanced?2:Quarry.MiningTier)}   /   Depth {Mathf.Max(0,q.StartY-q.Layer)}   /   Mined {q.Mined}   /   Up to {q.RemainingEstimate} left"+(q.Skipped>0?$"   /   {q.Skipped} columns skipped":""),14,Muted,-1);
+                    Text(At(top,1,34,466,23),$"Tier {(q.Technology==Quarry.TitaniumTier?3:q.Advanced?2:Quarry.MiningTier)}   /   Depth {Mathf.Max(0,q.StartY-q.Layer)}   /   Mined {q.Mined}   /   Up to {q.RemainingEstimate} left"+(q.Skipped>0?$"   /   {q.Skipped} columns skipped":""),14,Muted,-1);
                     Text(At(top,1,57,466,23),$"Target   {target.x}, {target.y}, {target.z}      Survey   {q.Fraction:P1}",14,Ink,-1,true);
                     Meter(At(top,1,83,466,10),q.Fraction,false);
                     Text(At(top,1,97,466,23),$"Input {q.InputW:0} W     Available {q.AvailableW:0} W     Required {q.PowerDraw:0} W",14,Ink,-1);

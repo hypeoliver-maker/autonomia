@@ -157,7 +157,7 @@ namespace Autonomia
         GasolineGenerator = 130,            // burns gasoline (made by the refinery from oil) for a lot of power
         IndustrialMacerator = 131,          // twice the power draw of the macerator, and twice as fast
         LargeCraftingTable = 132,           // the crafting table with a 4 x 4 grid
-        AutoCraftingTable = 133,            // a copy of the crafting table (3 x 3) for now; the automatic part is not made yet
+        AutoCraftingTable = 133,            // crafts by itself, 3 x 3 (DeepDark/AutoCrafting.cs)
         // Tier 3 (Tier3/, numbers in Tier3/Tier3Settings.cs and Resources/OreSettings.asset): a white crystal deep in the
         // regular stone that glows a little. No tool mines it: an explosive charge blows it free.
         Voltite = 134,
@@ -227,6 +227,17 @@ namespace Autonomia
         GoblinTotem = 222,        // one in every fortress and in every big goblin mine; it crafts into the chunk totem
         FortPennant = 223, FortBone = 224, FortSpike = 225, FortIvory = 226,   // a pennant on a pole, horns and teeth, spikes, blocks of bone (Kingdom/ChunkMesherFort.cs)
         UraniumReactor = 230,     // tier 3 (Tier3/Titanium.cs)
+
+        // ---- the deep dark (Oliver, 25 Dec 2026; Assets/Scripts/DeepDark/). What each is called and looks like: DeepDark/DeepItems.cs ----
+        LithiumOre = 231,         // tier 2, in regular stone: batteries
+        SilverOre = 232, TungstenOre = 233,   // tier 3, in hard stone: circuits, and what must not melt
+        PlatinumOre = 234, LuniteOre = 235, HeliumOre = 236, IridiumOre = 237,   // the moon; iridium only where a meteor came down
+        HugeCraftingTable = 238,  // the 5 x 5 table
+        AutoCraftingTable4 = 239, AutoCraftingTable5 = 240,   // the automatic ones (AutoCraftingTable, 133, is the 3 x 3)
+        ResearchTable = 241, ServerRack = 242,                // research (DeepDark/Research.cs)
+        ArmorWorkbench = 243,     // where power armor and the claw get their modules (DeepDark/PowerSuit.cs)
+        TitaniumQuarry = 244,     // digs the ores of tier 3 too (Machines/Quarry.cs)
+        JungleMoss = 245, JungleLog = 246, JungleLeaves = 247, JungleVine = 248, JungleFern = 249,   // the jungle under the hard stone (DeepDark/Jungle.cs)
     }
 
     public static class BlockInfo
@@ -279,7 +290,7 @@ namespace Autonomia
         public const int PineLogTile = PipeTileStart + PipeTiles, PineLogTopTile = PineLogTile + 1;
         /// <summary>The materials of the 3D parts of machines, torches and lanterns (World/ShapeArt.cs).</summary>
         public const int ShapeTile = PineLogTile + 2;
-        /// <summary>Lid, side and front of the windmill (Machines/WindChargeArt.cs), after the tiles of the 3D parts.</summary>
+        /// <summary>Lid, side and front of the windmill (World/MachineArt.cs), after the tiles of the 3D parts.</summary>
         public const int WindmillTileStart = ShapeTile + 2;   // the second one holds the titanium parts' materials
         /// <summary>Lid and side of the three charging tables.</summary>
         public const int ChargerTileStart = WindmillTileStart + 3;
@@ -297,7 +308,19 @@ namespace Autonomia
         public const int ReactorTile = TitaniumCrateTile + 2;
         /// <summary>The fortress and the dwarf kingdom (Resources/Blocks): fort stone, plate, banner, dwarf stone, rune, cracked, lamp, totem wood, bone, spike.</summary>
         public const int KingdomTile = ReactorTile + 3, KingdomTiles = 10;
-        public const int TileCount = KingdomTile + KingdomTiles;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
+        public const int TotemTile = KingdomTile + KingdomTiles;   // the front of the chunk totem (World/MachineArt.cs)
+        /// <summary>Pictures side by side in the atlas. It cannot be more: 64 px a tile, and 16384 px is the most a graphics card takes.</summary>
+        public const int TileCount = 256;
+        /// <summary>
+        /// The bottom row is full (TotemTile is 250), so tiles from here on stand in a row of their own (BlockAtlas.MoreRow). A tile number
+        /// stays one number: tile / TileCount as a place in the picture simply runs over 1, and BlockAtlas.Place turns that into the other row.
+        /// </summary>
+        public const int MoreTiles = TileCount;
+        /// <summary>The deep dark (Resources/Blocks): lithium, silver, tungsten, platinum, Lunite, helium-3, iridium, moss, jungle log, its end, leaves, fern.</summary>
+        public const int DeepTile = MoreTiles, DeepTiles = 12;
+        /// <summary>Lid, side and front of its machines (World/MachineArt.cs), in the order of DeepDark.MachineLooks.</summary>
+        public const int DeepMachineTile = DeepTile + DeepTiles, DeepMachines = 7;
+        public const int AllTiles = DeepMachineTile + DeepMachines * 3;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -434,7 +457,7 @@ namespace Autonomia
                 case BlockType.RubberExtractor: return face == 2 ? ExtractorTile : MachinePanels.Face(5, face);
                 case BlockType.AutoTreeTap: return AutoTapTile;
                 case BlockType.LiquidRubber: return LiquidRubberTile;
-                case BlockType.ChunkTotem: return face == 2 ? Tile(BlockType.RubyOreT2, 0) : MachinePanels.Face(5, face);   // placeholder: a ruby face on a steel block
+                case BlockType.ChunkTotem: return face == 2 ? TotemTile : MachinePanels.Face(5, face);
                 case BlockType.GridMonitor: return face == 1 ? MachinePanels.Face(0, 1) : MonitorTileStart + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.TilledSoil: return face == 0 ? SoilTile : face == 1 ? 2 : SoilTile + 1;
                 case BlockType.AutoFarm: case BlockType.IndustrialAutoFarm: case BlockType.AdvancedAutoFarm:
@@ -468,6 +491,15 @@ namespace Autonomia
                 case BlockType.DwarfCracked: return KingdomTile + 5;
                 case BlockType.DwarfLamp: return KingdomTile + 6;
                 case BlockType.GoblinTotem: return KingdomTile + 7;
+                case BlockType.LithiumOre: case BlockType.SilverOre: case BlockType.TungstenOre: case BlockType.PlatinumOre: case BlockType.LuniteOre: case BlockType.HeliumOre: case BlockType.IridiumOre:
+                    return DeepTile + (type - BlockType.LithiumOre);
+                case BlockType.JungleMoss: return face == 0 ? DeepTile + 7 : 19;
+                case BlockType.JungleLog: return DeepTile + (face < 2 ? 9 : 8);
+                case BlockType.JungleLeaves: case BlockType.JungleVine: return DeepTile + 10;
+                case BlockType.JungleFern: return DeepTile + 11;
+                case BlockType.HugeCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5: case BlockType.ResearchTable:
+                case BlockType.ServerRack: case BlockType.ArmorWorkbench: case BlockType.TitaniumQuarry:
+                    return face == 1 ? MachinePanels.Face(0, 1) : DeepMachineTile + 3 * (type - BlockType.HugeCraftingTable) + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.UraniumReactor: return face == 1 ? MachinePanels.Face(0, 1) : ReactorTile + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
@@ -517,7 +549,7 @@ namespace Autonomia
 
         /// <summary>Tall grass, flowers and crops: drawn as blades and a stem (ChunkMesherPlants.cs, Farming/ChunkMesherCrops.cs), walked through, broken at a touch.</summary>
         public static bool IsPlant(BlockType type) => type == BlockType.TallGrass || type == BlockType.Flower ||
-            type == BlockType.Reeds || type == BlockType.Wildflowers || type == BlockType.CaveMushroom || Crops.IsCrop(type);
+            type == BlockType.Reeds || type == BlockType.Wildflowers || type == BlockType.CaveMushroom || type == BlockType.JungleVine || type == BlockType.JungleFern || Crops.IsCrop(type);
 
         /// <summary>A berry bush, ripe or picked clean.</summary>
         public static bool IsBerryBush(BlockType type) => type == BlockType.BerryBush || type == BlockType.BerryBushPicked;
@@ -558,11 +590,11 @@ namespace Autonomia
         /// <summary>Blocks you can target with the mouse (break, open). Pebbles count; air and liquids do not.</summary>
         public static bool IsTargetable(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsFlag(type);
 
-        public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog || type == BlockType.PineLog;
-        public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles;
+        public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog || type == BlockType.PineLog || type == BlockType.JungleLog;
+        public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles || type == BlockType.JungleLeaves;
         /// <summary>Any ore block, normal or rich.</summary>
         public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type) || type == BlockType.RubyOre ||
-                                                    (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) || type == BlockType.Voltite || Titanium.IsOre(type);
+                                                    (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) || type == BlockType.Voltite || type == BlockType.LithiumOre || Titanium.IsOre(type);
 
         /// <summary>The tier 1 ore a tier 2 variant stands for (coal ore in regular stone -> coal ore), for drops. Anything else as it is.</summary>
         public static BlockType Tier1Of(BlockType type)
@@ -586,7 +618,7 @@ namespace Autonomia
         {
             type = BaseOre(type);
             return type == BlockType.Stone || type == BlockType.StoneHalf || type == BlockType.RoofSpike || type == BlockType.OilStone || type == BlockType.ZincOre || type == BlockType.NickelOre ||
-                   type == BlockType.GoldOre || (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) ||
+                   type == BlockType.GoldOre || type == BlockType.LithiumOre || (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) ||
                    type == BlockType.Voltite;   // it lies in regular stone, but no tool digs it (Items/Mining.cs)
         }
 

@@ -245,9 +245,15 @@ namespace Autonomia
 
         public bool Shown
         {
-            get => hand.gameObject.activeSelf;
-            set { if (hand.gameObject.activeSelf != value) hand.gameObject.SetActive(value); Arm.Shown = value; }
+            get => Arm.Shown;
+            set { bool seen = value && !Covered; if (hand.gameObject.activeSelf != seen) hand.gameObject.SetActive(seen); Arm.Shown = value; }
         }
+
+        /// <summary>Tests: where the hand is, in front of the camera.</summary>
+        public Vector3 At => hand.localPosition;
+
+        /// <summary>The hand is inside something (the power claw): only the arm is drawn.</summary>
+        public bool Covered;
 
         public void Place(in HandReach r, Vector3 lean)
         {

@@ -95,6 +95,7 @@ namespace Autonomia
                 Meals.Load(p.Meals, saved.meals);
                 p.DevMode = saved.dev;
                 saved.items.CopyTo(p.Inventory.Slots, 0);
+                p.Inventory.RemoveOldBook();   // the item panel replaced it
                 if (saved.pendingReturns != null)
                 {
                     p.PendingReturns.AddRange(saved.pendingReturns);
@@ -155,6 +156,7 @@ namespace Autonomia
             foreach (var stack in p.Grid2) if (!stack.IsEmpty) pending.Add(stack);
             foreach (var stack in p.Grid3) if (!stack.IsEmpty) pending.Add(stack);
             foreach (var stack in p.Grid4) if (!stack.IsEmpty) pending.Add(stack);
+            foreach (var stack in p.Grid5) if (!stack.IsEmpty) pending.Add(stack);
             s.pendingReturns = pending.ToArray();
             s.equip = (ItemStack[])p.Equip.Clone();
             s.hasBed = p.HasBed; s.bedX = p.Bed.x; s.bedY = p.Bed.y; s.bedZ = p.Bed.z;
@@ -201,6 +203,8 @@ namespace Autonomia
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
             d.liquidQueue = null;
             d.worldSeconds = SharedClock.Seconds; d.sleptSeconds = SharedClock.Slept;
+            TierProgress.Store(d);
+            Research.Store(d);
             // The map, home, waypoints and pending items are the host's own.
             d.mapSeen = null; d.waypoints = null; d.hasHome = false; d.pendingReturns = null; d.players = null;
             d.animals = null;   // creatures arrive as mobs
@@ -269,9 +273,11 @@ namespace Autonomia
                 if (Time.unscaledTime >= p.MealsUntil) p.Meals[i] = m;   // else: they have not heard yet that they ate
             }
             p.Inventory.Selected = Mathf.Clamp(r.ReadByte(), 0, Inventory.HotbarSize - 1);
-            p.Drill = (DrillMode)Mathf.Clamp(r.ReadByte(), 0, 2);
+            p.Drill = (DrillMode)Mathf.Clamp(r.ReadByte(), 0, 3);
             p.StaminaUsed = r.ReadSingle();
-            p.Blocking = r.ReadBoolean();
+            byte more = r.ReadByte();
+            p.Blocking = (more & 1) != 0;
+            p.NightSight = (more & 2) != 0;
         }
 
         void OnPose(ulong sender, byte[] data)
@@ -362,6 +368,7 @@ namespace Autonomia
                 w.WriteStacks(p.Grid2);
                 w.WriteStacks(p.Grid3);
                 w.WriteStacks(p.Grid4);
+                w.WriteStacks(p.Grid5);
                 w.WriteStacks(p.Equip);
             });
         }
@@ -384,6 +391,18 @@ namespace Autonomia
         }
 
         public void SendToast(PlayerState p, string text) => Send(p.ClientId, Msg.Toast, w => w.Write(text ?? ""));
+
+        /// <summary>A new tier is open (ItemBook/TierProgress.cs): for everyone here.</summary>
+        public void SendTier(int tier)
+        {
+            foreach (var p in players.Values) if (p.Welcomed) Send(p.ClientId, Msg.Tier, w => w.Write((byte)tier));
+        }
+
+        /// <summary>How far the research is (DeepDark/Research.cs): for everyone here.</summary>
+        public void SendResearch()
+        {
+            foreach (var p in players.Values) if (p.Welcomed) Send(p.ClientId, Msg.Research, Research.Write);
+        }
 
         /// <summary>A sound only that friend hears (Sfx.Own): what they did happened here, so their game did not make it.</summary>
         public void SendSound(PlayerState p, SfxId id) => Send(p.ClientId, Msg.Sound, w => w.Write((byte)id));
@@ -597,6 +616,12 @@ namespace Autonomia
                     float d = (frog.transform.position - p.Position).sqrMagnitude;
                     if (d <= MobRange * MobRange) mobBuffer.Add((d, frog));
                 }
+                foreach (var deep in DeepMob.All)
+                {
+                    if (deep.Health <= 0) continue;
+                    float d = (deep.transform.position - p.Position).sqrMagnitude;
+                    if (d <= MobRange * MobRange) mobBuffer.Add((d, deep));
+                }
                 foreach (var horn in Blindhorn.All)
                 {
                     float d = (horn.transform.position - p.Position).sqrMagnitude;
@@ -685,6 +710,16 @@ namespace Autonomia
                             w.Write((byte)Mathf.Clamp(frog.Health, 0, 255));
                             w.Write(frog.NetState);   // how far its mouth is open (or that it is under), in the fuse byte
                         }
+                        else if (m is DeepMob deep)
+                        {
+                            if (deep.NetId == 0) deep.NetId = nextMobId++;
+                            w.Write(deep.NetId);
+                            w.Write(deep.Kind);
+                            w.Write(t.position); w.Write(t.eulerAngles.y);
+                            w.Write(deep.State);
+                            w.Write((byte)Mathf.Clamp(deep.Health, 0, 255));
+                            w.Write(deep.Extra);
+                        }
                         else if (m is Blindhorn horn)
                         {
                             if (horn.NetId == 0) horn.NetId = nextMobId++;
@@ -719,6 +754,8 @@ namespace Autonomia
         public const byte MobDire = 203;     // the beast master's wolf
         public const byte MobFrog = 19;      // the lava frog (Wildlife/LavaFrog.cs)
         public const byte MobBlind = 202;    // the blindhorn (Wildlife/Blindhorn.cs)
+        public const MobEv MeteorComes = (MobEv)8;  // a meteor starts to fall towards this place (DeepDark/MoonDanger.cs)
+        public const MobEv DeepVoice = (MobEv)7;    // a sound of the deep dark or a meteor; extra.x = DeepNoise (DeepDark/DeepSound.cs)
         public const MobEv FrogTongue = (MobEv)6;   // its tongue shoots out; extra = where to
 
         /// <summary>What is broken in each spider nest near a friend. State, not news: someone who comes later gets it too.</summary>
@@ -916,7 +953,7 @@ namespace Autonomia
                 return false;
             }
             if (p.Blocking && CombatSettings.CanBlock(p.Inventory.SelectedId)) points = PlayerHealth.Behind(points);
-            points = Armor.Reduce(points, p.Equip, ref p.ArmorCarry);   // their worn armor; the friend's game gets the reduced hit
+            points = PowerSuit.Shielded(Armor.Reduce(points, p.Equip, ref p.ArmorCarry), p.Equip);   // their worn armor; the friend's game gets the reduced hit
             p.Health = Mathf.Max(0, p.Health - points);
             Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); w.Write(slow); w.Write(age); });
             return true;
