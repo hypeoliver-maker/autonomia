@@ -92,7 +92,6 @@ float3 SkyAsteroid(float3 c, float3 d, float part)
     // The glow round the head, in steps.
     float glow = exp(-max(r / size - 0.8, 0.0) * 1.1) * saturate(1.0 - r / reach);
     glow = floor(glow * 14.0 + 0.5) / 14.0;
-    c += (tint * tail + lerp(float3(0.80, 0.90, 1.0), float3(1.0, 0.50, 0.20), warm) * glow * lerp(0.9, 0.55, warm)) * show;
 
     // Far away the rock is only a square of light; closer you see the blocks.
     float2 e = p / size;
@@ -100,6 +99,8 @@ float3 SkyAsteroid(float3 c, float3 d, float part)
     float4 rock = float4(0, 0, 0, 0);
     if (far < 0.999 && max(abs(e.x), abs(e.y)) < 1.75) rock = AsteroidRock(e, -t);
     float star = max(abs(e.x), abs(e.y)) < 1.0 ? smoothstep(0.35, 0.9, far) : 0.0;
+    // No glow on top of the blocks: seen through a cloud or by day it would show as a pale square on the rock.
+    c += (tint * tail + lerp(float3(0.80, 0.90, 1.0), float3(1.0, 0.50, 0.20), warm) * glow * lerp(0.9, 0.55, warm)) * show * (1.0 - rock.a * (1.0 - far));
     c = lerp(c, lerp(rock.rgb, float3(1.5, 1.45, 1.35), far), max(rock.a, star) * show);
     return c;
 }
