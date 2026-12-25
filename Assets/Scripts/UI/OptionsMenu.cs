@@ -259,6 +259,7 @@ namespace Autonomia
             Head(ref line, "VOLUME");
             GameSettings.MasterVolume = Volume(Next(ref line), "Everything", GameSettings.MasterVolume);
             GameSettings.SfxVolume = Volume(Next(ref line), "All sound effects", GameSettings.SfxVolume);
+            GameSettings.MusicVolume = Volume(Next(ref line), "Music", GameSettings.MusicVolume, "Changes with how deep you are");
             Head(ref line, "EFFECTS");
             void Group(ref Rect l, SoundGroup g, string name, string hint) => GameSettings.SetGroupVolume(g, Volume(Next(ref l), name, GameSettings.GroupVolume(g), hint));
             Group(ref line, SoundGroup.Player, "You", "Steps, tools, blocks, getting hurt");
