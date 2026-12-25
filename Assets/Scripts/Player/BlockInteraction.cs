@@ -281,7 +281,7 @@ namespace Autonomia
             hitCooldown -= Time.deltaTime;
             messageCooldown -= Time.deltaTime;
 
-            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding && !Sleep.Lying;
+            bool active = gm.InGame && !gm.Paused && !gm.InventoryOpen && !gm.Dead && !player.Frozen && !RocketRide.Riding && !ZipRide.Riding && !Sleep.Lying;
             var world = VoxelWorld.Instance;
             if (!active || world == null || player.CameraPivot == null) { highlight.SetActive(false); HideModeHighlights(); ResetBreak(); return; }
 
@@ -301,6 +301,9 @@ namespace Autonomia
             if (Input.GetMouseButtonDown(1) && TryPunch(origin, dir, hitBlock)) { pebbleClick = true; ResetBreak(); return; }   // DeepDark/ClawActions.cs
             if (Input.GetMouseButtonDown(1) && TryTrade(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }
             if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
+
+            // A zip line: take hold (ZipLine/ZipRide.cs). Your own game does that.
+            if (Input.GetMouseButtonDown(1) && ZipRide.Instance.TryGrab(world, origin, dir, hitBlock, cell, blockDist)) { pebbleClick = true; ResetBreak(); return; }
 
             if (!hitBlock)
             {
@@ -333,7 +336,7 @@ namespace Autonomia
                 else if (Input.GetMouseButtonDown(1)) UseAnvil(cell,false);
                 return;
             }
-            if (Input.GetMouseButton(0)) HoldBreak(world, cell);
+            if (Input.GetMouseButton(0) || TestDig) HoldBreak(world, cell);
             else ResetBreak();
 
             // A rocket: get in. Your own game does that, the host only hears about the launch (Rocket/RocketRide.cs).

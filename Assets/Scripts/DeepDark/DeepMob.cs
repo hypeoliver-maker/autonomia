@@ -38,6 +38,9 @@ namespace Autonomia
 
         protected static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
 
+        /// <summary>Tests and pictures: nobody moves.</summary>
+        internal static bool Still;
+
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
@@ -74,7 +77,7 @@ namespace Autonomia
             else
             {
                 if (!world.IsLoaded(Mathf.FloorToInt(transform.position.x) / Chunk.S, Mathf.FloorToInt(transform.position.z) / Chunk.S)) return;
-                Think(world, dt);
+                if (!Still) Think(world, dt);
                 if (this == null || Health <= 0) return;
             }
             clock += dt;

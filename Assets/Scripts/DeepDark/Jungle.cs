@@ -69,7 +69,7 @@ namespace Autonomia
         }
 
         public struct Tree { public int X, Z, Crown, Top; public float Wide; public bool Through; }
-        internal struct Tunnel { public float Angle, Bend, Phase, Length, Drop; }
+        public struct Tunnel { public float Angle, Bend, Phase, Length, Drop; }
 
         public sealed class Plan
         {
@@ -77,19 +77,20 @@ namespace Autonomia
             public float R;
             internal float P1, P2, P3;
             internal uint Shape;
-            internal Tunnel[] Tunnels;
+            public Tunnel[] Tunnels;
             public Tree[] Trees;
             public Vector3[] Veins;
-            internal Vector3Int[] Crates;
+            public Vector3Int[] Crates;
 
             /// <summary>0 in the middle, 1 at the wall.</summary>
             public float Q(int x, int z)
             {
                 float dx = x + .5f - X, dz = z + .5f - Z, r = Mathf.Sqrt(dx * dx + dz * dz);
-                if (r > R * 1.4f) return 9f;
-                float a = Mathf.Atan2(dz, dx);
-                return r / (R * (1f + .15f * Mathf.Sin(3f * a + P1) + .08f * Mathf.Sin(5f * a + P2) + .05f * Mathf.Sin(9f * a + P3)));
+                return r > R * 1.4f ? 9f : r / Wall(Mathf.Atan2(dz, dx));
             }
+
+            /// <summary>How far the wall is from the middle, this way.</summary>
+            public float Wall(float a) => R * (1f + .15f * Mathf.Sin(3f * a + P1) + .08f * Mathf.Sin(5f * a + P2) + .05f * Mathf.Sin(9f * a + P3));
 
             /// <summary>The top solid block of the floor, before plants.</summary>
             public int Floor(int x, int z, float q)
@@ -215,14 +216,14 @@ namespace Autonomia
         public void Stamp(Chunk c)
         {
             int x0 = c.X * S, z0 = c.Z * S;
-            int reach = Mathf.CeilToInt(DeepSettings.JungleRadius * 1.12f) + 120;
+            int reach = Mathf.CeilToInt(DeepSettings.JungleRadius * 1.12f * 1.28f) + 120;
             for (int gx = Mathf.Max(0, x0 - reach) / Grid; gx <= (x0 + S + reach) / Grid; gx++)
                 for (int gz = Mathf.Max(0, z0 - reach) / Grid; gz <= (z0 + S + reach) / Grid; gz++)
                 {
                     var p = At(gx, gz);
                     if (p == null) continue;
                     float dx = Mathf.Max(0, Mathf.Max(x0 - p.X, p.X - x0 - S)), dz = Mathf.Max(0, Mathf.Max(z0 - p.Z, p.Z - z0 - S));
-                    if (dx * dx + dz * dz < (p.R + 118f) * (p.R + 118f)) Stamp(c, p, x0, z0);
+                    if (dx * dx + dz * dz < (p.R * 1.28f + 118f) * (p.R * 1.28f + 118f)) Stamp(c, p, x0, z0);
                 }
         }
 
@@ -236,14 +237,16 @@ namespace Autonomia
                     int wx = x0 + x, wz = z0 + z, hard = c.HardTop[x + z * S];
                     float dx = wx + .5f - p.X, dz = wz + .5f - p.Z, r = Mathf.Sqrt(dx * dx + dz * dz);
                     // The tunnels in.
+                    float angle = Mathf.Atan2(dz, dx), wall = p.Wall(angle);
                     foreach (var t in p.Tunnels)
                     {
-                        if (r < p.R * .7f || r > p.R + t.Length) continue;
+                        if (r < wall * .84f || r > wall + t.Length) continue;
                         float grow = Mathf.Clamp01((r - p.R * .8f) / 30f), centre = t.Angle + t.Bend * grow * Mathf.Sin(r / 21f + t.Phase);
-                        float off = Mathf.DeltaAngle(Mathf.Atan2(dz, dx) * Mathf.Rad2Deg, centre * Mathf.Rad2Deg) * Mathf.Deg2Rad * r;
+                        float off = Mathf.DeltaAngle(angle * Mathf.Rad2Deg, centre * Mathf.Rad2Deg) * Mathf.Deg2Rad * r;
                         float wide = 1.7f + .8f * Noise.Fbm(wx / 9f, wz / 9f, p.Shape + 3u, 1);
                         if (Mathf.Abs(off) > wide) continue;
-                        int floor = p.Y + 1 + Mathf.RoundToInt(t.Drop * Mathf.SmoothStep(0f, 1f, (r - p.R) / t.Length));
+                        // It leaves over the rim of the jungle's floor, and goes up or down from there.
+                        int floor = 1 + Mathf.RoundToInt(Mathf.Lerp(p.Floor(wx, wz, Mathf.Min(1f, r / wall)), p.Y + t.Drop, Mathf.SmoothStep(0f, 1f, (r - wall) / t.Length)));
                         int tall = 2 + (Mathf.Abs(off) < wide * .6f ? 1 : 0);
                         for (int y = Mathf.Max(5, floor); y < floor + tall && y < hard - 4; y++) b[Chunk.Index(x, y, z)] = (byte)BlockType.Air;
                     }

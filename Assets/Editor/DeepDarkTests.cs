@@ -104,12 +104,13 @@ namespace Autonomia.EditorTools
                 for (int x = 0; x < S; x++) for (int z = 0; z < S; z++)
                 {
                     int wx = cx * S + x, wz = cz * S + z; float q = p.Q(wx, wz);
+                    int bottom = p.Floor(wx, wz, q) - 2, roof = p.Roof(wx, wz, q) + 1;
                     for (int y = 1; y < c.HardTop[x + z * S]; y++)
                     {
                         var b = (BlockType)c.Blocks[Chunk.Index(x, y, z)];
                         if (b == BlockType.UraniumOre) { uranium++; ore.Add(new Vector3Int(wx, y, wz)); if (q > 1.25f) outside++; }
                         if (b == BlockType.JungleMoss && q > 1.1f) trail++;
-                        if (q >= 1f) continue;
+                        if (q >= 1f || y < bottom || y > roof) continue;
                         if (b == BlockType.JungleLog) logs++; else if (b == BlockType.JungleLeaves) leaves++; else if (b == BlockType.JungleFern) ferns++;
                         else if (b == BlockType.JungleVine) vines++; else if (b == BlockType.JungleMoss) moss++; else if (b == BlockType.Air) air++;
                         else if (b == BlockType.Water || b == BlockType.Lava || b == BlockType.Oil) odd++;
@@ -142,10 +143,10 @@ namespace Autonomia.EditorTools
             foreach (var t in p.Tunnels)
             {
                 bool got = false;
-                foreach (var w in walked) { float dx = w.x - p.X, dz = w.z - p.Z; if (dx * dx + dz * dz > (p.R * 1.25f + 22f) * (p.R * 1.25f + 22f) && Mathf.Abs(Mathf.DeltaAngle(Mathf.Atan2(dz, dx) * Mathf.Rad2Deg, t.Angle * Mathf.Rad2Deg)) < 25f) { got = true; break; } }
+                foreach (var w in walked) { float dx = w.x - p.X, dz = w.z - p.Z; if (dx * dx + dz * dz > (p.Wall(t.Angle) * 1.05f + 24f) * (p.Wall(t.Angle) * 1.05f + 24f) && Mathf.Abs(Mathf.DeltaAngle(Mathf.Atan2(dz, dx) * Mathf.Rad2Deg, t.Angle * Mathf.Rad2Deg)) < 25f) { got = true; break; } }
                 if (got) ways++;
             }
-            Check(ways >= 3, $"{ways} of its {p.Tunnels.Length} tunnels lead out into the hard stone on foot");
+            Check(ways >= 5, $"{ways} of its {p.Tunnels.Length} tunnels lead out into the hard stone on foot");
         }
 
         // The chunks of a jungle must be the same whichever of them comes first: four workers make them in any order.
@@ -169,17 +170,17 @@ namespace Autonomia.EditorTools
             var other = fresh.At(p.X / Jungles.Grid + 1, p.Z / Jungles.Grid) ?? fresh.At(p.X / Jungles.Grid - 1, p.Z / Jungles.Grid);
             long Edit(int x, int y, int z, BlockType b) => ((long)(x / S * WorldSettings.ChunksPerSide + z / S) * (S * S * Chunk.H) + Chunk.Index(x % S, y, z % S)) * 256 + (byte)b;
             // Somebody has a mine in the middle of where a jungle would come.
-            var save = new SaveData { seed = seed, edits = new List<long> { Edit(p.X + 4, p.Y + 3, p.Z - 2, BlockType.Air), Edit(5000, 420, 5000, BlockType.Planks), Edit(other.X, 400, other.Z, BlockType.Torch) } };
+            var save = new SaveData { seed = seed, edits = new[] { Edit(p.X + 4, p.Y + 3, p.Z - 2, BlockType.Air), Edit(5000, 420, 5000, BlockType.Planks), Edit(other.X, 400, other.Z, BlockType.Torch) } };
             var land = new Land(seed, save);
             Check(land.Gen.Jungles.At(p.X / Jungles.Grid, p.Z / Jungles.Grid) == null, "an old world: no jungle where somebody had already dug in that hard stone");
             Check(land.Gen.Jungles.At(other.X / Jungles.Grid, other.Z / Jungles.Grid) != null, "but one where nobody had been so deep");
             var c = land.Of(p.X / S, p.Z / S);
             Check(!c.Blocks.Any(b => DeepItems.IsJungle((BlockType)b)) || c.Blocks.Count(b => DeepItems.IsJungle((BlockType)b)) < 40, "and its ground there is not touched");
             // Later digging must not make the next one go away.
-            save.edits.Add(Edit(other.X, other.Y + 2, other.Z, BlockType.Air));
+            save.edits = save.edits.Append(Edit(other.X, other.Y + 2, other.Z, BlockType.Air)).ToArray();
             var again = new WorldGenerator(seed, JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(save)));
             Check(again.Jungles.At(other.X / Jungles.Grid, other.Z / Jungles.Grid) != null && again.Jungles.At(p.X / Jungles.Grid, p.Z / Jungles.Grid) == null, "that stays so when the jungle is dug in later and the world is loaded again");
-            var now = new WorldGenerator(seed, new SaveData { seed = seed, jungleLayout = Jungles.Current, edits = new List<long> { Edit(p.X, p.Y + 3, p.Z, BlockType.Air) } });
+            var now = new WorldGenerator(seed, new SaveData { seed = seed, jungleLayout = Jungles.Current, edits = new[] { Edit(p.X, p.Y + 3, p.Z, BlockType.Air) } });
             Check(now.Jungles.At(p.X / Jungles.Grid, p.Z / Jungles.Grid) != null, "a new world keeps all of them");
         }
 
@@ -266,9 +267,22 @@ namespace Autonomia.EditorTools
                     if (!have.Contains(r.Output) && Mathf.Max(r.Width, r.Height) <= table && Inputs(r).All(have.Contains)) { have.Add(r.Output); more = true; }
                 foreach (var s in Recipes.Smelting)
                     if (have.Contains(s.Input) && (!s.BlastOnly || have.Contains((ushort)BlockType.BlastFurnace)) && have.Add(s.Output)) more = true;
+                foreach (var m in new[] { BlockType.Macerator, BlockType.IndustrialMacerator, BlockType.TitaniumMacerator, BlockType.IngotSmasher })
+                    if (have.Contains((ushort)m)) foreach (ushort id in have.ToArray()) if (Machines.ProcessResult(m, id, out var ground, out _) && have.Add(ground)) more = true;
                 foreach (ushort id in have.ToArray()) { var plate = Anvil.Plate(id); if (plate != ItemId.None && have.Add((ushort)plate)) more = true; }
             }
             return have;
+        }
+
+        /// <summary>What is missing at the very bottom, for a thing that cannot be made.</summary>
+        static string Lacks(HashSet<ushort> have, ushort id, HashSet<ushort> seen = null)
+        {
+            seen ??= new HashSet<ushort>();
+            if (!seen.Add(id)) return "(" + ItemInfo.Name(id) + " needs itself)";
+            var ways = Recipes.All.Where(r => r.Output == id).Select(Inputs).Concat(Recipes.Smelting.Where(s => s.Output == id).Select(s => (IEnumerable<ushort>)new[] { s.Input })).ToArray();
+            if (Anvil.Ingot(id) != ItemId.None) ways = ways.Append(new[] { (ushort)Anvil.Ingot(id) }).ToArray();
+            if (ways.Length == 0) return ItemInfo.Name(id) + " (tier " + ItemCatalog.TierOf(id) + ")";
+            return string.Join(", ", ways[0].Where(i => !have.Contains(i)).Distinct().Select(i => ItemInfo.Name(id) + " < " + Lacks(have, i, seen)));
         }
 
         static void Making()
@@ -287,16 +301,16 @@ namespace Autonomia.EditorTools
             // What one finds in each tier, by the item panel's own tiers: whatever no recipe, furnace or anvil makes.
             var made_ = new HashSet<ushort>(Recipes.All.Select(r => r.Output).Concat(Recipes.Smelting.Select(s => s.Output)));
             foreach (ItemId i in Enum.GetValues(typeof(ItemId))) if (Anvil.Plate((ushort)i) != ItemId.None) made_.Add((ushort)Anvil.Plate((ushort)i));
-            IEnumerable<ushort> Found(int tier) => ItemCatalog.All.Where(i => !made_.Contains(i) && !ItemCatalog.DevOnly(i) && ItemCatalog.TierOf(i) <= tier);
+            IEnumerable<ushort> Found(int tier) => ItemBook.Catalogue().Where(i => !made_.Contains(i) && !ItemCatalog.DevOnly(i) && ItemCatalog.TierOf(i) <= tier).Append(Id(ItemId.Stick));   // the first sticks fall out of leaves
             var second = Reach(Found(2));
             foreach (var o in new object[] { ItemId.LithiumCell, ItemId.DataCartridge, BlockType.ResearchTable, BlockType.ServerRack, ItemId.ProcessorBlade, BlockType.ArmorWorkbench, ItemId.PowerHelmet, ItemId.PowerChestplate, ItemId.PowerGreaves, BlockType.AutoCraftingTable })
-                if (!second.Contains(Id(o))) Check(false, ItemInfo.Name(Id(o)) + " cannot be made in tier 2");
+                if (!second.Contains(Id(o))) Check(false, ItemInfo.Name(Id(o)) + " cannot be made in tier 2: " + Lacks(second, Id(o)));
             Check(second.Contains(Id(ItemId.PowerChestplate)) && second.Contains(Id(BlockType.ResearchTable)), "research and power armor can be made with nothing but tier 1 and 2");
             foreach (var o in new object[] { ItemId.PowerClaw, BlockType.Rocket, BlockType.HugeCraftingTable, BlockType.TitaniumQuarry, BlockType.BlastFurnace, ItemId.AdvancedCartridge, ItemId.TungstenPlate })
                 if (second.Contains(Id(o))) Check(false, ItemInfo.Name(Id(o)) + " should not be possible before tier 3");
             var third = Reach(Found(3));
             foreach (var o in new object[] { ItemId.PowerClaw, BlockType.Rocket, BlockType.HugeCraftingTable, BlockType.TitaniumQuarry, BlockType.BlastFurnace, BlockType.AutoCraftingTable4, ItemId.SilverProcessor, ItemId.AdvancedCartridge, ItemId.TungstenBlade })
-                if (!third.Contains(Id(o))) Check(false, ItemInfo.Name(Id(o)) + " cannot be made in tier 3");
+                if (!third.Contains(Id(o))) Check(false, ItemInfo.Name(Id(o)) + " cannot be made in tier 3: " + Lacks(third, Id(o)));
             Check(third.Contains(Id(ItemId.PowerClaw)) && third.Contains(Id(BlockType.Rocket)), "claw, quarry and rocket can be made without ever being on the moon");
             Check(!third.Contains(Id(BlockType.AutoCraftingTable5)) && !third.Contains(Id(ItemId.IridiumPlate)), "the automatic 5 x 5 table needs the moon");
             var fourth = Reach(Found(4));
@@ -440,7 +454,7 @@ namespace Autonomia.EditorTools
             {
                 string n = ItemInfo.Name(id);
                 if (n.Length < 4 || n.StartsWith("Block") || names.ContainsKey(n) && !n.EndsWith("ore")) bad.Add(id + " is called " + n); names[n] = id;
-                if (string.IsNullOrEmpty(DeepItems.Info(id)) && id >= 256) bad.Add(n + " says nothing about itself");
+                if (string.IsNullOrEmpty(DeepItems.Info(id)) && (id < 256 ? DeepItems.IsOre((BlockType)id) || DeepItems.IsMachine((BlockType)id) && id != (ushort)BlockType.HugeCraftingTable : ItemInfo.IsPoweredTool(id) || ItemInfo.Name(id).EndsWith("artridge"))) bad.Add(n + " says nothing about itself");
                 if (ItemInfo.Colour(id) == Color.magenta) bad.Add(n + " has no colour");
                 if (!ItemIcons.TryGet(id, out var r)) { bad.Add(n + " has no icon"); continue; }
                 var px = atlas.GetPixels(Mathf.RoundToInt(r.x * atlas.width), Mathf.RoundToInt(r.y * atlas.height), Mathf.RoundToInt(r.width * atlas.width), Mathf.RoundToInt(r.height * atlas.height));
@@ -465,7 +479,7 @@ namespace Autonomia.EditorTools
 
         static void Furnaces()
         {
-            var e = Fed(BlockType.BlastFurnace, out _); e.Slots[0] = ItemStack.Of(ItemId.TungstenOreChunk, 4); Step(40f / DeepSettings.BlastSpeed + .5f);
+            var e = Fed(BlockType.BlastFurnace, out _); e.Slots[0] = ItemStack.Of(ItemId.TungstenOreChunk, 4); Step(Machines.ElectricSmeltTime(e.Slots[0]) / DeepSettings.BlastSpeed + .5f);
             Check(e.Slots[1].id == Id(ItemId.TungstenIngot) && e.Slots[1].count == 1, "the blast furnace melts tungsten");
             foreach (var t in new[] { BlockType.TitaniumFurnace, BlockType.IndustrialElectricFurnace, BlockType.ElectricFurnace })
             {

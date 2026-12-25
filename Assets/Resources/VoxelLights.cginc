@@ -24,7 +24,7 @@ float DeepAmount(float3 rel)
 float DeepSee(float3 rel, float sky)
 {
     float d = length(rel) / max(_Deep.w, 1.0);
-    return _Deep.z * lerp(7.0, 1.8, sky) * lerp(0.05, 1.0, 1.0 / (1.0 + d * d * d));
+    return _Deep.z * lerp(7.0, 1.0, sky) * lerp(0.05, 1.0, 1.0 / (1.0 + d * d * d));
 }
 
 // Light arriving at a camera-relative position with a surface normal. Smooth falloff to zero at the radius,

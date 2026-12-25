@@ -393,6 +393,8 @@ namespace Autonomia
                     case "CopperDust": Dust(0x722d20,0xb8522b,0xe27a39,0xffbb75); break;
                     case "BronzeDust": Dust(0x674023,0xa37032,0xda9c45,0xffdb82); break;
                     case "RefinedIronDust": Dust(0x313949,0x505c74,0x798ca6,0xc4d8ed); break;
+                    case "SteelDust": Dust(0x22272b,0x464f55,0x747f86,0xd2dde2); break;
+                    case "SteelIngot": case "SteelPlate": Metal(name=="SteelPlate",0x2a3136,0x5b666d,0x8e999f,0xbfc8cc,0xf4fbfd); break;
                     case "BronzeIngot": case "BronzePlate":
                         Metal(name=="BronzePlate",0x63401b,0x915c24,0xc38838,0xe1ac56,0xffdf8b); break;
                     case "RefinedIronIngot": case "RefinedIronPlate":
@@ -428,6 +430,31 @@ namespace Autonomia
                         Face(0x0e1016,6,13,13,16,13,24,6,21);
                         Face(0x393e47,19,17,26,14,26,20,19,23);
                         Box(6,12,3,1,Glint); Box(11,23,2,1,Glint); break;
+                    case "JungleVine":   // three strands, with leaves to both sides
+                        for (int s=0; s<3; s++)
+                        {
+                            int vx = 7+s*9, end = 29-s*5;
+                            Box(vx,1,2,end,0x1d3a27); Box(vx,1,1,end,0x2f5f3f);
+                            for (int y=4+s*2; y<end-2; y+=6)
+                            {
+                                Face(0x24573a, vx,y, vx-5,y+1, vx-5,y+4, vx,y+3); Face(0x3f8a5a, vx,y, vx-5,y+1, vx-4,y+2, vx,y+1);
+                                Face(0x24573a, vx+2,y+3, vx+7,y+4, vx+7,y+7, vx+2,y+6); Face(0x3f8a5a, vx+2,y+3, vx+7,y+4, vx+6,y+5, vx+2,y+4);
+                            }
+                        }
+                        break;
+                    case "JungleFern":   // fronds that arch over from one foot
+                        for (int f=0; f<7; f++)
+                        {
+                            float lean = (f-3)/3f, tall = 23f-6f*Mathf.Abs(lean);
+                            for (int k=0; k<=26; k++)
+                            {
+                                float t = k/26f, fx = 16f+lean*14f*t, fy = 29f-tall*Mathf.Sin(t*2.2f)*1.02f;
+                                int wide = t<.15f ? 1 : Mathf.Max(1,Mathf.RoundToInt(3.4f*(1f-t)));
+                                Box(Mathf.RoundToInt(fx),Mathf.RoundToInt(fy),1,wide+1,k%3==0 ? 0x1f4a31 : f%2==0 ? 0x357a4e : 0x4b9a64);
+                            }
+                        }
+                        Box(14,27,5,3,0x1d3a27);
+                        break;
                     case "HeavyCompressedCarbon": Metal(false,0x0a0c10,0x12151b,0x1d2128,0x2e343e,0x6a7686); break;
                     case "TitaniumPlatinumPlate": Metal(true,0x4a5058,0x7b848f,0xb5bec9,0xe6edf4,0xffffff); break;
                     case "Jetpack":
@@ -565,7 +592,7 @@ namespace Autonomia
             public bool Draw(ushort key, Color32[] px, int w, int ox, int oy)
             {
                 if (Farm(key)) { Bake(px, w, ox, oy); return true; }   // hoe, crops and seeds (FarmIcons.cs)
-                if (ItemInfo.IsBlock(key) && (BlockType)key!=BlockType.Crank && (BlockType)key!=BlockType.Rocket && !BlockInfo.IsBeacon((BlockType)key)) return false;
+                if (ItemInfo.IsBlock(key) && (BlockType)key!=BlockType.Crank && (BlockType)key!=BlockType.Rocket && (BlockType)key!=BlockType.JungleVine && (BlockType)key!=BlockType.JungleFern && !BlockInfo.IsBeacon((BlockType)key)) return false;
                 System.Array.Clear(ink,0,ink.Length);
                 var id=(ItemId)key;
                 if (ItemInfo.IsBlock(key))
@@ -573,6 +600,7 @@ namespace Autonomia
                     var block=(BlockType)key;
                     if (block==BlockType.Crank) Crank();
                     else if (block==BlockType.Rocket) RocketIcon();
+                    else if (block==BlockType.JungleVine || block==BlockType.JungleFern) RegisteredPart(block.ToString());
                     else Beacon(block==BlockType.BeaconLit);
                 }
                 else switch (id)

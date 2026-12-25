@@ -66,7 +66,7 @@ namespace Autonomia
                 ItemId.RubyHelmet, ItemId.RubyChestplate, ItemId.RubyGreaves, BlockType.Beacon, BlockType.BeaconLit }),
             (1100, "Refined iron", new object[] {
                 ItemId.RefinedIronDust, ItemId.RefinedIronIngot, ItemId.RefinedIronPlate, ItemId.RefinedHelmet, ItemId.RefinedChestplate,
-                ItemId.RefinedGreaves, ItemId.Motor, BlockType.Windmill }),
+                ItemId.RefinedGreaves, ItemId.Motor, BlockType.Windmill, ItemId.SteelDust, ItemId.SteelIngot, ItemId.SteelPlate }),
             (1200, "Zinc and nickel", new object[] {
                 BlockType.ZincOre, BlockType.RichZincOre, BlockType.NickelOre, BlockType.RichNickelOre, ItemId.NickelIngot, ItemId.NickelWire,
                 ItemId.NickelWireCoil, ItemId.NickelBatteryCell, ItemId.IndustrialCircuit }),
@@ -100,7 +100,8 @@ namespace Autonomia
                 ItemId.PlatinumHelmet, ItemId.PlatinumChestplate, ItemId.PlatinumGreaves }),
             (2000, "Diamond", new object[] {
                 BlockType.DiamondOre, ItemId.Diamond, ItemId.DiamondCircuit, ItemId.DiamondDrill, ItemId.DiamondSword }),
-            (2100, "Uranium", new object[] { BlockType.UraniumOre, BlockType.RichUraniumOre }),
+            (2100, "Uranium", new object[] {
+                BlockType.UraniumOre, BlockType.RichUraniumOre, ItemId.UraniumOreChunk, ItemId.UraniumDust, ItemId.UraniumIngot, ItemId.UraniumRod, BlockType.UraniumReactor }),
             (2200, "Moon", new object[] { BlockType.MoonDust, BlockType.MoonRock, BlockType.HeliumOre, ItemId.HeliumCell, BlockType.LuniteOre, ItemId.LuniteCrystal, BlockType.AutoCraftingTable5 }),
             (2300, "Other finds", new object[] {
                 ItemId.QuantumCircuit, ItemId.GoblinRelic, BlockType.Fire, ItemId.Cheeseburger, ItemId.QuantumDrill }),
@@ -122,6 +123,11 @@ namespace Autonomia
                 BlockType.IridiumOre, ItemId.IridiumOreChunk, ItemId.IridiumDust, ItemId.IridiumIngot, ItemId.IridiumPlate }),
             (3000, "The dark jungle", new object[] {
                 BlockType.JungleMoss, BlockType.JungleLog, BlockType.JungleLeaves, BlockType.JungleVine, BlockType.JungleFern, ItemId.StalkerEye }),
+            (3100, "Goblin fortress and dwarf kingdom", new object[] {
+                BlockType.GoblinTotem, ItemId.GoldCoin, ItemId.SpeedRune1, ItemId.SpeedRune2, ItemId.SpeedRune3, ItemId.ThriftRune1, ItemId.ThriftRune2, ItemId.ThriftRune3,
+                ItemId.BountyRune1, ItemId.BountyRune2, ItemId.BountyRune3, ItemId.StorageRune, BlockType.FortStone, BlockType.FortPlate, BlockType.FortBanner, BlockType.FortHalf,
+                BlockType.FortPennant, BlockType.FortBone, BlockType.FortSpike, BlockType.FortIvory, BlockType.DwarfStone, BlockType.DwarfRune, BlockType.DwarfCracked, BlockType.DwarfLamp,
+                BlockType.DwarfHalf }),
         };
 
         static Dictionary<ushort, int> numbers;
@@ -142,7 +148,7 @@ namespace Autonomia
         public static ushort IdOf(object entry) => entry is BlockType block ? (ushort)block : (ushort)(ItemId)entry;
 
         /// <summary>Only for developers: these cannot be had in a survival game.</summary>
-        public static bool DevOnly(ushort id) => id == (ushort)ItemId.Cheeseburger || id == (ushort)ItemId.QuantumDrill;
+        public static bool DevOnly(ushort id) => id == (ushort)ItemId.Cheeseburger || id == (ushort)ItemId.QuantumDrill || id < 256 && Mining.Unbreakable((BlockType)id);
 
         // ---- tiers ------------------------------------------------------------------------------------------------------
 
@@ -201,10 +207,12 @@ namespace Autonomia
             new object[] {
                 BlockType.Stone, BlockType.CoalOreT2, BlockType.IronOreT2, BlockType.CopperOreT2, BlockType.TinOreT2, BlockType.RubyOreT2,
                 BlockType.ZincOre, BlockType.NickelOre, BlockType.GoldOre, BlockType.BauxiteOre, BlockType.SapphireOre, ItemId.Sapphire,
-                BlockType.Oil, BlockType.OilStone, BlockType.RoofSpike, BlockType.Voltite, ItemId.Voltite, BlockType.PumpPipe, BlockType.LithiumOre, ItemId.LithiumOreChunk },
+                BlockType.Oil, BlockType.OilStone, BlockType.RoofSpike, BlockType.Voltite, ItemId.Voltite, BlockType.PumpPipe, BlockType.LithiumOre, ItemId.LithiumOreChunk,
+                BlockType.GoblinTotem, ItemId.GoldCoin, ItemId.SpeedRune1, ItemId.SpeedRune2, ItemId.SpeedRune3, ItemId.ThriftRune1, ItemId.ThriftRune2, ItemId.ThriftRune3,
+                ItemId.BountyRune1, ItemId.BountyRune2, ItemId.BountyRune3, ItemId.StorageRune },
             new object[] {
                 BlockType.HardStone, BlockType.TitaniumOre, ItemId.TitaniumOreChunk, BlockType.DiamondOre, ItemId.Diamond,
-                BlockType.UraniumOre, BlockType.SilverOre, ItemId.SilverOreChunk, BlockType.TungstenOre, ItemId.TungstenOreChunk,
+                BlockType.UraniumOre, ItemId.UraniumOreChunk, BlockType.SilverOre, ItemId.SilverOreChunk, BlockType.TungstenOre, ItemId.TungstenOreChunk,
                 BlockType.JungleMoss, BlockType.JungleLog, BlockType.JungleLeaves, BlockType.JungleVine, BlockType.JungleFern, ItemId.StalkerEye },
             new object[] { BlockType.MoonDust, BlockType.MoonRock, BlockType.PlatinumOre, ItemId.PlatinumOreChunk, BlockType.LuniteOre, ItemId.LuniteCrystal,
                 BlockType.HeliumOre, ItemId.HeliumCell, BlockType.IridiumOre, ItemId.IridiumOreChunk },

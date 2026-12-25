@@ -62,6 +62,7 @@ namespace Autonomia
             ItemId.TungstenIngot => ItemId.TungstenDust,
             ItemId.PlatinumIngot => ItemId.PlatinumDust,
             ItemId.IridiumIngot => ItemId.IridiumDust,
+            ItemId.SteelIngot => ItemId.SteelDust,
             ItemId.Coal => ItemId.CoalDust,
             _ => ItemId.None
         };

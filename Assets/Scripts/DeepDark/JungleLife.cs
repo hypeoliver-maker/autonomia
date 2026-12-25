@@ -24,7 +24,11 @@ namespace Autonomia
         void Update()
         {
             var gm = GameManager.Instance;
-            if (gm == null || !gm.InGame || gm.World.Generator == null) return;
+            if (gm == null || !gm.InGame || gm.World.Generator == null)
+            {
+                if (active != null) { Clear(); active = null; }   // left the world
+                return;
+            }
             if (Time.time > chirp && gm.Player != null)
             {
                 // Insects somewhere in the leaves: every game for itself.

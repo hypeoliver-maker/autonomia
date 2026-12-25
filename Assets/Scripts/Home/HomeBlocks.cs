@@ -8,7 +8,7 @@ namespace Autonomia
     {
         None, Item, Cube, Beam, Timber, Post, Stairs, Slab, Brace, Door, Fence, Gate, Window, Shutter, Ladder, Table, Chair, Shelf, Cabinet, Bookshelf, Screen,
         Wall, Arch, Pillar, Roof, Ridge, Bed, Armchair, Curtain, Rug, BearRug, Mat, Painting, Chandelier, Candles, WallLantern, Pot, Planter, Barrel, Hearth, Chimney,
-        Ivy, Skep, Weathervane, Fish, GoblinHead, GoblinStatue, Duck, Dartboard, Clock,
+        Ivy, Skep, Weathervane, Fish, GoblinHead, GoblinStatue, Duck, Dartboard, Clock, ZipAnchor, GlassTank,
     }
 
     /// <summary>What it is made of: how long it takes to break, which tool, and how it sounds.</summary>
@@ -72,7 +72,7 @@ namespace Autonomia
                 case HomeShape.Shutter: case HomeShape.Ladder: case HomeShape.Shelf: case HomeShape.Curtain: case HomeShape.Rug: case HomeShape.BearRug:
                 case HomeShape.Mat: case HomeShape.Painting: case HomeShape.Chandelier: case HomeShape.Candles: case HomeShape.WallLantern: case HomeShape.Pot:
                 case HomeShape.Ivy: case HomeShape.Weathervane: case HomeShape.Fish: case HomeShape.GoblinHead: case HomeShape.Duck: case HomeShape.Dartboard:
-                case HomeShape.Clock: case HomeShape.Brace: return BlockType.HomeDecor;
+                case HomeShape.Clock: case HomeShape.Brace: case HomeShape.ZipAnchor: return BlockType.HomeDecor;
                 default: return BlockType.HomeShape;
             }
         }
@@ -112,6 +112,10 @@ namespace Autonomia
         public const int BedStart = 300, ArmchairStart = 304, CurtainStart = 308, RugStart = 312, BearRug = 315, Mat = 316, Painting = 317, Chandelier = 318, Candles = 319,
             WallLantern = 320, Pot = 321, Planter = 322, Barrel = 323, Hearth = 324, StoneHearth = 325, Chimney = 326, StoneChimney = 327, Ivy = 328, Skep = 329,
             Weathervane = 330, Fish = 331, GoblinHead = 332, GoblinStatue = 333, Duck = 334, Dartboard = 335, Clock = 336, Cloth = 344;
+        // Zip lines and the factory and laboratory pieces (25 Dec 2026), made from tier 2 metals
+        public const int ZipAnchor = 350, Concrete = 351, HazardFloor = 352, LabTile = 353, SteelPlating = 354, Catwalk = 355, SteelStairs = 356,
+            SteelRailing = 357, SteelGirder = 358, SteelColumn = 359, FactoryWindow = 360, SteelDoor = 361, SteelLadder = 362, FactoryLamp = 363,
+            FactoryChimney = 364, GlassTank = 365, LabBench = 366;
         public static readonly string[] Colours = { "Red", "Blue", "Green", "Cream" };
 
         /// <summary>The planks item of each wood (oak planks are the ordinary planks block).</summary>
@@ -236,6 +240,27 @@ namespace Autonomia
             Add(Dartboard, "Dartboard", HomeShape.Dartboard, wood, HomeArt.Quarter(HomeTile.Dials, 1), 0, HomePlace.Wall, "Right click to throw a dart");
             Add(Clock, "Wall clock", HomeShape.Clock, wood, HomeArt.Quarter(HomeTile.Dials, 0), T(HomeTile.Brass), HomePlace.Wall, "Shows the right time. Right click to read it");
             Add(Cloth, "Cloth", HomeShape.Item, HomeStuff.Cloth, T(HomeTile.ClothCream), tip: "Woven from tall grass: for beds, curtains, rugs and chairs");
+
+            // zip lines, the factory and the laboratory
+            const HomeStuff metal = HomeStuff.Metal;
+            int plate = T(HomeTile.SteelPlating), iron = T(HomeTile.Iron), concrete = T(HomeTile.Concrete), grate = T(HomeTile.Grate), lab = T(HomeTile.LabTiles);
+            Add(ZipAnchor, "Zip line anchor", HomeShape.ZipAnchor, metal, plate, iron, HomePlace.Floor, "Place two to string a cable between them.\nRight click one to ride. Needs 3 blocks of room");
+            Add(Concrete, "Smooth concrete", HomeShape.Cube, stone, concrete);
+            Add(HazardFloor, "Hazard floor", HomeShape.Cube, stone, T(HomeTile.Hazard));
+            Add(LabTile, "Laboratory tiles", HomeShape.Cube, stone, lab);
+            Add(SteelPlating, "Riveted steel wall", HomeShape.Cube, stone, plate);
+            Add(Catwalk, "Steel catwalk", HomeShape.Slab, stone, grate);
+            Add(SteelStairs, "Steel stairs", HomeShape.Stairs, stone, grate);
+            Add(SteelRailing, "Steel railing", HomeShape.Fence, stone, iron, iron);
+            Add(SteelGirder, "Steel girder", HomeShape.Beam, stone, plate, plate, tip: "Lies the way you place it");
+            Add(SteelColumn, "Steel column", HomeShape.Post, stone, plate, plate, tip: "Stands or lies the way you place it");
+            Add(FactoryWindow, "Factory window", HomeShape.Window, HomeStuff.Glass, iron, iron, tip: "Windows next to each other join up", kind: 1);
+            Add(SteelDoor, "Steel door", HomeShape.Door, stone, plate, iron, HomePlace.Floor, turn);
+            Add(SteelLadder, "Steel ladder", HomeShape.Ladder, stone, iron, iron, HomePlace.Wall, "Walk into it to climb. Look down to climb down, crouch to hold on");
+            Add(FactoryLamp, "Factory lamp", HomeShape.WallLantern, metal, iron, plate, HomePlace.Any, "Hangs on a wall or from the ceiling");
+            Add(FactoryChimney, "Factory chimney", HomeShape.Chimney, stone, T(HomeTile.RedBricks), iron, HomePlace.Any, "Stack them high: the top one always smokes", 1);
+            Add(GlassTank, "Specimen tank", HomeShape.GlassTank, HomeStuff.Glass, T(HomeTile.Tank), plate, HomePlace.Floor, "Stack them for a taller tank");
+            Add(LabBench, "Laboratory bench", HomeShape.Table, stone, lab, iron, tip: "Benches next to each other join up", kind: 1);
         }
 
         // ---- recipes ----------------------------------------------------------------------------------------------------
@@ -375,6 +400,26 @@ namespace Autonomia
             Make(Duck, 1, new[] { ".R", "RR" }, 'R', I(ItemId.Rubber));
             Make(Dartboard, 1, new[] { "GGG", "GIG", "GGG" }, 'G', G, 'I', iron);
             Make(Clock, 1, new[] { "PIP", "IGI", "PPP" }, 'P', PlanksOf(0), 'I', iron, 'G', glass);
+
+            // zip lines, the factory and the laboratory
+            ushort steel = I(ItemId.SteelIngot), sheet = I(ItemId.SteelPlate), stoneBlock = B(BlockType.SoftStone);
+            Make(ZipAnchor, 2, new[] { "PIP", "P.P", "P.P" }, 'P', sheet, 'I', steel);
+            Mix(ItemOf(Concrete), 8, stoneBlock, stoneBlock, B(BlockType.Sand), B(BlockType.Clay));
+            Make(HazardFloor, 4, new[] { "CK", "KC" }, 'C', ItemOf(Concrete), 'K', I(ItemId.Coal));
+            Make(LabTile, 4, new[] { "CS", "SC" }, 'C', B(BlockType.Clay), 'S', B(BlockType.Sand));
+            Make(SteelPlating, 8, new[] { "PP", "PP" }, 'P', sheet);
+            Make(Catwalk, 12, new[] { "PPP" }, 'P', sheet);
+            Make(SteelStairs, 8, new[] { "P..", "PP.", "PPP" }, 'P', sheet);
+            Make(SteelRailing, 16, new[] { "III", "I.I" }, 'I', steel);
+            Make(SteelGirder, 12, new[] { "I", "P", "I" }, 'I', steel, 'P', sheet);
+            Make(SteelColumn, 8, new[] { "I", "I" }, 'I', steel);
+            Make(FactoryWindow, 12, new[] { "GPG", "GPG" }, 'G', glass, 'P', sheet);
+            Make(SteelDoor, 3, new[] { "PP", "PP", "PP" }, 'P', sheet);
+            Make(SteelLadder, 12, new[] { "I.I", "III", "I.I" }, 'I', steel);
+            Make(FactoryLamp, 4, new[] { "P", "T" }, 'P', sheet, 'T', B(BlockType.Torch));
+            Make(FactoryChimney, 6, new[] { "RPR", "R.R", "R.R" }, 'R', Cube(8), 'P', sheet);
+            Make(GlassTank, 3, new[] { "PPP", "GGG", "PPP" }, 'P', sheet, 'G', glass);
+            Make(LabBench, 2, new[] { "LLL", "I.I" }, 'L', ItemOf(LabTile), 'I', steel);
 
             Recipes.AddSmelt(B(BlockType.Clay), ItemOf(Terracotta), 1, 0.4f);
             Recipes.AddSmelt(B(BlockType.PineLog), I(ItemId.Charcoal), 1, 1f);

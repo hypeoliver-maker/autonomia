@@ -35,7 +35,7 @@ namespace Autonomia
 
         // ---- the dark of the hard stone (Lighting/LightSystem.cs) ---------------------------------------------------
         /// <summary>Nothing you place or wear gives light down there. How bright it is without any: 0 = black, 1 = day.</summary>
-        public static float DarkSight = 0.16f;
+        public static float DarkSight = 0.26f;
         /// <summary>Blocks after which the rock round you is lost in the dark, and how far the night vision reaches everywhere else.</summary>
         public static float DarkReach = 9f, NightReach = 60f;
         /// <summary>Blocks over which the light of the regular stone above fades away, below the top of the hard stone.</summary>
@@ -51,7 +51,7 @@ namespace Autonomia
         // ---- the glowback: the gentle animal that glows (Glowback.cs) -------------------------------------------------
         public static int GlowbacksPerJungle = 7;
         /// <summary>How far one lights when it is small and when it is full grown, in blocks.</summary>
-        public static float GlowSmall = 9f, GlowBig = 20f, GlowPower = 1.25f;
+        public static float GlowSmall = 11f, GlowBig = 22f, GlowPower = 1.6f;
         /// <summary>Seconds beside uranium from small to full grown, and the size it reaches (1 = small).</summary>
         public static float GrowSeconds = 900f, GrownSize = 2.1f;
         public static float UraniumReach = 9f;

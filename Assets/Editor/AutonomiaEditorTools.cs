@@ -262,7 +262,7 @@ namespace Autonomia.EditorTools
             Check(oreCount[(int)BlockType.CoalOre] > 0 && oreCount[(int)BlockType.IronOre] > 0 && oreCount[(int)BlockType.CopperOre] > 0 && oreCount[(int)BlockType.TinOre] > 0,
                   "coal, iron, copper and tin in the soft stone (coal " + oreCount[(int)BlockType.CoalOre] + ", iron " + oreCount[(int)BlockType.IronOre] +
                   ", copper " + oreCount[(int)BlockType.CopperOre] + ", tin " + oreCount[(int)BlockType.TinOre] + ", cobaltine " + oreCount[(int)BlockType.CobaltineOre] + ")");
-            Check(oreCount[(int)BlockType.UraniumOre] > 0, "uranium in the hard stone (" + oreCount[(int)BlockType.UraniumOre] + " blocks; zinc, nickel and gold are tier 2: Editor/Tier2Tests.cs)");
+            Check(oreCount[(int)BlockType.TitaniumOre] > 0 && oreCount[(int)BlockType.SilverOre] > 0, "titanium and silver in the hard stone (" + oreCount[(int)BlockType.TitaniumOre] + " and " + oreCount[(int)BlockType.SilverOre] + " blocks; zinc, nickel and gold are tier 2: Editor/Tier2Tests.cs; uranium lies in the jungles: DeepDarkTests.cs)");
             Check(oreOutsideSoft == 0, "tier 1 ore only in the soft stone, tier 2 ore only in the regular stone, tier 3 ore only in the hard stone (" + oreOutsideSoft + " outside)");
             Check(deepOnlyWrong == 0, "cobaltine only in the lower soft stone");
             Check(upperTin > 0 && oreCount[(int)BlockType.TinOre] > upperTin, "tin deep down and in the upper soft stone too (" + upperTin + " of " + oreCount[(int)BlockType.TinOre] + " tin blocks above y 440)");

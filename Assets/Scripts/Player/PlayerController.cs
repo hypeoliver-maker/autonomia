@@ -73,6 +73,7 @@ namespace Autonomia
         public void Teleport(Vector3 p)
         {
             RocketRide.Instance?.Cancel();   // moved away some other way: no longer in the rocket
+            ZipRide.Instance?.Cancel();      // nor on the zip line
             seat = null;
             Sleep.Interrupted();
             transform.position = p;
@@ -82,6 +83,19 @@ namespace Autonomia
             fallStartY = p.y;
             wasGrounded = true;
         }
+
+        /// <summary>On a zip line (ZipLine/ZipRide.cs): it says where you are, no falling is counted.</summary>
+        public void Carry(Vector3 p)
+        {
+            transform.position = p;
+            velocity = push = pushed = Vector3.zero;
+            dashLeft = 0f; stepped = 0f;
+            fallStartY = p.y;
+            wasGrounded = false; grounded = false;
+        }
+
+        /// <summary>Letting go with speed: you fly on for a moment.</summary>
+        public void Fling(Vector3 v) { push = new Vector3(v.x, 0f, v.z); velocity = v; }
 
         /// <summary>In a rocket (Rocket/RocketRide.cs): it says where you are, walking and falling stop.</summary>
         public void Sit(Vector3 p)
@@ -168,10 +182,10 @@ namespace Autonomia
                 stepped = Mathf.MoveTowards(stepped, 0f, (2.5f + Mathf.Abs(stepped) * 6f) * Time.deltaTime);
                 CameraPivot.localPosition = new Vector3(0f, eye + stepped, 0f);
                 float lean = DashSwing * -7f * Vector3.Dot(dashDir, transform.right);   // into a dodge to the side
-                CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, lean);
+                CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, lean + ZipRide.Roll);
             }
 
-            if (RocketRide.Riding) return;   // you only look round; the rocket does the rest
+            if (RocketRide.Riding || ZipRide.Riding) return;   // you only look round; the rocket (or the zip line) does the rest
 
             if (Resting()) return;
             Blocking = !DevMode && Held(KeyCode.Mouse1) && GameManager.Instance?.Local != null && CombatSettings.CanBlock(GameManager.Instance.Local.Inventory.SelectedId);

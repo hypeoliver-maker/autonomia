@@ -19,6 +19,7 @@ namespace Autonomia
             ItemId.TungstenIngot => ItemId.TungstenPlate,
             ItemId.PlatinumIngot => ItemId.PlatinumPlate,
             ItemId.IridiumIngot => ItemId.IridiumPlate,
+            ItemId.SteelIngot => ItemId.SteelPlate,
             _ => ItemId.None
         };
 
@@ -36,6 +37,7 @@ namespace Autonomia
             ItemId.TungstenPlate => ItemId.TungstenIngot,
             ItemId.PlatinumPlate => ItemId.PlatinumIngot,
             ItemId.IridiumPlate => ItemId.IridiumIngot,
+            ItemId.SteelPlate => ItemId.SteelIngot,
             _ => ItemId.None
         };
 

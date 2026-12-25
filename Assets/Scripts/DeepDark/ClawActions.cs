@@ -98,6 +98,10 @@ namespace Autonomia
             WearWeapon(held);
         }
 
+        /// <summary>Tests: the left mouse button is held down for digging.</summary>
+        internal static bool TestDig;
+        /// <summary>Tests: a right click with the claw.</summary>
+        internal bool PunchClickForTest() { punchAt = -10f; return TryPunch(player.CameraPivot.position, player.CameraPivot.forward, false); }
         /// <summary>Tests: a punch now, whatever you did before.</summary>
         internal void PunchForTest() { punchAt = -10f; Punch(null, player.CameraPivot.position, player.CameraPivot.forward); }
     }

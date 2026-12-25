@@ -80,8 +80,8 @@ namespace Autonomia
             Electric(ItemId.LithiumOreChunk, ItemId.LithiumDust, ItemId.LithiumIngot, 10f, 1f, false);
             Electric(ItemId.SilverOreChunk, ItemId.SilverDust, ItemId.SilverIngot, 15f, 1.5f, false);
             Electric(ItemId.PlatinumOreChunk, ItemId.PlatinumDust, ItemId.PlatinumIngot, 25f, 2f, false);
-            Electric(ItemId.TungstenOreChunk, ItemId.TungstenDust, ItemId.TungstenIngot, 40f, 3f, true);
-            Electric(ItemId.IridiumOreChunk, ItemId.IridiumDust, ItemId.IridiumIngot, 50f, 3f, true);
+            Electric(ItemId.TungstenOreChunk, ItemId.TungstenDust, ItemId.TungstenIngot, 30f, 2f, true);
+            Electric(ItemId.IridiumOreChunk, ItemId.IridiumDust, ItemId.IridiumIngot, 40f, 2f, true);
         }
 
         static void Electric(ItemId ore, ItemId dust, ItemId ingot, float seconds, float heat, bool blast)

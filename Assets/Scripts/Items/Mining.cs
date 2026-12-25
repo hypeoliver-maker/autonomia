@@ -156,7 +156,7 @@ namespace Autonomia
                             : seconds / (tier >= 3 ? 4f : tier == 2 ? 3f : 1.9f);
                 else if (IsLooseGround(b)) seconds /= tier >= 3 ? 5f : tier == 2 ? 4f : 2.5f;   // dirt, sand and the like: faster than by hand
                 if (held == (ushort)ItemId.DiamondDrill) seconds /= TitaniumSettings.DrillSpeed;
-                if (held == (ushort)ItemId.PowerClaw) seconds /= (IsWood(b) ? 7f : 1f) * PowerSuit.ClawBaseSpeed;   // its upgrades: PowerSuit.DigSpeed
+                if (held == (ushort)ItemId.PowerClaw) seconds /= (IsWood(b) ? 7f : TitaniumSettings.DrillSpeed) * PowerSuit.ClawBaseSpeed;   // its upgrades: PowerSuit.DigSpeed
                 return true;
             }
 
