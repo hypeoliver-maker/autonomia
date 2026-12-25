@@ -64,6 +64,9 @@ namespace Autonomia
 
             gm.SetInventoryOpen(true);
             yield return Shot("03-inventory");
+            gm.Local.Held = ItemStack.Of(ItemId.IronIngot, 24);   // on the mouse: only the item, no slot behind it
+            yield return Shot("03-dragging");
+            gm.Local.Held = default;
             ItemBook.ShowList(ItemBook.AllTiers);
             yield return Shot("03-panel-all-locked");
             bag.Add(BlockType.SoftStone, 1);   // the first stone of tier 1

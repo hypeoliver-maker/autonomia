@@ -81,6 +81,14 @@ namespace Autonomia
             float radius = Mathf.Min(9f*s, r.height*.24f);
             Glass.Box(r,selected ? Glass.A(Glass.Gold,.20f) : hover ? Glass.A(Glass.Cyan,.28f) : new Color(.52f,.80f,1f,.11f),radius);
             Glass.Ring(r,selected ? Glass.Gold : hover ? Glass.Cyan : new Color(.62f,.86f,1f,.30f),Mathf.Max(1f,(selected?2.6f:1.2f)*s),radius);
+            DrawStack(r, st, s);
+            if (!st.IsEmpty && r.Contains(pointer)) Describe(st);
+            GUI.color = Color.white;
+        }
+
+        /// <summary>A stack without a slot round it: the picture, the count and the wear, charge or fuel. This is what follows the mouse.</summary>
+        static void DrawStack(Rect r, ItemStack st, float s)
+        {
             if (!st.IsEmpty)
             {
                 float p = Mathf.Max(3,r.width * .095f);
@@ -120,26 +128,29 @@ namespace Autonomia
                     GUI.color = new Color(1f, 0.65f, 0.2f);
                     GUI.DrawTexture(new Rect(icon.x, icon.yMax - 4f * s, icon.width * fuel, 3f * s), Texture2D.whiteTexture);
                 }
-                if (r.Contains(Event.current.mousePosition))
-                {
-                    tooltip = ItemInfo.Name(st.id);
-                    if (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id))
-                        tooltip += $"  /  {Crates.Capacity((BlockType)st.id)} slots";
-                    if (Crates.IsKit(st.id))
-                        foreach (var tier in Crates.Upgrades)
-                            if ((ushort)tier.Kit==st.id)
-                                tooltip += "  /  Right-click a placed " + ItemInfo.Name((ushort)tier.From).ToLowerInvariant();
-                    ItemBook.Hover(st.id);
-                    var extra = ItemInfo.ExtraInfo(st.id);
-                    if (extra != null) tooltip += "\n" + extra;
-                    int defence = Armor.DefenceOf(st.id);
-                    if (defence > 0) tooltip += $"  (defence {defence})";
-                    if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
-                    if (st.id == (ushort)ItemId.Jetpack) tooltip += $"  (fuel {Packs.FuelSeconds(st):0}/{PackSettings.JetpackFuelSeconds:0} s)  -  put gasoline on it to refuel";
-                    if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
-                }
             }
             GUI.color = Color.white;
+        }
+
+        // The tooltip of the stack under the mouse.
+        static void Describe(ItemStack st)
+        {
+            int dur = ItemInfo.Durability(st.id), capacity = ItemInfo.CapacityWh(st.id);
+            tooltip = ItemInfo.Name(st.id);
+            if (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id))
+                tooltip += $"  /  {Crates.Capacity((BlockType)st.id)} slots";
+            if (Crates.IsKit(st.id))
+                foreach (var tier in Crates.Upgrades)
+                    if ((ushort)tier.Kit==st.id)
+                        tooltip += "  /  Right-click a placed " + ItemInfo.Name((ushort)tier.From).ToLowerInvariant();
+            ItemBook.Hover(st.id);
+            var extra = ItemInfo.ExtraInfo(st.id);
+            if (extra != null) tooltip += "\n" + extra;
+            int defence = Armor.DefenceOf(st.id);
+            if (defence > 0) tooltip += $"  (defence {defence})";
+            if (capacity > 0) tooltip += $"  ({st.ChargeWh:0.0}/{capacity} Wh)";
+            if (st.id == (ushort)ItemId.Jetpack) tooltip += $"  (fuel {Packs.FuelSeconds(st):0}/{PackSettings.JetpackFuelSeconds:0} s)  -  put gasoline on it to refuel";
+            if (dur > 0) tooltip += $"  ({dur - st.wear}/{dur} uses left)";
         }
 
         /// <summary>Only the picture of an item; as a silhouette it is one dark shape.</summary>
@@ -349,7 +360,7 @@ namespace Autonomia
             if (!held.IsEmpty)
             {
                 var mp=Event.current.mousePosition;
-                DrawSlot(new Rect(mp.x-24*s,mp.y-24*s,48*s,48*s),held,false,s);
+                DrawStack(new Rect(mp.x-24*s,mp.y-24*s,48*s,48*s),held,s);
             }
             else DrawTooltip(s);
         }
