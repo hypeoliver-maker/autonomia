@@ -182,7 +182,7 @@ namespace Autonomia.EditorTools
                 int key = x * WorldSettings.ChunksPerSide + z;
                 var c = new Chunk(x, z);
                 generator.Fill(c);
-                var data = new SaveData { seed = seed };
+                var data = new SaveData { seed = seed, dungeonLayout = "4|||?" };   // a world somebody has seen all of: the small forts stay there
                 var sites = new WorldSites(data);
                 if (!sites.Dungeons.Stamp(c, key, false)) continue;
                 foreach (var fort in sites.Dungeons.Loaded)
