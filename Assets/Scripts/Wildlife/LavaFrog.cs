@@ -4,9 +4,10 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// The lava frog (Oliver, 23 Dec 2026): very rare, in the lava lakes of the tier 2 caves. It lies in the lava close to the shore like a
-    /// crocodile, only its face and its big black eyes above it, and does nothing at all, however close you come. Not very clever,
-    /// not very healthy. But its tongue is long: stand still in front of it and it shoots out, and pulls you into the lava.
+    /// The lava frog (Oliver, 23 and 25 Dec 2026): very rare, in the lava lakes of the tier 2 caves. It lies in the lava like a
+    /// crocodile, only its face and its big black eyes above it. It sits there for a while and does not always care about you: when
+    /// it feels like it, its very long tongue shoots out and pulls you into the lava. After an attack it goes under, and a few
+    /// seconds later it comes up somewhere else in the lake, always near enough to a shore that you can get at it.
     /// The host runs it; joined games show copies. Where they live: LavaFrogs below.
     /// </summary>
     public sealed class LavaFrog : MonoBehaviour
@@ -14,13 +15,19 @@ namespace Autonomia
         public static readonly List<LavaFrog> All = new List<LavaFrog>();
 
         // ---- the numbers ------------------------------------------------------------------------------------------------
-        public const int FullHealth = 12;                 // half-hearts: one hit with an iron sword
-        public const float Range = 7f, TooClose = 1.7f;   // blocks: how far it reaches for you
+        public const int FullHealth = 48;                 // half-hearts: four hits with an iron sword
+        public const float Range = 18f, TooClose = 1.7f;  // blocks: how far it reaches for you
         public const float Windup = 0.9f;                 // seconds with its mouth open before the tongue comes
         public const float AimUntil = 0.72f;              // it aims until then; step aside after that and it misses
-        public const float TongueSpeed = 22f, TongueBack = 26f, TongueLong = 8f, TongueWide = 0.7f;
+        public const float TongueSpeed = 34f, TongueBack = 40f, TongueLong = 20f, TongueWide = 0.7f;
         public const int TongueDamage = 3;                // half-hearts; the lava does the rest
-        public const float Rest = 4f;                     // seconds before it tries again
+        // Its temper. With somebody in reach it thinks about it for a while, and then attacks or lies there some more.
+        public const float ThinkMin = 2f, ThinkMax = 7f, AttackChance = 0.5f;
+        public const float HitThinkMin = 0.8f, HitThinkMax = 1.4f;   // hit while it lies there: it soon licks, or goes under
+        public const float Linger = 0.6f;                 // after the tongue is back, before it goes under
+        public const float SinkTime = 0.6f, RiseTime = 0.7f;
+        public const float UnderMin = 3f, UnderMax = 6f;  // seconds under the lava
+        public const float MoveMin = 5f, Swims = 24f;     // it comes up at least this far off (if the lake has room), at most this far
 
         public int Health { get; private set; } = FullHealth;
         public int NetId;
@@ -32,13 +39,17 @@ namespace Autonomia
         /// <summary>How far its mouth is open, 0 to 1 (what joined games get, and tests).</summary>
         public float Gape { get; private set; }
         public bool TongueOut => tongue > 0f || tongueGoing;
+        /// <summary>Under the lava or on the way there: it does nothing, and soon there is nothing to hit.</summary>
+        public bool Under => dived;
+        bool dived, angry, licked;
+        float sunk, mind, under, linger;
         public System.Action Died;
         public bool Remote => path != null;
 
         Interp path;
         Transform head, upper, lick, tip;
         Vector3 aim, end;
-        float tongue, rest, bob, blink = 3f, flinch, wantGape;
+        float tongue, bob, blink = 3f, flinch, wantGape;
         bool tongueGoing, hit;
         WorldPlayer prey;
 
@@ -54,6 +65,7 @@ namespace Autonomia
             f.transform.rotation = Quaternion.Euler(0f, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 0f);
             f.Build();
             f.bob = Random.value * 6f;
+            f.mind = Random.Range(ThinkMin, ThinkMax);
             return f;
         }
 
@@ -148,6 +160,7 @@ namespace Autonomia
                 path.Sample(NetClient.RenderTime, out var at, out float yaw);
                 transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f));
                 Gape = Mathf.MoveTowards(Gape, TongueOut ? 1f : wantGape, dt * 6f);
+                sunk = Mathf.MoveTowards(sunk, dived ? 1f : 0f, dt / (dived ? SinkTime : RiseTime));
                 Lick(world, dt, false);
             }
             else Think(world, dt);
@@ -156,11 +169,25 @@ namespace Autonomia
 
         void Think(VoxelWorld world, float dt)
         {
-            rest -= dt;
+            if (dived) { Dive(world, dt); return; }
+            sunk = Mathf.MoveTowards(sunk, 0f, dt / RiseTime);
             if (Attack < 0f)
             {
                 Gape = Mathf.MoveTowards(Gape, 0f, dt * 4f);
-                if (rest <= 0f && FindPrey(world, out prey)) { Attack = 0f; hit = false; aim = Chest(prey); FrogSound.Croak(Mouth); }
+                if (licked)   // one attack, and down it goes
+                {
+                    linger -= dt;
+                    if (linger <= 0f) GoUnder();
+                    return;
+                }
+                if (sunk > 0f) return;   // still coming up
+                bool sees = FindPrey(world, out var who);
+                if (!sees && !angry) return;
+                mind -= dt;
+                if (mind > 0f) return;
+                if (sees && (angry || Random.value < AttackChance)) Begin(who);
+                else if (angry) GoUnder();   // nobody it can reach, and somebody is poking it
+                else mind = Random.Range(ThinkMin, ThinkMax);
                 return;
             }
             float before = Attack;
@@ -180,7 +207,95 @@ namespace Autonomia
                 NetServer.Instance?.MobEvent(NetServer.FrogTongue, NetId, transform.position, end);
             }
             Lick(world, dt, true);
-            if (!TongueOut) { Attack = -1f; rest = Rest; }
+            if (!TongueOut) { Attack = -1f; licked = true; linger = Linger; }
+        }
+
+        void Begin(WorldPlayer who)
+        {
+            prey = who;
+            Attack = 0f; hit = false; angry = false; aim = Chest(prey);
+            FrogSound.Croak(Mouth);
+        }
+
+        /// <summary>Tests: it attacks now, if somebody is in reach.</summary>
+        internal bool Provoke()
+        {
+            if (dived || sunk > 0f || Attack >= 0f || licked || VoxelWorld.Instance == null || !FindPrey(VoxelWorld.Instance, out var who)) return false;
+            Begin(who);
+            return true;
+        }
+
+        void GoUnder()
+        {
+            dived = true; licked = angry = false;
+            under = Random.Range(UnderMin, UnderMax);
+            Splash();
+        }
+
+        void Splash()
+        {
+            Spark.Burst(transform.position + Vector3.up * .1f, new Color(1f, .55f, .12f), 18, 2.6f);
+            FrogSound.Croak(Mouth, .75f);
+        }
+
+        // Down, a wait, over to the new place while nothing of it shows, and up again.
+        void Dive(VoxelWorld world, float dt)
+        {
+            Gape = Mathf.MoveTowards(Gape, 0f, dt * 4f);
+            sunk = Mathf.MoveTowards(sunk, 1f, dt / SinkTime);
+            if (sunk < 1f) return;
+            under -= dt;
+            if (under > 0f) return;
+            MoveOn(world);
+            dived = false;
+            mind = Random.Range(ThinkMin, ThinkMax);
+            Splash();
+        }
+
+        /// <summary>Somewhere else in the same lake: open lava two or three blocks from a shore you can walk on.</summary>
+        void MoveOn(VoxelWorld world)
+        {
+            var near = new List<(Vector3Int cell, Vector3 shore)>();   // well away from here
+            var any = new List<(Vector3Int cell, Vector3 shore)>();
+            var seen = new HashSet<Vector3Int> { Cell };
+            var next = new Queue<Vector3Int>();
+            next.Enqueue(Cell);
+            while (next.Count > 0 && seen.Count < 900)
+            {
+                var c = next.Dequeue();
+                if (c != Cell && LavaFrogs.Fits(world, c) && LavaFrogs.ShoreOf(world, c, out var shore))
+                {
+                    float gone = (c - Cell).magnitude;
+                    if (gone >= MoveMin) near.Add((c, shore)); else if (gone >= 2f) any.Add((c, shore));
+                }
+                foreach (var d in LavaFrogs.Sides)
+                {
+                    var n = c + d;
+                    if ((n - Cell).sqrMagnitude > Swims * Swims || !seen.Add(n)) continue;
+                    if (LavaFrogs.At(world, n.x, n.y, n.z) == BlockType.Lava && !BlockInfo.IsSolid(LavaFrogs.At(world, n.x, n.y + 1, n.z))) next.Enqueue(n);
+                }
+            }
+            var spots = near.Count > 0 ? near : any;
+            if (spots.Count == 0) return;   // a puddle: it can only come up where it was
+            // Where it can go on bothering whoever is there, if there is such a place.
+            var players = WorldPlayers.All();
+            var within = spots.FindAll(s =>
+            {
+                foreach (var p in players)
+                {
+                    if (p.Ignored) continue;
+                    var d = p.Feet - new Vector3(s.cell.x + .5f, s.cell.y + 1f, s.cell.z + .5f);
+                    float up = d.y; d.y = 0f;
+                    if (up > -1.5f && up < 4f && d.magnitude > TooClose + 1f && d.magnitude < Range - 2f) return true;
+                }
+                return false;
+            });
+            if (within.Count > 0) spots = within;
+            var pick = spots[Random.Range(0, spots.Count)];
+            Cell = pick.cell; Shore = pick.shore;
+            transform.position = new Vector3(Cell.x + .5f, Cell.y + 1f, Cell.z + .5f);
+            var to = Shore - transform.position;
+            transform.rotation = Quaternion.Euler(0f, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 0f);
         }
 
         /// <summary>The tongue leaves for this point (joined games: the host said so).</summary>
@@ -236,7 +351,7 @@ namespace Autonomia
             {
                 if (who.Ignored) continue;
                 var d = who.Feet - transform.position;
-                if (d.y < -1.5f || d.y > 3f) continue;
+                if (d.y < -1.5f || d.y > 4f) continue;
                 d.y = 0f;
                 float far = d.magnitude;
                 if (far > best || far < TooClose) continue;
@@ -264,7 +379,8 @@ namespace Autonomia
             blink -= dt;
             if (blink < -.16f) blink = Random.Range(2.5f, 7f);
             // At rest it lies deep: the lip is under the surface. Before the tongue comes the whole face rises out.
-            head.localPosition = Vector3.up * (-.13f + Mathf.Sin(bob * 1.1f) * .018f + Gape * .3f - flinch * .14f);
+            head.localPosition = Vector3.up * (-.13f + Mathf.Sin(bob * 1.1f) * .018f + Gape * .3f - flinch * .14f - Mathf.SmoothStep(0f, 1f, sunk) * 1.2f);
+            head.gameObject.SetActive(sunk < .99f);
             head.localRotation = Quaternion.Euler(-10f * Gape, 0f, Mathf.Sin(bob * .7f) * 1.2f);
             upper.localRotation = Quaternion.Euler(-38f * Gape, 0f, 0f);
             bool shut = blink < 0f || flinch > .3f;
@@ -283,16 +399,22 @@ namespace Autonomia
         /// <summary>How far along this ray its face is, or -1.</summary>
         public float RayHit(Vector3 origin, Vector3 dir)
         {
+            if (sunk > .5f) return -1f;
             var p = transform.position;
             return Combat.RayBox(origin, dir, p + new Vector3(-.6f, -.3f, -.6f), p + new Vector3(.6f, .7f, .6f));
         }
 
         public void Hurt(int amount)
         {
-            if (Health <= 0 || Remote) return;
+            if (Health <= 0 || Remote || sunk > .5f) return;
             Health -= amount;
             NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
-            if (Health > 0) { Ouch(); return; }
+            if (Health > 0)
+            {
+                Ouch();
+                if (Attack < 0f && !licked && !dived) { angry = true; mind = Random.Range(HitThinkMin, HitThinkMax); }
+                return;
+            }
             Gone();
             // What it had swallowed lands on the shore, not in the lava.
             var at = Shore + Vector3.up * .6f;
@@ -306,10 +428,17 @@ namespace Autonomia
         public void Ouch() { flinch = 1f; FrogSound.Croak(Mouth, 1.5f); HitSplat.Show(Mouth, HitSplat.Orange, false); }
         public void Gone() { FrogSound.Croak(Mouth, .6f); HitSplat.Show(Mouth, HitSplat.Orange, true); }
 
+        /// <summary>What joined games get in place of how far its mouth is open while it is under.</summary>
+        public const byte SunkByte = 255;
+        public byte NetState => dived ? SunkByte : (byte)Mathf.RoundToInt(Gape * 250f);
+
         public void ApplyRemote(double time, Vector3 at, float yaw, byte health, byte gape)
         {
             path.Add(time, at, yaw);
             Health = health;
+            bool down = gape == SunkByte;
+            if (down != dived) { dived = down; Splash(); }
+            if (down) gape = 0;
             if (gape > 20 && wantGape < .05f && !TongueOut) FrogSound.Croak(Mouth);
             wantGape = gape / 250f;
         }
@@ -390,13 +519,29 @@ namespace Autonomia
 
         static uint Roll(int seed, Vector2Int s) => Noise.Mix(Noise.SubSeed(seed, 219) ^ Noise.Mix((uint)s.x * 0x9e3779b1u ^ (uint)s.y * 0x85ebca77u));
 
-        static BlockType At(VoxelWorld w, int x, int y, int z) => w.TryGetBlock(x, y, z, out var b) ? b : BlockType.Stone;
+        internal static BlockType At(VoxelWorld w, int x, int y, int z) => w.TryGetBlock(x, y, z, out var b) ? b : BlockType.Stone;
 
         /// <summary>Lava with lava all round it and air above: room for a frog.</summary>
-        static bool Fits(VoxelWorld w, Vector3Int c)
+        internal static bool Fits(VoxelWorld w, Vector3Int c)
         {
             for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) if (At(w, c.x + x, c.y, c.z + z) != BlockType.Lava || At(w, c.x + x, c.y + 1, c.z + z) != BlockType.Air) return false;
             return At(w, c.x, c.y + 2, c.z) == BlockType.Air;
+        }
+
+        internal static readonly Vector3Int[] Sides = { Vector3Int.right, Vector3Int.left, new Vector3Int(0, 0, 1), new Vector3Int(0, 0, -1) };
+
+        /// <summary>A shore you can walk on, two or three blocks from this lava: near enough to reach the frog from.</summary>
+        internal static bool ShoreOf(VoxelWorld w, Vector3Int c, out Vector3 shore)
+        {
+            foreach (var d in Sides)
+                for (int far = 2; far <= 3; far++)
+                {
+                    var s = c + d * far;
+                    if (BlockInfo.IsSolid(At(w, s.x, s.y, s.z)) && !BlockInfo.IsSolid(At(w, s.x, s.y + 1, s.z)) && At(w, s.x, s.y + 2, s.z) == BlockType.Air)
+                    { shore = new Vector3(s.x + .5f, s.y + 1f, s.z + .5f); return true; }
+                }
+            shore = default;
+            return false;
         }
 
         /// <summary>The spot of this square: in the lava, two blocks from a shore you can walk on. Its chunks must be loaded.</summary>

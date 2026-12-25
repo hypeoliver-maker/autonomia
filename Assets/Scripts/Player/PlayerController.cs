@@ -5,8 +5,8 @@ namespace Autonomia
     /// <summary>
     /// First-person walking with simple voxel collision. WASD to walk, mouse to look, Space to jump
     /// (needed to climb the hills), Shift to sprint, hold Left Ctrl to crouch. In dev mode you fly: Space up, Left Ctrl down.
-    /// With a sword in hand, hold the right mouse button to block; walk and press Space while you do for the step dodge: a hop of
-    /// nearly two blocks the way you walk that makes every blow already on its way miss (Combat/CombatSettings.cs).
+    /// With a sword in hand, hold the right mouse button to block; walk and press Space while you do to dodge: a big step with a
+    /// little jump, the way you walk, and nothing can hit you while you are in it (numbers in Combat/CombatSettings.cs).
     /// Crouching (Oliver, 20 Dec 2026): lower eyes, slow walk, you do not step off an edge, and no screen opens
     /// (GameManager.OpenScreen): right click with a block in hand places it, even against a kiln or a machine.
     /// </summary>
@@ -48,7 +48,13 @@ namespace Autonomia
         /// <summary>When the last dodge began.</summary>
         public float DashedAt { get; private set; } = -10f;
         float dashLeft, dashSafeUntil = -10f;   // blocks still to go
+        float dashAsked = -10f, groundedAt = -10f;   // when Space was last pressed for a dodge, and when you last stood on something
         Vector3 dashDir;
+
+        /// <summary>How far through the look of a dodge you are, 0 to 1 and back to 0: the view leans into it and widens a little.</summary>
+        float DashSwing => Mathf.Sin(Mathf.PI * Mathf.Clamp01((Time.time - DashedAt) / (CombatSettings.DashTime * 1.4f)));
+        /// <summary>Degrees added to the field of view while you dodge (GameManager sets the camera).</summary>
+        public float DashWiden => DashSwing * 9f;
         public float Yaw { get => yaw; set => yaw = value; }
         public float Pitch { get => pitch; internal set => pitch = value; }   // up/down look, for other players to see (Net/)
 
@@ -161,7 +167,8 @@ namespace Autonomia
                 eye = Mathf.MoveTowards(eye, Sleep.Lying ? 0.28f : seat != null ? 1.2f : Crouching && !DevMode ? CrouchEyeHeight : EyeHeight, (Sleep.Lying || seat != null ? 5f : 3f) * Time.deltaTime);
                 stepped = Mathf.MoveTowards(stepped, 0f, (2.5f + Mathf.Abs(stepped) * 6f) * Time.deltaTime);
                 CameraPivot.localPosition = new Vector3(0f, eye + stepped, 0f);
-                CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                float lean = DashSwing * -7f * Vector3.Dot(dashDir, transform.right);   // into a dodge to the side
+                CameraPivot.localRotation = Quaternion.Euler(pitch, 0f, lean);
             }
 
             if (RocketRide.Riding) return;   // you only look round; the rocket does the rest
@@ -198,7 +205,15 @@ namespace Autonomia
                 velocity.z = wish.z * speed + push.z;
                 pushed = push;
                 bool stepping = Blocking && wish != Vector3.zero;   // Space is a dodge now, not a jump
-                bool hop = stepping && grounded && liquid == BlockType.Air && Down(KeyCode.Space) && TryDash(wish);
+                if (grounded) groundedAt = Time.time;
+                if (stepping && Down(KeyCode.Space)) dashAsked = Time.time;
+                bool hop = false;
+                if (stepping && liquid == BlockType.Air && Time.time - dashAsked <= CombatSettings.DashEarly && Time.time - groundedAt <= CombatSettings.DashLate &&
+                    Time.time - DashedAt >= CombatSettings.DashEvery)
+                {
+                    hop = TryDash(wish);
+                    dashAsked = -10f;   // once for each press, too tired or not
+                }
                 if (dashLeft > 0f)
                 {
                     float step = Mathf.Min(dashLeft, CombatSettings.DashDistance / CombatSettings.DashTime * dt);
@@ -300,13 +315,14 @@ namespace Autonomia
             }
         }
 
-        /// <summary>The step dodge: a hop the way you are walking.</summary>
+        /// <summary>The dodge: a big step the way you are walking.</summary>
         bool TryDash(Vector3 wish)
         {
-            if (Time.time - DashedAt < CombatSettings.DashEvery || !Stamina.TrySpend(CombatSettings.DashStamina)) return false;
+            if (!Stamina.TrySpend(CombatSettings.DashStamina)) return false;   // the bar blinks
             dashDir = wish.normalized;
             dashLeft = CombatSettings.DashDistance;
             DashedAt = Time.time;
+            groundedAt = -10f;
             dashSafeUntil = Time.time + CombatSettings.DashSafe;
             Sfx.Dash();
             return true;

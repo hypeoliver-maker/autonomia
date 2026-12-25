@@ -172,6 +172,9 @@ namespace Autonomia
             Titan(BlockType.TitaniumMacerator, BlockType.IndustrialMacerator, ItemId.TitaniumCircuit, I(ItemId.Diamond));
             Titan(BlockType.TitaniumSmasher, BlockType.IngotSmasher, ItemId.TitaniumCircuit, I(ItemId.Motor));
             Titan(BlockType.TitaniumGenerator, BlockType.GasolineGenerator, ItemId.DiamondCircuit, I(ItemId.Motor));
+            // Uranium (Oliver, 25 Dec 2026): three ingots make a fuel rod, and the reactor is the titanium turbine with a core in it.
+            Shaped(3, I(ItemId.UraniumRod), 1, new[] { ".P.", "UUU", ".P." }, 'P', I(ItemId.TitaniumPlate), 'U', I(ItemId.UraniumIngot));
+            Titan(BlockType.UraniumReactor, BlockType.TitaniumGenerator, ItemId.DiamondCircuit, I(ItemId.UraniumIngot));
             Titan(BlockType.TitaniumRefinery, BlockType.Refinery, ItemId.TitaniumCircuit, B(BlockType.FluidTank));
             Titan(BlockType.TitaniumExtractor, BlockType.RubberExtractor, ItemId.TitaniumCircuit, B(BlockType.FluidTank));
             Titan(BlockType.TitaniumBatteryBox, BlockType.AdvancedIndustrialBatteryBox, ItemId.TitaniumCircuit, I(ItemId.TitaniumBatteryCell));
@@ -430,6 +433,8 @@ namespace Autonomia
             // Titanium melts far too hot for a clay kiln: electric furnaces only, and slowly.
             Smelt(I(ItemId.TitaniumOreChunk), I(ItemId.TitaniumIngot), 1, 20f, electricOnly: true, heat: 2f);
             Smelt(I(ItemId.TitaniumDust), I(ItemId.TitaniumIngot), 1, 20f, electricOnly: true, heat: 2f);
+            Smelt(I(ItemId.UraniumOreChunk), I(ItemId.UraniumIngot), 1, 20f, electricOnly: true, heat: 2f);
+            Smelt(I(ItemId.UraniumDust), I(ItemId.UraniumIngot), 1, 20f, electricOnly: true, heat: 2f);
             Smelt(I(ItemId.RawFish), I(ItemId.CookedFish), heat: 0.3f);
             Smelt(I(ItemId.RawChicken), I(ItemId.CookedChicken), heat: 0.3f);
             Smelt(I(ItemId.RawMeat), I(ItemId.CookedMeat), heat: 0.3f);

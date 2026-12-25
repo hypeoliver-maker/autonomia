@@ -220,6 +220,7 @@ namespace Autonomia
         TitaniumChargingTable = 210,
         TitaniumCable = 211,
         TitaniumCrate = 212,      // a clump of mushrooms on a cave floor (World/MushroomPatches.cs)
+        UraniumReactor = 230,     // tier 3 (Tier3/Titanium.cs); 213-229 are left for the goblin dwarf kingdom
     }
 
     public static class BlockInfo
@@ -286,7 +287,9 @@ namespace Autonomia
         /// </summary>
         public const int TitaniumTileStart = DiamondTile + 1, TitaniumChargerTile = TitaniumTileStart + 24, TitaniumCableTile = TitaniumChargerTile + 2,
                          TitaniumCrateTile = TitaniumCableTile + 1;
-        public const int TileCount = TitaniumCrateTile + 2;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
+        /// <summary>Lid, side and front of the uranium reactor.</summary>
+        public const int ReactorTile = TitaniumCrateTile + 2;
+        public const int TileCount = ReactorTile + 3;   // at most 256: the atlas is 64 px a tile and 16384 px is the most a graphics card takes
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -447,6 +450,7 @@ namespace Autonomia
                 case BlockType.TitaniumChargingTable: return face == 1 ? MachinePanels.Face(0, 1) : TitaniumChargerTile + (face == 0 ? 0 : 1);
                 case BlockType.TitaniumCable: return TitaniumCableTile;
                 case BlockType.TitaniumCrate: return TitaniumCrateTile + (face < 2 ? 0 : 1);
+                case BlockType.UraniumReactor: return face == 1 ? MachinePanels.Face(0, 1) : ReactorTile + (face == 0 ? 0 : face == 3 ? 1 : 2);
                 case BlockType.MoonDust: return MoonTileStart;
                 case BlockType.MoonRock: return MoonTileStart + 1;
                 case BlockType.RocketPad: return face < 2 ? MoonTileStart + 2 : MoonTileStart + 3;

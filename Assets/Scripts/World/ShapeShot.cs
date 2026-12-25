@@ -90,6 +90,7 @@ namespace Autonomia
             {
                 case BlockType.Generator: e.Slots[0] = Some(ItemId.Coal, 64); break;
                 case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: e.Slots[0] = Some(ItemId.Gasoline, 16); break;
+                case BlockType.UraniumReactor: e.Slots[0] = Some(ItemId.UraniumRod, 4); break;
                 case BlockType.ClayKiln: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); e.Slots[1] = Some(ItemId.Coal, 64); break;
                 case BlockType.ElectricFurnace: case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: e.Slots[0] = Some(ItemId.CopperOreChunk, 64); break;
                 case BlockType.TitaniumSmasher: case BlockType.IngotSmasher: e.Slots[0] = Some(ItemId.IronIngot, 64); break;
@@ -148,8 +149,9 @@ namespace Autonomia
             gm.World.BeginBatch();
             for (int i = 0; i < 10; i++) { var e = Machine(i % 5, i / 5, 6 + i / 5, row[i], Vector3Int.back); if (e != null) { Fill(e); if (Machines.IsBattery(e.Type)) e.Energy = 5000f; } }
             for (int i = 0; i < 5; i++) Put(i, 0, 7, BlockType.Stone);
+            var reactor = Machine(5, 0, 6, BlockType.UraniumReactor, Vector3Int.back); if (reactor != null) Fill(reactor);
             for (int i = 0; i < 3; i++) { Put(7, 0, 5 + i, i == 1 ? BlockType.TitaniumBatteryBox : BlockType.TitaniumCable); Put(8, 0, 5 + i, BlockType.GoldCable); }
-            for (int x = 10; x < 16; x++) for (int y = 0; y < 4; y++) Put(x, y, 7, y == 1 && (x == 11 || x == 12) || y == 2 && x == 11 ? BlockType.TitaniumOre : y == 1 && x == 14 || y == 2 && (x == 14 || x == 13) ? BlockType.DiamondOre : BlockType.HardStone);
+            for (int x = 10; x < 16; x++) for (int y = 0; y < 4; y++) Put(x, y, 7, y == 1 && (x == 11 || x == 12) || y == 2 && x == 11 ? BlockType.TitaniumOre : y == 1 && x == 14 || y == 2 && (x == 14 || x == 13) ? BlockType.DiamondOre : y == 0 && (x == 12 || x == 13) || y == 1 && x == 13 ? BlockType.UraniumOre : BlockType.HardStone);
             gm.World.EndBatch();
             var c = new Vector3(px, top, pz);
             yield return Shot("titanium-front", c + new Vector3(2.5f, 1.7f, 2.6f), 0, 14, 0.42f, 3f);

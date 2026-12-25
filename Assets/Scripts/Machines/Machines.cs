@@ -117,12 +117,13 @@ namespace Autonomia
 
         // ---- industrial tier 2 (Oliver, 21 Dec 2026; numbers in Machines/IndustrialSettings.cs) --------
         /// <summary>The coal generator and the gasoline generator.</summary>
-        public static bool IsGenerator(BlockType t) => t == BlockType.Generator || t == BlockType.GasolineGenerator || t == BlockType.TitaniumGenerator;
+        public static bool IsGenerator(BlockType t) => t == BlockType.Generator || t == BlockType.GasolineGenerator || t == BlockType.TitaniumGenerator || t == BlockType.UraniumReactor;
         /// <summary>Watts a generator makes while it burns.</summary>
-        public static float GeneratorOutputW(BlockType t) => t == BlockType.TitaniumGenerator ? TitaniumSettings.GeneratorW : t == BlockType.GasolineGenerator ? IndustrialSettings.GasolineGeneratorW : GeneratorW;
-        /// <summary>Seconds one item burns in this generator (0 = it is not fuel here): the gasoline generator burns gasoline only, the coal generator everything else.</summary>
+        public static float GeneratorOutputW(BlockType t) => t == BlockType.UraniumReactor ? TitaniumSettings.ReactorW : t == BlockType.TitaniumGenerator ? TitaniumSettings.GeneratorW : t == BlockType.GasolineGenerator ? IndustrialSettings.GasolineGeneratorW : GeneratorW;
+        /// <summary>Seconds one item burns in this generator (0 = it is not fuel here): the gasoline generator burns gasoline only, the reactor fuel rods only, the coal generator everything else.</summary>
         public static float GeneratorFuelSeconds(BlockType generator, ushort id)
         {
+            if (generator == BlockType.UraniumReactor) return id == (ushort)ItemId.UraniumRod ? TitaniumSettings.RodSeconds : 0f;
             if (generator == BlockType.TitaniumGenerator) return id == (ushort)ItemId.Gasoline ? TitaniumSettings.GasolineSeconds : 0f;
             if (generator == BlockType.GasolineGenerator) return id == (ushort)ItemId.Gasoline ? IndustrialSettings.GasolineSeconds : 0f;
             return id == (ushort)ItemId.Gasoline ? 0f : ItemInfo.FuelSeconds(id);
@@ -198,7 +199,7 @@ namespace Autonomia
                 case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator:
                 case BlockType.TitaniumSmasher: case BlockType.IngotSmasher: return 2;   // input, output
                 case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: return 1;       // fuel
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return 1;       // fuel
                 case BlockType.TitaniumRefinery: case BlockType.Refinery: return 1;        // the gasoline it made
                 case BlockType.TitaniumExtractor: case BlockType.RubberExtractor: return 1; // the rubber it made
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
@@ -487,7 +488,7 @@ namespace Autonomia
             {
                 case BlockType.ClayKiln: return e.Progress > 0f && e.Fuel >= HeatCost(e.Slots[0]);
                 case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: return e.Fuel > 0f;
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return e.Fuel > 0f;
                 case BlockType.ElectricFurnace:
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
                 case BlockType.TitaniumSmasher: case BlockType.IngotSmasher: return e.PowerW > 0f;
@@ -626,7 +627,7 @@ namespace Autonomia
                         solar += e.PowerW; mills.Add(e);
                         break;
                     case BlockType.Generator:
-                    case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: generators.Add(e); break;
+                    case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: generators.Add(e); break;
                     case BlockType.ElectricFurnace:
                     case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace:
                         if (CanSmelt(e.Slots[0], e.Slots[1], true)) { demand += FurnaceDrawW(e.Type); furnaces.Add(e); e.PowerWantW = FurnaceDrawW(e.Type); }

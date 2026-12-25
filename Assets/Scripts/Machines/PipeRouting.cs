@@ -94,7 +94,7 @@ namespace Autonomia
                     }
                     return empty;
                 case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator:
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor:
                     return Machines.GeneratorFuelSeconds(e.Type, item.id) > 0 && SlotRoom(e.Slots[0], item) > 0 ? 0 : -1;
                 case BlockType.Grinder:
                 case BlockType.Macerator:
@@ -125,7 +125,7 @@ namespace Autonomia
                     foreach (var s in e.Slots) room += SlotRoom(s, item);
                     return room;
                 case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator:
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor:
                     return Machines.GeneratorFuelSeconds(e.Type, item.id) > 0 ? SlotRoom(e.Slots[0], item) : 0;
                 case BlockType.Grinder:
                 case BlockType.Macerator:

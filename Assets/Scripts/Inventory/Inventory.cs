@@ -185,7 +185,7 @@ namespace Autonomia
                     if (index == 1) return ItemInfo.FuelSeconds(id) > 0;
                     return index == 0 && Recipes.SmeltFor(id)?.ElectricOnly == false;
                 case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: return index == 0 && Machines.GeneratorFuelSeconds(machine.Type, id) > 0;
+                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor: return index == 0 && Machines.GeneratorFuelSeconds(machine.Type, id) > 0;
                 case BlockType.ElectricFurnace:
                 case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: return index == 0 && Recipes.SmeltFor(id) != null;
                 case BlockType.BatteryBox:

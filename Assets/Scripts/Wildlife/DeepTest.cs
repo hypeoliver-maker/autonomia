@@ -135,14 +135,21 @@ namespace Autonomia
         {
             // ---- caught ---------------------------------------------------------------------------------------------
             Fresh();
-            Stand(At(0, 16), At(0, 0));
+            Stand(At(0, 28), At(0, 0));
             var frog = Frog();
             yield return new WaitForSeconds(2f);
-            Check(frog.Attack < 0f && gm.Player.Health.Current == 20 && (frog.transform.position - new Vector3(X + .5f, Y, Z + 3.5f)).magnitude < .01f, "far away it just lies there");
+            Check(!frog.Provoke() && frog.Attack < 0f && gm.Player.Health.Current == 20 && (frog.transform.position - new Vector3(X + .5f, Y, Z + 3.5f)).magnitude < .01f, "beyond its reach it just lies there");
+            Stand(At(0, 18), At(0, 0));
+            yield return null;
+            Check(frog.Provoke(), "its tongue reaches 14 blocks and more");
+            Destroy(frog.gameObject);
+            frog = Frog();
+            Fresh();
             Stand(At(0, 7), At(0, 0));
-            var from = Me; float began = Time.time; bool out_ = false, lava = false; int first = 20;
-            yield return Until(() => frog.Attack >= 0f, 2f);
-            float opened = Time.time;
+            float sat = Time.time;
+            yield return Until(() => frog.Attack >= 0f, 60f);
+            Check(frog.Attack >= 0f && Time.time - sat > LavaFrog.ThinkMin - .1f, $"it sits there for a while before it goes for you ({Time.time - sat:0.0} s)");
+            var from = Me; bool out_ = false, lava = false; int first = 20; float opened = Time.time;
             while (Time.time - opened < 2.2f)
             {
                 out_ |= frog.TongueOut;
@@ -154,32 +161,57 @@ namespace Autonomia
             Check(lava && Me.z < from.z - 2f, $"and pulls you into the lava ({from.z - Me.z:0.0} blocks)");
             int left = gm.Player.Health.Current;
             Check(left < first, $"which burns ({left} half-hearts left)");
+            gm.SetDevMode(true);
             Fresh();
 
-            // ---- stepping aside -------------------------------------------------------------------------------------
+            // ---- under, and up somewhere else ------------------------------------------------------------------------
+            var was = frog.Cell;
+            yield return Until(() => frog.Under, 4f);
+            Check(frog.Under, "after one attack it goes under");
+            yield return new WaitForSeconds(LavaFrog.SinkTime + .1f);
+            frog.Hurt(12);
+            Check(frog.Health == LavaFrog.FullHealth && frog.RayHit(frog.transform.position + Vector3.up * 3f, Vector3.down) < 0f, "nothing to hit while it is under");
+            float sank = Time.time;
+            yield return Until(() => !frog.Under, LavaFrog.UnderMax + 2f);
+            float gone = (frog.Cell - was).magnitude;
+            Check(!frog.Under && Time.time - sank > LavaFrog.UnderMin - LavaFrog.SinkTime - .5f && gone >= LavaFrog.MoveMin, $"and comes up again after {Time.time - sank:0.0} s, {gone:0.0} blocks away");
+            Check(LavaFrogs.Fits(world, frog.Cell) && LavaFrogs.ShoreOf(world, frog.Cell, out _) && (frog.transform.position - new Vector3(frog.Cell.x + .5f, frog.Cell.y + 1f, frog.Cell.z + .5f)).magnitude < .01f, "in open lava near a shore");
+            Destroy(frog.gameObject);
+            gm.SetDevMode(false);
+
+            // ---- dodging it -----------------------------------------------------------------------------------------
             gm.Inventory.Slots[0] = ItemStack.Of(ItemId.IronSword, 1); gm.Inventory.Selected = 0;
-            Stand(At(0, 7), At(0, 0));
-            yield return Until(() => frog.Attack < 0f, 5f);
+            frog = Frog();
             Fresh();
             Stand(At(0, 7), At(0, 0));
-            yield return Until(() => frog.Attack > .3f, 8f);
+            yield return new WaitForSeconds(.5f);
+            Check(frog.Provoke(), "it goes for you again");
+            yield return Until(() => frog.Attack > .3f, 2f);
             held.Add(KeyCode.Mouse1); held.Add(KeyCode.A);
             yield return null;
             down.Add(KeyCode.Space); yield return null; down.Clear(); held.Clear();
             yield return Until(() => frog.Attack < 0f, 4f);
-            Check(gm.Player.Health.Current == 20 && Me.z > At(0, 5.5f).z, "a step dodge while its mouth is open: it misses");
+            Check(gm.Player.Health.Current == 20 && Me.z > At(0, 5.5f).z, "a dodge while its mouth is open: it misses");
+            Destroy(frog.gameObject);
 
             // ---- dead -------------------------------------------------------------------------------------------------
             var hands = FindAnyObjectByType<BlockInteraction>();
+            frog = Frog();
             Fresh();
             Stand(At(0, 5), frog.transform.position + Vector3.up * .2f);
             yield return new WaitForSeconds(.7f);
             int splats = HitSplat.Shown;
             Look(frog.transform.position + Vector3.up * .2f);
             bool struck = hands.StrikeForTest(frog.transform.position + Vector3.up * .2f);
-            yield return null;
+            Check(struck && frog.Health == LavaFrog.FullHealth - 12 && HitSplat.Shown > splats, $"an iron sword hurts it but does not kill it ({frog.Health} health left)");
+            yield return Until(() => frog.Under || frog.Attack >= 0f, 3f);
+            Check(frog.Under || frog.Attack >= 0f, "being hit gets a rise out of it");
+            Destroy(frog.gameObject);
+            frog = Frog();
+            yield return new WaitForSeconds(.1f);
+            for (int i = 0; i < 4; i++) frog.Hurt(12);
             yield return new WaitForSeconds(.5f);
-            Check(struck && LavaFrog.All.Count == 0 && HitSplat.Shown > splats, "one hit with an iron sword and it is gone");
+            Check(LavaFrog.All.Count == 0, "four hits with an iron sword and it is gone");
             Check(Lying(ItemId.Coal) || gm.Inventory.CountOf((ushort)ItemId.Coal) > 0, "it leaves coal on the shore");
 
             // ---- mushrooms ------------------------------------------------------------------------------------------
@@ -433,11 +465,15 @@ namespace Autonomia
             var friend = NetServer.Instance.Players.First(p => p.Welcomed);
             friend.Inventory.Slots[0] = ItemStack.Of(ItemId.IronSword, 1);
             var frog = Frog();
-            yield return Until(() => frog.TongueOut, 15f);
+            yield return Until(() => { frog.Provoke(); return frog.TongueOut; }, 15f);
             Check(frog.TongueOut, "it shoots its tongue at the friend");
             yield return Marked("was-pulled", 20f);
-            yield return Until(() => LavaFrog.All.Count == 0, 40f);
-            Check(LavaFrog.All.Count == 0, "the friend kills it");
+            yield return Until(() => frog.Health < LavaFrog.FullHealth, 60f);
+            Check(frog.Health < LavaFrog.FullHealth, "the friend hurts it");
+            yield return Marked("saw-hit", 20f);
+            float tries = Time.time;
+            while (frog != null && Time.time - tries < 30f) { frog.Hurt(100); yield return null; }   // not while it is under
+            Check(LavaFrog.All.Count == 0, "and it dies");
             yield return Marked("client-done", 40f);
             gm.ExitToTitle();
             yield return null; yield return null;
@@ -472,19 +508,29 @@ namespace Autonomia
             Check(Me.z < z - 1.5f && gm.Player.Health.Current < life, $"is pulled {z - Me.z:0.0} blocks and hurt ({life} to {gm.Player.Health.Current})");
             Mark("was-pulled");
             gm.SetDevMode(true);
-            Stand(At(0, 5), At(0, 3));
-            yield return new WaitForSeconds(1f);
+            yield return Until(() => Copy() != null && Copy().Under, 8f);
+            Check(Copy() != null && Copy().Under, "sees it go under");
+            Vector3 before = Copy().transform.position;
+            yield return Until(() => Copy() != null && !Copy().Under, 12f);
+            yield return new WaitForSeconds(1.2f);
+            Check(Copy() != null && !Copy().Under && (Copy().transform.position - before).magnitude > 4f, "and come up somewhere else");
             var hands = FindAnyObjectByType<BlockInteraction>();
             gm.Inventory.Selected = 0;
             int splats = HitSplat.Shown;
-            for (int i = 0; i < 12 && Copy() != null; i++)
+            for (int i = 0; i < 8 && HitSplat.Shown == splats; i++)
             {
+                var cell = Vector3Int.FloorToInt(Copy().transform.position - Vector3.up * .5f);
+                if (LavaFrogs.ShoreOf(world, cell, out var shore)) Stand(shore, Copy().transform.position + Vector3.up * .2f);
+                yield return new WaitForSeconds(.8f);
                 Look(Copy().transform.position + Vector3.up * .2f);
                 yield return null;
-                if (Copy() != null) hands.StrikeForTest(Copy().transform.position + Vector3.up * .2f);
-                yield return new WaitForSeconds(.7f);
+                hands.StrikeForTest(Copy().transform.position + Vector3.up * .2f);
+                yield return new WaitForSeconds(.6f);
             }
-            Check(Copy() == null && HitSplat.Shown > splats, "hits it: bits fly and it is gone");
+            Check(HitSplat.Shown > splats, "hits it: bits fly");
+            Mark("saw-hit");
+            yield return Until(() => Copy() == null, 40f);
+            Check(Copy() == null, "and sees it die");
             Mark("client-done");
             gm.ExitToTitle();
             yield return new WaitForSeconds(.5f);

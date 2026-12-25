@@ -665,7 +665,7 @@ namespace Autonomia
                             w.Write(t.position); w.Write(t.eulerAngles.y);
                             w.Write((byte)0);
                             w.Write((byte)Mathf.Clamp(frog.Health, 0, 255));
-                            w.Write((byte)Mathf.RoundToInt(frog.Gape * 250f));   // how far its mouth is open, in the fuse byte
+                            w.Write(frog.NetState);   // how far its mouth is open (or that it is under), in the fuse byte
                         }
                         else if (m is Blindhorn horn)
                         {

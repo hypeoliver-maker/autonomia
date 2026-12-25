@@ -86,6 +86,11 @@ namespace Autonomia
                 case BlockType.TitaniumGenerator:   // the turbine's case, and one exhaust
                     r.Disc(14.5f, 17.5f, 10f, 0f, 2.4f, Pale).Disc(14.5f, 17.5f, 7.2f, 2.4f, 3.6f, TitaniumDark).Disc(14.5f, 17.5f, 3f, 3.6f, 5f, Violet);
                     return r.Box(22.4f, 3, 27.4f, 8, 0f, 6.5f, TitaniumDark).Box(21.8f, 2.4f, 28f, 8.6f, 5f, 6.5f, Pale).Box(23.4f, 4, 26.4f, 7, 6.5f, 6.55f, Black);
+                case BlockType.UraniumReactor:   // the cap over the core, and four fuel rod ports
+                    r.Disc(16, 16, 9f, 0f, 2.6f, Pale).Disc(16, 16, 6.6f, 2.6f, 4.4f, TitaniumDark).Disc(16, 16, 3.6f, 4.4f, 4.8f, Ice);
+                    foreach (float x in new[] { 6.5f, 25.5f })
+                        foreach (float y in new[] { 6.5f, 25.5f }) r.Disc(x, y, 2.8f, 0f, 3.6f, Violet).Disc(x, y, 1.4f, 3.6f, 4.2f, Pale);
+                    return r;
                 case BlockType.TitaniumRefinery:   // three columns, the tallest in the back
                     return r.Disc(10.5f, 19.5f, 7f, 0f, 4f, Pale).Disc(10.5f, 19.5f, 5f, 4f, 5.4f, Violet).Disc(22.5f, 22.5f, 4.4f, 0f, 3f, TitaniumDark)
                         .Disc(22.5f, 9f, 4.2f, 0f, 8f, Pale).Disc(22.5f, 9f, 3f, 8f, 8.05f, Black).Box(12, 8, 19, 10, 1f, 3f, Violet);
@@ -136,6 +141,11 @@ namespace Autonomia
                     foreach (float x in new[] { 5.5f, 23.1f })                       // corners, so the hole looks round
                         foreach (float y in new[] { 4.5f, 22.1f }) r.Box(x, y, x + 3.4f, y + 3.4f, -5f, 0.4f, Violet);
                     return r;
+                case BlockType.UraniumReactor:   // a deep window on the glowing core, the rods standing in front of the light
+                    r.Sink(5, 4, 27, 24, 5f, Black, 1.2f, TitaniumDark).Frame(5, 4, 27, 24, 1.4f, 1.6f, Pale);
+                    r.Box(6, 6, 26, 23, -3.4f, -2.6f, Ice, 1f, true);
+                    for (int i = 0; i < 4; i++) r.Box(8.6f + i * 4.5f, 5, 9.9f + i * 4.5f, 23, -2.6f, -1.2f, TitaniumDark, 0.8f);
+                    return r.Box(7, 25.6f, 19, 27f, 0f, 0.6f, Ice, 1f, true).Box(22, 24.8f, 25, 27.8f, 0f, 1.2f, Violet);
                 case BlockType.TitaniumRefinery:   // two glass columns, the pipes between them
                     foreach (float x in new[] { 5f, 18f }) r.Sink(x, 4, x + 9f, 22, 2.2f, Own, 1f).Frame(x, 4, x + 9f, 22, 0.9f, 1.2f, Pale);
                     return r.Box(12, 7, 20, 9, 1.2f, 2.8f, Violet).Box(12, 13, 20, 15, 1.2f, 2.8f, Violet).Box(7, 25, 19, 26.4f, 0f, 0.6f, Ice, 1f, true).Box(22, 24.4f, 25, 27.4f, 0f, 1.2f, Violet);

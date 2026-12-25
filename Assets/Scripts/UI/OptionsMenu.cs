@@ -288,7 +288,7 @@ namespace Autonomia
             if (MenuKit.Button(new Rect(line.xMax - 190f * s, line.y + 8f * s, 190f * s, 36f * s), "Standard keys", false, true, false, 15f)) { Keys.ResetAll(); waiting = null; }
             line.y += 54f * s;
             Head(ref line, "ALWAYS THE SAME");
-            foreach (var (key, what) in new[] { ("Left mouse", "Dig, hit"), ("Right mouse", "Place, use, eat, block with a sword"), ("Block + walk + jump", "Step dodge"), ("1 - 9 and the wheel", "Choose what you hold"), ("Esc", "Menu, back"), ("F2, F5 - F10", "Dev mode tools") })
+            foreach (var (key, what) in new[] { ("Left mouse", "Dig, hit"), ("Right mouse", "Place, use, eat, block with a sword"), ("Block + walk + jump", "Dodge"), ("1 - 9 and the wheel", "Choose what you hold"), ("Esc", "Menu, back"), ("F2, F5 - F10", "Dev mode tools") })
             {
                 var r = Next(ref line, 30f);
                 MenuKit.Text(r, what, 15f, Glass.Soft);

@@ -25,7 +25,7 @@ namespace Autonomia
             // tier 1 ores in soft stone, the rest in regular stone (see BlockAtlas.Painter.SoftHosted)
             (8, "softstone", "coal"), (9, "softstone", "iron"), (10, "softstone", "copper"), (11, "softstone", "tin"),
             (15, "softstone", "cobaltine"), (BlockInfo.RubyOreTile, "softstone", "ruby"),
-            (12, "stone", "zinc"), (13, "stone", "nickel"), (14, "stone", "gold"), (16, "stone", "uranium"),
+            (12, "stone", "zinc"), (13, "stone", "nickel"), (14, "stone", "gold"), (16, "hardstone", "uranium"),
             (BlockInfo.Tier2TileStart, "stone", "coal"), (BlockInfo.Tier2TileStart + 1, "stone", "iron"), (BlockInfo.Tier2TileStart + 2, "stone", "copper"),
             (BlockInfo.Tier2TileStart + 3, "stone", "tin"), (BlockInfo.Tier2TileStart + 4, "stone", "ruby"),
             (BlockInfo.BauxiteTile, "stone", "bauxite"), (BlockInfo.SapphireTile, "stone", "sapphire"),

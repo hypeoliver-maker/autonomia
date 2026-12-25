@@ -7,8 +7,9 @@ namespace Autonomia
 
     /// <summary>
     /// A family of cave spiders and the place where they live, up on a wall or the roof. Most of them rest on the walls and
-    /// roof around Home; a small hunting spider (SpiderKind.Scout) is out searching, far from the nest. When it sees a
-    /// player it does not fight: it runs home and calls the others. Then all of them come at once (Swarm), each its own
+    /// roof around Home; a small hunting spider (SpiderKind.Scout) is out searching, far from the nest, and it is curious: it
+    /// goes towards whoever it hears. When it sees a player it does not fight: it creeps closer and peeks for a few seconds,
+    /// then runs home (at once if you come at it or hit it) and calls the others. Then all of them come at once (Swarm), each its own
     /// way: over the floor, along the left or right wall, or over the ceiling, and they stay after the player for long.
     /// Kill the hunting spider before it gets home and nobody is warned. Walking right up to the nest, or hurting a resting
     /// spider, wakes them too, for a shorter while. When they lose the player they go home; later a hunting spider goes
@@ -18,6 +19,10 @@ namespace Autonomia
     {
         public const float RoamRange = 64f;       // how far from home a hunting spider searches
         public const float ScoutSight = 20f;      // how far it sees somebody who is not sneaking
+        public const float SenseRange = 36f;      // how far it hears somebody who is not sneaking, and goes to look
+        public const float WatchMin = 4f, WatchMax = 7f;   // seconds it looks at you before it goes to tell the others
+        public const float WatchFrom = 6.5f;      // as close as it creeps of its own accord
+        public const float TooNear = 4.5f;        // come this close and it is off
         // This far from home they give up, and after this long without anyone seeing the player.
         public const float LeaveRange = 48f, HuntLeaveRange = 100f;
         public const float Forget = 9f, HuntForget = 30f;
@@ -194,7 +199,7 @@ namespace Autonomia
             if (Mood != SpiderMood.Calm) return;
             Mood = SpiderMood.Alarm;
             // Did a hunting spider bring the news?
-            Hunted = Scout != null && (Scout.Brain.State == SpiderBrain.Doing.Startled || Scout.Brain.State == SpiderBrain.Doing.RunHome);
+            Hunted = Scout != null && (Scout.Brain.State == SpiderBrain.Doing.Startled || Scout.Brain.State == SpiderBrain.Doing.Watching || Scout.Brain.State == SpiderBrain.Doing.RunHome);
             Scout = null;
             Target = who;
             Notice(who, now);
@@ -224,7 +229,7 @@ namespace Autonomia
                 best = d; near = who; found = true;
             }
             if (!found) return;
-            if (a == Scout) { Notice(near, now); a.Brain.Spot(near); }
+            if (a == Scout) { Notice(near, now); a.Brain.Spot(near); a.Brain.Alarmed(); }
             else Raise(near, now);
         }
 

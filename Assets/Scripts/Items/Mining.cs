@@ -133,7 +133,6 @@ namespace Autonomia
 
             if (ItemInfo.IsPoweredTool(held) && tool != ToolKind.Axe)
             {
-                if (b == BlockType.UraniumOre) { why = "Too hard for this drill"; return false; }
                 // The hard stone layer is tier 3: only the Voltite drill digs it (the iron pickaxe still can, very slowly).
                 if ((b == BlockType.HardStone || Titanium.IsOre(b)) && tier < 3) { why = "Too hard: needs a Voltite drill"; return false; }
                 if (tier < 2 && BlockInfo.IsTier2Rock(b))   // regular stone and every tier 2 ore
@@ -230,6 +229,7 @@ namespace Autonomia
                 case BlockType.SapphireOre: drops.Add(ItemStack.Of(ItemId.Sapphire)); return;   // a gem, like ruby
                 case BlockType.TitaniumOre: drops.Add(ItemStack.Of(ItemId.TitaniumOreChunk)); return;
                 case BlockType.DiamondOre: drops.Add(ItemStack.Of(ItemId.Diamond)); return;
+                case BlockType.UraniumOre: drops.Add(ItemStack.Of(ItemId.UraniumOreChunk, yield)); return;
                 case BlockType.Voltite: drops.Add(ItemStack.Of(ItemId.Voltite)); return;     // freed by a charge (Tier3/ExplosiveCharge.cs)
                 case BlockType.BeaconLit: drops.Add(ItemStack.Of(BlockType.Beacon)); return;
                 case BlockType.LiquidRubber: return;   // never a block in the world

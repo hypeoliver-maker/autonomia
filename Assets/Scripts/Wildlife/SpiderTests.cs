@@ -344,10 +344,11 @@ namespace Autonomia
             Check(SpiderGrid.Nearest(world, new Vector3(X0 + 10.5f, Y0 + .1f, Z0 + 15.5f), 1, out var post), "a post for the scout");
             scout.Brain.Body.Place(post, Vector3.back);
             scout.Brain.GoScouting();
-            float startled = -1f, home = -1f, raised = -1f, t0 = Time.time, closest = 99f, back = 0f;
+            float startled = -1f, home = -1f, raised = -1f, t0 = Time.time, closest = 99f, back = 0f, watched = -1f;
             var last = scout.transform.position;
-            for (int i = 0; i < 60 * 15 && n.Mood == SpiderMood.Calm; i++)
+            for (int i = 0; i < 60 * 30 && n.Mood == SpiderMood.Calm; i++)
             {
+                if (watched < 0 && scout.Brain.State == SpiderBrain.Doing.Watching) watched = Time.time - t0;
                 if (startled < 0 && scout.Brain.State == SpiderBrain.Doing.Startled) { startled = Time.time - t0; if (shots != null) StartCoroutine(Later(.35f, () => Shot("scout-sees", Start1 + new Vector3(0, 2.2f, 5f), scout.transform.position))); }
                 if (home < 0 && scout.Brain.State == SpiderBrain.Doing.RunHome) home = Time.time - t0;
                 closest = Mathf.Min(closest, (scout.transform.position - gm.Player.transform.position).magnitude);
@@ -356,7 +357,8 @@ namespace Autonomia
             raised = Time.time - t0;
             back = (scout.transform.position - n.Home.Point).magnitude;
             Check(startled >= 0 && home > startled, $"the scout sees the player, starts ({startled:0.0} s) and runs ({home:0.0} s)");
-            Check(closest > 8f && gm.Player.Health.Current == PlayerHealth.Max, $"it does not attack (never closer than {closest:0.0})");
+            Check(watched > startled && home - watched >= SpiderNest.WatchMin - .1f, $"it is curious: it looks at them for {home - watched:0.0} s before it goes");
+            Check(closest > 4f && closest < 11f && gm.Player.Health.Current == PlayerHealth.Max, $"it creeps closer but does not attack (closest {closest:0.0})");
             Check(n.Mood == SpiderMood.Alarm && back < 4f, $"at home after {raised:0.0} s it wakes the nest ({back:0.0} blocks from the middle)");
             Check(n.Hunted, "the family knows the hunting spider found them");
 
@@ -676,11 +678,38 @@ namespace Autonomia
             scout.Brain.Body.Place(post, Vector3.back);
             scout.Brain.GoScouting();
             float t0 = Time.time;
-            while (scout.Brain.State != SpiderBrain.Doing.RunHome && Time.time - t0 < 5f) yield return null;
+            while (scout.Brain.State != SpiderBrain.Doing.RunHome && Time.time - t0 < 14f) yield return null;
             bool ran = scout.Brain.State == SpiderBrain.Doing.RunHome;
             scout.Hurt(100);
             for (int i = 0; i < 60 * 8; i++) yield return null;
             Check(ran && n.Mood == SpiderMood.Calm && n.Members.Count == 5, "a scout killed on the way home warns nobody");
+            Close(n);
+            yield return null;
+            // A hit while it is looking ends the looking; walking at it does too.
+            foreach (var way in new[] { "hit", "walked at" })
+            {
+                gm.Player.DevMode = true;
+                gm.Player.Teleport(Start1);
+                n = Found(6, 1);
+                scout = n.Scout;
+                SpiderGrid.Nearest(world, new Vector3(X0 + 10.5f, Y0 + .1f, Z0 + 13.5f), 1, out var look);
+                scout.Brain.Body.Place(look, Vector3.back);
+                scout.Brain.GoScouting();
+                gm.Player.DevMode = false;
+                t0 = Time.time;
+                while (scout.Brain.State != SpiderBrain.Doing.Watching && Time.time - t0 < 5f) yield return null;
+                bool curious = scout.Brain.State == SpiderBrain.Doing.Watching;
+                if (way == "hit") scout.Hurt(1);
+                else gm.Player.Teleport(scout.transform.position + new Vector3(0f, .01f, -3f));
+                t0 = Time.time;
+                while (scout.Brain.State != SpiderBrain.Doing.RunHome && Time.time - t0 < 1f) yield return null;
+                Check(curious && scout.Brain.State == SpiderBrain.Doing.RunHome, $"a curious spider that is {way} runs at once");
+                Close(n);
+                yield return null;
+            }
+            gm.Player.Teleport(Start1);
+            gm.Player.Health.SetCurrent(PlayerHealth.Max);
+            n = Found(5, 1);
             // Walking up to the nest wakes it without a scout.
             gm.Player.Teleport(n.Home.Point + new Vector3(3f, .01f, -5f));
             t0 = Time.time;

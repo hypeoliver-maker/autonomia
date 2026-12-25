@@ -21,7 +21,7 @@ namespace Autonomia
         // The automatic farming blocks (Farming/FarmMachine.cs), after every other tile: the same design in green steel, bronze and gold.
         const int Farm = 120;
         // Tier 3 (24 Dec 2026): 3000 + a design = that design in titanium, with violet and ice blue for the brass and teal.
-        const int Titan = 3000, Refinery = 110;
+        const int Titan = 3000, Refinery = 110, Reactor = 111;
         // Order = the blocks from TitaniumFurnace on: furnace, macerator, smasher, battery box, solar panel, turbine, refinery, rubber extractor.
         static readonly int[] TitaniumDesigns = { Titan + 27, Titan + 42, Titan + Smasher, Titan + 37, Titan + 29, Titan + 26, Titan + Refinery, Titan + Extractor };
         // Order = BlockInfo.PowerFace designs: 0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -83,6 +83,9 @@ namespace Autonomia
             Paint(BlockInfo.TitaniumCableTile, Titan + GoldWire, 2);
             Paint(BlockInfo.TitaniumCrateTile, Titan + 102, 0);
             Paint(BlockInfo.TitaniumCrateTile + 1, Titan + 102, 2);
+            Paint(BlockInfo.ReactorTile, Titan + Reactor, 0);
+            Paint(BlockInfo.ReactorTile + 1, Titan + Reactor, 3);
+            Paint(BlockInfo.ReactorTile + 2, Titan + Reactor, 2);
             Paint(BlockInfo.ExtractorTile, Extractor, 2);
             Paint(BlockInfo.MonitorTileStart, Monitor, 0);
             Paint(BlockInfo.MonitorTileStart + 1, Monitor, 3);
@@ -212,6 +215,15 @@ namespace Autonomia
                     Rect(13,13,18,18,Lip); Rim(13,13,18,18,Light,Ink); Rect(15,15,16,16,Hex(0x7ad05a));
                     return;
                 }
+                if (tile == Reactor)
+                {
+                    // The cap over the core, with the four fuel rod ports round it.
+                    Ring(15,15,8,Hex(0x6fe0ff));
+                    Ring(15,15,3,Hex(0xe8fbff));
+                    for (int x=5; x<=22; x+=17)
+                    for (int y=5; y<=22; y+=17) { Rect(x,y,x+4,y+4,Ink); Rect(x+1,y+1,x+3,y+3,Hex(0x8fbf45)); }
+                    return;
+                }
                 if (tile == LargeTable || tile == AutoTable)
                 {
                     // A work surface: a wooden top with a 4 x 4 (large) or 3 x 3 (automatic) grid cut into it.
@@ -291,6 +303,13 @@ namespace Autonomia
                     for (int x=11; x<=19; x+=3)
                     for (int y=10; y<=16; y+=3)
                         Rect(x,y,x+1,y+1,Ink);
+                }
+                else if (tile == Reactor)
+                {
+                    // a yellow and black warning band over the cooling slots
+                    for (int y=8; y<=12; y++)
+                    for (int x=7; x<=24; x++) art[x,y] = (x+y)/3%2==0 ? Hex(0xe8c830) : Ink;
+                    Slots(8,14,16,2);
                 }
                 else Slots(8,10,16,3);
                 Rect(8,21,15,22,Edge);
@@ -413,6 +432,14 @@ namespace Autonomia
                         Rect(14,7,17,8,Brass); Rect(14,13,17,14,Brass);
                         Port(6,23,18,28); for (int x = 8; x <= 16; x += 2) Rect(x,25,x,26,x < 14 ? Teal : Red);
                         Lamp(22,24,Teal);
+                        break;
+                    case Reactor: // Uranium reactor: a thick window on the glowing core, the fuel rods standing in it.
+                        Port(4,3,27,24);
+                        Rect(6,5,25,22,Hex(0x0e2b3d));
+                        Rect(8,8,23,20,Hex(0x1f6f96));
+                        for (int x=9;x<=21;x+=4) { Rect(x,6,x+1,19,Hex(0x8fbf45)); Rect(x,6,x,19,Hex(0xd6f29a)); }
+                        Rect(8,20,23,21,Hex(0x9deeff)); Rect(10,20,21,20,Hex(0xe8fbff));
+                        Slots(7,26,12,1); Lamp(22,26,Hex(0x8fbf45));
                         break;
                     case Extractor: // Rubber extractor: a sight glass of liquid rubber over two rollers and a dark sheet of rubber.
                         Port(5,4,26,14);

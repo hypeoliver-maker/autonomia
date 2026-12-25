@@ -155,6 +155,7 @@ namespace Autonomia
         WoodenGear = 440, BronzeGear = 441, GoldGear = 442, SapphireGear = 443,
         WindTurbine = 444,         // goes in a windmill and wears out as it spins (Machines/Windmill.cs)
         // Tier 3 (Oliver, 24 Dec 2026; Tier3/Titanium.cs). Kept together: 420-432.
+        UraniumOreChunk = 465, UraniumDust = 466, UraniumIngot = 467, UraniumRod = 468,   // tier 3 uranium
         TitaniumOreChunk = 420, TitaniumDust = 421, TitaniumIngot = 422, TitaniumPlate = 423, Diamond = 424,
         TitaniumCasing = 425, TitaniumCircuit = 426, DiamondCircuit = 427, TitaniumCoil = 428, TitaniumBatteryCell = 429,
         DiamondDrill = 430, DiamondSword = 431, TitaniumCrateUpgrade = 432,
