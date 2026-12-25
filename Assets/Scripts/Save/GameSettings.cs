@@ -62,7 +62,7 @@ namespace Autonomia
         public static float MasterVolume { get => master.V; set { master.V = value; AudioListener.volume = master.V; } }
         /// <summary>All sound effects together.</summary>
         public static float SfxVolume { get => sfx.V; set => sfx.V = value; }
-        /// <summary>There is no music in this version, so the settings screen does not show it yet.</summary>
+        /// <summary>The music alone (Audio/MusicPlayer.cs).</summary>
         public static float MusicVolume { get => music.V; set => music.V = value; }
         /// <summary>One kind of sound alone, as set on the settings screen.</summary>
         public static float GroupVolume(SoundGroup g) => groups[(int)g].V;
