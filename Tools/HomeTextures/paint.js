@@ -152,6 +152,20 @@ add('quilt', quilt, 1); add('rugs', rugs, 0.95); add('artA', artA, 1); add('artB
 add('ivy', () => leaves(700)); add('straw', () => straw(710)); add('hay', () => hay(720)); add('iron', () => metal(0x232427, 0x5c5f66, 730)); add('brass', () => metal(0x7a5518, 0xdcb14a, 740)); add('potClay', () => metal(0x8c4a2e, 0xc9805a, 750));
 add('swatches', swatches, 1); add('glass', glass, 1); add('fur', () => S((u, v, x, y) => mul(mix(hex(0x3a2417), hex(0x82573a), clamp(noise(u, v, 40, 14, 80) * 0.6 + noise(u, v, 64, 30, 81) * 0.5)), 0.95 + hash(x, y, 82) * 0.12)));
 
+// the factory and the laboratory
+// smooth concrete: big poured slabs with form-tie holes
+add('concrete', () => { const g = H((u, v, x, y) => (fbm(u, v, 7, 7, 900, 4, 0.6) - 0.5) * 0.7 + (hash(x, y, 901) - 0.5) * 0.12 - (x % n < 1 || y % n < 1 ? 0.7 : 0) - (Math.hypot(x % n - 9, y % n - 9) < 2.4 || Math.hypot(x % n - 54, y % n - 54) < 2.4 ? 0.8 : 0)); return relief(g, 1.2, (u, v, x, y, h) => mul(mix(hex(0x85878a), hex(0xb4b6b7), clamp(0.5 + h * 0.6 + (noise(u, v, 4, 4, 903) - 0.5) * 0.5)), 0.96 + hash(x, y, 902) * 0.08)); });
+// hazard floor: worn yellow and black diagonals on concrete
+add('hazard', () => { const g = H((u, v, x, y) => (fbm(u, v, 14, 14, 910, 4, 0.6) - 0.5) * 0.5 - (x % n < 1 || y % n < 1 ? 0.6 : 0)); return relief(g, 1.2, (u, v, x, y, h) => { const stripe = mod(x + y, 32) < 16, wear = smooth(0.6, 0.8, fbm(u, v, 9, 9, 911, 4, 0.6)); let c = stripe ? hex(0xd9a91e) : hex(0x26262a); c = mix(c, hex(0x8c8d8f), wear * 0.6); return mul(c, 0.9 + hash(x, y, 912) * 0.14 + h * 0.1); }); });
+// laboratory tiles: white, four to a block, thin grey joints and a soft shine
+add('labTiles', () => { const g = H((u, v, x, y) => { const e = Math.min(x % 32, 31 - x % 32, y % 32, 31 - y % 32); return smooth(0, 1.8, e) * 0.8 + (noise(u, v, 6, 6, 920) - 0.5) * 0.12; }); return relief(g, 1, (u, v, x, y, h) => { const e = Math.min(x % 32, 31 - x % 32, y % 32, 31 - y % 32), shine = smooth(0.1, 0, Math.abs(mod(x + y, 32) / 32 - 0.7)) * 0.05; return e < 1 ? hex(0x98a0a4) : mul(mix(hex(0xd4dbdc), hex(0xf2f5f4), clamp(noise(u, v, 3, 3, 921) + shine * 4)), 0.98 + hash(x, y, 922) * 0.04); }); }, 1);
+// riveted steel plates
+add('steelPlating', () => { const rivet = (x, y) => { const a = x % n, b = y % 32; return Math.min(Math.hypot(a - 5, b - 5), Math.hypot(a - n + 6, b - 5), Math.hypot(a - 5, b - 26), Math.hypot(a - n + 6, b - 26)); }; const g = H((u, v, x, y) => (noise(u, v, 40, 4, 930) - 0.5) * 0.3 + (fbm(u, v, 12, 12, 931, 3, 0.6) - 0.5) * 0.25 - (y % 32 < 1 || x % n < 1 ? 0.8 : 0) + smooth(3, 1, rivet(x, y)) * 0.9); return relief(g, 1.5, (u, v, x, y, h) => mul(mix(hex(0x59646b), hex(0x9aa6ac), clamp(0.45 + h * 0.5 + (noise(u, v, 4, 12, 932) - 0.5) * 0.4)), 0.95 + hash(x, y, 933) * 0.1)); });
+// steel grating: bars over the dark
+add('grate', () => { const g = H((u, v, x, y) => { const bar = x % 16 < 4 || y % 8 < 3; return (bar ? 0.9 : -0.3) + (fbm(u, v, 16, 16, 940, 3, 0.6) - 0.5) * 0.3; }); return relief(g, 1.3, (u, v, x, y, h) => { const bar = x % 16 < 4 || y % 8 < 3; return mul(bar ? mix(hex(0x565d63), hex(0x8f989e), clamp(h * 0.7 + (x % 16 < 4 ? 0.2 : 0))) : hex(0x17191c), 0.94 + hash(x, y, 941) * 0.12); }); });
+// a tank of green specimen liquid behind glass: bubbles and glints
+add('tank', () => S((u, v, x, y) => { let q = mix(hex(0x1c5a3a), hex(0x5cc47e), clamp(noise(u, v, 3, 5, 952) * 0.7 + noise(u, v, 8, 3, 953) * 0.3)); for (let i = 0; i < 26; i++) { const bx = hash(i, 1, 950) * w, by = hash(i, 2, 950) * w, r = 1.5 + hash(i, 3, 950) * hash(i, 4, 950) * 6, dx = mod(x - bx + n, w) - n, dy = mod(y - by + n, w) - n, d = Math.hypot(dx, dy); if (d < r) q = mix(q, hex(0xe2ffee), d > r - 1.4 ? 0.75 : Math.hypot(dx + r * 0.35, dy - r * 0.35) < r * 0.3 ? 0.9 : 0.18); } if (Math.abs(mod(x, n) - 10) < 3) q = mix(q, hex(0xf0fff6), 0.3); return mul(q, 0.95 + hash(x, y, 954) * 0.1); }), 1);
+
 const rows = Math.ceil(all.length / ACROSS), W = ACROSS * w, px = new Uint8Array(W * rows * w * 4);
 all.forEach(([name, make, lift], i) => {
   const s = make(), ox = i % ACROSS * w, oy = Math.floor(i / ACROSS) * w;

@@ -194,6 +194,8 @@ namespace Autonomia
             p.SentSkills = p.Skills.Version;
             d.edits = gm.World.ExportEdits();
             d.home = Home.Export();
+            d.zips = ZipLines.Export();
+            p.SentZips = ZipLines.Version; p.SentZipStart = p.ZipStart;
             d.hasBed = p.HasBed; d.bedX = p.Bed.x; d.bedY = p.Bed.y; d.bedZ = p.Bed.z;
             d.machines = Machines.Instance != null ? Machines.Instance.Export() : null;
             d.liquidLevels = LiquidSystem.Instance != null ? LiquidSystem.Instance.ExportLevels() : null;
@@ -219,6 +221,21 @@ namespace Autonomia
         }
 
         // ---- requests from friends --------------------------------------------------------------------
+
+        /// <summary>The zip lines, and the anchor this friend's next cable starts from.</summary>
+        void SendZips(PlayerState p)
+        {
+            p.SentZips = ZipLines.Version; p.SentZipStart = p.ZipStart;
+            var all = ZipLines.Export();
+            var at = p.ZipStart;
+            Send(p.ClientId, Msg.Zips, w =>
+            {
+                w.Write(all.Length);
+                foreach (int v in all) w.Write(v);
+                w.Write(at.HasValue);
+                if (at is Vector3Int c) { w.Write(c.x); w.Write(c.y); w.Write(c.z); }
+            });
+        }
 
         bool Find(ulong sender, out PlayerState p) => players.TryGetValue(sender, out p) && p.Welcomed;
 
@@ -422,6 +439,7 @@ namespace Autonomia
             FlushLevels();   // after the blocks: a friend's game gives the new liquid blocks their levels
 
             foreach (var p in players.Values) if (p.Welcomed) Packs.Tick(p, dt);   // their jetpack, hoverpack and battery pack
+            foreach (var p in players.Values) if (p.Welcomed && (p.SentZips != ZipLines.Version || p.SentZipStart != p.ZipStart)) SendZips(p);
             foreach (var p in players.Values)
                 if (p.Welcomed && p.StateHash() != p.SentHash) SendInv(p);   // picked something up, a crafting result...
 

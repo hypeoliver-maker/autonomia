@@ -320,6 +320,8 @@ namespace Autonomia
                     case "CopperDust": Dust(0x722d20,0xb8522b,0xe27a39,0xffbb75); break;
                     case "BronzeDust": Dust(0x674023,0xa37032,0xda9c45,0xffdb82); break;
                     case "RefinedIronDust": Dust(0x313949,0x505c74,0x798ca6,0xc4d8ed); break;
+                    case "SteelDust": Dust(0x22272b,0x464f55,0x747f86,0xd2dde2); break;
+                    case "SteelIngot": case "SteelPlate": Metal(name=="SteelPlate",0x2a3136,0x5b666d,0x8e999f,0xbfc8cc,0xf4fbfd); break;
                     case "BronzeIngot": case "BronzePlate":
                         Metal(name=="BronzePlate",0x63401b,0x915c24,0xc38838,0xe1ac56,0xffdf8b); break;
                     case "RefinedIronIngot": case "RefinedIronPlate":

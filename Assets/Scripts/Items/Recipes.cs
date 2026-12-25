@@ -291,6 +291,7 @@ namespace Autonomia
             // Dust mixes, crafted by hand.
             Shapeless(1, I(ItemId.BronzeDust), PowerSettings.BronzeDustMade, I(ItemId.TinDust), I(ItemId.CopperDust));
             Shapeless(1, I(ItemId.RefinedIronDust), PowerSettings.RefinedIronDustMade, I(ItemId.CoalDust), I(ItemId.IronDust));
+            Shapeless(1, I(ItemId.SteelDust), 1, I(ItemId.RefinedIronDust), I(ItemId.CoalDust));   // more carbon: steel
             Shaped(1, I(ItemId.ThinCarbonPlating), PowerSettings.ThinCarbonPlatingMade, new[] { "C", "C" }, 'C', I(ItemId.CoalDust));
             // Bronze casing: 8 bronze plates around a stick, like the machine casing.
             Shaped(1, I(ItemId.BronzeCasing), PowerSettings.BronzeCasingMade, new[] { "PPP", "PSP", "PPP" }, 'P', I(ItemId.BronzePlate), 'S', I(ItemId.Stick));
@@ -419,6 +420,7 @@ namespace Autonomia
             Smelt(I(ItemId.TinDust), I(ItemId.TinIngot), heat: 0.6f);
             Smelt(I(ItemId.BronzeDust), I(ItemId.BronzeIngot), heat: 0.8f);
             Smelt(I(ItemId.RefinedIronDust), I(ItemId.RefinedIronIngot), heat: 1.5f);
+            Smelt(I(ItemId.SteelDust), I(ItemId.SteelIngot), heat: 2f);
             // 'heat' is what each smelt costs in heat units: a tough metal costs more, so one coal (10 units)
             // smelts 10 iron, 12 copper, but only 3 of something rare (cost 3).
             Smelt(B(BlockType.Log), I(ItemId.Charcoal), heat: 1f);

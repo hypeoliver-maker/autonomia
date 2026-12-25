@@ -56,6 +56,7 @@ namespace Autonomia
             Register(m, Msg.Mobs, OnMobs);
             Register(m, Msg.MobEvent, OnMobEvent);
             Register(m, Msg.Webs, OnWebs);
+            Register(m, Msg.Zips, OnZips);
             Register(m, Msg.MachineComplete, r => Sfx.MachineCompleteAt(r.ReadVector3()));
             Register(m, Msg.Hurt, OnHurt);
             Register(m, Msg.Bolts, OnBolts);
@@ -127,7 +128,7 @@ namespace Autonomia
             var gm = GameManager.Instance;
             var me = gm.Local;
             w.Write(me.Position); w.Write(me.Yaw); w.Write(me.Pitch);
-            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0) | RocketRide.State << 4 | (me.Sprinting ? 64 : 0) | (me.Swinging ? 128 : 0)));
+            w.Write((byte)((me.Crouching ? 1 : 0) | (me.DevMode ? 2 : 0) | (me.Dead ? 4 : 0) | (me.Thrusting ? 8 : 0) | ZipRide.State << 4 | (me.Sprinting ? 64 : 0) | (me.Swinging ? 128 : 0)));
             w.Write((byte)Mathf.Clamp(me.Health, 0, 255));
             foreach (var m in me.Meals) { w.Write(m.id); w.Write((ushort)Mathf.CeilToInt(m.left)); }
             w.Write((byte)gm.Local.Inventory.Selected);
@@ -455,6 +456,14 @@ namespace Autonomia
                 RemoveMob(id);
             }
             foreach (var id in mobsSeen) mobMisses.Remove(id);
+        }
+
+        static void OnZips(BinaryReader r)
+        {
+            var all = new int[r.ReadInt32()];
+            for (int i = 0; i < all.Length; i++) all[i] = r.ReadInt32();
+            ZipLines.Import(all);
+            ZipLines.Told = r.ReadBoolean() ? new Vector3Int(r.ReadInt32(), r.ReadInt32(), r.ReadInt32()) : (Vector3Int?)null;
         }
 
         void OnWebs(BinaryReader r)

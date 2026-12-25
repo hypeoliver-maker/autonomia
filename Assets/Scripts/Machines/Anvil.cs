@@ -15,6 +15,7 @@ namespace Autonomia
             ItemId.RefinedIronIngot => ItemId.RefinedIronPlate,
             ItemId.BauxiteIngot => ItemId.BauxitePlate,
             ItemId.TitaniumIngot => ItemId.TitaniumPlate,
+            ItemId.SteelIngot => ItemId.SteelPlate,
             _ => ItemId.None
         };
 
@@ -28,6 +29,7 @@ namespace Autonomia
             ItemId.RefinedIronPlate => ItemId.RefinedIronIngot,
             ItemId.BauxitePlate => ItemId.BauxiteIngot,
             ItemId.TitaniumPlate => ItemId.TitaniumIngot,
+            ItemId.SteelPlate => ItemId.SteelIngot,
             _ => ItemId.None
         };
 

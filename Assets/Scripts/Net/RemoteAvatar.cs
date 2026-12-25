@@ -39,7 +39,7 @@ namespace Autonomia
         void OnDisable() => All.Remove(this);
         /// <summary>0 on foot, 1 sitting in a standing rocket, 2 flying: then they are inside it, and in the air this carries the model.</summary>
         public byte Ride;
-        GameObject ship;
+        GameObject ship, trolley;
 
         /// <summary>Who they are and what they hold. swinging: their arm is hitting or using something.</summary>
         public void Show(int look, PlayerClass cls, ushort held, bool swinging)
@@ -67,7 +67,10 @@ namespace Autonomia
             float dt = Time.deltaTime, k = 1f - Mathf.Exp(-dt * 14f);
             if ((target - transform.position).sqrMagnitude > 60f * 60f) transform.position = last = target;   // gone somewhere else (a rocket, home): no gliding through the world
             transform.position = Vector3.Lerp(transform.position, target, k);
-            if (figure.gameObject.activeSelf != (Ride == 0)) figure.gameObject.SetActive(Ride == 0);
+            bool seen = Ride == 0 || Ride == 3;   // 3: on a zip line, hanging in plain view
+            if (figure.gameObject.activeSelf != seen) figure.gameObject.SetActive(seen);
+            if (Ride == 3 && trolley == null) { trolley = ZipView.Trolley(true); trolley.transform.SetParent(transform, false); trolley.transform.localPosition = Vector3.up * ZipSettings.Hang; }
+            else if (Ride != 3 && trolley != null) { Destroy(trolley); trolley = null; }
             if (Ride == 2)
             {
                 if (ship == null) { ship = RocketView.Build("Rocket"); ship.transform.SetParent(transform, false); }
@@ -83,12 +86,14 @@ namespace Autonomia
                 up = Mathf.Lerp(up, Mathf.Clamp(v.y, -20f, 20f), 1f - Mathf.Exp(-dt * 12f));
                 last = transform.position;
             }
-            if (Ride != 0) return;
-            figure.Animate(new PlayerFigure.Motion { Walk = walk, Up = up, Pitch = pitch, Crouching = crouching, Blocking = blocking, Dead = dead }, dt);
+            if (Ride != 0 && Ride != 3) return;
+            if (Ride == 3) { walk = Vector2.zero; up = 0f; }
+            figure.Animate(new PlayerFigure.Motion { Walk = walk, Up = up, Pitch = pitch, Crouching = crouching || Ride == 3, Blocking = blocking, Dead = dead }, dt);
             if (Time.time >= nextSky)
             {
                 nextSky = Time.time + 0.4f;
                 figure.SetSky(SkyOver(VoxelWorld.Instance, transform.position + Vector3.up));
+                if (trolley != null) trolley.GetComponent<MeshFilter>().sharedMesh = ZipView.TrolleyMesh(true, ZipView.Under(transform.position + Vector3.up));
             }
         }
 
