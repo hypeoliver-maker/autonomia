@@ -5,7 +5,7 @@ namespace Autonomia
 {
     /// <summary>
     /// The three goblin huts on the surface (Oliver, 25 Dec 2026: "make it look more like a hut", a mix of all three): a mud hut under a
-    /// big messy straw hat, a tent of hides around a fire, and a crooked cabin on stilts with a ladder and junk hanging under it.
+    /// big messy straw hat, a stepped tent of stitched hide blocks around a fire (Oliver: no slanted tipi, it has to look like blocks), and a crooked cabin on stilts with a ladder and junk hanging under it.
     /// Two goblins live in each. Everything can be broken and taken along.
     ///
     /// They stand where the old plank hut would have stood, but only in places nobody has seen: a hut you know keeps its look
@@ -81,7 +81,7 @@ namespace Autonomia
         }
 
         const int Post = HomeBlocks.CrookedPost;
-        static readonly int Rail = HomeBlocks.Wood(3, HomeBlocks.Fence), Rungs = HomeBlocks.Wood(3, HomeBlocks.Ladder);
+        static readonly int Pole = HomeBlocks.Wood(3, HomeBlocks.Post), Rail = HomeBlocks.Wood(3, HomeBlocks.Fence), Rungs = HomeBlocks.Wood(3, HomeBlocks.Ladder);
 
         // Round walls of mud, and a straw hat far too big for them.
         void Mud()
@@ -107,17 +107,24 @@ namespace Autonomia
             Near(5, -3, HomeBlocks.FirePit, 0, 3); Near(7, -3, BlockType.Log); if (Chance(0.6)) Near(5, -5, BlockType.Log);
         }
 
-        // Hides over crossed poles, open at the top for the smoke.
+        // Three rings of stitched hide blocks, each two high and one further in, with a red zigzag round the lowest, the tips of the
+        // poles sticking out at every corner, and a hole for the smoke.
         void Tent()
         {
             for (int x = 1; x <= 7; x++) for (int z = 1; z <= 7; z++) Put(x, 0, z, BlockType.Dirt);
-            for (int i = 0; i < 3; i++)   // three rings, each two blocks high
+            for (int i = 0; i < 3; i++)
             {
-                Open(2 + i, 1 + i * 2, 2 + i, 6 - i, 2 + i * 2, 6 - i);
-                Ring(1 + i * 2, 1 + i, 7 - i, HomeBlocks.HideRoof, 2); Ring(2 + i * 2, 1 + i, 7 - i, HomeBlocks.HideRoof, 3);
+                int lo = 1 + i, hi = 7 - i, y = 1 + i * 2;
+                Open(lo + 1, y, lo + 1, hi - 1, y + 1, hi - 1);
+                Ring(y, lo, hi, HomeBlocks.HideBlock); Ring(y + 1, lo, hi, HomeBlocks.HideBlock, i == 0 ? 1 : 0);
+                foreach (int x in new[] { lo, hi }) foreach (int z in new[] { lo, hi }) Put(x, y + 2, z, Pole);
             }
             Put(4, 7, 4, HomeBlocks.TentPoles);
-            Open(4, 1, 1, 4, 2, 1);   // the way in
+            // the way in: a hide across the top, an eye above it, and a flap
+            for (int x = 3; x <= 5; x++) Put(x, 3, 1, HomeBlocks.HideBlock, 0, x == 4 ? 2 : 0);
+            Open(4, 1, 1, 4, 2, 1);
+            Put(4, 2, 1, HomeBlocks.HideFlap, 2, 1); Put(4, 1, 1, HomeBlocks.HideFlap, 2, 1);
+            Put(4, 4, 6, HomeBlocks.HideBlock, 0, 3); Put(2, 4, 4, HomeBlocks.HideBlock, 0, 2); Put(6, 4, 4, HomeBlocks.HideBlock, 0, 2);
 
             Put(4, 1, 4, HomeBlocks.FirePit, 0, Chance(0.6) ? 3 : 1);
             Put(2, 1, 4, HomeBlocks.BearRug, 1); Put(6, 1, 4, HomeBlocks.BearRug, 3);

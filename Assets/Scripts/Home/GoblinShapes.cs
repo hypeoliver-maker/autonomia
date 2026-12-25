@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Autonomia
 {
     /// <summary>
-    /// The goblin building pieces (Alive update, 25 Dec 2026): shaggy straw, hides on poles, mud walls, badly nailed boards, crooked
+    /// The goblin building pieces (Alive update, 25 Dec 2026): shaggy straw, stitched hides, mud walls, badly nailed boards, crooked
     /// posts, bones and other junk. The huts on the surface are built from them (Structures/GoblinHuts.cs), and since a hut can be
     /// taken apart, players can build with them too. Same rules as HomeShapes: sixteenths of a block, and the mesh workers draw
     /// them, so no Unity objects and nothing shared. What looks random comes from the place itself, so it never changes.
@@ -31,13 +31,12 @@ namespace Autonomia
         // ---- roofs --------------------------------------------------------------------------------------------------------------
 
         /// <summary>
-        /// The rest of a straw (kind 1) or hide (kind 2) slope, whose top is already drawn: the underside follows the slope too, so
-        /// from inside you look up into a tent and not at stairs. Straw hangs over in locks, hides show their poles.
+        /// The rest of a straw slope, whose top is already drawn: the underside follows the slope too, so from inside you look up into a
+        /// hat and not at stairs. It hangs over in locks.
         /// </summary>
         public static void Slope(HomeMesh m, HomeDef d, float h00, float h10, float h01, float h11)
         {
-            bool straw = d.Kind == 1;
-            float th = straw ? 5f : 1.1f;
+            const float th = 5f;
             int t = d.Tile;
             Vector3 A = P(0, h00 - th, 0), B = P(16, h10 - th, 0), C = P(0, h01 - th, 16), D = P(16, h11 - th, 16);
             void Under(Vector3 p, Vector3 q, Vector3 r)
@@ -45,7 +44,7 @@ namespace Autonomia
                 var n = Vector3.Cross(q - p, r - p); if (n.y > 0) n = -n;
                 bool sideways = Mathf.Abs(n.x) > Mathf.Abs(n.z);
                 Vector2 G(Vector3 v) => new Vector2((sideways ? v.z : v.x) / 16f, Mathf.Clamp01((v.y + th) / 16f));
-                m.Quad(t, p, q, r, r, G(p), G(q), G(r), G(r), n, m.X + m.Z, m.Y, false, straw ? 0.5f : 0.66f);
+                m.Quad(t, p, q, r, r, G(p), G(q), G(r), G(r), n, m.X + m.Z, m.Y, false, 0.5f);
             }
             bool straight = h00 == 0 && h10 == 0 && h01 == 16 && h11 == 16, left = h01 == 0, right = h11 == 0;
             if (left || h10 == 16 && h00 == 0) { Under(A, C, D); Under(A, D, B); } else { Under(B, D, C); Under(B, C, A); }
@@ -59,105 +58,32 @@ namespace Autonomia
             // the edges that lie low: s runs along the edge, 'look' points out of the roof
             bool Below(int dx, int dz) { var n = m.Near(dx, -1, dz, out _); return n != null && n.Shape == HomeShape.Roof; }
             bool front = h00 == 0 && h10 == 0;
-            if (straw)
+            void Fringe(int k, Vector3 from, Vector3 along, Vector3 look, bool lies)
             {
-                void Fringe(int k, Vector3 from, Vector3 along, Vector3 look, bool lies)
+                for (int i = 0; i < 7; i++)
                 {
-                    for (int i = 0; i < 7; i++)
-                    {
-                        float a = H(m, k + i), b = H(m, k + i + 20), s = (i + 0.1f + a * 0.8f) * 16f / 7f;
-                        var dir = (lies ? look + P(0, -1f + b * 0.16f, 0) : look * 0.35f + P(0, -1, 0)) + along * ((b - 0.5f) * 0.35f);
-                        Strand(m, t, from + along * s - look * (lies ? 1.6f : 0.4f) + P(0, lies ? 2.1f : 0.5f, 0), dir, 3.5f + a * (lies ? 5f : 4.5f), 2.1f + b * 1.5f, 0.9f, look);
-                    }
+                    float a = H(m, k + i), b = H(m, k + i + 20), s = (i + 0.1f + a * 0.8f) * 16f / 7f;
+                    var dir = (lies ? look + P(0, -1f + b * 0.16f, 0) : look * 0.35f + P(0, -1, 0)) + along * ((b - 0.5f) * 0.35f);
+                    Strand(m, t, from + along * s - look * (lies ? 1.6f : 0.4f) + P(0, lies ? 2.1f : 0.5f, 0), dir, 3.5f + a * (lies ? 5f : 4.5f), 2.1f + b * 1.5f, 0.9f, look);
                 }
-                if (front) Fringe(100, P(0, 0, 0), Vector3.right, Vector3.back, Below(0, -1));
-                if (front && left) Fringe(140, P(0, 0, 0), Vector3.forward, Vector3.left, Below(-1, 0));
-                if (front && right) Fringe(180, P(16, 0, 0), Vector3.forward, Vector3.right, Below(1, 0));
-                for (int i = 0; i < 2; i++)   // locks that stand up
-                {
-                    float u = 2 + H(m, 200 + i) * 12, v = 2 + H(m, 210 + i) * 12, y = straight ? v : left ? Mathf.Min(u, v) : right ? Mathf.Min(16 - u, v) : 99;
-                    if (y < 16) Strand(m, t, P(u, y - 0.6f, v), P((H(m, 220 + i) - 0.5f) * 0.9f, 1, -0.9f), 2.6f + H(m, 230 + i) * 2.2f, 1.7f, 0.7f, Vector3.up);
-                }
-                foreach (int x in new[] { -1, 1 })   // a thick roll along the edge of a gable
-                {
-                    var n = m.Near(x, 0, 0, out _);
-                    if (!straight || n != null && (n.Shape == HomeShape.Roof || n.Shape == HomeShape.Ridge) || m.Opaque(x, 0, 0)) continue;
-                    float at = x < 0 ? 0.6f : 15.4f;
-                    m.Rod(t, P(at, -1.6f, 0), P(at, 14.4f, 16), 4.4f);
-                    for (int i = 0; i < 3; i++) Strand(m, t, P(at, i * 5 + 1, i * 5 + 1), P(x * 0.8f, -1, (H(m, 240 + i) - 0.5f) * 0.8f), 4 + H(m, 250 + i) * 2.5f, 2, 0.8f, Vector3.forward);
-                }
-                return;
             }
-
-            // hides: the poles under them show, and pegs hold them down
-            if (straight) m.Rod(DarkBeam, P(8, 0.1f, 0), P(8, 16.1f, 16), 1.5f);
-            else if (left) m.Rod(DarkBeam, P(-0.4f, -0.2f, -0.4f), P(16, 16.2f, 16), 2f);
-            else if (right) m.Rod(DarkBeam, P(16.4f, -0.2f, -0.4f), P(0, 16.2f, 16), 2f);
-            if (front && !Below(0, -1)) Pegs(m, P(0, 0, 0), Vector3.right, Vector3.back);
-            if (front && left && !Below(-1, 0)) Pegs(m, P(0, 0, 0), Vector3.forward, Vector3.left);
-            if (front && right && !Below(1, 0)) Pegs(m, P(16, 0, 0), Vector3.forward, Vector3.right);
-            if (straight && m.InWorld && H(m, 320) < 0.22f)   // three strokes of paint, as from a claw
-                for (int i = 0; i < 3; i++) Strand(m, HomeArt.Swatch(i == 1 ? Red : DarkRed), P(2.6f + i * 1.5f, 13f - i * 0.6f, 12.9f - i * 0.6f), P(0.12f, -1, -1), 11.5f - i, 0.9f, 0.3f, P(0, 1, -1));
+            if (front) Fringe(100, P(0, 0, 0), Vector3.right, Vector3.back, Below(0, -1));
+            if (front && left) Fringe(140, P(0, 0, 0), Vector3.forward, Vector3.left, Below(-1, 0));
+            if (front && right) Fringe(180, P(16, 0, 0), Vector3.forward, Vector3.right, Below(1, 0));
+            for (int i = 0; i < 2; i++)   // locks that stand up
+            {
+                float u = 2 + H(m, 200 + i) * 12, v = 2 + H(m, 210 + i) * 12, y = straight ? v : left ? Mathf.Min(u, v) : right ? Mathf.Min(16 - u, v) : 99;
+                if (y < 16) Strand(m, t, P(u, y - 0.6f, v), P((H(m, 220 + i) - 0.5f) * 0.9f, 1, -0.9f), 2.6f + H(m, 230 + i) * 2.2f, 1.7f, 0.7f, Vector3.up);
+            }
+            foreach (int x in new[] { -1, 1 })   // a thick roll along the edge of a gable
+            {
+                var n = m.Near(x, 0, 0, out _);
+                if (!straight || n != null && (n.Shape == HomeShape.Roof || n.Shape == HomeShape.Ridge) || m.Opaque(x, 0, 0)) continue;
+                float at = x < 0 ? 0.6f : 15.4f;
+                m.Rod(t, P(at, -1.6f, 0), P(at, 14.4f, 16), 4.4f);
+                for (int i = 0; i < 3; i++) Strand(m, t, P(at, i * 5 + 1, i * 5 + 1), P(x * 0.8f, -1, (H(m, 240 + i) - 0.5f) * 0.8f), 4 + H(m, 250 + i) * 2.5f, 2, 0.8f, Vector3.forward);
+            }
         }
-
-        /// <summary>
-        /// The steep side of a tent rises two blocks for every one it goes in, so it takes two pieces: the lower one ends in the middle of
-        /// its top, the upper one goes on from there. left, right: the outside of a corner, seen from the front.
-        /// </summary>
-        public static void Steep(HomeMesh m, HomeDef d, bool upper, bool left, bool right)
-        {
-            int t = d.Tile;
-            float z0 = upper ? 8 : 0, z1 = z0 + 8;
-            // one sheet of hide between two heights, seen from both sides; x at the foot and at the top
-            void Sheet(Vector3 a, Vector3 b, Vector3 c, Vector3 e, Vector3 look, bool side)
-            {
-                Vector2 G(Vector3 v) => new Vector2((side ? v.z : v.x) / 16f, v.y / 16f);
-                int cu = side ? m.Z : m.Rot % 2 == 0 ? m.X : m.Z;
-                m.Quad(t, a, e, c, b, G(a), G(e), G(c), G(b), look, cu, m.Y, false, side ? 0.8f : 0.88f);
-                var o = -look.normalized * 0.7f;
-                m.Quad(t, a + o, e + o, c + o, b + o, G(a), G(e), G(c), G(b), -look, cu, m.Y, false, 0.62f);
-            }
-            float x0 = left ? z0 : 0, x1 = left ? z1 : 0, w0 = right ? 16 - z0 : 16, w1 = right ? 16 - z1 : 16;
-            Sheet(P(x0, 0, z0), P(w0, 0, z0), P(w1, 16, z1), P(x1, 16, z1), P(0, 1, -2), false);
-            if (left) Sheet(P(z0, 0, z0), P(z0, 0, 16), P(z1, 16, 16), P(z1, 16, z1), P(-2, 1, 0), true);
-            if (right) Sheet(P(16 - z0, 0, z0), P(16 - z0, 0, 16), P(16 - z1, 16, 16), P(16 - z1, 16, z1), P(2, 1, 0), true);
-            if (left) m.Rod(DarkBeam, P(z0 - 0.3f, -0.4f, z0 - 0.3f), P(z1, 16.3f, z1), 2f);
-            else if (right) m.Rod(DarkBeam, P(16.3f - z0, -0.4f, z0 - 0.3f), P(16 - z1, 16.3f, z1), 2f);
-            else m.Rod(DarkBeam, P(8, -0.2f, z0 + 0.2f), P(8, 16.2f, z1 + 0.2f), 1.4f);
-            foreach (int s in new[] { -1, 1 })   // a pole beside the way in
-            {
-                var n = m.Near(s, 0, 0, out _);
-                if (n != null && n.Shape == HomeShape.Roof || s < 0 && left || s > 0 && right) continue;
-                float x = s < 0 ? 0 : 16;
-                m.Rod(DarkBeam, P(x, -0.2f, z0), P(x, 16.2f, z1), 1.9f);
-            }
-            if (!upper && !(m.Near(0, -1, 0, out _)?.Shape == HomeShape.Roof))
-            {
-                bool Below(int dx, int dz) { var n = m.Near(dx, -1, dz, out _); return n != null && n.Shape == HomeShape.Roof; }
-                if (!Below(0, -1)) Pegs(m, P(0, 0, 0), Vector3.right, Vector3.back);
-                if (left && !Below(-1, 0)) Pegs(m, P(0, 0, 0), Vector3.forward, Vector3.left);
-                if (right && !Below(1, 0)) Pegs(m, P(16, 0, 0), Vector3.forward, Vector3.right);
-            }
-            if (!left && !right && m.InWorld && H(m, 320) < 0.16f)
-                for (int i = 0; i < 3; i++) Strand(m, HomeArt.Swatch(i == 1 ? Red : DarkRed), P(2.6f + i * 1.5f, 14f - i, z1 - 1.2f - i * 0.5f), P(0.1f, -2, -1), 11.5f - i, 0.9f, 0.3f, P(0, 1, -2));
-        }
-
-        // Wooden pegs with a loop of rope, and now and then a stone on the hem.
-        static void Pegs(HomeMesh m, Vector3 from, Vector3 along, Vector3 look)
-        {
-            for (int i = 0; i < 2; i++)
-            {
-                float s = 3.2f + i * 9f + H(m, 300 + i) * 1.6f;
-                var foot = from + along * s;
-                m.Rod(DarkBeam, foot - look * 1.2f + P(0, 3.4f, 0), foot + look * 0.8f + P(0, -1.5f, 0), 1.1f);
-                m.Rod(HomeArt.Swatch(Rope), foot - look * 1.4f + P(0, 2.5f, 0), foot + look * 0.1f + P(0, 1.9f, 0), 0.5f);
-            }
-            if (H(m, 310) < 0.4f) m.Bar(HomeArt.Sheet(HomeTile.Cobble), from + along * 8f + look * 1.4f + P(-1.8f, -0.4f, -1.5f), from + along * 8f + look * 1.4f + P(1.8f, 2, 1.5f), Quaternion.Euler(0, H(m, 311) * 80f, 6));
-        }
-
-        /// <summary>How high the hide stands above a point of the cell (below 0 or above 16: it passes elsewhere).</summary>
-        public static float SteepHeight(float x, float z, bool upper, bool left, bool right) =>
-            2f * Mathf.Min(z, Mathf.Min(left ? x : 16, right ? 16 - x : 16)) - (upper ? 16 : 0);
 
         /// <summary>The messy top of a straw ridge, with a stick across it now and then.</summary>
         public static void RidgeLocks(HomeMesh m, int t)
@@ -199,28 +125,25 @@ namespace Autonomia
             m.Rod(DarkBeam, On(2), On(15) + P(1.5f, 0, -1), 1.1f);
         }
 
-        /// <summary>Where the poles of a tent cross. The smoke of a fire below comes out between them.</summary>
+        /// <summary>The poles that stick out of the top of a tent, tied to each other. The smoke of a fire below comes out between them.</summary>
         public static void TentPoles(HomeMesh m)
         {
             m.Rot = 0;
-            var under = m.Near(-1, -1, 0, out var below);
-            float k = under != null && under.Shape == HomeShape.Roof && (HomeBlocks.FlagOf(below) & 2) == 0 ? 1f : 1.6f;   // as steep as the tent
+            int end = HomeArt.Quarter(HomeTile.BeamEnds, 3);
             for (int i = 0; i < 4; i++)
             {
-                float x = i == 0 || i == 3 ? 0 : 16, z = i < 2 ? 0 : 16, dx = x == 0 ? 1 : -1, dz = z == 0 ? 1 : -1, len = (k > 1 ? 14 : 19) + H(m, i) * 6, side = 1.1f;
-                m.Rod(DarkBeam, P(x, -0.6f, z), P(x + dx * len + side * dz, len * k + (H(m, i + 5) - 0.3f) * 3, z + dz * len - side * dx), 1.8f, 0, HomeArt.Quarter(HomeTile.BeamEnds, 3));
+                float x = i == 0 || i == 3 ? 1 : 12, z = i < 2 ? 1 : 12, top = 15 + Mathf.Floor(H(m, i) * 5) * 2;
+                m.Bar(DarkBeam, x, 0, z, x + 3, top, z + 3, 0, end);
             }
-            float knot = 8 * k + 0.6f;
-            m.Dab(Rope, P(8, knot, 8), P(4.8f, 1.1f, 4.8f), Quaternion.Euler(8, 20, 0)); m.Dab(Rope, P(8, knot + 1.2f, 8), P(4.6f, 1f, 4.6f), Quaternion.Euler(-7, 60, 5));
-            Strand(m, HomeArt.Sheet(HomeTile.ClothRed), P(13.6f, 13.4f * k, 13.6f), P(0.5f, -0.7f, 0.9f), 7, 3.4f, 0.4f, Vector3.right);
-            m.Rod(HomeArt.Swatch(Rope), P(8, knot, 5.4f), P(8, knot - 4.6f, 4.4f), 0.4f);
-            Skull(m, P(8, knot - 9f, 4.4f), 0.85f, Quaternion.identity, false);
+            foreach (float a in new[] { 1.5f, 12.5f }) { m.Bar(DarkBeam, -1, 8, a, 17, 10, a + 2); m.Bar(DarkBeam, a, 10, -1, a + 2, 12, 17); }
+            foreach (float x in new[] { 0.5f, 11.5f }) foreach (float z in new[] { 0.5f, 11.5f }) m.Dab(Rope, x, 9, z, x + 4, 11, z + 4);
+            Skull(m, P(8, 3, 0.4f), 0.9f, Quaternion.identity, false);
         }
 
         // ---- walls and posts -------------------------------------------------------------------------------------------------------
 
-        /// <summary>Mud (kind 0) with twigs and hand prints, or boards (kind 1) with another board nailed across the gap.</summary>
-        public static void Rough(HomeMesh m, HomeDef d, int hide)
+        /// <summary>Mud (kind 0) with twigs and hand prints, boards (kind 1) with another board nailed across the gap, or hides (kind 2) with patches and painted signs.</summary>
+        public static void Rough(HomeMesh m, HomeDef d, int hide, int flag)
         {
             m.Rot = 0;
             m.Box(d.Tile, 0, 0, 0, 16, 16, 16, hide);
@@ -245,6 +168,19 @@ namespace Autonomia
                         Plate(ink, u, 7, 2.8f, 2.6f, 0.16f, 0);
                         for (int i = 0; i < 3; i++) Plate(ink, u - 1.05f + i * 1.05f, 9.6f + (i == 1 ? 0.6f : 0), 0.7f, 2.8f, 0.16f, 0);
                         Plate(ink, u + 2.2f, 7.2f, 1.8f, 0.8f, 0.16f, 0);
+                    }
+                }
+                else if (d.Kind == 2)   // nothing slanted: it is a block and shows it
+                {
+                    int ink = HomeArt.Swatch(DarkRed);
+                    if (flag == 1) for (int i = 0; i < 8; i++) { int n = (i + (f == 2 || f == 5 ? 0 : 1)) % 4; Plate(ink, i * 2 + 1, 6 + (n == 3 ? 1 : n) * 2, 2, 2, 0.24f, 0); }   // a zigzag that runs on into the next block
+                    else if (flag == 2) { Plate(ink, 8, 12, 8, 2, 0.24f, 0); Plate(ink, 8, 4, 8, 2, 0.24f, 0); Plate(ink, 3, 8, 2, 6, 0.24f, 0); Plate(ink, 13, 8, 2, 6, 0.24f, 0); Plate(HomeArt.Swatch(Red), 8, 8, 2, 4, 0.24f, 0); }   // an eye
+                    else if (flag == 3) for (int i = 0; i < 3; i++) Plate(ink, 4 + i * 4, 8 - i % 2, 2, 10, 0.24f, 0);   // claws
+                    else if (r < 0.24f && m.InWorld)   // a patch
+                    {
+                        float u = 5 + Mathf.Floor(s * 6), v = 5 + Mathf.Floor(r * 24), w = 6 + Mathf.Floor(s * 3) * 2;
+                        Plate(d.Tile, u, v, w, 6, 0.8f, 0);
+                        foreach (float x in new[] { -w / 2 + 1.5f, 0, w / 2 - 1.5f }) foreach (int e in new[] { -1, 1 }) Plate(HomeArt.Swatch(Rope), u + x, v + e * 3, 0.8f, 1.6f, 1.1f, 0);
                     }
                 }
                 else if (r < 0.36f)

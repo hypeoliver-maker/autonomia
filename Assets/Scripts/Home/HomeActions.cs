@@ -279,6 +279,7 @@ namespace Autonomia
                 Used();
                 return Worked(cell, before, held);
             }
+            if (d.Id == HomeBlocks.HideBlock && held == (ushort)ItemId.Berries) return Turn((flag + 1) % 4);   // red juice
             switch (d.Shape)
             {
                 case HomeShape.Door:
@@ -300,7 +301,6 @@ namespace Autonomia
                 }
                 case HomeShape.Gate: case HomeShape.Shutter: case HomeShape.Curtain: case HomeShape.Chandelier: case HomeShape.Candles: case HomeShape.Hearth: case HomeShape.BearRug:
                     return Turn(flag ^ 1);
-                case HomeShape.Roof: if (HomeBlocks.Def(s).Kind != 2) return false; return Turn(flag == 0 ? 2 : flag == 2 ? 3 : 0);   // a hide: slanted, or the lower or upper half of a steep side
                 case HomeShape.Fish: case HomeShape.GoblinHead: case HomeShape.Duck: return Turn(flag ^ 1);   // the change itself sets them off (HomeLive)
                 case HomeShape.Painting: return Turn((flag + 1) % 8);
                 case HomeShape.Shelf: return Turn((flag + 1) % HomeShapes.ShelfLooks);

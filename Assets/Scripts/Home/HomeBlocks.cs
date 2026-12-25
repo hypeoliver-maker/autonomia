@@ -117,7 +117,7 @@ namespace Autonomia
             SteelRailing = 357, SteelGirder = 358, SteelColumn = 359, FactoryWindow = 360, SteelDoor = 361, SteelLadder = 362, FactoryLamp = 363,
             FactoryChimney = 364, GlassTank = 365, LabBench = 366;
         // What goblins build with (25 Dec 2026): GoblinShapes.cs draws them, the huts are made of them (Structures/GoblinHuts.cs)
-        public const int MudWall = 370, CrookedBoards = 371, ShaggyRoof = 372, ShaggyRidge = 373, StrawTop = 374, HideRoof = 375, TentPoles = 376, CrookedPost = 377,
+        public const int MudWall = 370, CrookedBoards = 371, ShaggyRoof = 372, ShaggyRidge = 373, StrawTop = 374, HideBlock = 375, TentPoles = 376, CrookedPost = 377,
             HideFlap = 378, FirePit = 379, Bones = 380, HangingJunk = 381, SkullPole = 382, ShaggyStraw = 383;
         public static readonly string[] Colours = { "Red", "Blue", "Green", "Cream" };
 
@@ -273,8 +273,8 @@ namespace Autonomia
             Add(ShaggyRoof, "Shaggy straw roof", HomeShape.Roof, HomeStuff.Plant, shaggy, beam, tip: "Rises the way you look. Corners come by themselves", kind: 1);
             Add(ShaggyRidge, "Shaggy straw roof ridge", HomeShape.Ridge, HomeStuff.Plant, shaggy, shaggy, tip: "The top of a roof where two slopes meet", kind: 1);
             Add(StrawTop, "Straw topknot", HomeShape.Tuft, HomeStuff.Plant, shaggy, 0, HomePlace.Any, "The very top of a pointed roof");
-            Add(HideRoof, "Hide tent side", HomeShape.Roof, HomeStuff.Cloth, hide, beam, tip: "Rises the way you look. Corners come by themselves\nRight click for a steep tent: a lower and an upper half", kind: 2);
-            Add(TentPoles, "Crossed tent poles", HomeShape.Chimney, wood, beam, 0, HomePlace.Any, "The top of a tent. Smokes when there is a fire right below it", 2);
+            Add(HideBlock, "Stitched hide block", HomeShape.Rough, HomeStuff.Cloth, hide, beam, tip: "Right click it with berries to paint a sign: a zigzag, an eye or claws", kind: 2);
+            Add(TentPoles, "Tent poles", HomeShape.Chimney, wood, beam, 0, HomePlace.Any, "The top of a tent. Smokes when there is a fire right below it", 2);
             Add(CrookedPost, "Crooked post", HomeShape.CrookedPost, wood, OakBark, 0);
             Add(HideFlap, "Hide door flap", HomeShape.Curtain, HomeStuff.Cloth, hide, beam, HomePlace.Wall, "Right click to draw it", 4);
             Add(FirePit, "Fire pit", HomeShape.Hearth, stone, T(HomeTile.Cobble), beam, HomePlace.Floor, "Right click to light it. You heal faster beside a lit fire", 1);
@@ -451,7 +451,7 @@ namespace Autonomia
             Make(ShaggyRidge, 4, new[] { ".G.", "GSG" }, 'G', G, 'S', S);
             Make(StrawTop, 1, new[] { ".G.", "GSG", "GGG" }, 'G', G, 'S', S);
             Mix(ItemOf(ShaggyStraw), 1, G, G, G, S);
-            Make(HideRoof, 4, new[] { "L..", "SL.", ".SL" }, 'L', cloth, 'S', S);
+            Make(HideBlock, 4, new[] { "LL", "LL", "SS" }, 'L', cloth, 'S', S);
             Make(TentPoles, 1, new[] { "S.S", ".L.", "S.S" }, 'S', S, 'L', cloth);
             Mix(ItemOf(CrookedPost), 2, X, B(BlockType.Log), S);
             Make(HideFlap, 2, new[] { "SS", "LL", "LL" }, 'S', S, 'L', cloth);

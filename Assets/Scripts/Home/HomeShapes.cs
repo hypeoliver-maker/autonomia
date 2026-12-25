@@ -82,16 +82,13 @@ namespace Autonomia
                 case HomeShape.Wall: Wall(m, t); break;
                 case HomeShape.Arch: Arch(m, t); break;
                 case HomeShape.Pillar: Pillar(m, d); break;
-                case HomeShape.Rough: GoblinShapes.Rough(m, d, HiddenFlat(m)); break;
+                case HomeShape.Rough: GoblinShapes.Rough(m, d, HiddenFlat(m), flag); break;
                 case HomeShape.Tuft: GoblinShapes.Tuft(m, d); break;
                 case HomeShape.CrookedPost: GoblinShapes.Post(m); break;
                 case HomeShape.Bones: GoblinShapes.Bones(m, flag); break;
                 case HomeShape.Junk: GoblinShapes.Junk(m, flag); break;
                 case HomeShape.SkullPole: GoblinShapes.SkullPole(m, flag); break;
-                case HomeShape.Roof:
-                    if (d.Kind == 2 && (flag & 2) != 0) { RoofHeights(m, out float r00, out _, out float r01, out float r11); GoblinShapes.Steep(m, d, (flag & 1) != 0, r00 == 0 && r01 == 0, r00 == 0 && r11 == 0); }
-                    else Roof(m, d);
-                    break;
+                case HomeShape.Roof: Roof(m, d); break;
                 case HomeShape.Ridge: Ridge(m, d); break;
                 case HomeShape.Bed: Bed(m, d, flag); break;
                 case HomeShape.Armchair: Armchair(m, d); break;
@@ -978,17 +975,7 @@ namespace Autonomia
                 case HomeShape.Roof:
                 {
                     RoofHeights(m, out float a, out float b, out float c, out float e);
-                    float Under(float top) => d.Kind == 0 ? 0 : Mathf.Max(0, top - 9);   // straw and hides are thin: you can stand below them
-                    if (d.Kind == 2 && (flag & 2) != 0)
-                    {
-                        bool left = a == 0 && c == 0, right = a == 0 && e == 0;
-                        for (int i = 0; i < 16; i++)
-                        {
-                            float x0 = i % 4 * 4, z0 = i / 4 * 4, top = GoblinShapes.SteepHeight(x0 + 2, z0 + 2, (flag & 1) != 0, left, right) + 4;
-                            if (top > 0 && top - 10 < 16) B(x0, Mathf.Max(0, top - 10), z0, x0 + 4, Mathf.Min(16, top), z0 + 4);
-                        }
-                        return;
-                    }
+                    float Under(float top) => d.Kind == 0 ? 0 : Mathf.Max(0, top - 9);   // straw is thin: you can stand below it
                     for (int i = 0; i < 4; i++)   // four steps up the slope
                         for (int j = 0; j < 4; j++)
                         {
@@ -1022,7 +1009,7 @@ namespace Autonomia
                     return;
                 }
                 case HomeShape.Pillar: B(3, 0, 3, 13, 16, 13); return;
-                case HomeShape.Chimney: if (d.Kind == 2) B(4, 0, 4, 12, 14, 12); else B(1, 0, 1, 15, 16, 15); return;
+                case HomeShape.Chimney: B(1, 0, 1, 15, 16, 15); return;
                 case HomeShape.Hearth: if (d.Kind != 1) goto default; B(1, 0, 1, 15, 3.4f, 15); if (!solid) B(4, 3.4f, 4, 12, 10, 12); return;
                 case HomeShape.Tuft: B(1, 0, 1, 15, 9, 15); return;
                 case HomeShape.CrookedPost: B(4.5f, 0, 4.5f, 11.5f, 16, 11.5f); return;
