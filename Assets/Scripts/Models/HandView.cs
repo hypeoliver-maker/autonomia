@@ -232,13 +232,10 @@ namespace Autonomia
             if (dt <= 0f) return;
 
             // How you move: a dip when you jump or land, the hands trailing behind when you look round.
-            float step = Mathf.Min(dt, 0.04f);   // the springs stay calm through a slow frame
             dipVel -= Mathf.Clamp(m.Vy - lastVy, -25f, 25f) * 0.008f; lastVy = m.Vy;
-            dipVel += (-70f * dip - 9f * dipVel) * step;
-            dip = Mathf.Clamp(dip + dipVel * step, -0.10f, 0.10f);
+            HandMotion.Spring(ref dip, ref dipVel, 70f, 9f, dt); dip = Mathf.Clamp(dip, -0.10f, 0.10f);
             swayVel.x -= Input.GetAxisRaw("Mouse X") * 22f * GameSettings.HandSway; swayVel.y -= Input.GetAxisRaw("Mouse Y") * 22f * GameSettings.HandSway;
-            swayVel += (-45f * sway - 9f * swayVel) * step;
-            sway = Vector2.ClampMagnitude(sway + swayVel * step, 9f);
+            HandMotion.Spring(ref sway, ref swayVel, 45f, 9f, dt); sway = Vector2.ClampMagnitude(sway, 9f);
 
             var rest = RestOf(held);
             Blow(held, dt, m);
