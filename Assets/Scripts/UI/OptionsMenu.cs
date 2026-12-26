@@ -181,6 +181,21 @@ namespace Autonomia
         static readonly string[] DistantNames = Array.ConvertAll(Distant, v => v == 0 ? "Never" : "From " + v + " chunks"), CrewNames = Array.ConvertAll(Crew, v => v == 0 ? "Automatic" : v == 1 ? "1 thread" : v + " threads");
         static string stats = ""; static float statsAt; static int statsFrame;
 
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct ProcessMemory { public uint size, faults; public UIntPtr peakWorkingSet, workingSet, peakPaged, paged, peakNonPaged, nonPaged, pageFile, peakPageFile; }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool K32GetProcessMemoryInfo(IntPtr process, ref ProcessMemory memory, uint size);
+
+        /// <summary>Bytes of RAM the whole game is using now, as Windows counts it. GC.GetTotalMemory is only what the game's own scripts hold, a small part of it.</summary>
+        public static long MemoryInUse()
+        {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            var m = new ProcessMemory { size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<ProcessMemory>() };
+            if (K32GetProcessMemoryInfo(GetCurrentProcess(), ref m, m.size)) return (long)m.workingSet;
+#endif
+            return GC.GetTotalMemory(false);
+        }
+
         /// <summary>What the game is doing right now, renewed twice a second.</summary>
         static string Stats()
         {
@@ -190,7 +205,7 @@ namespace Autonomia
             bool first = now - statsAt > 2f;   // the page was closed for a while
             statsAt = now; statsFrame = Time.frameCount;
             var world = VoxelWorld.Instance;
-            stats = (first ? "" : Mathf.RoundToInt(fps) + " frames a second.  ") + "Memory: " + GC.GetTotalMemory(false) / 1048576 + " MB.";
+            stats = (first ? "" : Mathf.RoundToInt(fps) + " frames a second.  ") + "Memory: " + MemoryInUse() / 1048576 + " MB.";
             if (world != null) stats += "  Pieces of land drawn: " + world.LoadedMeshCount + " near, " + world.FarCount.meshes + " far.  Being made: " + world.WaitingJobs + ".";
             return stats;
         }

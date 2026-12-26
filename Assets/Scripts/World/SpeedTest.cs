@@ -133,7 +133,7 @@ namespace Autonomia
             t.position = from;
             float wait = Time.realtimeSinceStartup; int last = -1, still = 0;
             while (Time.realtimeSinceStartup - wait < 50f && still < 200) { int n = gm.World.LoadedMeshCount; still = n == last ? still + 1 : 0; last = n; yield return null; }
-            Say($"view {GameSettings.ViewChunks} chunks: {last} meshes, ready after {Time.realtimeSinceStartup - wait:0.0} s, memory {System.GC.GetTotalMemory(false) / 1048576} MB managed, {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB Unity");
+            Say($"view {GameSettings.ViewChunks} chunks: {last} meshes, ready after {Time.realtimeSinceStartup - wait:0.0} s, memory {System.GC.GetTotalMemory(false) / 1048576} MB managed, {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB Unity, {OptionsMenu.MemoryInUse() / 1048576} MB in all");
             if (Arg("-speedpart") == "compare") { yield return Compare(from); gm.Player.enabled = true; yield break; }
             var ms = new List<float>();
             for (float s = 0; s < 8f; s += Time.unscaledDeltaTime) { t.position = from; yield return null; ms.Add(Time.unscaledDeltaTime * 1000f); }
