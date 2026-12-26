@@ -283,36 +283,32 @@ namespace Autonomia
         }
 
         // ---------------------------------------------------------------- rubber
-        /// <summary>The rubber tree (Oliver, 26 Dec 2026: smaller, never 2 x 2, leaves of its own): one straight slim trunk, bare for most of its height, and
-        /// flat plates of big dark leaves with air between them, whose edges droop.</summary>
+        /// <summary>The rubber tree (Oliver, 26 Dec 2026: smaller, never 2 x 2, leaves of its own): one straight slim trunk, bare for most of its height,
+        /// under one full round crown, flat below and domed above, with leaves hanging from its edge here and there.</summary>
         void BuildRubber(System.Random rng, bool young)
         {
             int h = young ? rng.Next(4, 6) : rng.Next(6, 9);
             for (int y = 0; y <= h; y++) Put(0, y, 0, TreePart.Trunk);
             Height = h + 2;
             float wide = young ? 2.1f : 3.1f;
-            Plate(h - 1, wide, true, rng);
-            if (!young) for (int i = 0, d = rng.Next(4) * 2; i < 4; i++) { Put(Dx[(d + i * 2) & 7], h - 1, Dz[(d + i * 2) & 7], TreePart.Branch); }
-            Plate(h + 1, wide - 0.9f, false, rng);
-            Put(0, h + 2, 0, TreePart.Leaves);
-            if (!young) foreach (int i in new[] { 0, 2, 4, 6 }) if (rng.NextDouble() < 0.5) Put(Dx[i], h + 2, Dz[i], TreePart.Leaves);
-            // The leaves between the plates, close to the trunk.
-            foreach (int i in new[] { 0, 2, 4, 6 }) if (rng.NextDouble() < 0.35) Put(Dx[i], h, Dz[i], TreePart.Leaves);
+            if (!young) for (int i = 0; i < 8; i += 2) Put(Dx[i], h - 1, Dz[i], TreePart.Branch);
+            Layer(h - 1, wide, true, rng);
+            Layer(h, wide, false, rng);
+            Layer(h + 1, wide - (young ? 0.8f : 0.7f), false, rng);
+            Layer(h + 2, young ? 1.05f : 1.5f, false, rng);
         }
 
-        void Plate(int y, float radius, bool hangs, System.Random rng)
+        /// <summary>One full round layer of a rubber tree's crown. Only its outermost corners are ragged; from the lowest one leaves hang.</summary>
+        void Layer(int y, float radius, bool hangs, System.Random rng)
         {
             int r = Mathf.CeilToInt(radius);
             for (int x = -r; x <= r; x++)
                 for (int z = -r; z <= r; z++)
                 {
                     float d = Mathf.Sqrt(x * x + z * z);
-                    if (d > radius + 0.15f) continue;
-                    bool rim = d > radius - 0.95f;
-                    if (rim && rng.NextDouble() < 0.18) continue;
-                    // The rim of the lower one hangs down here and there.
+                    if (d > radius + 0.55f || d > radius + 0.05f && rng.NextDouble() < 0.6) continue;
                     Put(x, y, z, TreePart.Leaves);
-                    if (rim && hangs && rng.NextDouble() < 0.5) Put(x, y - 1, z, TreePart.Leaves);
+                    if (hangs && d > 1.5f && d > radius - 0.95f && rng.NextDouble() < 0.3) Put(x, y - 1, z, TreePart.Leaves);
                 }
         }
 

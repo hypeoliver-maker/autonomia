@@ -188,23 +188,19 @@ function needles(k) {
   }
   return s;
 }
-// the rubber tree: long smooth leaves in threes, hanging from one point, fresh green and glossy with a pale middle line; the young ones are copper red
+// the rubber tree: broad smooth oval leaves, bigger than an oak's, in the same calm greens and a little deeper; a soft shine, no other colours
+// (Oliver, 26 Dec 2026: the pointed ones with copper red between them were ugly)
 function rubberLeaves(k) {
-  const { T, w, S } = k, s = S((u, v, x, y) => mul(hex(0x122010), 0.7 + hash(x, y, 660) * 0.6)), r = rng(661), count = 34 * T * T;
+  const { T, w, S } = k, s = S((u, v, x, y) => mul(hex(0x1b2716), 0.75 + hash(x, y, 660) * 0.5)), r = rng(661), count = 105 * T * T;
   for (let i = 0; i < count; i++) {
-    const x = r() * w, y = r() * w, down = 1.57 + (r() - 0.5) * 1.3, young = hash(i, 5, 662) < 0.13, tone = mul(young ? mix(hex(0x8a3f22), hex(0xc07a3c), r()) : mix(hex(0x2c6420), hex(0x6aa838), r()), 0.5 + i / count * 0.6);
-    for (const turn of [-0.78, 0.78, 0]) {
-      const a = down + turn + (r() - 0.5) * 0.2, ca = Math.cos(a), sa = Math.sin(a), len = (turn ? 8.5 : 10.5) + r() * 2.5, wd = len * 0.36, side = 0.9 + r() * 0.2;
-      for (let j = -14; j <= 28; j++) for (let q = -28; q <= 28; q++) {
-        const p = q * ca + j * -sa, z = j * ca + q * sa, t = p / (2 * len);      // p along the leaf from its stalk, z across it
-        if (t < 0.02 || t > 1) continue;
-        const half = wd * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.8), e = Math.abs(z) / half;
-        if (!(e < 1)) continue;
-        let f = side * (z < 0 ? 1.12 : 0.86) * (1.06 - 0.25 * t); if (e > 0.82) f *= 0.72;
-        const gloss = z < 0 ? smooth(0.55, 0.1, Math.abs(e - 0.45)) * smooth(0.1, 0.4, t) * smooth(0.85, 0.5, t) * 0.34 : 0;
-        const c = Math.abs(z) < 0.55 ? mix(tone, hex(0xd2e0a0), 0.45) : mix(mul(tone, f), hex(0xe2f0c0), gloss);
-        s.set(Math.round(x + q), Math.round(y - j), c);
-      }
+    const x = r() * w, y = r() * w, a = 1.57 + (r() - 0.5) * 2.5, len = 7 + r() * 2.5, wd = len * 0.52, ca = Math.cos(a), sa = Math.sin(a);
+    const tone = mul(mix(hex(0x3a5727), hex(0x66853c), r()), 0.7 + i / count * 0.38);
+    for (let j = -12; j <= 12; j++) for (let q = -12; q <= 12; q++) {
+      const p = q * ca + j * sa, z = j * ca - q * sa, t = p / len, half = wd * Math.sqrt(Math.max(0, 1 - t * t)) * (1 - 0.18 * t), e = Math.abs(z) / Math.max(half, 0.01);
+      if (Math.abs(t) < 1 && e < 1) {
+        let g = (z < 0 ? 1.06 : 0.95) - (q + j) * 0.012; if (Math.abs(z) < 0.5 && t < 0.8) g *= 1.12; if (e > 0.84) g *= 0.82;
+        s.set(Math.round(x + q), Math.round(y + j), mix(mul(tone, g), hex(0xb9cc8c), z < 0 ? smooth(0.5, 0, Math.hypot(t + 0.15, e - 0.45)) * 0.16 : 0));
+      } else if (j + q > 0 && Math.hypot(p / (len + 1.6), z / (wd + 1.6)) < 1) s.scale(Math.round(x + q), Math.round(y + j), 0.8);
     }
   }
   return s;
@@ -327,11 +323,11 @@ const jungleMoss = k => {
 const jungleLog = k => bark(k, 0x1f2220, 0x5c5a4c, 0x3f7a55), jungleLogTop = k => { const s = logTop(k); for (let i = 0; i < s.d.length; i += 3) { s.d[i] *= 0.62; s.d[i + 1] *= 0.72; s.d[i + 2] *= 0.7; } return s; };
 
 // The game's own light and contrast darken things, so the dark materials are lifted a little (gamma, 1 = as painted).
-const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, silver: 0.55, platinum: 0.6, lithium: 0.65, tungsten: 0.8, iridium: 0.6, junglelog: 0.85, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85, fortstone: 0.85, fortplate: 0.8, dwarfstone: 0.85, dwarfcracked: 0.85, dwarfrune: 0.85, totem: 0.8 };
+const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, rubberleaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, silver: 0.55, platinum: 0.6, lithium: 0.65, tungsten: 0.8, iridium: 0.6, junglelog: 0.85, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85, fortstone: 0.85, fortplate: 0.8, dwarfstone: 0.85, dwarfcracked: 0.85, dwarfrune: 0.85, totem: 0.8 };
 // Less difference between light and dark pixels, for ground that would look like noise up close (1 = as painted).
 const calm = { grass: 0.8 };
 // Greens a little greyer and warmer: the game makes colours stronger in the sun (1 = as painted, only where a pixel is green).
-const earthy = { grass: 0.72, grassside: 0.72, leaves: 0.85, leaveslight: 0.85 };
+const earthy = { grass: 0.72, grassside: 0.72, leaves: 0.85, leaveslight: 0.85, rubberleaves: 0.85 };
 
 const all = {
   // name: [blocks per side, painter]

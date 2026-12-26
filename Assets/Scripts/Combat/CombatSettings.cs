@@ -89,7 +89,10 @@ namespace Autonomia
         /// <summary>Orc brute: the slowest and the heaviest of all. It hits everybody in front of it.</summary>
         public static readonly EnemyStrike Brute = new EnemyStrike { Windup = 1.5f, Every = 3.1f, Start = 2.7f, Reach = 3.3f, Damage = 23, Push = 13f };
         /// <summary>Now and then (this share of its swings) the brute has not finished: the ball comes back from the side (Oliver, 26 Dec 2026, after
-        /// Valheim). It starts so many seconds after the first blow, is quicker and hurts less; after it the brute needs a longer breath.</summary>
+        /// Valheim). It starts so many seconds after the first blow, is quicker and hurts less; after it the brute needs a longer breath.
+        /// It strides into the first blow (Oliver, 26 Dec 2026): for its last moment, at this many times its walk, straight ahead and no longer turning.
+        /// So the second one comes from further forward.</summary>
+        public static float BruteStepTime = 0.35f, BruteStep = 2.2f;
         public static float BruteAgain = 0.35f, BruteAgainAfter = 0.2f;
         public static readonly EnemyStrike BruteBackhand = new EnemyStrike { Windup = 0.75f, Every = 2.8f, Start = 5.5f, Reach = 3.4f, Damage = 16, Push = 11f };
         /// <summary>Share of its speed it keeps coming at you with during the wind-up (and Run, for a spider).</summary>

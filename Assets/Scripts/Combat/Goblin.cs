@@ -360,6 +360,8 @@ namespace Autonomia
         public bool WindingUp => Striking && strikeTime < blow.Windup;
         /// <summary>The brute: in the second of two swings.</summary>
         public bool SecondSwing => backhand && Striking;
+        /// <summary>The last moment before the brute's first blow lands: it strides into it (CombatSettings.BruteStep).</summary>
+        public bool Striding => Kind == GoblinKind.Brute && !backhand && WindingUp && strikeTime >= blow.Windup - CombatSettings.BruteStepTime;
         /// <summary>Seconds until its blow lands, or -1 (tests).</summary>
         internal float ContactIn => WindingUp ? blow.Windup - strikeTime : -1f;
         /// <summary>Seconds after the blow in which it does nothing else.</summary>

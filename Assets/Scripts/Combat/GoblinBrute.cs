@@ -17,7 +17,7 @@ namespace Autonomia
         {
             public GoblinBody Body = new GoblinBody { Speed = 2.2f, Notice = 12f, Pursuit = 20f, Memory = 6f };
             /// <summary>Stops this near. While the ball is up it still comes on, at this share of its speed.</summary>
-            public float StopAt = 1.9f, StrikePace = 0.45f, BackhandPace = 1.3f;
+            public float StopAt = 1.9f, StrikePace = 0.45f, BackhandPace = 1.3f, StepTo = 1.3f;
         }
         public static readonly Settings Defaults = new Settings();
         readonly Settings set;
@@ -26,6 +26,7 @@ namespace Autonomia
         public override void Think(Goblin g, in GoblinSense s, ref GoblinIntent i, float dt)
         {
             State = g.Striking ? g.WindingUp ? "lift" : "breath" : s.Dist > set.StopAt ? "stalk" : "wait";
+            if (g.Striding) { if (s.Dist > set.StepTo) i.Wish = new Vector3(g.transform.forward.x, 0f, g.transform.forward.z).normalized * CombatSettings.BruteStep; return; }
             if (g.Striking) { if (g.WindingUp && s.Dist > set.StopAt) i.Wish = s.Dir * (g.SecondSwing ? set.BackhandPace : set.StrikePace); return; }
             if (s.Dist > set.StopAt) i.Wish = s.Dir;
             g.Strike(s, CombatSettings.Brute);

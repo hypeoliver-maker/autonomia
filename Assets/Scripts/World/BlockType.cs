@@ -238,7 +238,7 @@ namespace Autonomia
         ArmorWorkbench = 243,     // where power armor and the claw get their modules (DeepDark/PowerSuit.cs)
         TitaniumQuarry = 244,     // digs the ores of tier 3 too (Machines/Quarry.cs)
         JungleMoss = 245, JungleLog = 246, JungleLeaves = 247, JungleVine = 248, JungleFern = 249,   // the jungle under the hard stone (DeepDark/Jungle.cs)
-        RubberLeaves = 250,       // the big dark leaves of a rubber tree (Nature/TreeBlueprint.cs)
+        RubberLeaves = 250,       // the broad smooth leaves of a rubber tree (Nature/TreeBlueprint.cs)
     }
 
     public static class BlockInfo
