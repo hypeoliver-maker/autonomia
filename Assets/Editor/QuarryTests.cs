@@ -101,7 +101,7 @@ namespace Autonomia.EditorTools
             Check(e.Slots[0].IsEmpty && machines.Get(crate).Slots[0].count == 1,"pump output");
             world.SetBlock(origin.x+1,origin.y,origin.z,BlockType.Air);
             q.Paused = false;
-            for (int i=0; i<expected+100 && !q.Complete; i++) machines.Step(1);
+            for (int i=0; i<expected+100 && !q.Complete; i++) { machines.Get(power).Energy = Machines.BatteryWh; machines.Step(1); }   // one charge does not last for the whole hole
             int items = 1; // already delivered to the crate
             foreach (var stack in e.Slots) items += stack.count;
             Check(q.Complete && q.Mined == expected && items == expected,"item conservation");
