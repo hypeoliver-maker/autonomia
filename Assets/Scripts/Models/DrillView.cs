@@ -43,6 +43,7 @@ namespace Autonomia
         internal FreeHand RightHand => right;
         /// <summary>Tests and pictures: the button is held.</summary>
         internal static bool TestPull;
+        internal bool KickNow;
 
         void Start()
         {
@@ -257,15 +258,9 @@ namespace Autonomia
             float mx = Input.GetAxisRaw("Mouse X") * GameSettings.HandSway, my = Input.GetAxisRaw("Mouse Y") * GameSettings.HandSway;
             swayVel.x -= mx * 34f;
             swayVel.y -= my * 34f;
-            swayVel += (-34f * sway - 6.5f * swayVel) * dt;
-            sway += swayVel * dt;
-            sway = Vector2.ClampMagnitude(sway, 13f);
-
-            dipVel += (-60f * dip - 8f * dipVel) * dt;
-            dip = Mathf.Clamp(dip + dipVel * dt, -0.12f, 0.12f);
-
-            kickVel += (-95f * kick - 11f * kickVel) * dt;
-            kick += kickVel * dt;
+            HandMotion.Spring(ref sway, ref swayVel, 34f, 6.5f, dt); sway = Vector2.ClampMagnitude(sway, 13f);
+            HandMotion.Spring(ref dip, ref dipVel, 60f, 8f, dt); dip = Mathf.Clamp(dip, -0.12f, 0.12f);
+            HandMotion.Spring(ref kick, ref kickVel, 95f, 11f, dt);
 
             // the trigger: spin up while the button is held (slowly, then spin down even slower)
             bool trigger = (Input.GetMouseButton(0) || TestPull || BlockInteraction.TestDig) && CanRun(held) && !player.Frozen;
@@ -289,7 +284,7 @@ namespace Autonomia
             else spinner.localRotation = Quaternion.Euler(0f, 0f, angle);
 
             press = Mathf.MoveTowards(press, biting && trigger ? 1f : 0f, dt * 5f);
-            if (lastProgress > 0.5f && blocks.BreakProgress == 0f && trigger) kickVel -= 1.6f;   // the block gives way
+            if (lastProgress > 0.5f && blocks.BreakProgress == 0f && trigger || KickNow) { kickVel -= 1.6f; KickNow = false; }   // the block gives way
             lastProgress = blocks.BreakProgress;
 
             // walking: a slow, heavy roll, in step with the footsteps
