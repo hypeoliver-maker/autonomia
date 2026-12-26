@@ -268,7 +268,7 @@ namespace Autonomia
             kick += kickVel * dt;
 
             // the trigger: spin up while the button is held (slowly, then spin down even slower)
-            bool trigger = (Input.GetMouseButton(0) || TestPull) && CanRun(held) && !player.Frozen;
+            bool trigger = (Input.GetMouseButton(0) || TestPull || BlockInteraction.TestDig) && CanRun(held) && !player.Frozen;
             bool biting = blocks.BreakProgress > 0f;
             float target = trigger ? (biting ? MaxSpin : MaxSpin * 0.6f) : saw && CanRun(held) ? MaxSpin * 0.10f : 0f;   // a chainsaw idles
             // Bored: look at its side, wipe it off, and two short turns to hear if it still runs.

@@ -370,7 +370,7 @@ namespace Autonomia
             kick += kickVel * dt;
 
             // dig while the button is held on something that is breaking; a click (hit, use) is one swing
-            digging = Input.GetMouseButton(0) && blocks.BreakProgress > 0f && !player.Frozen && equip > 0.6f;
+            digging = (Input.GetMouseButton(0) || BlockInteraction.TestDig) && blocks.BreakProgress > 0f && !player.Frozen && equip > 0.6f;
             float sw = blocks.SwingTimer;
             if (queued != null && stage == Stage.Idle && equip >= .55f)
             {
