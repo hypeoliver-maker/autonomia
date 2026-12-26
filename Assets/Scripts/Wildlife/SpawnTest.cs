@@ -104,6 +104,11 @@ namespace Autonomia
             {
                 if (!Clear(p.Eye, k.At + Vector3.up * Middle(k.Sort))) continue;
                 e.Line = true;
+                // Why: did the game's own look miss it, or did the player move into view in this very moment?
+                float tall = k.Sort == Sort.Fish ? .3f : k.Sort == Sort.Bear ? 1.65f : 1.15f, wide = k.Sort == Sort.Fish ? .9f : k.Sort == Sort.Bear ? 2.4f : 1.6f;
+                var at = k.At - Vector3.up * (k.Sort == Sort.Fish ? .15f : 0f);
+                bool then = before.Count > 0 && before.Any(b => Clear(b.Eye, k.At + Vector3.up * Middle(k.Sort)));
+                Note($"{k.Sort} at {k.At} in a clear line from {p.Eye}; a moment before {(then ? "too" : "not")}, eye then {(before.Count > 0 ? before[0].Eye : Vector3.zero)}; the game's own look now says {(WildSight.Seen(gm.World, players, at, tall, wide) ? "seen" : "hidden")}, frame {Time.deltaTime * 1000f:0} ms");
                 var look = p.Remote != null ? p.Remote.Look : gm.Player.CameraPivot.forward;
                 e.Screen |= Vector3.Angle(look, k.At - p.Eye) < 50f;
             }

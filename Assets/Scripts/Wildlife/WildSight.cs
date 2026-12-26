@@ -37,9 +37,17 @@ namespace Autonomia
             return false;
         }
 
-        static bool From(VoxelWorld world, Vector3 eye, Vector3 feet, float tall, Vector3 side) =>
-            Clear(world, eye, feet + Vector3.up * tall) || Clear(world, eye, feet + Vector3.up * (tall * .5f)) || Clear(world, eye, feet + Vector3.up * .1f) ||
-            Clear(world, eye, feet + side + Vector3.up * (tall * .8f)) || Clear(world, eye, feet - side + Vector3.up * (tall * .8f));
+        // Five heights and three widths: a gap between two trees is narrow, and a bear behind it must not be missed.
+        static readonly float[] heights = { 1f, .5f, .75f, .25f, .06f };
+        static bool From(VoxelWorld world, Vector3 eye, Vector3 feet, float tall, Vector3 side)
+        {
+            foreach (float h in heights)
+            {
+                var at = feet + Vector3.up * (tall * h);
+                if (Clear(world, eye, at) || Clear(world, eye, at + side) || Clear(world, eye, at - side)) return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// A clear line between two points. It goes from block to block, so it never slips past a corner. Leaves have holes in them: it takes

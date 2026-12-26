@@ -47,10 +47,11 @@ namespace Autonomia
         // Fish in lakes and ponds live in schools. Before: one by one, 10 to 26 blocks away, every 5 seconds, and deleted at 48.
         public static int SchoolMin = 3, SchoolMax = 4;             // fish in one school
         public static int SchoolsPerPlayer = 2, MaxSchools = 8;     // round one player, and in the whole world
-        public static float FishMin = 64f, FishMax = 120f;          // from every player, and never in water somebody can see
+        public static int SchoolsAround = 4;                        // round one player, with those in ponds from which they cannot swim to them
+        public static float FishMin = 64f, FishMax = 150f;          // from every player, and never in water somebody can see
         public static float FishSpacing = 48f;                      // between two schools
         public static float FishEvery = 12f, FishRetry = .4f;       // at most one school this often, new or back again; and when no good water turned up
-        public static float FishReturn = 116f, FishAway = 140f;     // as with bears and wolves
+        public static float FishReturn = 140f, FishAway = 170f;     // as with bears and wolves
         public static float FishGone = 260f;
         public static float FishVisit = 14f, FishStray = 14f;       // the school that visits a player swims in to about this far; the others stay this close to their own spot
         public static float FishNear = 24f, FishVisitFor = 60f, FishWait = 20f;   // this near counts as having fish; how long it stays when somebody else has had none for so many seconds

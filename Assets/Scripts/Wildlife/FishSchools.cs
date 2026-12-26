@@ -37,6 +37,8 @@ namespace Autonomia
         readonly List<(Vector3 at, float until)> caught = new List<(Vector3, float)>();
         readonly List<Vector3> spots = new List<Vector3>();
         readonly List<WorldPlayer> waiting = new List<WorldPlayer>();
+        readonly List<(float good, Vector3 at)> homes = new List<(float, Vector3)>();
+        readonly Dictionary<object, (Vector3 from, Vector3 to, float when)> steps = new Dictionary<object, (Vector3, Vector3, float)>();   // the last few steps of each player
         readonly Dictionary<object, float> lastFish = new Dictionary<object, float>();   // when each player last had fish near them
         float nextThink, nextSchool;
         int turn;
@@ -63,6 +65,7 @@ namespace Autonomia
             schools.Clear();
             caught.Clear();
             lastFish.Clear();
+            steps.Clear();
             Spawned = Returned = 0;
             nextThink = 0f;
             nextSchool = now + WildlifeSettings.FirstSpawn;
@@ -94,6 +97,7 @@ namespace Autonomia
             if (players.Count == 0) return;
             caught.RemoveAll(c => now >= c.until);
             PutAway(world, players);
+            Steps(players, now);
             Lead(world, players, now);
             if (now < nextSchool) return;
             WildSight.Begin();
@@ -264,15 +268,33 @@ namespace Autonomia
 
         bool TryNew(VoxelWorld world, List<WorldPlayer> players, WorldPlayer who)
         {
-            int near = 0, living = 0;
-            foreach (var s in schools) { if (!s.Away) living++; if (Flat(s.Home, who.Feet) <= WildlifeSettings.FishAway) near++; }
-            if (living >= WildlifeSettings.MaxSchools || near >= WildlifeSettings.SchoolsPerPlayer) return false;
-            for (int i = 0; i < Looks && !WildSight.Late; i++)
+            // A school in some pond from which it cannot swim to this player counts for less: their own lake may still be empty.
+            int near = 0, reach = 0, living = 0;
+            foreach (var s in schools)
+            {
+                if (!s.Away) living++;
+                if (Flat(s.Home, who.Feet) > WildlifeSettings.FishAway) continue;
+                near++;
+                if (!s.Not.TryGetValue(Key(who), out float until) || Time.time >= until) reach++;
+            }
+            if (living >= WildlifeSettings.MaxSchools || reach >= WildlifeSettings.SchoolsPerPlayer || near >= WildlifeSettings.SchoolsAround) return false;
+            // Water where they are heading comes first: once somebody stands by a small lake, all of it is too close for new fish.
+            var heading = Heading(who);
+            homes.Clear();
+            for (int i = 0; i < Looks; i++)
             {
                 // Even over the ring round this player.
                 float a = WildlifeSettings.FishMin, b = WildlifeSettings.FishMax, far = Mathf.Sqrt(Mathf.Lerp(a * a, b * b, Random.value)), way = Random.value * Mathf.PI * 2f;
                 int x = Mathf.FloorToInt(who.Feet.x + Mathf.Sin(way) * far), z = Mathf.FloorToInt(who.Feet.z + Mathf.Cos(way) * far);
-                if (!PondFish.Spot(world, x, z, out var home) || who.Feet.y < home.y - 30f || !Apart(home) || !Hidden(world, players, home)) continue;
+                if (!PondFish.Spot(world, x, z, out var spot) || who.Feet.y < spot.y - 30f || !Apart(spot)) continue;
+                homes.Add((Vector3.Dot(heading, new Vector3(Mathf.Sin(way), 0f, Mathf.Cos(way))) - far / 300f, spot));
+            }
+            homes.Sort((a, b) => b.good.CompareTo(a.good));
+            foreach (var (_, home) in homes)
+            {
+                if (WildSight.Late) break;
+                if (!Hidden(world, players, home)) continue;
+                int x = Mathf.FloorToInt(home.x), z = Mathf.FloorToInt(home.z);
                 int want = Random.Range(WildlifeSettings.SchoolMin, WildlifeSettings.SchoolMax + 1);
                 spots.Clear();
                 spots.Add(home);
@@ -291,6 +313,21 @@ namespace Autonomia
                 return true;
             }
             return false;
+        }
+
+        // Which way somebody has been walking: from where they were a few steps ago. Zero for one who stands still.
+        Vector3 Heading(WorldPlayer p)
+        {
+            if (!steps.TryGetValue(Key(p), out var was) || Time.time - was.when > 3f) return Vector3.zero;
+            var d = p.Feet - was.from;
+            d.y = 0f;
+            return d.normalized;
+        }
+
+        void Steps(List<WorldPlayer> players, float now)
+        {
+            foreach (var p in players)
+                if (!steps.TryGetValue(Key(p), out var was) || Flat(was.to, p.Feet) > 5f) steps[Key(p)] = (was.to == default ? p.Feet : was.to, p.Feet, now);
         }
 
         // Far enough from every other school, wherever it swims now, and not where one was caught a moment ago.
