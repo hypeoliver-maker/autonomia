@@ -92,6 +92,7 @@ namespace Autonomia
                 yaw=root.eulerAngles.y+Random.Range(-75f,75f);
                 if (Toward is Vector3 to) { yaw=Mathf.Atan2(to.x-p.x,to.z-p.z)*Mathf.Rad2Deg+Random.Range(-35f,35f); change=Random.Range(1.2f,2.6f); }
                 drift=Random.Range(-.15f,.15f);
+                if (Toward is Vector3 up) drift=Mathf.Clamp((up.y-p.y)*.3f,-.25f,.25f);   // and up to where the way is, over the shallows
             }
             root.rotation=Quaternion.RotateTowards(root.rotation,Quaternion.Euler(0,yaw,0),120*dt);
             var next=p+(root.forward*.85f+Vector3.up*drift)*Mathf.Min(.1f,dt);

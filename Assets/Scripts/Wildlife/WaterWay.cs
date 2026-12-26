@@ -32,6 +32,9 @@ namespace Autonomia
         public static bool Find(VoxelWorld w, Vector3 start, Vector3 goal, float near, List<Vector3> way)
         {
             way.Clear();
+            // Along the surface, however deep the fish is now: further down, every shallow part of the lake would be a wall.
+            for (int i = 0; i < 60 && Wet(w, start.x, start.y + 1f, start.z); i++) start.y += 1f;
+            start.y = Mathf.Floor(start.y) + .42f;
             System.Array.Clear(from, 0, from.Length);   // 0 = not seen; else the cell it was reached from, plus one
             open.Clear();
             Vector3 At(int i) => new Vector3(start.x + (i % Side - Half) * Step, start.y, start.z + (i / Side - Half) * Step);

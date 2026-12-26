@@ -50,8 +50,8 @@ namespace Autonomia
         }
 
         /// <summary>
-        /// A clear line between two points. It goes from block to block, so it never slips past a corner. Leaves have holes in them: it takes
-        /// two blocks of them to hide something. Land that is not loaded hides nothing.
+        /// A clear line between two points. It goes from block to block, so it never slips past a corner. A tree hides badly, with
+        /// gaps beside the trunk and holes between the leaves: it takes two trunks or four blocks of leaves. Land that is not loaded hides nothing.
         /// </summary>
         public static bool Clear(VoxelWorld world, Vector3 eye, Vector3 spot)
         {
@@ -71,7 +71,7 @@ namespace Autonomia
                 else if (ty <= tz) { if (ty > 1f) break; c.y += sy; ty += stepY; }
                 else { if (tz > 1f) break; c.z += sz; tz += stepZ; }
                 if (c == end || !world.TryGetBlock(c.x, c.y, c.z, out var b) || !BlockInfo.IsOpaque(b)) continue;
-                cover += BlockInfo.IsLeaves(b) ? .5f : 1f;
+                cover += BlockInfo.IsLeaves(b) ? .25f : BlockInfo.IsLog(b) ? .5f : 1f;
                 if (cover >= 1f) return false;
             }
             return true;

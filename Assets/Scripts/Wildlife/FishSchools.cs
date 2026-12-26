@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Autonomia
@@ -103,6 +104,15 @@ namespace Autonomia
             WildSight.Begin();
             nextSchool = now + (ComeBack(world, players) || TryNew(world, players, players[turn++ % players.Count]) ? WildlifeSettings.FishEvery : WildlifeSettings.FishRetry);
             WildSight.End();
+        }
+
+        /// <summary>For tests: where every school is and what it is up to.</summary>
+        internal string Trace(Vector3 from)
+        {
+            var t = new System.Text.StringBuilder();
+            foreach (var s in schools)
+                if (!s.Away) t.Append($"[{Flat(s.Middle, from):0} away at {s.Middle.x:0},{s.Middle.y:0.0},{s.Middle.z:0} {(s.For == null ? "idle" : $"corner {s.Next}/{s.Way.Count}, {(s.Next < s.Way.Count ? Flat(s.Way[s.Next], s.Middle) : 0f):0} to it, {Time.time - s.Since:0} s")}{(s.Not.Count > 0 ? ", no way " + s.Not.Values.Max(v => v - Time.time).ToString("0") : "")}] ");
+            return t.ToString();
         }
 
         static Vector3 Middle(School s)

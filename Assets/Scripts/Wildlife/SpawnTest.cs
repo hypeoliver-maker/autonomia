@@ -269,6 +269,8 @@ namespace Autonomia
                     case "save": run = Again(name); break;
                     case "return": run = Return(); break;
                     case "spread": run = Spread(); break;
+                    case "map": run = Map(); break;
+                    case "follow": run = Follow(); break;
                     default: Extra(part, ref run); break;
                 }
                 if (run != null) yield return run; else Check(false, "there is no such part");
@@ -370,6 +372,81 @@ namespace Autonomia
             Judge(true);
             Check(events.Any(e => e.Came && e.Sort == Sort.Bear) && events.Any(e => e.Came && e.Sort == Sort.Wolf), "bears and wolves do turn up");
             Check(!known.Keys.Any(a => a != null && a.Polar), "and no polar bear outside the snow");
+        }
+
+        // One player who moves from shore to shore of the same lake: the school there comes after them, every time.
+        IEnumerator Follow()
+        {
+            var fish = gm.GetComponent<WildlifeSpawner>().Fish;
+            var shores = new[] { Lake(), Lake(1) };
+            var far = Outside(shores[0]);
+            gm.Player.Teleport(far);
+            yield return new WaitForSeconds(3f);
+            Watch();
+            yield return Walk(far, shores[0].Stand);
+            Time.timeScale = 4f;
+            for (int k = 0; k < 5; k++)
+            {
+                var s = shores[k % 2];
+                float t0 = Time.time, note = 0f, came = -1f;
+                while (Time.time - t0 < 420f && came < 0f)
+                {
+                    gm.Player.Teleport(s.Stand);
+                    if (WildAnimal.All.Any(a => a != null && a.Fish != null && Flat(a.transform.position, s.Stand) < 24f)) came = Time.time - t0;
+                    if (Time.time >= note) { note = Time.time + 20f; Note($"{Time.time - t0:0} s: {fish.Trace(s.Stand)}"); }
+                    yield return null;
+                }
+                Check(came >= 0f, $"shore {k % 2 + 1}, time {k / 2 + 1}: fish come within 24 blocks after {came:0} s");
+                yield return new WaitForSeconds(20f);
+            }
+            Judge(true);
+        }
+
+        // The water of the test lake, seen from above: H and F are where host and friend stand, letters are waters that hang together.
+        IEnumerator Map()
+        {
+            Shore host = Lake(), friend = Lake(1);
+            const int N = 61, step = 4;
+            var gen = gm.World.Generator;
+            int ox = Mathf.FloorToInt((host.Stand.x + friend.Stand.x) * .5f) - N / 2 * step, oz = Mathf.FloorToInt((host.Stand.z + friend.Stand.z) * .5f) - N / 2 * step;
+            var group = new int[N, N];
+            int groups = 0;
+            for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) { var c = gen.Sample(ox + i * step, oz + j * step); group[i, j] = c.Water > c.Ground ? -1 : 0; }
+            for (int i = 0; i < N; i++)
+                for (int j = 0; j < N; j++)
+                {
+                    if (group[i, j] != -1) continue;
+                    groups++;
+                    var open = new Stack<(int, int)>();
+                    open.Push((i, j));
+                    while (open.Count > 0)
+                    {
+                        var (a, b) = open.Pop();
+                        if (a < 0 || b < 0 || a >= N || b >= N || group[a, b] != -1) continue;
+                        group[a, b] = groups;
+                        open.Push((a + 1, b)); open.Push((a - 1, b)); open.Push((a, b + 1)); open.Push((a, b - 1));
+                    }
+                }
+            int At(float v, int o) => Mathf.RoundToInt((v - o) / step);
+            for (int j = N - 1; j >= 0; j--)
+            {
+                var line = new System.Text.StringBuilder();
+                for (int i = 0; i < N; i++)
+                    line.Append(i == At(host.Stand.x, ox) && j == At(host.Stand.z, oz) ? '1' : i == At(friend.Stand.x, ox) && j == At(friend.Stand.z, oz) ? '2' : group[i, j] == 0 ? '.' : (char)('A' + (group[i, j] - 1) % 26));
+                Note("map " + line);
+            }
+            gm.Player.Teleport(host.Stand);
+            yield return new WaitForSeconds(15f);
+            // From every bit of water near one of them to the other.
+            var way = new List<Vector3>();
+            foreach (var (name, from, to) in new[] { ("host to friend", host.Stand, friend.Stand), ("friend to host", friend.Stand, host.Stand) })
+            {
+                int tried = 0, found = 0;
+                for (int x = -24; x <= 24; x += 4)
+                    for (int z = -24; z <= 24; z += 4)
+                        if (PondFish.Spot(gm.World, Mathf.FloorToInt(from.x) + x, Mathf.FloorToInt(from.z) + z, out var p)) { tried++; if (WaterWay.Find(gm.World, p, to, WildlifeSettings.FishNear, way)) found++; }
+                Note($"{name}: a way from {found} of {tried} places, {Flat(from, to):0} blocks apart");
+            }
         }
 
         // ---- two games -------------------------------------------------------------------------------------------------
