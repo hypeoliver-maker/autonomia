@@ -21,6 +21,7 @@ namespace Autonomia
         const int W = 480, H = 360;
         Texture2D sheet;
         int slot;
+        bool polar;
 
         IEnumerator Start()
         {
@@ -42,10 +43,11 @@ namespace Autonomia
             gm.World.EndBatch();
             gm.Player.Teleport(WildlifeArena.At(-14, -14));
             yield return new WaitForSeconds(2f);
-            foreach (bool bear in new[] { true, false })
+            foreach (string n in new[] { "bear", "wolf", "polar" })
             {
-                string n = bear ? "bear" : "wolf";
-                float far = bear ? 4.4f : 2.9f, tall = bear ? .85f : .55f;
+                bool bear = n != "wolf";
+                polar = n == "polar";
+                float far = polar ? 5.7f : bear ? 4.4f : 2.9f, tall = polar ? 1.1f : bear ? .85f : .55f;
                 Sheet(4, 3);
                 var at = WildlifeArena.At(0, 0);
                 Take(bear, at, m => Run(m, 0f, 40), new Vector3(0, .5f, far), tall);                              // front
@@ -59,7 +61,7 @@ namespace Autonomia
                 Take(bear, at, m => Run(m, 0f, 60, warn: bear, hunt: !bear), new Vector3(far * .9f, .5f, far * .9f), tall * (bear ? 1.4f : 1f));
                 Take(bear, at, m => Run(m, 0f, 120, rest: true), new Vector3(far * .8f, .7f, far * .6f), tall * .6f);
                 Take(bear, at, m => { Run(m, 0f, 20); m.Flinch(); Run(m, 0f, 4); }, new Vector3(far * .8f, .5f, far * .6f), tall);
-                var dead = WildCorpse.Drop(at, Quaternion.identity, bear);
+                var dead = WildCorpse.Drop(at, Quaternion.identity, bear, false, polar);
                 yield return new WaitForSeconds(1.6f);
                 Shoot(at + new Vector3(far * .8f, 1.6f, far * .6f), at + Vector3.up * .3f);
                 Destroy(dead.gameObject);
@@ -102,7 +104,7 @@ namespace Autonomia
         {
             var go = new GameObject("Model");
             go.transform.position = at;
-            pose(new WildlifeModel(go.transform, bear));
+            pose(new WildlifeModel(go.transform, bear, false, polar));
             at = go.transform.position;
             Shoot(at + Vector3.up * tall + from, at + Vector3.up * tall);
             DestroyImmediate(go);

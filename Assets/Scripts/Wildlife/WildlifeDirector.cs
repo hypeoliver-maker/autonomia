@@ -13,6 +13,9 @@ namespace Autonomia
     /// were there within ten seconds, and a new 30 every time you came back to a place. Now one herd appears at a time,
     /// half a minute apart, out of sight. Animals far from everybody are put away and the same ones come back later.
     /// All numbers are in WildlifeSettings.
+    ///
+    /// Since 26 Dec 2026 bears and wolves have stricter rules than the rest: further away, where nobody could see them whichever way they
+    /// look (WildSight), and with room between two bears and between two packs. In the snow of the north the bear is a polar bear.
     /// </summary>
     public sealed class WildlifeDirector : MonoBehaviour
     {
@@ -29,7 +32,8 @@ namespace Autonomia
         sealed class Herd
         {
             public WildSort Sort;
-            public bool Pack, Away;
+            public bool Pack, Away, Polar;
+            public bool Danger => IsDanger(Sort);
             public Vector3 Home;
             public WildlifeGroup Group;   // bears and wolves
             public readonly List<Entry> Members = new List<Entry>();
@@ -40,7 +44,7 @@ namespace Autonomia
         readonly List<Vector3> spots = new List<Vector3>();
         WorldInfo activeWorld;
         Vector3 start;
-        float nextThink, nextSpawn, nextReturn;
+        float nextThink, nextSpawn, nextReturn, nextDanger;
         int turn;
 
         /// <summary>New animals so far in this world, and ones that came back after being put away (for tests).</summary>
@@ -63,7 +67,7 @@ namespace Autonomia
                 activeWorld = current;
                 if (current != null) start = gm.World.SpawnPoint();
                 nextSpawn = Time.time + WildlifeSettings.FirstSpawn;
-                nextThink = nextReturn = 0f;
+                nextThink = nextReturn = nextDanger = 0f;
             }
             if (current == null || Time.deltaTime <= 0f || Time.time < nextThink) return;
             nextThink = Time.time + .4f;
@@ -71,6 +75,13 @@ namespace Autonomia
             var world = gm.World;
             var players = WorldPlayers.All();
             if (players.Count == 0) return;
+            WildSight.Begin();
+            Think(gm, world, players);
+            WildSight.End();
+        }
+
+        void Think(GameManager gm, VoxelWorld world, List<WorldPlayer> players)
+        {
             Tidy(world, players);
             if (Time.time >= nextReturn && ComeBack(world, players)) nextReturn = Time.time + WildlifeSettings.ReturnEvery;
             if (Time.time < nextSpawn) return;
@@ -122,7 +133,8 @@ namespace Autonomia
                     if (died) emptied.Add((h.Home, h.Sort, Time.time + WildlifeSettings.RefillAfter));
                     continue;
                 }
-                if (nearest <= WildlifeSettings.AwayDistance) continue;
+                if (nearest <= (h.Danger ? WildlifeSettings.DangerAway : WildlifeSettings.AwayDistance)) continue;
+                if (h.Danger && nearest <= WildlifeSettings.DangerGone && InSight(world, players, h)) continue;   // never before anybody's eyes
                 foreach (var e in h.Members) { e.Health = HealthOf(e.Body); Remove(e); }
                 h.Group = null;
                 h.Away = true;
@@ -135,12 +147,12 @@ namespace Autonomia
         {
             foreach (var h in herds)
             {
-                if (!h.Away) continue;
+                if (!h.Away || h.Danger && Time.time < nextDanger) continue;
                 Vector3 middle = Vector3.zero;
                 foreach (var e in h.Members) middle += e.Pos;
                 middle /= h.Members.Count;
                 float d = WorldPlayers.NearestFlat(players, middle);
-                if (d > WildlifeSettings.ReturnDistance || !Room(players, middle, h.Members.Count)) continue;
+                if (d > (h.Danger ? WildlifeSettings.DangerReturn : WildlifeSettings.ReturnDistance) || !Room(players, middle, h.Members.Count)) continue;
                 bool ok = true;
                 spots.Clear();
                 foreach (var e in h.Members)
@@ -160,8 +172,8 @@ namespace Autonomia
             for (int i = 0; i < 12; i++)
             {
                 int spread = i == 0 ? 0 : 1 + i / 3;
-                if (WildlifeSpawner.FindSpot(world, Mathf.FloorToInt(e.Pos.x) + Random.Range(-spread, spread + 1), Mathf.FloorToInt(e.Pos.z) + Random.Range(-spread, spread + 1), h.Sort == WildSort.Bear, out at) &&
-                    Free(at) && Hidden(world, players, at)) return true;
+                if (WildlifeSpawner.FindSpot(world, Mathf.FloorToInt(e.Pos.x) + Random.Range(-spread, spread + 1), Mathf.FloorToInt(e.Pos.z) + Random.Range(-spread, spread + 1), h.Sort == WildSort.Bear, out at, h.Polar) &&
+                    Free(at) && (h.Danger ? Unseen(world, players, at, h.Sort, h.Polar) : Hidden(world, players, at))) return true;
             }
             at = default;
             return false;
@@ -212,9 +224,10 @@ namespace Autonomia
             float all = 0f;
             for (int s = 0; s < 5; s++)
             {
-                if (!On(gm, (WildSort)s)) continue;
+                if (!On(gm, (WildSort)s) || IsDanger((WildSort)s) && Time.time < nextDanger) continue;
                 int have = 0;
-                foreach (var h in herds) if ((int)h.Sort == s && Flat(h.Home, who.Feet) <= WildlifeSettings.AwayDistance) have++;
+                float round = IsDanger((WildSort)s) ? WildlifeSettings.DangerAway : WildlifeSettings.AwayDistance;
+                foreach (var h in herds) if ((int)h.Sort == s && Flat(h.Home, who.Feet) <= round) have++;
                 if (have < Limit((WildSort)s)) all += weights[s] = Weight((WildSort)s);
             }
             if (all <= 0f) return false;
@@ -223,14 +236,26 @@ namespace Autonomia
             while (pick < 4 && (roll -= weights[pick]) >= 0f) pick++;
             if (weights[pick] <= 0f) return false;
             var sort = (WildSort)pick;
-            bool danger = sort == WildSort.Wolves || sort == WildSort.Bear;
+            // Out of sight whichever way you look is hard to find in open country: a few more places for these.
+            for (int i = IsDanger(sort) ? WildlifeSettings.DangerTries : 1; i > 0; i--)
+                if (TryAt(world, players, who, sort)) return true;
+            return false;
+        }
 
-            var center = who.Feet + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(WildlifeSettings.SpawnMin + 4f, WildlifeSettings.SpawnMax);
+        static bool IsDanger(WildSort s) => s == WildSort.Wolves || s == WildSort.Bear;
+
+        bool TryAt(VoxelWorld world, List<WorldPlayer> players, WorldPlayer who, WildSort sort)
+        {
+            bool danger = IsDanger(sort);
+            var center = who.Feet + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward *
+                (danger ? Random.Range(WildlifeSettings.DangerMin + 4f, WildlifeSettings.DangerMax) : Random.Range(WildlifeSettings.SpawnMin + 4f, WildlifeSettings.SpawnMax));
             int cx = Mathf.FloorToInt(center.x), cz = Mathf.FloorToInt(center.z);
             if (cx < 0 || cz < 0 || cx >= WorldSettings.SizeBlocks || cz >= WorldSettings.SizeBlocks) return false;
             var biome = world.Generator.Biomes.At(cx, cz);
             bool forest = biome == Biome.OakForest || biome == Biome.SpruceForest;
-            if (danger && !forest && Random.value > WildlifeSettings.OpenLandChance) return false;
+            bool polar = sort == WildSort.Bear && biome == Biome.Snow;
+            if (danger && !forest && !polar && Random.value > WildlifeSettings.OpenLandChance) return false;
+            if (danger && !Apart(sort, center)) return false;
 
             var kind = AnimalKind.Goat;
             int want;
@@ -262,13 +287,13 @@ namespace Autonomia
             float quiet = danger ? WildlifeSettings.DangerStartRadius : WildlifeSettings.StartRadius;
             for (int i = 0; i < 40 && spots.Count < want; i++)
             {
-                if (!WildlifeSpawner.FindSpot(world, cx + Random.Range(-reach, reach + 1), cz + Random.Range(-reach, reach + 1), sort == WildSort.Bear, out var feet)) continue;
-                if (Flat(feet, start) < quiet || !Free(feet) || !Hidden(world, players, feet)) continue;
+                if (!WildlifeSpawner.FindSpot(world, cx + Random.Range(-reach, reach + 1), cz + Random.Range(-reach, reach + 1), sort == WildSort.Bear, out var feet, polar)) continue;
+                if (Flat(feet, start) < quiet || !Free(feet) || !(danger ? Unseen(world, players, feet, sort, polar) && Apart(sort, feet) : Hidden(world, players, feet))) continue;
                 spots.Add(feet);
             }
             if (spots.Count < want) return false;
 
-            var herd = new Herd { Sort = sort, Pack = pack, Home = spots[0] };
+            var herd = new Herd { Sort = sort, Pack = pack, Polar = polar, Home = spots[0] };
             foreach (var feet in spots)
             {
                 var e = new Entry { Kind = kind };
@@ -292,13 +317,44 @@ namespace Autonomia
                     e.Body = a;
                     break;
                 default:
-                    if (h.Group == null) GetComponent<WildlifeSpawner>().Adopt(h.Group = new WildlifeGroup(h.Sort == WildSort.Bear, h.Pack) { Home = h.Home });
+                    nextDanger = Time.time + WildlifeSettings.DangerEvery;
+                    if (h.Group == null) GetComponent<WildlifeSpawner>().Adopt(h.Group = new WildlifeGroup(h.Sort == WildSort.Bear, h.Pack, h.Polar) { Home = h.Home });
                     var w = WildAnimal.Spawn(h.Group, feet);
                     if (e.Health > 0) w.SetHealth(e.Health);
                     e.Body = w;
                     return;
             }
             if (e.Health > 0) ((IFarmAnimal)e.Body).FarmHealth = e.Health;
+        }
+
+        // ---- bears and wolves: spread out and never seen to come or go -------------------------------------------------
+
+        /// <summary>Far enough from every other bear, or every other pack and lone wolf: from where it lives and from where it is now, put away or not.</summary>
+        bool Apart(WildSort sort, Vector3 at)
+        {
+            float gap = sort == WildSort.Bear ? WildlifeSettings.BearSpacing : WildlifeSettings.WolfSpacing;
+            foreach (var h in herds)
+            {
+                if (h.Sort != sort) continue;
+                if (Flat(h.Home, at) < gap) return false;
+                foreach (var e in h.Members) if (Flat(e.Pos, at) < gap) return false;
+            }
+            return true;
+        }
+
+        static bool Seen(VoxelWorld world, List<WorldPlayer> players, Vector3 feet, WildSort sort, bool polar)
+        {
+            float size = polar ? WildlifeSettings.PolarSize : 1f;
+            return sort == WildSort.Bear ? WildSight.Seen(world, players, feet, 1.65f * size, 2.4f * size) : WildSight.Seen(world, players, feet, 1.15f, 1.6f);
+        }
+
+        static bool Unseen(VoxelWorld world, List<WorldPlayer> players, Vector3 feet, WildSort sort, bool polar) =>
+            WorldPlayers.NearestFlat(players, feet) >= WildlifeSettings.DangerMin && !Seen(world, players, feet, sort, polar);
+
+        static bool InSight(VoxelWorld world, List<WorldPlayer> players, Herd h)
+        {
+            foreach (var e in h.Members) if (Seen(world, players, e.Pos, h.Sort, h.Polar)) return true;
+            return false;
         }
 
         // ---- out of sight -------------------------------------------------------------------------------------------

@@ -11,33 +11,9 @@ namespace Autonomia
         public readonly List<SpiderNest> Nests = new List<SpiderNest>();
         readonly List<WildlifeGroup> groups = new List<WildlifeGroup>();
         WorldInfo activeWorld;
-        float nextThink, nextSpawn, nextFish;
-        readonly List<WildAnimal> fish = new List<WildAnimal>();
-
-        void Stock(VoxelWorld w, List<WorldPlayer> players)
-        {
-            foreach (var who in players)
-            {
-                int nearby=0;
-                foreach (var a in fish)
-                    if ((a.transform.position-who.Feet).sqrMagnitude<35*35) nearby++;
-                if (nearby>=WildlifeSettings.MaxFish) continue;
-                int far=(int)WildlifeSettings.FishMax;
-                for (int i=0;i<32;i++)
-                {
-                    var q=who.Feet;
-                    int x=Mathf.FloorToInt(q.x)+Random.Range(-far,far+1);
-                    int z=Mathf.FloorToInt(q.z)+Random.Range(-far,far+1);
-                    if (!PondFish.Spot(w,x,z,out var pos) || Mathf.Abs(pos.y-q.y)>12 ||
-                        !WildlifeDirector.Hidden(w,players,pos,WildlifeSettings.FishMin)) continue;
-                    bool occupied=false;
-                    foreach (var a in fish) if ((a.transform.position-pos).sqrMagnitude<4) occupied=true;
-                    if (occupied) continue;
-                    fish.Add(WildAnimal.Spawn(new WildlifeGroup(false,false),pos,fish:true));
-                    break;
-                }
-            }
-        }
+        float nextThink, nextSpawn;
+        /// <summary>The fish: when and where they come and go.</summary>
+        public readonly FishSchools Fish = new FishSchools();
 
         void Update()
         {
@@ -52,31 +28,17 @@ namespace Autonomia
             }
             if (current == null || Time.deltaTime <= 0f) return;
             var world = gm.World;
-            for (int i=fish.Count-1;i>=0;i--)
-            {
-                var a=fish[i];
-                if (a!=null && a.Health>0 && a.Fish.Swim(world,Time.deltaTime)) continue;
-                if (a!=null) Remove(a);
-                fish.RemoveAt(i);
-            }
+            Fish.Tick(world, Time.time, Time.deltaTime);
             if (Time.time >= nextThink)
             {
                 nextThink = Time.time + .16f;
                 var players = WorldPlayers.All();
-                if (Time.time>=nextFish)
-                {
-                    nextFish=Time.time+WildlifeSettings.FishEvery;
-                    for (int i=fish.Count-1;i>=0;i--)
-                        if (WorldPlayers.Nearest(players,fish[i].transform.position)>48f)
-                        { Remove(fish[i]); fish.RemoveAt(i); }
-                    Stock(world,players);
-                }
                 for (int i = groups.Count - 1; i >= 0; i--)
                 {
                     var g = groups[i];
                     if (g.Members.Count == 0) groups.RemoveAt(i);
                     else if (g.Over(players, Time.time)) { while (g.Members.Count > 0) { g.Members[0].Smoke(); Remove(g.Members[0]); } groups.RemoveAt(i); }
-                    else g.Think(world, players, Time.time);
+                    else { g.Think(world, players, Time.time); WildHowl.Think(world, g, players, Time.time); }
                 }
                 ThinkNests(world, players);
                 if (Time.time >= nextSpawn)
@@ -151,9 +113,7 @@ namespace Autonomia
             foreach (var n in Nests) Close(n);
             Nests.Clear();
             SpiderCaves.Forget();
-            foreach (var a in fish) if (a!=null) Remove(a);
-            fish.Clear();
-            nextFish=Time.time+WildlifeSettings.FirstSpawn;
+            Fish.Clear(Time.time);
         }
 
         void OnDestroy() => Clear();
@@ -174,25 +134,40 @@ namespace Autonomia
                 Found(world, home, region, Random.Range(7, 10), Random.Range(1, 3), 2);
         }
 
-        internal static bool FindSpot(VoxelWorld world, int x, int z, bool bear, out Vector3 feet)
+        internal static bool FindSpot(VoxelWorld world, int x, int z, bool bear, out Vector3 feet, bool polar = false)
         {
             feet = default;
             if (x < 2 || z < 2 || x >= WorldSettings.SizeBlocks-2 || z >= WorldSettings.SizeBlocks-2 ||
                 !world.IsStreamed(x / Chunk.S, z / Chunk.S) ||
-                !FindGrass(world, x, z, out int y)) return false;
-            int radius = 1;
+                !(polar ? FindSnow(world, x, z, out int y) : FindGrass(world, x, z, out y))) return false;
+            int radius = 1, tall = polar ? 3 : 2;
             for (int i = -radius; i <= radius; i++)
                 for (int j = -radius; j <= radius; j++)
                 {
                     if (!bear && i*i + j*j > 1) continue;
                     if (!world.TryGetBlock(x+i,y-1,z+j,out var below) || BlockInfo.IsLiquid(below) ||
                         (bear && Mathf.Abs(i) <= 1 && Mathf.Abs(j) <= 1 && !BlockInfo.IsSolid(below))) return false;
-                    for (int h = 0; h < 2; h++)
+                    for (int h = 0; h < tall; h++)
                         if (!world.TryGetBlock(x+i,y+h,z+j,out var b) ||
                             (BlockInfo.IsSolid(b) || BlockInfo.IsLiquid(b) || b == BlockType.Fire)) return false;
                 }
             feet = new Vector3(x+.5f,y,z+.5f);
             return true;
+        }
+
+        // Polar bears: open snow or an ice patch.
+        static bool FindSnow(VoxelWorld world, int x, int z, out int y)
+        {
+            int height = world.Generator.Height(x, z);
+            y = 0;
+            for (int level = Mathf.Min(height + 3, Chunk.H - 2); level >= height - 2; level--)
+            {
+                if (!world.TryGetBlock(x, level, z, out var block)) return false;
+                if (!BlockInfo.IsSolid(block) && !BlockInfo.IsLiquid(block)) continue;
+                y = level + 1;
+                return block == BlockType.Snow || block == BlockType.Ice;
+            }
+            return false;
         }
 
         // Start near the terrain surface so forest litter does not hide the grass.

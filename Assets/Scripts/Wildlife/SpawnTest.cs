@@ -1,0 +1,429 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Watches every bear, wolf and fish that appears or disappears: how far from the players, and whether anybody had a clear line to that
+    /// place, wherever they happened to look. "-spawntest lake" (walk up to a lake and stand there for ten real minutes; "-spawnminutes 2"
+    /// for less), "save" (open a saved world again), "return" (leave and come back), "spread" (a long walk). Two games:
+    /// "-mptest spawnhost -bandrun FOLDER" and "-mptest spawnclient -bandrun FOLDER", each at its own shore for ten minutes; the friend
+    /// judges by what their own game shows. The parts for polar bears and howls are in SpawnTestNorth.cs.
+    /// </summary>
+    public sealed partial class SpawnTest : MonoBehaviour
+    {
+        static string part;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            string mode = MultiplayerTest.Mode;
+            part = mode == "spawnhost" ? "host" : mode == "spawnclient" ? "client" : mode == "northhost" || mode == "northclient" ? mode : Arg("-spawntest", null);
+            if (part != null) new GameObject("Spawn test").AddComponent<SpawnTest>();
+        }
+
+        static string Arg(string name, string or)
+        {
+            var a = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(a, name);
+            return i >= 0 && i + 1 < a.Length ? a[i + 1] : or;
+        }
+        static float Number(string name, float or) => float.TryParse(Arg(name, ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : or;
+        static float Minutes => Number("-spawnminutes", 10f);
+
+        // A number of WildlifeSettings by name, so that this check also runs on a build from before it had that number.
+        static float Rule(string name, float or) { var f = typeof(WildlifeSettings).GetField(name); return f == null ? or : System.Convert.ToSingle(f.GetValue(null)); }
+
+        GameManager gm;
+        int failed;
+        void Check(bool ok, string label) { if (!ok) failed++; Debug.Log("[Spawn] " + (ok ? "PASS " : "FAIL ") + part + ": " + label); }
+        void Note(string s) => Debug.Log("[Spawn] " + part + ": " + s);
+
+        // ---- the watcher -----------------------------------------------------------------------------------------------
+
+        enum Sort { Bear, Wolf, Fish }
+        sealed class Seen { public Sort Sort; public object Group; public Vector3 At; public WildAnimal Body; }
+        struct Event { public Sort Sort; public bool Came, Line, Screen; public float T, D; public object Group; }
+
+        readonly Dictionary<WildAnimal, Seen> known = new Dictionary<WildAnimal, Seen>();
+        readonly List<Event> events = new List<Event>();
+        readonly Dictionary<Sort, float> apart = new Dictionary<Sort, float>();   // least distance to another group of the same sort, when one appeared
+        readonly HashSet<object> groups = new HashSet<object>();
+        bool watching;
+        float began;
+        readonly List<WorldPlayer> before = new List<WorldPlayer>();   // where everybody was when this frame began: that is what the game decided by
+        int most;
+        float closest = 999f, visitAt = -1f;       // how near a fish came to this player, and when one was first within 30 blocks
+
+        static float Flat(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
+        static float Middle(Sort s) => s == Sort.Bear ? .9f : s == Sort.Wolf ? .6f : 0f;
+
+        void Watch() { known.Clear(); events.Clear(); apart.Clear(); groups.Clear(); most = 0; closest = 999f; visitAt = -1f; began = Time.time; watching = true; }
+
+        void LateUpdate()
+        {
+            if (!watching || gm == null || !gm.InGame) return;
+            var players = WorldPlayers.All();
+            int fish = 0;
+            foreach (var a in WildAnimal.All)
+            {
+                if (a == null || a.Spider != SpiderKind.None || a.Dire || a.Health <= 0) continue;
+                var sort = a.Fish != null ? Sort.Fish : a.Bear ? Sort.Bear : Sort.Wolf;
+                if (sort == Sort.Fish) fish++;
+                if (sort == Sort.Fish)
+                {
+                    float d = Flat(a.transform.position, gm.Player.transform.position);
+                    closest = Mathf.Min(closest, d);
+                    if (d < 30f && visitAt < 0f) visitAt = Time.time - began;
+                }
+                if (known.TryGetValue(a, out var k)) { k.At = a.transform.position; continue; }
+                known[a] = k = new Seen { Sort = sort, Group = a.Group, At = a.transform.position, Body = a };
+                Record(true, k, players);
+                if (groups.Add(k.Group))
+                    foreach (var o in known.Values)
+                        if (o.Sort == sort && o.Group != k.Group && o.Body != null) apart[sort] = Mathf.Min(apart.TryGetValue(sort, out float was) ? was : 9999f, Flat(o.At, k.At));
+            }
+            most = Mathf.Max(most, fish);
+            foreach (var k in known.Values.ToArray())
+            {
+                if (k.Body != null && k.Body.isActiveAndEnabled) continue;
+                known.Remove(known.First(x => x.Value == k).Key);
+                Record(false, k, players);
+            }
+            before.Clear();
+            before.AddRange(players);
+        }
+
+        void Record(bool came, Seen k, List<WorldPlayer> players)
+        {
+            var e = new Event { Came = came, Sort = k.Sort, Group = k.Group, T = Time.time - began, D = Mathf.Max(WorldPlayers.NearestFlat(players, k.At), before.Count == players.Count ? WorldPlayers.NearestFlat(before, k.At) : 0f) };
+            foreach (var p in players)
+            {
+                if (!Clear(p.Eye, k.At + Vector3.up * Middle(k.Sort))) continue;
+                e.Line = true;
+                var look = p.Remote != null ? p.Remote.Look : gm.Player.CameraPivot.forward;
+                e.Screen |= Vector3.Angle(look, k.At - p.Eye) < 50f;
+            }
+            events.Add(e);
+            Debug.Log($"[Spawn] {part}: {(came ? "+" : "-")} {k.Sort} at {e.T:0} s, {e.D:0} blocks away{(e.Line ? e.Screen ? ", ON SCREEN" : ", in plain sight behind somebody" : "")}");
+        }
+
+        // Nothing solid in between, whatever way they look. Leaves have holes: one block of them hides nothing.
+        bool Clear(Vector3 eye, Vector3 spot)
+        {
+            var d = spot - eye;
+            int steps = Mathf.CeilToInt(d.magnitude / .25f);
+            float cover = 0f;
+            var last = new Vector3Int(int.MinValue, 0, 0);
+            for (int i = 1; i < steps; i++)
+            {
+                var q = Vector3Int.FloorToInt(eye + d * (i / (float)steps));
+                if (q == last) continue;
+                last = q;
+                if (!gm.World.TryGetBlock(q.x, q.y, q.z, out var b) || !BlockInfo.IsOpaque(b)) continue;
+                cover += BlockInfo.IsLeaves(b) ? .5f : 1f;
+                if (cover >= 1f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>What happened, in one line for each sort, and the rules that always hold.</summary>
+        void Judge(bool host, float skip = 0f)
+        {
+            foreach (Sort s in System.Enum.GetValues(typeof(Sort)))
+            {
+                var came = events.Where(e => e.Came && e.Sort == s && e.T >= skip).ToList();
+                var went = events.Where(e => !e.Came && e.Sort == s && e.T >= skip).ToList();
+                float near = came.Count > 0 ? came.Min(e => e.D) : 0f;
+                Note($"SUMMARY {s}: {came.Count} appeared in {came.Select(e => e.Group).Distinct().Count()} groups, nearest {near:0} blocks, in plain sight {came.Count(e => e.Line)} (on screen {came.Count(e => e.Screen)}); " +
+                    $"{went.Count} went, nearest {(went.Count > 0 ? went.Min(e => e.D) : 0f):0}, in plain sight {went.Count(e => e.Line)}; nearest other group {(apart.TryGetValue(s, out float g) ? g.ToString("0") : "-")}");
+                if (came.Count > 0) Check(came.All(e => !e.Line), $"no {s} appeared where anybody could see it ({came.Count(e => e.Line)} of {came.Count})");
+                if (went.Count > 0) Check(went.All(e => !e.Line), $"no {s} vanished before anybody's eyes ({went.Count(e => e.Line)} of {went.Count})");
+                if (!host || came.Count == 0) continue;
+                float min = s == Sort.Fish ? Rule("FishMin", 64f) : Rule("DangerMin", 80f), gap = s == Sort.Fish ? Rule("FishSpacing", 48f) : s == Sort.Bear ? Rule("BearSpacing", 160f) : Rule("WolfSpacing", 160f);
+                Check(near >= min - 1f, $"every {s} appeared at least {min:0} blocks from everybody (nearest {near:0})");
+                if (apart.TryGetValue(s, out float least)) Check(least >= gap - 12f, $"{s} groups are kept {gap:0} blocks apart (nearest two {least:0}, a group is a few blocks wide)");
+            }
+            // Bears and packs share one clock, schools have their own.
+            foreach (bool fish in new[] { false, true })
+            {
+                int burst = 0;
+                foreach (var e in events) if (e.Came && e.T >= skip) burst = Mathf.Max(burst, events.Where(o => o.Came && (o.Sort == Sort.Fish) == fish && o.T >= e.T && o.T < e.T + 9.5f).Select(o => o.Group).Distinct().Count());
+                if (host) Check(burst <= 1, $"no burst: {(fish ? "schools" : "bears and packs")} come one at a time, never two within ten seconds ({burst})");
+            }
+        }
+
+        // ---- places ----------------------------------------------------------------------------------------------------
+
+        struct Shore { public Vector3 Stand, Middle; }
+
+        // Still water big enough for fish near the middle of the map, and dry land beside it. 'other' asks for another side of the same lake.
+        Shore Lake(int other = 0)
+        {
+            var gen = gm.World.Generator;
+            bool Wet(int x, int z) { var c = gen.Sample(x, z); return c.Water > c.Ground && gen.RiverDistance(x, z) >= .013f && c.Biome != Biome.Snow; }
+            int bx = 0, bz = 0, best = 0;
+            for (int x = 3600; x < 6400; x += 36)
+                for (int z = 2600; z < 6600; z += 36)
+                {
+                    if (!Wet(x, z)) continue;
+                    int n = 0;
+                    for (int i = -80; i <= 80; i += 10) for (int j = -80; j <= 80; j += 10) if (Wet(x + i, z + j)) n++;
+                    if (n > best && n < 200) { best = n; bx = x; bz = z; }
+                }
+            // The shortest ways out of the water.
+            var shores = new List<(int d, Vector3 at)>();
+            for (int a = 0; a < 24; a++)
+            {
+                var way = Quaternion.Euler(0f, a * 15f, 0f) * Vector3.forward;
+                int dry = 0;
+                for (int d = 4; d < 140 && dry < 3; d++)
+                {
+                    int x = bx + Mathf.RoundToInt(way.x * d), z = bz + Mathf.RoundToInt(way.z * d);
+                    dry = gen.Sample(x, z).Water < 0 ? dry + 1 : 0;
+                    if (dry == 2) shores.Add((d, new Vector3(x + .5f, gen.Height(x, z) + 1.01f, z + .5f)));
+                }
+            }
+            shores.Sort((p, q) => p.d.CompareTo(q.d));
+            var stand = shores[0].at;
+            if (other > 0) stand = shores.OrderByDescending(s => Flat(s.at, shores[0].at)).First().at;
+            Note($"lake at {bx}, {bz} ({best} of 289 points are water), standing at {stand}");
+            return new Shore { Stand = stand, Middle = new Vector3(bx + .5f, stand.y, bz + .5f) };
+        }
+
+        Vector3 Ground(float x, float z) => new Vector3(x, gm.World.Generator.Height(Mathf.FloorToInt(x), Mathf.FloorToInt(z)) + 1.01f, z);
+
+        // Walks in a straight line over the land at a sprint, looking ahead and about.
+        IEnumerator Walk(Vector3 from, Vector3 to, float speed = 6f)
+        {
+            float far = Flat(from, to), t0 = Time.time;
+            while (true)
+            {
+                float k = Mathf.Clamp01((Time.time - t0) * speed / far);
+                var p = Vector3.Lerp(from, to, k);
+                gm.Player.Teleport(Ground(p.x, p.z));
+                gm.Player.Yaw = Mathf.Atan2(to.x - from.x, to.z - from.z) * Mathf.Rad2Deg + Mathf.Sin(Time.time * .4f) * 60f;
+                if (k >= 1f) yield break;
+                yield return null;
+            }
+        }
+
+        // Stands there like somebody enjoying the view: mostly out over the water, now and then all the way round.
+        IEnumerator Stand(Shore s, float seconds)
+        {
+            float end = Time.time + seconds, turn = 0f, next = Time.time + 60f;
+            while (Time.time < end)
+            {
+                gm.Player.Teleport(s.Stand);
+                if (Time.time > turn)
+                {
+                    turn = Time.time + Random.Range(2f, 7f);
+                    var to = s.Middle - s.Stand;
+                    gm.Player.Yaw = Random.value < .65f ? Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg + Random.Range(-45f, 45f) : Random.Range(0f, 360f);
+                }
+                if (Time.time > next)
+                {
+                    next += 60f;
+                    int near = WildAnimal.All.Count(a => a != null && a.Fish != null && Flat(a.transform.position, s.Stand) < 48f);
+                    Note($"{(Time.time - began) / 60f:0.0} min: {WildAnimal.All.Count(a => a != null && a.Fish != null)} fish ({near} within 48 blocks), {WildAnimal.All.Count(a => a != null && a.Bear)} bears, {WildAnimal.All.Count(a => a != null && !a.Bear && a.Fish == null && a.Spider == SpiderKind.None)} wolves");
+                }
+                yield return null;
+            }
+        }
+
+        // ---- the parts -------------------------------------------------------------------------------------------------
+
+        partial void Extra(string name, ref IEnumerator run);
+
+        IEnumerator Start()
+        {
+            while (GameManager.Instance == null) yield return null;
+            yield return null;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
+            gm = GameManager.Instance;
+            if (part == "client") yield return Client();
+            else if (part == "northclient") yield return NorthClient();
+            else
+            {
+                string name = "spawntest-temp-" + part + System.Diagnostics.Process.GetCurrentProcess().Id;
+                var info = SaveSystem.Create(name, 12345);
+                gm.OpenWorld(info);
+                yield return new WaitForSeconds(2f);
+                gm.GetComponent<GoblinSpawner>().enabled = false;
+                gm.SetDevMode(true);   // animals leave a developer alone, and the test player walks through trees
+                gm.Player.Frozen = true;
+                IEnumerator run = null;
+                switch (part)
+                {
+                    case "lake": run = AtTheLake(); break;
+                    case "host": run = Host(); break;
+                    case "save": run = Again(name); break;
+                    case "return": run = Return(); break;
+                    case "spread": run = Spread(); break;
+                    default: Extra(part, ref run); break;
+                }
+                if (run != null) yield return run; else Check(false, "there is no such part");
+                watching = false;
+                Time.timeScale = 1f;
+                Note($"cost of looking for places: {WildSight.Spent / Mathf.Max(1f, Time.realtimeSinceStartup):0.000} ms a second, longest {WildSight.Longest:0.00} ms");
+                gm.ExitToTitle();
+                yield return null; yield return null;
+                Check(!WildAnimal.All.Any(a => a != null), "leaving the world removes the animals");
+                SaveSystem.Delete(SaveSystem.List().First(w => w.Name == name));
+            }
+            Debug.Log("[Spawn] FINISHED failures=" + failed);
+            Application.Quit(failed == 0 ? 0 : 1);
+        }
+
+        // From far away, so that the lake comes into view on the way.
+        Vector3 Outside(Shore s) { var away = (s.Stand - s.Middle); away.y = 0f; var p = s.Stand + away.normalized * 170f; return Ground(p.x, p.z); }
+
+        IEnumerator AtTheLake()
+        {
+            var s = Lake();
+            var far = Outside(s);
+            gm.Player.Teleport(far);
+            yield return new WaitForSeconds(3f);
+            Watch();
+            yield return Walk(far, s.Stand);
+            int before = WildAnimal.All.Count(a => a != null && a.Fish != null);
+            Note($"reached the shore after {Time.time - began:0} s: {before} fish");
+            yield return Stand(s, Minutes * 60f);
+            Note($"most fish at one time {most}, nearest to the player {closest:0} blocks, first within 30 blocks after {visitAt:0} s");
+            Judge(true);
+            Check(closest < 30f, $"fish swim in to where the player stands (as near as {closest:0} blocks, after {visitAt:0} s)");
+            Check(events.Any(e => e.Came && e.Sort == Sort.Fish), $"there are fish in the lake (at most {most} at one time)");
+        }
+
+        IEnumerator Again(string name)
+        {
+            var s = Lake();
+            gm.Player.Teleport(s.Stand);
+            yield return new WaitForSeconds(15f);
+            gm.ExitToTitle();
+            yield return new WaitForSeconds(1f);
+            gm.OpenWorld(SaveSystem.List().First(w => w.Name == name));
+            Watch();
+            yield return new WaitForSeconds(1f);
+            gm.GetComponent<GoblinSpawner>().enabled = false;
+            gm.SetDevMode(true);
+            gm.Player.Frozen = true;
+            yield return Stand(s, 150f);
+            float first = events.Count > 0 ? events.Min(e => e.T) : 999f;
+            Note($"first one after {first:0} s");
+            Judge(true);
+            Check(first >= 10f, $"nothing is there the moment a save opens (first after {first:0} s)");
+        }
+
+        IEnumerator Return()
+        {
+            var s = Lake();
+            var far = Outside(s);
+            var away = Ground(Mathf.Clamp(s.Stand.x + 600f, 50f, 9950f), s.Stand.z);
+            Time.timeScale = 3f;
+            gm.Player.Teleport(far);
+            yield return new WaitForSeconds(3f);
+            Watch();
+            int trips = 6;
+            for (int i = 0; i < trips; i++)
+            {
+                gm.Player.Teleport(far);
+                yield return Walk(far, s.Stand);
+                yield return Stand(s, 60f);
+                gm.Player.Teleport(away);   // as a teleport home does
+                yield return new WaitForSeconds(45f);
+            }
+            Judge(true);
+            Note($"{trips} visits: {events.Count(e => e.Came)} animals appeared, {events.Where(e => e.Came).Select(e => e.Group).Distinct().Count()} groups");
+        }
+
+        IEnumerator Spread()
+        {
+            // Through the woods in the middle of the map, in and out of the same places.
+            var gen = gm.World.Generator;
+            bool F(int x, int z) { var b = gen.Biomes.At(x, z); return b == Biome.OakForest || b == Biome.SpruceForest; }
+            int fx = 5000, fz = 5000;
+            for (int x = 3000; x < 7000 && fx == 5000; x += 40)
+                for (int z = 3000; z < 8000; z += 40)
+                    if (F(x, z) && F(x + 200, z) && F(x + 400, z) && F(x + 200, z + 100) && gen.Sample(x, z).Water < 0) { fx = x; fz = z; break; }
+            var from = Ground(fx + .5f, fz + .5f); var to = Ground(fx + 400.5f, fz + .5f);
+            gm.GetComponent<AnimalSpawner>().enabled = false; gm.GetComponent<NatureManager>().enabled = false;   // so bears and wolves have the turns
+            Time.timeScale = 4f;
+            gm.Player.Teleport(from);
+            yield return new WaitForSeconds(3f);
+            Watch();
+            for (int i = 0; i < 6; i++)
+            {
+                yield return Walk(from, to, 4.3f);
+                yield return new WaitForSeconds(90f);
+                (from, to) = (to, from);
+            }
+            Judge(true);
+            Check(events.Any(e => e.Came && e.Sort == Sort.Bear) && events.Any(e => e.Came && e.Sort == Sort.Wolf), "bears and wolves do turn up");
+            Check(!known.Keys.Any(a => a != null && a.Polar), "and no polar bear outside the snow");
+        }
+
+        // ---- two games -------------------------------------------------------------------------------------------------
+
+        static string Dir { get { var d = Arg("-bandrun", "."); Directory.CreateDirectory(d); return d; } }
+        static bool Has(string f) => File.Exists(Path.Combine(Dir, f));
+        static void Mark(string f) => File.WriteAllText(Path.Combine(Dir, f), "");
+        static IEnumerator Until(System.Func<bool> done, float seconds)
+        {
+            float end = Time.realtimeSinceStartup + seconds;
+            while (!done() && Time.realtimeSinceStartup < end) yield return null;
+        }
+
+        IEnumerator Host()
+        {
+            var s = Lake();
+            gm.Player.Teleport(Outside(s));
+            yield return new WaitForSeconds(3f);
+            NetSession.Instance.Host(false);
+            yield return Until(() => Net.IsHost, 10f);
+            Watch();
+            Mark("host-ready");
+            yield return Until(() => NetServer.Instance != null && NetServer.Instance.Players.Any(p => p.Welcomed), 90f);
+            Check(NetServer.Instance.Players.Any(p => p.Welcomed), "a friend joined");
+            yield return Walk(Outside(s), s.Stand);
+            yield return Stand(s, Minutes * 60f);
+            yield return Until(() => Has("client-done"), 90f);
+            Judge(true);
+            Check(events.Any(e => e.Came && e.Sort == Sort.Fish), $"there are fish in the lake (at most {most} at one time)");
+            yield return Until(() => Has("client-left"), 20f);
+        }
+
+        IEnumerator Client()
+        {
+            yield return Until(() => Has("host-ready"), 90f);
+            for (int i = 0; i < 6 && !gm.InGame; i++)
+            {
+                NetSession.Instance.Join("127.0.0.1");
+                yield return Until(() => gm.InGame || !NetSession.Instance.Busy, 20f);
+                if (!gm.InGame) yield return new WaitForSeconds(1f);
+            }
+            Check(gm.InGame && Net.IsClient, "joined");
+            if (!gm.InGame) yield break;
+            gm.Player.Frozen = true;
+            gm.SetDevMode(true);
+            var s = Lake(1);
+            var far = Outside(s);
+            gm.Player.Teleport(far);
+            yield return new WaitForSeconds(8f);   // until the land there has come in
+            Watch();
+            yield return Walk(far, s.Stand);
+            yield return Stand(s, Minutes * 60f - 20f);
+            watching = false;
+            Judge(false, 1f);   // what is there already when the friend starts to look is no news
+            Check(events.Any(e => e.Came && e.Sort == Sort.Fish), $"the friend sees fish too (at most {most} at one time)");
+            Mark("client-done");
+            gm.ExitToTitle();
+            yield return new WaitForSeconds(.5f);
+            Mark("client-left");
+        }
+    }
+}

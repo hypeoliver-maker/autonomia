@@ -1,0 +1,69 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Autonomia
+{
+    /// <summary>
+    /// Could anybody see this place, whichever way they happen to look? Bears, wolves and fish only come and go where the answer is no.
+    /// (WildlifeDirector.Hidden, for the other animals and the golems, is content with "behind somebody".)
+    /// </summary>
+    static class WildSight
+    {
+        /// <summary>Further away than this nobody can make out an animal.</summary>
+        const float Range = 340f;
+
+        /// <summary>What looking for places costs (for tests): milliseconds in all, and the longest single go.</summary>
+        internal static double Spent, Longest;
+        static readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
+        internal static void Begin() => watch.Restart();
+        internal static void End() { double ms = watch.Elapsed.TotalMilliseconds; Spent += ms; if (ms > Longest) Longest = ms; }
+
+        /// <summary>'tall' and 'wide': how big the animal is, in blocks. All of it has to be out of sight.</summary>
+        public static bool Seen(VoxelWorld world, List<WorldPlayer> players, Vector3 feet, float tall, float wide)
+        {
+            foreach (var p in players)
+            {
+                var to = feet - p.Eye;
+                float flat = Mathf.Sqrt(to.x * to.x + to.z * to.z);
+                if (flat > Range) continue;
+                var across = flat < .01f ? Vector3.right : new Vector3(to.z, 0f, -to.x) / flat;
+                // Also from a step to either side and from a jump: just out of sight is not enough.
+                if (From(world, p.Eye, feet, tall, across * (wide * .5f)) || From(world, p.Eye + Vector3.up * 1.3f, feet, tall, across * (wide * .5f)) ||
+                    From(world, p.Eye + across, feet, tall, across * (wide * .5f)) || From(world, p.Eye - across, feet, tall, across * (wide * .5f))) return true;
+            }
+            return false;
+        }
+
+        static bool From(VoxelWorld world, Vector3 eye, Vector3 feet, float tall, Vector3 side) =>
+            Clear(world, eye, feet + Vector3.up * tall) || Clear(world, eye, feet + Vector3.up * (tall * .5f)) || Clear(world, eye, feet + Vector3.up * .1f) ||
+            Clear(world, eye, feet + side + Vector3.up * (tall * .8f)) || Clear(world, eye, feet - side + Vector3.up * (tall * .8f));
+
+        /// <summary>
+        /// A clear line between two points. It goes from block to block, so it never slips past a corner. Leaves have holes in them: it takes
+        /// two blocks of them to hide something. Land that is not loaded hides nothing.
+        /// </summary>
+        public static bool Clear(VoxelWorld world, Vector3 eye, Vector3 spot)
+        {
+            Vector3 d = spot - eye;
+            var c = Vector3Int.FloorToInt(eye);
+            var end = Vector3Int.FloorToInt(spot);
+            int sx = d.x > 0f ? 1 : -1, sy = d.y > 0f ? 1 : -1, sz = d.z > 0f ? 1 : -1;
+            float ax = Mathf.Abs(d.x), ay = Mathf.Abs(d.y), az = Mathf.Abs(d.z);
+            float stepX = ax < 1e-5f ? float.MaxValue : 1f / ax, stepY = ay < 1e-5f ? float.MaxValue : 1f / ay, stepZ = az < 1e-5f ? float.MaxValue : 1f / az;
+            float tx = ax < 1e-5f ? float.MaxValue : (sx > 0 ? c.x + 1 - eye.x : eye.x - c.x) * stepX;
+            float ty = ay < 1e-5f ? float.MaxValue : (sy > 0 ? c.y + 1 - eye.y : eye.y - c.y) * stepY;
+            float tz = az < 1e-5f ? float.MaxValue : (sz > 0 ? c.z + 1 - eye.z : eye.z - c.z) * stepZ;
+            float cover = 0f;
+            for (int i = 0; i < 1200 && c != end; i++)
+            {
+                if (tx <= ty && tx <= tz) { if (tx > 1f) break; c.x += sx; tx += stepX; }
+                else if (ty <= tz) { if (ty > 1f) break; c.y += sy; ty += stepY; }
+                else { if (tz > 1f) break; c.z += sz; tz += stepZ; }
+                if (c == end || !world.TryGetBlock(c.x, c.y, c.z, out var b) || !BlockInfo.IsOpaque(b)) continue;
+                cover += BlockInfo.IsLeaves(b) ? .5f : 1f;
+                if (cover >= 1f) return false;
+            }
+            return true;
+        }
+    }
+}

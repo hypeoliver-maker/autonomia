@@ -6,15 +6,15 @@ namespace Autonomia
     public sealed class WildlifeModel
     {
         const float Unit = 1f / 32f;
-        static readonly Material[] coats = new Material[3];
-        static readonly Mesh[,] shapes = new Mesh[3, 6];
+        static readonly Material[] coats = new Material[4];
+        static readonly Mesh[,] shapes = new Mesh[4, 6];
         internal readonly Transform Root;
         readonly Transform body, head, jaw, tail;
         readonly Transform[] legs = new Transform[4];
         readonly Vector3[] hips = new Vector3[4];
         readonly Vector3 neck, tailAt;
         readonly bool bear;
-        readonly int species;      // 0 bear, 1 wolf, 2 dire wolf: a wolf in darker, colder grey, and larger
+        readonly int species;      // 0 bear, 1 wolf, 2 dire wolf: a wolf in darker, colder grey, and larger; 3 polar bear: larger, white, a longer head and small ears
         const float DireSize = 1.24f;
         readonly float size = 1f;
         /// <summary>The height of the ground under a point (null: flat, at the animal's own height).</summary>
@@ -203,13 +203,13 @@ namespace Autonomia
             for (int i = 0; i < 4; i++) legs[i].localRotation = Quaternion.Euler((i < 2 ? -24f : 20f) * k * (i % 2 == 0 ? 1f : .45f), 0f, 0f);
         }
 
-        public WildlifeModel(Transform root, bool bear, bool dire = false)
+        public WildlifeModel(Transform root, bool bear, bool dire = false, bool polar = false)
         {
             this.bear = bear;
-            species = bear ? 0 : dire ? 2 : 1;
-            if (dire) root.localScale = Vector3.one * (size = DireSize);
+            species = polar ? 3 : bear ? 0 : dire ? 2 : 1;
+            if (dire || polar) root.localScale = Vector3.one * (size = polar ? WildlifeSettings.PolarSize : DireSize);
             Root = root;
-            if (coats[species] == null) coats[species] = Coat(bear);
+            if (coats[species] == null) coats[species] = Coat(bear, polar);
             nextLook = Random.Range(0f, 3f);
             clock = Random.Range(0f, 2f);
             body = Part(root, "Body", Vector3.zero, 0);
@@ -231,7 +231,7 @@ namespace Autonomia
             if (shapes[species, part] == null)
             {
                 var boxes = new BoxMesh();
-                if (bear) Bear(boxes, part); else Wolf(boxes, part, species == 2);
+                if (species == 3) Polar(boxes, part); else if (bear) Bear(boxes, part); else Wolf(boxes, part, species == 2);
                 shapes[species, part] = FurMesh(boxes, (bear ? "Bear " : "Wolf ") + name);
             }
             var go = new GameObject(name);
@@ -259,7 +259,7 @@ namespace Autonomia
 
         // Fur in strands: short tufts that hang down, light at the root and dark at the tip, as fine as the blocks' own
         // pixels (32 to a block). The bear is shaggier, with golden tips; the wolf has dark guard hairs.
-        static Material Coat(bool bear)
+        static Material Coat(bool bear, bool polar = false)
         {
             const int N = 32;
             var rng = new System.Random(bear ? 77 : 462);
@@ -280,7 +280,8 @@ namespace Autonomia
             for (int y = 0; y < N; y++)
                 for (int x = 0; x < N; x++)
                 {
-                    float v = tone[x, y] * .8f + tone[(x + 1) % N, y] * .2f, gold = bear ? Mathf.Clamp01((v - .74f) * 1.4f) * .1f : 0f;
+                    float v = tone[x, y] * .8f + tone[(x + 1) % N, y] * .2f, gold = bear && !polar ? Mathf.Clamp01((v - .74f) * 1.4f) * .1f : 0f;
+                    if (polar) { v = Mathf.Lerp(v, 1f, .45f); tex.SetPixel(x, y, new Color(v, v * .995f, v * .97f)); continue; }   // paler strands, creamy at the tips
                     tex.SetPixel(x, y, new Color(Mathf.Min(1f, v + gold), Mathf.Min(1f, v + gold * .45f), v * (bear ? .97f : 1f)));
                 }
             tex.Apply(true, true);
@@ -350,6 +351,53 @@ namespace Autonomia
                 Box(m, umber, 0,-16,front ? 0 : -2, 12,17,13);
                 Box(m, dark, 0,-25,2, 13,6,17);
                 for (int x = -4; x <= 4; x += 4) Box(m, 0xBD976F, x,-26,11, 2,2,3);
+            }
+        }
+
+        // The bear of the north: cream white, a longer neck and a narrower head, small round ears, a black nose and black claws.
+        static void Polar(BoxMesh m, int part)
+        {
+            const int white = 0xFBF8F0, cream = 0xF0EADC, shade = 0xE0D9CA, snow = 0xFFFEFA, skin = 0x2A2A2E;
+            if (part == 0)
+            {
+                Box(m, white, 0,30,-5, 33,26,41);
+                Box(m, shade, 0,18,-3, 28,7,36);
+                Box(m, cream, 0,31,-23, 31,24,11);
+                Box(m, white, 0,43,-13, 27,5,24);
+                Box(m, snow, 0,34,13, 35,27,24);
+                Box(m, snow, 0,45,10, 25,5,20);
+                Box(m, cream, 0,32,24, 24,18,13);   // the long neck
+                Box(m, white, 0,35,-29, 8,7,5);
+            }
+            else if (part == 1)
+            {
+                Box(m, white, 0,1,8, 22,19,22);
+                Box(m, snow, 0,9.5f,7, 17,4,17);
+                Box(m, cream, 0,-3.5f,20, 13,9,15);
+                Box(m, skin, 0,-.5f,27.6f, 7,4.5f,3);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Box(m, cream, 10*s,-3,8, 5,12,13);
+                    Box(m, 0x17171A, 6.8f*s,3.5f,18.8f, 2.6f,2.6f,1);
+                    Box(m, snow, 6.8f*s,6,18, 6,2,3);
+                    Box(m, cream, 9*s,11,3, 6,6,5);
+                    Box(m, white, 9*s,13.6f,3, 4,2,4);
+                    Box(m, shade, 9*s,11.4f,5.6f, 3,3,1);
+                }
+            }
+            else if (part == 4)
+            {
+                Box(m, cream, 0,-2,6, 11,3,12);
+                Box(m, 0x5A2A33, 0,-.4f,6, 8,1,10);
+                for (int s = -1; s <= 1; s += 2) Box(m, 0xF3EEDD, 4*s,.8f,10.6f, 1.5f,2.8f,1.5f);
+            }
+            else
+            {
+                bool front = part == 2;
+                Box(m, front ? white : cream, 0,front ? 0 : -2.5f,0, 15,front ? 28 : 19,18);
+                Box(m, cream, 0,-16,front ? 0 : -2, 13,17,14);
+                Box(m, shade, 0,-25,2, 15,6,18);
+                for (int x = -5; x <= 5; x += 5) Box(m, skin, x,-26,11.6f, 2,2,3);
             }
         }
 

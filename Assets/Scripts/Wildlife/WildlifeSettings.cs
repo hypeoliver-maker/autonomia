@@ -34,9 +34,36 @@ namespace Autonomia
         public static float ViewAngle = 70f;                  // half of what counts as "in front of" a player
         public static float Leash = 22f;                      // animals at peace stay this close to where they live
 
-        // Fish in lakes and ponds.
-        public static int MaxFish = 6;
-        public static float FishMin = 10f, FishMax = 26f, FishEvery = 5f;
+        // Bears and wolves (Oliver, 26 Dec 2026): further away, spread out, and only where nobody could see them whichever way they
+        // look. The distances above are for the other animals. Before: 40 to 76 blocks, and "behind you" was good enough.
+        public static float DangerMin = 80f, DangerMax = 124f;      // never nearer than DangerMin to any player
+        public static float BearSpacing = 160f, WolfSpacing = 160f; // between two bears (brown or polar), and between two wolf packs or lone wolves
+        public static float DangerReturn = 120f;                    // one that was put away comes back when somebody is this near again (still not nearer than DangerMin)
+        public static float DangerAway = 150f;                      // farther than this from everybody and out of sight: put away
+        public static float DangerGone = 260f;                      // and this far away in any case
+        public static float DangerEvery = 10f;                      // at least this long between two of them, new or back again
+        public static int DangerTries = 5;                          // places looked at each time, until one is out of sight
+
+        // Fish in lakes and ponds live in schools. Before: one by one, 10 to 26 blocks away, every 5 seconds, and deleted at 48.
+        public static int SchoolMin = 3, SchoolMax = 4;             // fish in one school
+        public static int SchoolsPerPlayer = 2, MaxSchools = 8;     // round one player, and in the whole world
+        public static float FishMin = 64f, FishMax = 120f;          // from every player, and never in water somebody can see
+        public static float FishSpacing = 48f;                      // between two schools
+        public static float FishEvery = 12f, FishRetry = .4f;       // at most one school this often, new or back again; and when no good water turned up
+        public static float FishReturn = 116f, FishAway = 140f;     // as with bears and wolves
+        public static float FishGone = 260f;
+        public static float FishVisit = 14f, FishStray = 14f;       // the school nearest to a player swims in to about this far; the others stay this close to their own spot
+        public static float FishRefillAfter = 240f;                 // a school you caught: its water stays empty this long
+
+        // How far away a joined player gets to know of bears, wolves and fish. Before: 64 blocks, so they popped up there in plain view.
+        public static float SeenFromAfar = 220f;
+
+        // ---- howling -------------------------------------------------------------------------------------------------
+        // Wolves howl while nobody can see them, so you hear them before you meet them.
+        public static float HowlFirstMin = .4f, HowlFirstMax = 1.6f;  // after they turn up: before you can have reached a place to see them from
+        public static float HowlEveryMin = 80f, HowlEveryMax = 180f;  // and then now and again
+        public static float HowlNear = 34f, HowlHeard = 230f;         // not when a player is nearer than this; and how far it carries
+        public static float HowlFar = 70f;                            // nearer than this they only howl out of sight; beyond it a wolf is a speck, and a gap in the trees does not matter
 
         // ---- bears ---------------------------------------------------------------------------------------------------
         public static float BearNotice = 11f;     // turns to you, growls and warns
@@ -45,6 +72,17 @@ namespace Autonomia
         public static float BearTooClose = 3.6f;  // this near it does not wait any longer
         public static float BearGiveUp = 21f;     // gives up when you get this far away
         public static float BearWalk = .95f, BearRun = 5.3f;
+
+        // ---- polar bears ---------------------------------------------------------------------------------------------
+        // Only in the snow of the north. Bigger, stronger (CombatSettings.PolarBear) and more aggressive than a brown bear.
+        public static float PolarSize = 1.3f;         // times a brown bear
+        public static float PolarNotice = 24f;        // brown 11: it sees you from twice as far
+        public static float PolarCalm = 34f;          // brown 15: backing off a few steps is not enough
+        public static float PolarPatience = 1.2f;     // brown 3.2: one growl, and it comes
+        public static float PolarTooClose = 7f;       // brown 3.6
+        public static float PolarGiveUp = 42f;        // brown 21
+        public static float PolarChaseSeconds = 26f, PolarChaseFromHome = 90f;   // brown 16 and 55
+        public static float PolarWalk = 1.15f, PolarRun = 6f;                    // brown .95 and 5.3; you sprint at 6.5
 
         // ---- wolves --------------------------------------------------------------------------------------------------
         public static float LoneNotice = 12f, LoneSafe = 24f;     // a lone wolf runs from you, until you are this far

@@ -9,6 +9,8 @@ namespace Autonomia
         static Material scales;
         readonly Transform root, tail;
         float phase, change, yaw, drift;
+        /// <summary>Its school wants it this way (FishSchools.cs). Without one it wanders.</summary>
+        internal Vector3? Toward;
 
         public PondFish(Transform root)
         {
@@ -88,6 +90,7 @@ namespace Autonomia
             {
                 change=Random.Range(1.5f,4f);
                 yaw=root.eulerAngles.y+Random.Range(-75f,75f);
+                if (Toward is Vector3 to) { yaw=Mathf.Atan2(to.x-p.x,to.z-p.z)*Mathf.Rad2Deg+Random.Range(-35f,35f); change=Random.Range(1.2f,2.6f); }
                 drift=Random.Range(-.15f,.15f);
             }
             root.rotation=Quaternion.RotateTowards(root.rotation,Quaternion.Euler(0,yaw,0),120*dt);

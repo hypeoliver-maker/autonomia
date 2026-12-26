@@ -10,6 +10,10 @@ namespace Autonomia
         public bool Bear { get; private set; }
         /// <summary>The beast master's wolf: bigger, greyer, bites harder, falls sooner.</summary>
         public bool Dire => group != null && group.Dire;
+        /// <summary>The bear of the snowy north: larger, stronger and quick to anger.</summary>
+        public bool Polar => group != null && group.Polar;
+        /// <summary>Its size, a brown bear and a common wolf being 1.</summary>
+        float Size => Polar ? WildlifeSettings.PolarSize : 1f;
         public bool Running { get; internal set; }
         public float Attack { get; internal set; }
         public int NetId;
@@ -22,7 +26,7 @@ namespace Autonomia
         internal int BiteDamage => Spider == SpiderKind.Scout ? CombatSettings.ScoutDamage : CombatSettings.Spider.Damage;
         internal int LeapDamage => Spider == SpiderKind.Scout ? CombatSettings.ScoutLeapDamage : CombatSettings.SpiderLeapDamage;
         /// <summary>How it attacks (Combat/CombatSettings.cs). A web spider shoots instead: see SpiderBrain.</summary>
-        EnemyStrike Blow => Spider != SpiderKind.None ? CombatSettings.Spider : Bear ? CombatSettings.Bear : Dire ? CombatSettings.DireWolf : CombatSettings.Wolf;
+        EnemyStrike Blow => Spider != SpiderKind.None ? CombatSettings.Spider : Polar ? CombatSettings.PolarBear : Bear ? CombatSettings.Bear : Dire ? CombatSettings.DireWolf : CombatSettings.Wolf;
         /// <summary>Seconds until its blow lands, or -1 (tests).</summary>
         internal float ContactIn => Attack > 0f && Attack < CombatSettings.Contact ? (CombatSettings.Contact - Attack) * AttackSeconds : -1f;
         float AttackSeconds => Weaver ? SpiderBrain.WebSeconds : CombatSettings.ClockSeconds(Blow);
@@ -61,13 +65,13 @@ namespace Autonomia
         public bool Aware => group != null ? group.Alert : nest != null && nest.Mood != SpiderMood.Calm;
         public float NoticeRange => group != null ? group.NoticeRange : nest != null ? nest.NoticeRange(this) : 0f;
         /// <summary>Its health when nothing has hit it.</summary>
-        public int Full => Spider == SpiderKind.Scout ? CombatSettings.ScoutHealth : Spider != SpiderKind.None ? CombatSettings.SpiderHealth : Bear ? CombatSettings.BearHealth : Dire ? CombatSettings.DireWolfHealth : CombatSettings.WolfHealth;
+        public int Full => Spider == SpiderKind.Scout ? CombatSettings.ScoutHealth : Spider != SpiderKind.None ? CombatSettings.SpiderHealth : Polar ? CombatSettings.PolarBearHealth : Bear ? CombatSettings.BearHealth : Dire ? CombatSettings.DireWolfHealth : CombatSettings.WolfHealth;
         internal void SetPlace(Vector3 at) { place = at; Arrived = false; Stuck = 0f; }
         internal void SetHealth(int value) => Health = Mathf.Clamp(value, 1, Full);
 
         public static WildAnimal Spawn(WildlifeGroup group, Vector3 feet, bool fish = false)
         {
-            var a = new GameObject(fish ? "Copperfin" : group.Bear ? "Brown bear" : group.Dire ? "Dire wolf" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
+            var a = new GameObject(fish ? "Copperfin" : group.Polar ? "Polar bear" : group.Bear ? "Brown bear" : group.Dire ? "Dire wolf" : group.Pack ? "Pack wolf" : "Lone wolf").AddComponent<WildAnimal>();
             a.group = group;
             group.Members.Add(a);
             a.Bear = group.Bear;
@@ -75,7 +79,7 @@ namespace Autonomia
             a.ground = Mathf.Round(feet.y * 2f) / 2f;
             a.transform.SetPositionAndRotation(feet, Quaternion.Euler(0, Random.Range(0f,360f), 0));
             if (fish) { a.Health = 4; a.Fish = new PondFish(a.transform); }
-            else a.model = new WildlifeModel(a.transform, a.Bear, a.Dire);
+            else a.model = new WildlifeModel(a.transform, a.Bear, a.Dire, a.Polar);
             if (a.Dire) a.Smoke();
             return a;
         }
@@ -108,9 +112,9 @@ namespace Autonomia
             nest?.Remove(this);
         }
 
-        public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None, bool fish = false, bool dire = false)
+        public static WildAnimal SpawnRemote(int id, bool bear, Vector3 feet, SpiderKind spider = SpiderKind.None, bool fish = false, bool dire = false, bool polar = false)
         {
-            var a = spider != SpiderKind.None ? NewSpider(spider, feet, Quaternion.identity) : Spawn(new WildlifeGroup(bear, false) { Dire = dire }, feet, fish);
+            var a = spider != SpiderKind.None ? NewSpider(spider, feet, Quaternion.identity) : Spawn(new WildlifeGroup(bear, false, polar) { Dire = dire }, feet, fish);
             a.path = new Interp();
             a.NetId = id;
             return a;
@@ -131,7 +135,7 @@ namespace Autonomia
         public void Splat(bool dead)
         {
             if (Fish != null) return;
-            HitSplat.Show(transform.position + transform.up * (Spider != SpiderKind.None ? .45f : Bear ? 1.1f : .7f), Spider != SpiderKind.None ? HitSplat.Green : HitSplat.Red, dead);
+            HitSplat.Show(transform.position + transform.up * (Spider != SpiderKind.None ? .45f : Bear ? 1.1f * Size : .7f), Spider != SpiderKind.None ? HitSplat.Green : HitSplat.Red, dead);
         }
 
         // Copies draw the attack at the moment it belongs to (RenderTime), as the hit itself is, so you can judge your dash.
@@ -182,15 +186,21 @@ namespace Autonomia
         {
             if (model == null) return;
             model.Flinch();
-            WildSound.Play(Bear ? WildCry.BearHurt : WildCry.WolfHurt, transform.position + Vector3.up);
+            Say(Bear ? WildCry.BearHurt : WildCry.WolfHurt);
         }
+
+        // The same voices; a polar bear's is deeper and carries further.
+        void Say(WildCry cry) => WildSound.Play(cry, transform.position + Vector3.up, Polar ? .78f : 1f, Polar ? 1.35f : 1f);
+
+        /// <summary>How far away a joined friend is told about it. The larger animals are, or they would pop up in plain view.</summary>
+        internal float NetRange => Spider == SpiderKind.None && !Dire ? Mathf.Max(NetServer.MobRange, WildlifeSettings.SeenFromAfar) : NetServer.MobRange;
 
         /// <summary>Leaves a body behind (each game shows its own).</summary>
         public void DropCorpse()
         {
             if (model != null)
             {
-                WildCorpse.Drop(transform.position, transform.rotation, Bear, Dire);
+                WildCorpse.Drop(transform.position, transform.rotation, Bear, Dire, Polar);
                 foreach (var r in GetComponentsInChildren<Renderer>()) r.enabled = false;   // a joined game hears a moment later that it is gone
                 return;
             }
@@ -238,7 +248,7 @@ namespace Autonomia
             }
             else if (Fish == null)
             {
-                NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero);
+                NetServer.Instance?.MobEvent(Health > 0 ? MobEv.Hurt : MobEv.Died, NetId, transform.position, Vector3.zero, NetRange);
                 group.Provoked(this, Health == 0, Time.time);
                 if (Health > 0) Flinch(); else DropCorpse();
             }
@@ -285,7 +295,7 @@ namespace Autonomia
 
         public bool CanSee(VoxelWorld world, Vector3 eye)
         {
-            var start = spiderModel != null ? transform.position + transform.up * (.46f * SpiderModel.SizeOf(Spider)) : transform.position + Vector3.up * (Fish != null ? 0f : Bear ? 1.3f : .96f);
+            var start = spiderModel != null ? transform.position + transform.up * (.46f * SpiderModel.SizeOf(Spider)) : transform.position + Vector3.up * (Fish != null ? 0f : Bear ? 1.3f * Size : .96f);
             Vector3 delta = eye - start;
             int steps = Mathf.CeilToInt(delta.magnitude / .35f);
             for (int i = 1; i < steps; i++)
@@ -316,7 +326,9 @@ namespace Autonomia
 
         const float MaxRise = 1.35f;
         float Reach => Blow.Start;
-        float Girth => Bear ? .8f : .48f;
+        float Girth => Bear ? .8f * Size : .48f;
+        float Half => Bear ? .59f * Size : .28f;        // half the width of the ground it needs
+        int Tall => Polar ? 3 : 2;
 
         void Beast(VoxelWorld world, float dt)
         {
@@ -383,7 +395,7 @@ namespace Autonomia
 
             // Speed up, slow down, and slower through a sharp turn.
             float along = way == Vector3.zero ? 0f : Mathf.Clamp01((Vector3.Dot(transform.forward, way) - .45f) / .4f);
-            float top = run ? (Bear ? WildlifeSettings.BearRun : WildlifeSettings.WolfRun) : (Bear ? WildlifeSettings.BearWalk : WildlifeSettings.WolfWalk);
+            float top = run ? (Polar ? WildlifeSettings.PolarRun : Bear ? WildlifeSettings.BearRun : WildlifeSettings.WolfRun) : (Polar ? WildlifeSettings.PolarWalk : Bear ? WildlifeSettings.BearWalk : WildlifeSettings.WolfWalk);
             if (backOff > 0f && run) top *= .55f;
             pace = Mathf.MoveTowards(pace, (Attack > 0f && Bear ? .3f : 1f) * top * along, dt * (run ? 22f : 5f));
             float travelled = 0f;
@@ -411,7 +423,7 @@ namespace Autonomia
             if (nextFloor <= 0f)
             {
                 nextFloor = .25f;
-                if (!Footing(world, p, Bear ? .59f : .28f, ground, 12, out float floor, out _)) { }
+                if (!Footing(world, p, Half, ground, 12, out float floor, out _)) { }
                 else if (floor < ground) ground = floor;
             }
             p.y = Mathf.MoveTowards(p.y, ground, dt * 8f);
@@ -463,7 +475,7 @@ namespace Autonomia
             {
                 Attack = .001f;
                 cooldown = Blow.Every;
-                WildSound.Play(Bear ? WildCry.BearGrowl : WildCry.WolfGrowl, transform.position + Vector3.up);
+                Say(Bear ? WildCry.BearGrowl : WildCry.WolfGrowl);
             }
         }
 
@@ -506,7 +518,7 @@ namespace Autonomia
         bool Open(VoxelWorld world, Vector3 p, Vector3 way)
         {
             float level = ground;
-            float stride = Bear ? .7f : .5f;
+            float stride = Bear ? .7f * Size : .5f;
             for (int i = 1; i <= 2; i++)
                 if (!Step(world, p + way * (stride * i), way, level, out level)) return false;
             return true;
@@ -553,7 +565,7 @@ namespace Autonomia
             feet = new Vector3(Mathf.Floor(at.x) + .5f, 0f, Mathf.Floor(at.z) + .5f);
             for (int up = 4; up >= -4; up--)
             {
-                if (!Footing(world, feet, Bear ? .59f : .28f, Mathf.Ceil(ground) + up, 1, out float floor, out bool open) || !open || !Clear(world, feet, floor, Bear ? .59f : .28f)) continue;
+                if (!Footing(world, feet, Half, Mathf.Ceil(ground) + up, 1, out float floor, out bool open) || !open || !Clear(world, feet, floor, Half, Tall)) continue;
                 feet.y = floor;
                 return true;
             }
@@ -583,11 +595,11 @@ namespace Autonomia
         // Dry, single-block steps. Check the full width before moving.
         bool Step(VoxelWorld world, Vector3 next, Vector3 way, float from, out float floor)
         {
-            float r = Bear ? .59f : .28f;
+            float r = Half;
             if (!Footing(world, next, r, from, 2, out floor, out bool open) || !open || floor - from > 1.05f) { floor = from; return false; }   // a block up at most: not a block and a half, from a half block onto a whole one
-            if (!Clear(world, next, floor, r)) return false;
+            if (!Clear(world, next, floor, r, Tall)) return false;
             // The muzzle can pass over a one-block step before the feet reach it.
-            return Clear(world, next + way * (Bear ? 1.36f : .86f), floor + 1, Bear ? .21f : .14f, 1);
+            return Clear(world, next + way * (Bear ? 1.36f * Size : .86f), floor + 1, Bear ? .21f * Size : .14f, Tall - 1);
         }
 
         // ---- the picture and the voice, the same in every game --------------------------------------------------------
@@ -599,8 +611,8 @@ namespace Autonomia
             model.Pose(travelled + Mathf.Abs(turned) * Mathf.Deg2Rad * (Bear ? .5f : .34f), Running, attack, Warning, Resting, Hunting, dt);
 
             voiceLeft -= dt;
-            if (Warning && (!growled || voiceLeft <= 0f)) { voiceLeft = 2.4f; WildSound.Play(WildCry.BearGrowl, transform.position + Vector3.up); }
-            if (Hunting && !hunted) { voiceLeft = 3f; WildSound.Play(Bear ? WildCry.BearRoar : WildCry.WolfGrowl, transform.position + Vector3.up); }
+            if (Warning && (!growled || voiceLeft <= 0f)) { voiceLeft = 2.4f; Say(WildCry.BearGrowl); }
+            if (Hunting && !hunted) { voiceLeft = 3f; Say(Bear ? WildCry.BearRoar : WildCry.WolfGrowl); }
             growled = Warning;
             hunted = Hunting;
         }

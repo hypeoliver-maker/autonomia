@@ -433,14 +433,14 @@ namespace Autonomia
                     else if (kind == NetServer.MobFrog) m = LavaFrog.SpawnRemote(id, pos, yaw);
                     else if (DeepMob.IsKind(kind)) m = DeepMob.SpawnRemote(kind, id, pos, yaw, fuse);
                     else if (kind == NetServer.MobBlind) m = Blindhorn.SpawnRemote(id, pos, yaw);
-                    else if (kind >= NetServer.MobAnimal && kind != NetServer.MobDire)
+                    else if (kind >= NetServer.MobAnimal && kind != NetServer.MobDire && kind != NetServer.MobPolar)
                         m = Animal.SpawnRemote(id, (AnimalKind)Mathf.Min(kind - NetServer.MobAnimal, (int)AnimalKind.Rabbit), pos);
                     else if (kind == NetServer.MobNest) m = SpiderNestView.CreateRemote(id, pos, flags);
                     else if (kind == NetServer.MobFire) m = Campfire.Create(pos, id);
-                    else if (kind == NetServer.MobBear || kind == NetServer.MobWolf || kind == NetServer.MobDire || kind == NetServer.MobFish || spider)
-                        m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear, pos,
+                    else if (kind == NetServer.MobBear || kind == NetServer.MobPolar || kind == NetServer.MobWolf || kind == NetServer.MobDire || kind == NetServer.MobFish || spider)
+                        m = WildAnimal.SpawnRemote(id, kind == NetServer.MobBear || kind == NetServer.MobPolar, pos,
                             kind == NetServer.MobHunter ? SpiderKind.Hunter :
-                            kind == NetServer.MobWeaver ? SpiderKind.Weaver : kind == NetServer.MobScout ? SpiderKind.Scout : SpiderKind.None, kind == NetServer.MobFish, kind == NetServer.MobDire);
+                            kind == NetServer.MobWeaver ? SpiderKind.Weaver : kind == NetServer.MobScout ? SpiderKind.Scout : SpiderKind.None, kind == NetServer.MobFish, kind == NetServer.MobDire, kind == NetServer.MobPolar);
                     else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.BeastMaster), id, pos);
                     mobs[id] = m;
                 }
@@ -542,6 +542,9 @@ namespace Autonomia
                     break;
                 case NetServer.DeepVoice:
                     DeepSound.Say((DeepNoise)Mathf.Clamp((int)extra.x, 0, (int)DeepNoise.Alarm), at);
+                    break;
+                case NetServer.WolfHowl:
+                    WildHowl.Play(at, extra.x, extra.y);
                     break;
                 case NetServer.FrogTongue:
                     if (m is LavaFrog frog) frog.Shoot(extra);

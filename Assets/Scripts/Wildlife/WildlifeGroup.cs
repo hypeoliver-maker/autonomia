@@ -14,6 +14,10 @@ namespace Autonomia
     {
         public readonly List<WildAnimal> Members = new List<WildAnimal>(4);
         public readonly bool Bear, Pack;
+        /// <summary>A polar bear: everything a bear does, from further away, sooner and for longer (WildlifeSettings).</summary>
+        public readonly bool Polar;
+        /// <summary>When it howls next (WildHowl.cs).</summary>
+        internal float NextHowl;
         /// <summary>A dire wolf: the beast master that called it (Combat/BeastMaster.cs). It hunts like any wolf, but it is never shy, also alone.</summary>
         public Goblin Master { get => master; set { master = value; Dire = true; } }
         public bool Dire { get; internal set; }
@@ -33,14 +37,18 @@ namespace Autonomia
         int fallen, slotted;
         float since, until, lastSeen, lastContact, leaveUntil;
 
-        public WildlifeGroup(bool bear, bool pack)
+        public WildlifeGroup(bool bear, bool pack, bool polar = false)
         {
             Bear = bear;
             Pack = pack;
+            Polar = bear && polar;
         }
 
+        float TooClose => Polar ? WildlifeSettings.PolarTooClose : WildlifeSettings.BearTooClose;
+        float Patience => Polar ? WildlifeSettings.PolarPatience : WildlifeSettings.BearPatience;
+
         /// <summary>How far away it minds somebody who is not sneaking.</summary>
-        public float NoticeRange => Bear ? WildlifeSettings.BearNotice : Shy ? WildlifeSettings.LoneNotice : WildlifeSettings.PackNotice;
+        public float NoticeRange => Polar ? WildlifeSettings.PolarNotice : Bear ? WildlifeSettings.BearNotice : Shy ? WildlifeSettings.LoneNotice : WildlifeSettings.PackNotice;
 
         // The last one of a pack has lost its nerve.
         bool Shy => !Bear && !Dire && (!Pack || fallen > 0 && Members.Count == 1);
@@ -133,19 +141,20 @@ namespace Autonomia
             switch (Mood)
             {
                 case WildMood.Warn:
-                    if (now - since < .8f && best > WildlifeSettings.BearTooClose) return;
-                    if (best <= WildlifeSettings.BearTooClose || now - since > WildlifeSettings.BearPatience && best <= WildlifeSettings.BearNotice && sees) Go(WildMood.Attack, now);
-                    else if (best > WildlifeSettings.BearCalm || now - lastSeen > WildlifeSettings.LostSight) Go(WildMood.Stand, now, 3f);
-                    else if (now - since > WildlifeSettings.BearPatience * 3f) GiveUp(now);
+                    if (now - since < .8f && best > TooClose) return;
+                    if (best <= TooClose || now - since > Patience && best <= NoticeRange && sees) Go(WildMood.Attack, now);
+                    else if (best > (Polar ? WildlifeSettings.PolarCalm : WildlifeSettings.BearCalm) || now - lastSeen > WildlifeSettings.LostSight) Go(WildMood.Stand, now, 3f);
+                    else if (now - since > Patience * 3f) GiveUp(now);
                     return;
 
                 case WildMood.Attack:
                     if (Shy) { Go(WildMood.Flee, now); return; }
-                    float limit = Bear ? WildlifeSettings.BearGiveUp : WildlifeSettings.PackGiveUp;
+                    float limit = Polar ? WildlifeSettings.PolarGiveUp : Bear ? WildlifeSettings.BearGiveUp : WildlifeSettings.PackGiveUp;
+                    float chase = Polar ? WildlifeSettings.PolarChaseSeconds : WildlifeSettings.ChaseSeconds, fromHome = Polar ? WildlifeSettings.PolarChaseFromHome : WildlifeSettings.ChaseFromHome;
                     bool blocked = true;
                     foreach (var a in Members) blocked &= a.Stuck > 5f;
-                    if (now - since > .8f && (best > limit || blocked || now - lastSeen > WildlifeSettings.LostSight || !Dire && (now - lastContact > WildlifeSettings.ChaseSeconds ||
-                        Flat(center, home) > WildlifeSettings.ChaseFromHome))) { GiveUp(now); return; }
+                    if (now - since > .8f && (best > limit || blocked || now - lastSeen > WildlifeSettings.LostSight || !Dire && (now - lastContact > chase ||
+                        Flat(center, home) > fromHome))) { GiveUp(now); return; }
                     if (Pack) Ring(now, best);
                     return;
 
@@ -156,13 +165,13 @@ namespace Autonomia
             }
 
             // At peace. Somebody too near?
-            if (found && (now >= leaveUntil || best < WildlifeSettings.BearTooClose))
+            if (found && (now >= leaveUntil || best < TooClose))
             {
                 if (Shy) { if (best <= WildlifeSettings.LoneNotice) { Go(WildMood.Flee, now); return; } }
                 else if (Bear)
                 {
-                    if (best <= WildlifeSettings.BearTooClose) { Go(WildMood.Attack, now); return; }
-                    if (best <= WildlifeSettings.BearNotice) { Go(WildMood.Warn, now); return; }
+                    if (best <= TooClose) { Go(WildMood.Attack, now); return; }
+                    if (best <= NoticeRange) { Go(WildMood.Warn, now); return; }
                 }
                 else if (best <= WildlifeSettings.PackNotice) { Go(WildMood.Attack, now); Ring(now, best); return; }
             }

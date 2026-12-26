@@ -454,7 +454,7 @@ namespace Autonomia
         }
 
         static EnemyStrike Rule(string kind) => kind == "spearman" ? CombatSettings.Spear : kind == "elite" ? CombatSettings.Elite : kind == "bowman" ? CombatSettings.Bow : kind == "crossbow" ? CombatSettings.Crossbow :
-            kind == "wolves" || kind == "wolf" ? CombatSettings.Wolf : kind == "bear" ? CombatSettings.Bear : CombatSettings.Spider;
+            kind == "wolves" || kind == "wolf" ? CombatSettings.Wolf : kind == "polar" ? CombatSettings.PolarBear : kind == "bear" ? CombatSettings.Bear : CombatSettings.Spider;
 
         void Give(ItemId id) { gm.Inventory.Slots[0] = ItemStack.Of(id, 1); gm.Inventory.Selected = 0; }
         void Wear(int tier) { for (int s = 0; s < 3; s++) gm.Local.Equip[s] = ItemStack.Of(Armor.Piece(tier, (EquipSlot)s), 1); }
@@ -476,9 +476,9 @@ namespace Autonomia
                 for (int i = 0; i < kinds.Length; i++) { var g = Goblin.Spawn(kinds[i], At((i - (kinds.Length - 1) * .5f) * 1.6f, far)); g.Shy = false; b.Add(g); }
                 return b;
             }
-            WildlifeGroup Beasts(bool bear, int n)
+            WildlifeGroup Beasts(bool bear, int n, bool polar = false)
             {
-                var g = new WildlifeGroup(bear, n > 1) { Home = At(0, far) };
+                var g = new WildlifeGroup(bear, n > 1, polar) { Home = At(0, far) };
                 for (int i = 0; i < n; i++) WildAnimal.Spawn(g, At((i - (n - 1) * .5f) * 2f, far));
                 spawner.Adopt(g);
                 return g;
@@ -503,6 +503,7 @@ namespace Autonomia
                 case "wolf": Beasts(false, 1); break;
                 case "wolves": Beasts(false, 3); break;
                 case "bear": Beasts(true, 1); break;
+                case "polar": Beasts(true, 1, true); break;
                 case "spider": Nest(1, 0); break;
                 case "nest": Nest(8, 1, 2); break;   // as WildlifeSpawner.TryNest makes them: 7 to 9
                 default: throw new System.ArgumentException("no such enemy: " + kind);
@@ -566,7 +567,7 @@ namespace Autonomia
                     Wind.Refill();
                     for (int i = 0; i < 35; i++) yield return null;
                     Spawn(enemy, 9f);
-                    if (enemy == "bear") foreach (var a in WildAnimal.All.ToArray()) a.Hurt(1);
+                    if (enemy == "bear" || enemy == "polar") foreach (var a in WildAnimal.All.ToArray()) a.Hurt(1);
                     float t0 = Time.time, calm = Time.time;
                     var plan = new Dictionary<int, float>();      // each blow it has seen: dash when this much is left (0: it missed the sign)
                     var seen = new Dictionary<int, float>();

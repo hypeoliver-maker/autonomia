@@ -600,8 +600,8 @@ namespace Autonomia
                 foreach (var animal in WildAnimal.All)
                 {
                     if (animal == null || animal.Health <= 0) continue;
-                    float d = (animal.transform.position - p.Position).sqrMagnitude;
-                    if (d <= MobRange * MobRange) mobBuffer.Add((d, animal));
+                    float d = (animal.transform.position - p.Position).sqrMagnitude, far = animal.NetRange;   // bears, wolves and fish from much further away
+                    if (d <= far * far) mobBuffer.Add((d, animal));
                 }
                 foreach (var fire in Campfire.All)
                 {
@@ -688,7 +688,7 @@ namespace Autonomia
                         {
                             if (animal.NetId == 0) animal.NetId = nextMobId++;
                             w.Write(animal.NetId);
-                            w.Write(animal.Fish != null ? MobFish : animal.Bear ? MobBear : animal.Dire ? MobDire : MobWolf);
+                            w.Write(animal.Fish != null ? MobFish : animal.Polar ? MobPolar : animal.Bear ? MobBear : animal.Dire ? MobDire : MobWolf);
                             w.Write(t.position); w.Write(t.eulerAngles.y);
                             w.Write(animal.Flags);
                             w.Write((byte)animal.Health);
@@ -765,6 +765,8 @@ namespace Autonomia
         public const MobEv WebShot = (MobEv)4, SpiderVoice = (MobEv)5;
         public const byte MobScout = 18;     // the small hunting spider
         public const byte MobDire = 203;     // the beast master's wolf
+        public const byte MobPolar = 207;   // the bear of the snowy north (204 to 206: DeepDark/DeepMob.cs)
+        public const MobEv WolfHowl = (MobEv)9;   // a wolf howls far away: extra = pitch, seconds to wait (Wildlife/WildHowl.cs)
         public const byte MobFrog = 19;      // the lava frog (Wildlife/LavaFrog.cs)
         public const byte MobBlind = 202;    // the blindhorn (Wildlife/Blindhorn.cs)
         public const MobEv MeteorComes = (MobEv)8;  // a meteor starts to fall towards this place (DeepDark/MoonDanger.cs)
@@ -934,12 +936,12 @@ namespace Autonomia
         readonly List<Bolt> boltLive = new List<Bolt>();
         readonly List<(int id, Vector3 pos, double t)> boltEnded = new List<(int, Vector3, double)>();
         /// <summary>Tells the friends near 'at' that a goblin or chicken was hurt or died, a bomber blew up or a bolt flew.</summary>
-        public void MobEvent(MobEv kind, int id, Vector3 at, Vector3 extra)
+        public void MobEvent(MobEv kind, int id, Vector3 at, Vector3 extra, float range = MobRange)
         {
             if (kind != MobEv.Blast && id == 0) return;   // never sent to anyone: nobody has it
             foreach (var p in players.Values)
             {
-                if (!p.Welcomed || (p.Position - at).sqrMagnitude > (MobRange + 16f) * (MobRange + 16f)) continue;
+                if (!p.Welcomed || (p.Position - at).sqrMagnitude > (range + 16f) * (range + 16f)) continue;
                 Send(p.ClientId, Msg.MobEvent, w => { w.Write((byte)kind); w.Write(id); w.Write(at); w.Write(extra); });
             }
         }

@@ -17,7 +17,7 @@ namespace Autonomia
         static readonly float[] Loud =   {   .8f,  1f,   .75f, .8f,  .55f, .55f, .6f };
         static readonly float[] Far =    {   30f,  48f,  32f,  36f,  26f,  30f,  34f };
 
-        public static void Play(WildCry cry, Vector3 at)
+        public static void Play(WildCry cry, Vector3 at, float pitch = 1f, float reach = 1f)
         {
             if (GameSettings.Volume(SoundGroup.Creatures) <= 0f) return;
             int i = (int)cry;
@@ -27,11 +27,11 @@ namespace Autonomia
             var s = go.AddComponent<AudioSource>();
             s.clip = clips[i];
             s.volume = GameSettings.Volume(SoundGroup.Creatures) * Loud[i];
-            s.pitch = Random.Range(.92f, 1.08f);
+            s.pitch = Random.Range(.92f, 1.08f) * pitch;
             s.spatialBlend = 1f;
             s.rolloffMode = AudioRolloffMode.Linear;
             s.minDistance = 2.5f;
-            s.maxDistance = Far[i];
+            s.maxDistance = Far[i] * reach;
             s.dopplerLevel = 0f;
             s.Play();
             Object.Destroy(go, clips[i].length / s.pitch + .1f);
@@ -72,16 +72,16 @@ namespace Autonomia
         Quaternion from;
         float age, side, half;
 
-        public static WildCorpse Drop(Vector3 feet, Quaternion turn, bool bear, bool dire = false)
+        public static WildCorpse Drop(Vector3 feet, Quaternion turn, bool bear, bool dire = false, bool polar = false)
         {
-            var c = new GameObject(bear ? "Dead bear" : "Dead wolf").AddComponent<WildCorpse>();
+            var c = new GameObject(polar ? "Dead polar bear" : bear ? "Dead bear" : "Dead wolf").AddComponent<WildCorpse>();
             c.transform.SetPositionAndRotation(feet, turn);
-            c.model = new WildlifeModel(c.transform, bear, dire);
+            c.model = new WildlifeModel(c.transform, bear, dire, polar);
             c.at = feet;
             c.from = turn;
             c.side = Random.value < .5f ? -1f : 1f;
-            c.half = bear ? .56f : .24f;
-            WildSound.Play(bear ? WildCry.BearDeath : WildCry.WolfDeath, feet + Vector3.up * .6f);
+            c.half = polar ? .56f * WildlifeSettings.PolarSize : bear ? .56f : .24f;
+            WildSound.Play(bear ? WildCry.BearDeath : WildCry.WolfDeath, feet + Vector3.up * .6f, polar ? .78f : 1f, polar ? 1.35f : 1f);
             return c;
         }
 

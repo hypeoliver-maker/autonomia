@@ -115,6 +115,8 @@ namespace Autonomia
         /// <summary>Bear: lifts one paw, holds it, and swipes. Its claws go through most of any plain armor, so it is a threat to the end:
         /// until you wear power armor (Oliver, 26 Dec 2026).</summary>
         public static readonly EnemyStrike Bear = new EnemyStrike { Windup = 1.05f, Every = 1.8f, Start = 2.05f, Reach = 2.4f, Damage = 22, Push = 8f, Pierce = 0.7f };
+        /// <summary>Polar bear, only in the snowy north (Oliver, 26 Dec 2026): bigger, stronger and quicker to strike than a brown bear.</summary>
+        public static readonly EnemyStrike PolarBear = new EnemyStrike { Windup = 0.95f, Every = 1.7f, Start = 2.6f, Reach = 3.05f, Damage = 29, Push = 11f, Pierce = 0.8f };
         /// <summary>The moon's aliens meet you in the best armor there is: their weapons do this many times a goblin's damage.</summary>
         public static int AlienDamage = 2;
         /// <summary>... and they take this many times what a goblin does: a power claw used to need one blow.</summary>
@@ -124,7 +126,7 @@ namespace Autonomia
 
         // ---- how much they take (half-hearts; your weapons: Combat.WeaponDamage) -------------------------------------
         public static int SpearHealth = 54, BowHealth = 22, BomberHealth = 16, WizardHealth = 16, EliteHealth = 108, BruteHealth = 240, BeastMasterHealth = 44;
-        public static int BearHealth = 200, WolfHealth = 26, DireWolfHealth = 13, SpiderHealth = 48, ScoutHealth = 32;
+        public static int BearHealth = 200, PolarBearHealth = 250, WolfHealth = 26, DireWolfHealth = 13, SpiderHealth = 48, ScoutHealth = 32;
         /// <summary>How far your hits throw them back: 1 = as before this update.</summary>
         public static float GoblinFooting = 0.55f, EliteFooting = 0.25f, BruteFooting = 0.04f;
 
