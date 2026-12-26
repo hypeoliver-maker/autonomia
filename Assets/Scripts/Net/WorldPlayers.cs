@@ -50,17 +50,17 @@ namespace Autonomia
         }
 
         /// <summary>An enemy's hit: damage in half-hearts and a push away from 'from'; slow: seconds of slower walking; age: seconds since you
-        /// could see this blow coming (a step dodge since then makes it miss). False if it didn't land.</summary>
-        public static bool Hit(WorldPlayer who, int points, Vector3 from, float push, float slow = 0f, float age = 0f)
+        /// could see this blow coming (a step dodge since then makes it miss); pierce: the share of plain armor it goes through. False if it didn't land.</summary>
+        public static bool Hit(WorldPlayer who, int points, Vector3 from, float push, float slow = 0f, float age = 0f, float pierce = 0f)
         {
             if (who.Remote == null)
             {
                 var me = GameManager.Instance.Player;
-                bool landed = me.Health.Hit(points, from, push, false, age);
+                bool landed = me.Health.Hit(points, from, push, false, age, pierce);
                 if (landed) me.Slow(slow);
                 return landed;
             }
-            return NetServer.Instance != null && NetServer.Instance.HitPlayer(who.Remote, points, from, push, slow, age);
+            return NetServer.Instance != null && NetServer.Instance.HitPlayer(who.Remote, points, from, push, slow, age, pierce);
         }
 
         /// <summary>How far (flat, ignoring height) the nearest player of the list is from a point.</summary>

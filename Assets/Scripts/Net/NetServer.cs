@@ -643,7 +643,7 @@ namespace Autonomia
                             w.Write(t.position); w.Write(t.eulerAngles.y);
                             w.Write((byte)((g.Walking ? 1 : 0) | (g.Swinging ? 2 : 0) | (g.Hunting ? 4 : 0) | g.Pose));
                             w.Write((byte)Mathf.Clamp(g.Health, 0, 255));
-                            w.Write((byte)(g.Fuse < 0f ? 255 : Mathf.Clamp(Mathf.RoundToInt(g.Fuse * 100f), 0, 254)));
+                            w.Write((byte)(g.Fuse < 0f ? g.Hardened ? 254 : 255 : Mathf.Clamp(Mathf.RoundToInt(g.Fuse * 100f), 0, 253)));   // no fuse: 254 = one of the hardened goblins of tier 2
                         }
                         else if (m is Campfire fire)
                         {
@@ -942,18 +942,19 @@ namespace Autonomia
         /// An enemy hit a friend: the host decides (half a second of safety after a hit, nothing in dev mode or when dead),
         /// takes the health off its own copy and tells their game, which shows the hit and the push back.
         /// </summary>
-        public bool HitPlayer(PlayerState p, int points, Vector3 from, float push, float slow = 0f, float age = 0f)
+        public bool HitPlayer(PlayerState p, int points, Vector3 from, float push, float slow = 0f, float age = 0f, float pierce = 0f)
         {
             if (!p.Welcomed || p.Dead || p.DevMode || p.Choosing || p.Ride == 2 || points <= 0 || p.Health <= 0) return false;
             if (Time.time - p.LastHurt < 0.5f) return false;
             p.LastHurt = Time.time;
-            if (Classes.Blocks(p.Class, p.Health, PlayerHealth.Max + Classes.Health(p.Class) + Meals.Health(p.Meals)))   // their class blocked it: 0 points tells them so
+            int cap = PlayerHealth.Max + Classes.Health(p.Class) + Meals.Health(p.Meals);
+            if (Classes.Blocks(p.Class, p.Health, cap))   // their class blocked it: 0 points tells them so
             {
                 Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(0); w.Write(from); w.Write(0f); w.Write(0f); w.Write(age); });
                 return false;
             }
             if (p.Blocking && CombatSettings.CanBlock(p.Inventory.SelectedId)) points = PlayerHealth.Behind(points);
-            points = PowerSuit.Shielded(Armor.Reduce(points, p.Equip, ref p.ArmorCarry), p.Equip);   // their worn armor; the friend's game gets the reduced hit
+            points = PlayerHealth.Survivable(PowerSuit.Shielded(Armor.Reduce(points, p.Equip, ref p.ArmorCarry, pierce), p.Equip), p.Health, cap);   // their worn armor; the friend's game gets the reduced hit
             p.Health = Mathf.Max(0, p.Health - points);
             Send(p.ClientId, Msg.Hurt, w => { w.Write(Now); w.Write(points); w.Write(from); w.Write(push); w.Write(slow); w.Write(age); });
             return true;

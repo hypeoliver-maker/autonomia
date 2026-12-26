@@ -44,6 +44,33 @@ namespace Autonomia
         /// <summary>A guard of a mine or maze deep underground.</summary>
         public bool Buried;
         public int MaxHealth { get; private set; }
+        /// <summary>A goblin of the regular stone (tier 2): an iron helmet and shoulder plates, tougher, and it hits harder (CombatSettings.Hardened...).
+        /// Above ground and in the soft stone they are the plain ones of tier 1.</summary>
+        public bool Hardened { get; private set; }
+        /// <summary>For tests: every goblin made while this is set is a hardened one (or not one).</summary>
+        internal static bool? TestHardened;
+
+        static bool InTierTwo(Vector3 feet)
+        {
+            if (TestHardened.HasValue) return TestHardened.Value;
+            var gen = VoxelWorld.Instance != null ? VoxelWorld.Instance.Generator : null;
+            if (gen == null || Moon.Contains(feet)) return false;
+            int x = Mathf.FloorToInt(feet.x), y = Mathf.FloorToInt(feet.y), z = Mathf.FloorToInt(feet.z);
+            return x >= 0 && z >= 0 && x < WorldSettings.SizeBlocks && z < WorldSettings.SizeBlocks && y < gen.Height(x, z) - 6 && gen.StoneAt(x, y, z) != BlockType.SoftStone;
+        }
+
+        /// <summary>How much harder than a plain goblin everything it does hurts.</summary>
+        float Might => Alien ? CombatSettings.AlienDamage : Hardened ? CombatSettings.HardenedDamage : 1f;
+        int Hard(int damage) => Mathf.RoundToInt(damage * Might);
+
+        void SetHardened(bool on)
+        {
+            Hardened = on;
+            MaxHealth = Mathf.Min(255, Mathf.RoundToInt(HealthOf(Kind) * (Alien ? CombatSettings.AlienHealth : on ? CombatSettings.HardenedHealth : 1f)));   // a byte on its way to friends
+            if (on && helm == null && GoblinLook.WearsHelm(Kind) && torso != null) helm = Part("Helm", torso, Vector3.zero, GoblinLook.Helm);
+            if (helm != null) helm.gameObject.SetActive(on);
+        }
+
         /// <summary>Shoots: a bow or a crossbow.</summary>
         public bool Archer => Kind == GoblinKind.Crossbowman || Kind == GoblinKind.Bowman;
         static int HealthOf(GoblinKind k) => k == GoblinKind.Elite ? CombatSettings.EliteHealth : k == GoblinKind.Bomber ? CombatSettings.BomberHealth : k == GoblinKind.Crossbowman || k == GoblinKind.Bowman ? CombatSettings.BowHealth : k == GoblinKind.Wizard ? CombatSettings.WizardHealth : k == GoblinKind.Brute ? CombatSettings.BruteHealth : k == GoblinKind.BeastMaster ? CombatSettings.BeastMasterHealth : CombatSettings.SpearHealth;
@@ -128,6 +155,7 @@ namespace Autonomia
         public bool Shield { get; private set; }
         ShieldBubble bubble;
         Transform model, armL, armR, legL, legR;
+        Transform torso, helm;             // the iron of a hardened goblin hangs on its body
         Transform arrow;                   // on the bow while it is drawn
         Transform ball;                    // the brute's: hangs on its chain from the end of the shaft
         Vector3 ballWay = Vector3.down, ballSpin;
@@ -168,12 +196,13 @@ namespace Autonomia
             g.Alien = Moon.Contains(feet);   // the same on every game: no message needed
             g.body = GoblinBrain.Body(kind);
             g.brain = GoblinBrain.For(kind);
-            g.MaxHealth = g.Health = HealthOf(kind);
             g.reload = Random.Range(0.5f, 2f);
             g.progressFrom = feet;
             g.detourSide = Random.value < 0.5f ? 1f : -1f;
             g.Shy = kind != GoblinKind.Elite && kind < GoblinKind.Brute && Random.value < 0.8f;
             g.Build();
+            g.SetHardened(!g.Alien && InTierTwo(feet));
+            g.Health = g.MaxHealth;
             return g;
         }
 
@@ -208,7 +237,7 @@ namespace Autonomia
             float hip = wide ? 0.17f : 0.12f, shoulder = wide ? 0.45f : 0.31f, high = wide ? 1.22f : 1.18f;
             legL = Part("LegL", model, new Vector3(-hip, 0.7f, 0f), look.LegL);
             legR = Part("LegR", model, new Vector3(hip, 0.7f, 0f), look.LegR);
-            var torso = Part("Body", model, Vector3.zero, look.Body);
+            torso = Part("Body", model, Vector3.zero, look.Body);
             armL = Part("ArmL", model, new Vector3(-shoulder, high, 0f), look.ArmL);
             armR = Part("ArmR", model, new Vector3(shoulder, high, 0f), look.ArmR);
             if (wide) ball = Part("Ball", armR, GoblinLook.ChainAt, look.Held);
@@ -346,8 +375,9 @@ namespace Autonomia
         }
 
         /// <summary>A joined game: the host's state of this goblin at host time t.</summary>
-        public void ApplyRemote(double t, Vector3 feet, float yaw, bool walking, bool swinging, bool hunt, int health, float fuseLeft, byte pose = 0)
+        public void ApplyRemote(double t, Vector3 feet, float yaw, bool walking, bool swinging, bool hunt, int health, float fuseLeft, byte pose = 0, bool? hardened = null)
         {
+            if (hardened.HasValue && hardened.Value != Hardened) SetHardened(hardened.Value);
             path.Add(t, feet, yaw);
             Sitting = (pose & 8) != 0;
             if ((pose & 16) != 0 && shout <= 0f) Shout();
@@ -806,7 +836,7 @@ namespace Autonomia
             float rise = to.y; to.y = 0f;
             if (to.magnitude > blow.Reach || Mathf.Abs(rise) >= 1.8f) return;
             if (to.sqrMagnitude > 0.3f && Vector3.Dot(to.normalized, transform.forward) < 0.7f) return;
-            if (WorldPlayers.Hit(who, blow.Damage * (Alien ? CombatSettings.AlienDamage : 1), me, blow.Push, 0f, blow.Windup)) Blows++;
+            if (WorldPlayers.Hit(who, Hard(blow.Damage), me, blow.Push, 0f, blow.Windup, blow.Pierce)) Blows++;
         }
 
         void FireBolt(WorldPlayer who)
@@ -814,8 +844,8 @@ namespace Autonomia
             Vector3 flat = who.Feet - transform.position; flat.y = 0f;
             Vector3 from = transform.position + Vector3.up * 1.3f + flat.normalized * 0.4f;
             Vector3 way = who.Feet + Vector3.up * 1.2f - from;
-            if (Alien) { Bolt.Fire(from, way.normalized * 30f, blow.Damage * CombatSettings.AlienDamage); Sfx.Laser(from); }   // straight and fast, and you see it coming
-            else Bolt.Fire(from, (way + Vector3.up * way.magnitude * 0.04f).normalized * 24f, blow.Damage);   // a little lob against gravity
+            if (Alien) { Bolt.Fire(from, way.normalized * 30f, Hard(blow.Damage)); Sfx.Laser(from); }   // straight and fast, and you see it coming
+            else Bolt.Fire(from, (way + Vector3.up * way.magnitude * 0.04f).normalized * 24f, Hard(blow.Damage));   // a little lob against gravity
             Shots++;
         }
 
@@ -828,7 +858,7 @@ namespace Autonomia
             float t = Mathf.Max(0.2f, flat.magnitude / flatSpeed);
             Vector3 v = flat / t;
             v.y = (to.y - from.y) / t + 0.5f * Bolt.RockGravity * t;
-            Bolt.Throw(from, v, damage);
+            Bolt.Throw(from, v, Hard(damage));
             Rocks++;
         }
 
@@ -836,7 +866,7 @@ namespace Autonomia
         public void CastBall(in GoblinSense s, float speed, int damage, float slow)
         {
             Vector3 from = transform.position + Vector3.up * 1.4f + s.Dir * 0.5f;
-            Bolt.Cast(from, (s.Prey.Feet + Vector3.up * 1.1f - from).normalized * speed, damage, slow, Kind == GoblinKind.BeastMaster ? BoltKind.Hex : BoltKind.Magic);
+            Bolt.Cast(from, (s.Prey.Feet + Vector3.up * 1.1f - from).normalized * speed, Hard(damage), slow, Kind == GoblinKind.BeastMaster ? BoltKind.Hex : BoltKind.Magic);
             Balls++;
         }
 
@@ -941,7 +971,7 @@ namespace Autonomia
             foreach (var who in WorldPlayers.All())
             {
                 float d = Vector3.Distance(centre, who.Feet + Vector3.up * 0.9f);
-                if (d < 5f) WorldPlayers.Hit(who, Mathf.Max(1, Mathf.RoundToInt(16f * (1f - d / 5f))), centre, 11f);
+                if (d < 5f) WorldPlayers.Hit(who, Mathf.Max(1, Mathf.RoundToInt(CombatSettings.TntDamage * Might * (1f - d / 5f))), centre, 11f);
             }
             OnDefeat?.Invoke();
             Blast.Show(centre);

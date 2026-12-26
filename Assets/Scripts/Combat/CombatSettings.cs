@@ -13,6 +13,8 @@ namespace Autonomia
         public float Start, Reach;
         public int Damage;
         public float Push;
+        /// <summary>The share of plain armor this goes through as if it was not there (0 = none). Power armor stops it all the same.</summary>
+        public float Pierce;
     }
 
     /// <summary>
@@ -70,44 +72,59 @@ namespace Autonomia
 
         // ---- the enemies ---------------------------------------------------------------------------------------------
         // Slow, big blows you can see coming (Oliver, 23 Dec 2026). Each hurts as much more as it comes less often, so a fight costs
-        // you what it did before: damage / Every is the same. No blow kills a healthy player without armor at once.
+        // you what it did before: damage / Every is the same. No blow kills a player with all their hearts (PlayerHealth.Survivable).
+        //
+        // Which tier an enemy belongs to (Oliver, 26 Dec 2026), checked by "-combattest duel" and written down in README.md:
+        //   0  wolves: the only thing out there meant for somebody with a flint axe
+        //   1  goblins: iron sword and iron or ruby armor. The spider huntress alone, the blindhorn
+        //   1+ bears, always: claws go through all armor but power armor
+        //   2  spider nests and the hardened goblins of the regular stone: some of the kit of tier 2, and hard even then
+        //   3  rotjaws, the Stalker, the moon
         /// <summary>Spear goblin: draws the spear far back, then one long thrust.</summary>
-        public static readonly EnemyStrike Spear = new EnemyStrike { Windup = 0.75f, Every = 1.6f, Start = 2.4f, Reach = 2.75f, Damage = 12, Push = 5f };
+        public static readonly EnemyStrike Spear = new EnemyStrike { Windup = 0.75f, Every = 1.6f, Start = 2.4f, Reach = 2.75f, Damage = 16, Push = 5f };
         /// <summary>Hit in the middle of a thrust, it is thrown back only this share.</summary>
         public static float SpearFooting = 0.2f;
         /// <summary>Elite goblin: lifts its sword over its head, waits, and brings it down.</summary>
-        public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 1.05f, Every = 1.9f, Start = 2f, Reach = 2.5f, Damage = 16, Push = 8f };
+        public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 1.05f, Every = 1.9f, Start = 2f, Reach = 2.5f, Damage = 18, Push = 8f };
         /// <summary>Orc brute: the slowest and the heaviest of all. It hits everybody in front of it.</summary>
-        public static readonly EnemyStrike Brute = new EnemyStrike { Windup = 1.5f, Every = 3.1f, Start = 2.7f, Reach = 3.3f, Damage = 19, Push = 13f };
+        public static readonly EnemyStrike Brute = new EnemyStrike { Windup = 1.5f, Every = 3.1f, Start = 2.7f, Reach = 3.3f, Damage = 23, Push = 13f };
         /// <summary>Share of its speed it keeps coming at you with during the wind-up (and Run, for a spider).</summary>
         public static float SpearPace = 0.8f, SpiderPace = 0.6f;
         /// <summary>Bow and crossbow goblins: lift and aim, then let go. Every = the reload. The bow is the common one, the crossbow is rare and hurts twice as much.</summary>
-        public static readonly EnemyStrike Bow = new EnemyStrike { Windup = 0.5f, Every = 2f, Start = 22f, Reach = 22f, Damage = 4, Push = 2f };
-        public static readonly EnemyStrike Crossbow = new EnemyStrike { Windup = 0.5f, Every = 2f, Start = 22f, Reach = 22f, Damage = 8, Push = 3f };
+        public static readonly EnemyStrike Bow = new EnemyStrike { Windup = 0.5f, Every = 2f, Start = 22f, Reach = 22f, Damage = 5, Push = 2f };
+        public static readonly EnemyStrike Crossbow = new EnemyStrike { Windup = 0.5f, Every = 2f, Start = 22f, Reach = 22f, Damage = 9, Push = 3f };
         /// <summary>A wounded spear goblin's rock (its wind-up is in SpearmanBrain).</summary>
-        public static int RockDamage = 3;
+        public static int RockDamage = 4;
+        /// <summary>A TNT goblin's blast right beside you; less further away, nothing from 5 blocks.</summary>
+        public static float TntDamage = 17f;
+        /// <summary>The goblins of the regular stone (tier 2: camps, mines, mazes, search parties down there): this many times the health and the damage.
+        /// You know them by their iron helmets.</summary>
+        public static float HardenedHealth = 1.4f, HardenedDamage = 1.3f;
         /// <summary>Spider: hisses, head up and forelegs back, then bites. One bite of a leap, and a web, hurt less.</summary>
         public static readonly EnemyStrike Spider = new EnemyStrike { Windup = 0.85f, Every = 1.5f, Start = 1.65f, Reach = 1.9f, Damage = 16, Push = 3f };
-        public static int SpiderLeapDamage = 6, WebDamage = 2;
+        public static int SpiderLeapDamage = 8, WebDamage = 3;
         /// <summary>The small hunting spider bites and leaps like the big one, for less.</summary>
-        public static int ScoutDamage = 9, ScoutLeapDamage = 3;
+        public static int ScoutDamage = 10, ScoutLeapDamage = 6;
         /// <summary>A nest takes turns: how many come in at once, and the time between two bites of all of them.</summary>
-        public static int NestBiters = 1;
-        public static float NestBiteGap = 4f;
+        public static int NestBiters = 2;
+        public static float NestBiteGap = 2.5f;
         /// <summary>Wolf: crouches back with its teeth bare, then snaps.</summary>
-        public static readonly EnemyStrike Wolf = new EnemyStrike { Windup = 0.6f, Every = 1.8f, Start = 1.52f, Reach = 1.9f, Damage = 11, Push = 4f };
-        /// <summary>The beast master's dire wolf (Oliver, 25 Dec 2026): bites like a wolf, half as hard again, but half the health.</summary>
-        public static readonly EnemyStrike DireWolf = new EnemyStrike { Windup = 0.6f, Every = 1.8f, Start = 1.62f, Reach = 2f, Damage = 17, Push = 5f };
-        /// <summary>Bear: lifts one paw, holds it, and swipes.</summary>
-        public static readonly EnemyStrike Bear = new EnemyStrike { Windup = 1.05f, Every = 1.8f, Start = 2.05f, Reach = 2.4f, Damage = 19, Push = 8f };
+        public static readonly EnemyStrike Wolf = new EnemyStrike { Windup = 0.6f, Every = 1.8f, Start = 1.52f, Reach = 1.9f, Damage = 8, Push = 4f };
+        /// <summary>The beast master's dire wolf (Oliver, 25 Dec 2026): bites like a wolf, twice as hard, but half the health.</summary>
+        public static readonly EnemyStrike DireWolf = new EnemyStrike { Windup = 0.6f, Every = 1.8f, Start = 1.62f, Reach = 2f, Damage = 19, Push = 5f };
+        /// <summary>Bear: lifts one paw, holds it, and swipes. Its claws go through most of any plain armor, so it is a threat to the end:
+        /// until you wear power armor (Oliver, 26 Dec 2026).</summary>
+        public static readonly EnemyStrike Bear = new EnemyStrike { Windup = 1.05f, Every = 1.8f, Start = 2.05f, Reach = 2.4f, Damage = 22, Push = 8f, Pierce = 0.7f };
         /// <summary>The moon's aliens meet you in the best armor there is: their weapons do this many times a goblin's damage.</summary>
         public static int AlienDamage = 2;
+        /// <summary>... and they take this many times what a goblin does: a power claw used to need one blow.</summary>
+        public static float AlienHealth = 2.5f;
 
         public static EnemyStrike Of(GoblinKind kind) => kind == GoblinKind.Elite ? Elite : kind == GoblinKind.Brute ? Brute : kind == GoblinKind.Crossbowman ? Crossbow : kind == GoblinKind.Bowman ? Bow : Spear;
 
         // ---- how much they take (half-hearts; your weapons: Combat.WeaponDamage) -------------------------------------
-        public static int SpearHealth = 42, BowHealth = 18, BomberHealth = 14, WizardHealth = 14, EliteHealth = 90, BruteHealth = 240, BeastMasterHealth = 44;
-        public static int BearHealth = 110, WolfHealth = 26, DireWolfHealth = 13, SpiderHealth = 42, ScoutHealth = 22;
+        public static int SpearHealth = 54, BowHealth = 22, BomberHealth = 16, WizardHealth = 16, EliteHealth = 105, BruteHealth = 240, BeastMasterHealth = 44;
+        public static int BearHealth = 200, WolfHealth = 27, DireWolfHealth = 13, SpiderHealth = 48, ScoutHealth = 32;
         /// <summary>How far your hits throw them back: 1 = as before this update.</summary>
         public static float GoblinFooting = 0.55f, EliteFooting = 0.25f, BruteFooting = 0.04f;
 

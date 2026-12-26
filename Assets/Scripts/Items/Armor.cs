@@ -12,13 +12,15 @@ namespace Autonomia
     public static class ArmorSettings
     {
         // One value per tier, in order: Iron, Ruby, Refined, Sapphire, Kelvar, Advanced Kelvar, Titanium-platinum.
-        public static int[] HeadDefence  = { 3, 4,  5,  7,  9, 11, 14 };
-        public static int[] TorsoDefence = { 5, 7,  9, 12, 15, 19, 24 };
-        public static int[] LegsDefence  = { 4, 5,  7,  9, 12, 15, 19 };
+        // Whole sets: 14, 20, 27, 35, 44, 53 and 62 (Oliver's balance pass, 26 Dec 2026; before: 12, 16, 21, 28, 36, 45, 57). The enemies of tier 2
+        // hit harder since then, so what you wear has to count for more.
+        public static int[] HeadDefence  = { 3, 5,  7,  9, 11, 13, 15 };
+        public static int[] TorsoDefence = { 6, 9, 11, 15, 19, 23, 27 };
+        public static int[] LegsDefence  = { 5, 6,  9, 11, 14, 17, 20 };
         /// <summary>The worn lantern helmet counts as a (weak) helmet.</summary>
         public static int LanternHelmetDefence = 2;
         /// <summary>No matter how much is worn, damage is never reduced by more than this many percent.</summary>
-        public static int MaxReductionPercent = 70;
+        public static int MaxReductionPercent = 80;
         /// <summary>A hit that did damage always does at least this many half-hearts.</summary>
         public static int MinDamage = 1;
     }
@@ -95,6 +97,17 @@ namespace Autonomia
         public static int ReductionPercent(ItemStack[] equip) =>
             Mathf.Clamp(TotalDefence(equip), 0, Mathf.Max(0, ArmorSettings.MaxReductionPercent));
 
+        /// <summary>The same against claws that go through armor (EnemyStrike.Pierce): this share of what plain armor does is lost.
+        /// Power armor is not pierced (Oliver, 26 Dec 2026: only in power armor do you slaughter a bear).</summary>
+        public static float ReductionPercent(ItemStack[] equip, float pierce)
+        {
+            if (pierce <= 0f || equip == null) return ReductionPercent(equip);
+            float total = 0f;
+            for (int i = 0; i < equip.Length && i < SlotCount; i++)
+                if (!equip[i].IsEmpty) total += DefenceOf(equip[i]) * (PowerSuit.IsArmor(equip[i].id) ? 1f : 1f - Mathf.Clamp01(pierce));
+            return Mathf.Clamp(total, 0f, Mathf.Max(0, ArmorSettings.MaxReductionPercent));
+        }
+
         /// <summary>A hit of this many half-hearts, after the worn armor. Never below MinDamage while the hit did damage.</summary>
         public static int Reduce(int points, ItemStack[] equip)
         {
@@ -106,13 +119,13 @@ namespace Autonomia
         }
 
         /// <summary>
-        /// The same for a player who keeps being hit: the fraction that rounding would lose is carried to the next hit, so 12 %
+        /// The same for a player who keeps being hit: the fraction that rounding would lose is carried to the next hit, so 14 %
         /// iron armor also helps against small hits. A carry of 0.5 (a new player) rounds the first hit as above.
         /// </summary>
-        public static int Reduce(int points, ItemStack[] equip, ref float carry)
+        public static int Reduce(int points, ItemStack[] equip, ref float carry, float pierce = 0f)
         {
             if (points <= 0) return points;
-            float exact = points * (100 - ReductionPercent(equip)) / 100f + carry;
+            float exact = points * (100f - ReductionPercent(equip, pierce)) / 100f + carry;
             int left = Mathf.Max(Mathf.Max(0, ArmorSettings.MinDamage), Mathf.FloorToInt(exact + 0.0001f));
             carry = Mathf.Clamp(exact - left, 0f, 0.9999f);
             return left;

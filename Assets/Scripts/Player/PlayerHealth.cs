@@ -57,11 +57,14 @@ namespace Autonomia
         /// <summary>When a blow last missed you because of a step dodge.</summary>
         public float LastDodge { get; private set; } = -10f;
 
+        /// <summary>No single blow of an enemy kills somebody who had all their hearts: half a heart is left, and a moment to get away.</summary>
+        public static int Survivable(int points, int current, int cap) => current >= cap && points >= current ? Mathf.Max(1, current - 1) : points;
+
         /// <summary>
         /// A hit from an enemy: damage plus a push away from 'from'. After a hit there is half a second
         /// where further hits do nothing. Returns false if it didn't land (dev mode, dead, just hit).
         /// </summary>
-        public bool Hit(int points, Vector3 from, float push, bool force = false, float age = 0f)
+        public bool Hit(int points, Vector3 from, float push, bool force = false, float age = 0f, float pierce = 0f)
         {
             if (IsDead || points <= 0 || RocketRide.Flying) return false;
             if (Controller != null && Controller.DevMode) return false;
@@ -74,7 +77,7 @@ namespace Autonomia
             // A joined game applies the host's hit as it is (force): the host already took the block and the armor off.
             var worn = Worn;
             if (PowerSuit.Worn(worn, Upgrade.Shield) > 0) LastShield = Time.time;
-            Damage(force ? points : PowerSuit.Shielded(Armor.Reduce(points, worn, ref armorCarry), worn));
+            Damage(force ? points : Survivable(PowerSuit.Shielded(Armor.Reduce(points, worn, ref armorCarry, pierce), worn), Current, Cap));
             Vector3 away = transform.position - from; away.y = 0f;
             if (Controller != null) Controller.Knockback(away.normalized * push + Vector3.up * Mathf.Min(push, 5f));
             return true;

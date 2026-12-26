@@ -45,6 +45,30 @@ namespace Autonomia
         static readonly Color Tunic = new Color(0.47f, 0.29f, 0.16f), Hood = new Color(0.23f, 0.29f, 0.31f), Sack = new Color(0.66f, 0.52f, 0.33f);
         public static readonly Color Magic = new Color(0.80f, 0.42f, 1f);
 
+        // ---- the iron of the hardened goblins (tier 2 stone): the same helmet and shoulder plates for all of them ----------------
+        public static bool WearsHelm(GoblinKind kind) => kind == GoblinKind.Warrior || kind == GoblinKind.Crossbowman || kind == GoblinKind.Bowman || kind == GoblinKind.Bomber || kind == GoblinKind.Elite;
+        static Mesh helm;
+        public static Mesh Helm
+        {
+            get
+            {
+                if (helm != null) return helm;
+                var m = new PixelMesh(97);
+                m.Box(0f, 1.655f, -0.015f, 0.53f, 0.15f, 0.50f, DarkIron);                        // the cap
+                m.Box(0f, 1.765f, -0.015f, 0.38f, 0.09f, 0.36f, DarkIron);
+                m.Box(0f, 1.575f, -0.015f, 0.56f, 0.05f, 0.53f, Iron);                            // its rim
+                m.Box(0f, 1.50f, 0.232f, 0.06f, 0.13f, 0.03f, Iron);                              // a bar down over the nose
+                m.Box(0f, 1.45f, -0.235f, 0.46f, 0.22f, 0.05f, DarkIron);                         // the neck guard
+                foreach (int s in Sides)
+                {
+                    m.Box(s * 0.32f, 1.215f, 0f, 0.27f, 0.10f, 0.31f, DarkIron);                  // shoulder plates
+                    m.Box(s * 0.345f, 1.145f, 0f, 0.26f, 0.05f, 0.29f, Iron);
+                    m.Box(s * 0.34f, 1.30f, 0f, 0.06f, 0.09f, 0.06f, Bone);
+                }
+                return helm = m.ToMesh("Goblin helmet");
+            }
+        }
+
         static readonly Dictionary<GoblinKind, Parts> made = new Dictionary<GoblinKind, Parts>();
 
         public static Parts Of(GoblinKind kind)

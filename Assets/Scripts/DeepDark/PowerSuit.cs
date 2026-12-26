@@ -26,7 +26,7 @@ namespace Autonomia
     public static class PowerSuit
     {
         // ---- what the levels give ---------------------------------------------------------------------------------------------
-        static readonly int[] BaseDefence = { 10, 18, 14 };        // helmet, chestplate, greaves, without any plating
+        static readonly int[] BaseDefence = { 12, 21, 17 };        // helmet, chestplate, greaves, without any plating: 50 (Kelvar 44, advanced Kelvar 53); with all of it 80
         public static int PlatingDefence = 2;                      // each level, on each piece
         public static float BatteryMore = 0.6f;                    // each level: this share of the first battery on top
         public static float SavingEach = 0.10f;                    // each level: this much less power for what the piece does
@@ -41,7 +41,7 @@ namespace Autonomia
         public static float ClawBaseSpeed = 1.35f, ClawSpeedEach = 0.22f;   // times the diamond drill
         public static float ClawHitWh = 1.5f;
         public static int ClawDigWh = 3;                           // one block, like the diamond drill
-        public static int ClawDamage = 16, ClawDamageEach = 4, ClawEmpty = 4;
+        public static int ClawDamage = 22, ClawDamageEach = 4, ClawEmpty = 4;
         public static int ClawFits = 2;                            // specials on at once
         public static readonly int[] VeinBlocks = { 0, 12, 24, 48 };
         public static readonly int[] PunchDamage = { 0, 35, 55, 85 };

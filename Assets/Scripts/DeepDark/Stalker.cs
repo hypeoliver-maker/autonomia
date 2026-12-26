@@ -135,7 +135,7 @@ namespace Autonomia
                     Walk(world, to, far > 1.6f ? 2.6f : 0f, 420f, dt);
                     if (Since < WindupTime) break;
                     if (far < Reach && sees && Vector3.Angle(transform.forward, new Vector3(to.x, 0f, to.z)) < 70f)
-                        WorldPlayers.Hit(who, DeepSettings.StalkerDamage, transform.position, Push, 0f, Since);
+                        WorldPlayers.Hit(who, DeepSettings.StalkerDamage, transform.position, Push, 0f, Since, DeepSettings.StalkerPierce);
                     Turn(StalkMood.Recover);
                     break;
                 case StalkMood.Recover:

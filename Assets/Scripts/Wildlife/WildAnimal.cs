@@ -449,7 +449,7 @@ namespace Autonomia
                         if (who.Remote != group.Target.Remote || who.Ignored) continue;
                         var delta = who.Feet - p;
                         if (Mathf.Abs(delta.y) < MaxRise && delta.x*delta.x + delta.z*delta.z < Blow.Reach*Blow.Reach && CanSee(world, who.Eye) &&
-                            WorldPlayers.Hit(who, Blow.Damage, p, Blow.Push, 0f, Blow.Windup)) group.Contact(Time.time);
+                            WorldPlayers.Hit(who, Blow.Damage, p, Blow.Push, 0f, Blow.Windup, Blow.Pierce)) group.Contact(Time.time);
                         break;
                     }
                 }

@@ -92,7 +92,7 @@ namespace Autonomia
             foreach (var one in text.Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
             {
                 var kv = one.Split('='); var path = kv[0].Trim().Split('.');
-                object on = null; var field = typeof(CombatSettings).GetField(path[0]);
+                object on = null; var field = typeof(CombatSettings).GetField(path[0]) ?? typeof(ArmorSettings).GetField(path[0]) ?? typeof(TitaniumSettings).GetField(path[0]) ?? typeof(PowerSuit).GetField(path[0]);
                 if (path.Length > 1) { on = field.GetValue(null); field = field.FieldType.GetField(path[1]); }
                 field.SetValue(on, System.Convert.ChangeType(kv[1].Trim(), field.FieldType, System.Globalization.CultureInfo.InvariantCulture));
             }
@@ -171,6 +171,26 @@ namespace Autonomia
                 }
                 Check(got == 3, kind + ": pictures of the wind-up and the blow");
             }
+            // Every goblin, plain and as it stands in the regular stone (iron helmet and shoulder plates).
+            foreach (var kind in (GoblinKind[])System.Enum.GetValues(typeof(GoblinKind)))
+                foreach (bool hard in new[] { false, true })
+                {
+                    Clear(); Fresh(); Give(ItemId.IronSword);
+                    for (int i = 0; i < 20; i++) yield return null;
+                    Goblin.TestHardened = hard;
+                    var g = Goblin.Spawn(kind, At(0, 3.6f));
+                    Goblin.TestHardened = null;
+                    if (g == null) continue;
+                    for (int i = 0; i < 14; i++)
+                    {
+                        Life.SetCurrent(20);
+                        var eye = Me + Vector3.up * 1.62f; var at = g.transform.position + Vector3.up * 1.1f;
+                        Face(at);
+                        gm.Player.Pitch = -Mathf.Atan2(at.y - eye.y, new Vector2(at.x - eye.x, at.z - eye.z).magnitude) * Mathf.Rad2Deg;
+                        yield return null;
+                    }
+                    yield return Take("look-" + kind + (hard ? "-hard" : ""));
+                }
             // The HUD: hungry-free, fed, worn out.
             Clear(); Fresh();
             Give(ItemId.IronSword);
@@ -356,18 +376,19 @@ namespace Autonomia
                     if (!dash)
                     {
                         var s = Rule(kind);
-                        Check(began >= 0f && hurt > 0f && hurt - began >= s.Windup - .06f && lost == s.Damage, $"{kind}: you see it coming for {hurt - began:0.00} s, then lose {lost} half-hearts");
+                        Check(began >= 0f && hurt > 0f && hurt - began >= s.Windup - .06f && lost == PlayerHealth.Survivable(s.Damage, 20, 20), $"{kind}: you see it coming for {hurt - began:0.00} s, then lose {lost} half-hearts");
                     }
                     else if (kind != "bowman" && kind != "crossbow") Check(dodged && hurt < 0f, $"{kind}: a step dodge {(way == 2 ? "as soon as you see it" : "at the last moment")} and it misses");
                 }
             Clear();
 
-            // Armor carries its fractions: 12 % off ten hits of 4 is 35, not 40.
+            // Armor carries its fractions: 14 % off a hundred hits of 4 is 344, not 300 or 400.
             Fresh();
             Wear(0);
             float carry = .5f; int sum = 0;
             for (int i = 0; i < 100; i++) sum += Armor.Reduce(4, gm.Local.Equip, ref carry);
-            Check(sum >= 351 && sum <= 353, $"iron armor takes 12 % off small hits too (100 hits of 4 do {sum})");
+            int iron = Armor.ReductionPercent(gm.Local.Equip);
+            Check(Mathf.Abs(sum - 4f * (100 - iron)) <= 1f, $"iron armor takes {iron} % off small hits too (100 hits of 4 do {sum})");
 
             // Food.
             Fresh();
@@ -433,7 +454,7 @@ namespace Autonomia
         }
 
         static EnemyStrike Rule(string kind) => kind == "spearman" ? CombatSettings.Spear : kind == "elite" ? CombatSettings.Elite : kind == "bowman" ? CombatSettings.Bow : kind == "crossbow" ? CombatSettings.Crossbow :
-            kind == "wolves" ? CombatSettings.Wolf : kind == "bear" ? CombatSettings.Bear : CombatSettings.Spider;
+            kind == "wolves" || kind == "wolf" ? CombatSettings.Wolf : kind == "bear" ? CombatSettings.Bear : CombatSettings.Spider;
 
         void Give(ItemId id) { gm.Inventory.Slots[0] = ItemStack.Of(id, 1); gm.Inventory.Selected = 0; }
         void Wear(int tier) { for (int s = 0; s < 3; s++) gm.Local.Equip[s] = ItemStack.Of(Armor.Piece(tier, (EquipSlot)s), 1); }
@@ -444,8 +465,11 @@ namespace Autonomia
             if (d.x * d.x + d.z * d.z > .0001f) gm.Player.Yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
         }
 
+        // "deep...": the hardened goblins of tier 2 stone (the arena lies above ground, where they are the plain ones).
         void Spawn(string kind, float far)
         {
+            if (kind.StartsWith("deep")) { Goblin.TestHardened = true; try { Spawn(kind.Substring(4), far); } finally { Goblin.TestHardened = null; } return; }
+
             GoblinBand Band(params GoblinKind[] kinds)
             {
                 var b = new GoblinBand(true, At(0, far));
@@ -459,10 +483,10 @@ namespace Autonomia
                 spawner.Adopt(g);
                 return g;
             }
-            void Nest(int n, int weavers)
+            void Nest(int n, int weavers, int scouts = -1)
             {
                 var home = Vector3Int.FloorToInt(At(0, far) + Vector3.up * .1f);
-                var nest = spawner.Found(world, new SurfaceNode(home, SpiderGrid.Floor), new Vector3Int(-9, -9, -9), n, weavers);
+                var nest = spawner.Found(world, new SurfaceNode(home, SpiderGrid.Floor), new Vector3Int(-9, -9, -9), n, weavers, scouts);
                 foreach (var who in WorldPlayers.All()) nest.Raise(who, Time.time);
             }
             switch (kind)
@@ -474,15 +498,19 @@ namespace Autonomia
                 case "elite": Goblin.Spawn(GoblinKind.Elite, At(0, far)); break;
                 case "party": Band(GoblinKind.Warrior, GoblinKind.Bowman, GoblinKind.Warrior); break;
                 case "warband": Band(GoblinKind.Warrior, GoblinKind.Crossbowman, GoblinKind.Elite, GoblinKind.Warrior); break;
+                case "mine": Band(GoblinKind.Warrior, GoblinKind.Bowman, GoblinKind.Bomber, GoblinKind.Warrior, GoblinKind.Crossbowman); break;   // a room of a goblin mine
+                case "brute": Goblin.Spawn(GoblinKind.Brute, At(0, far)); break;
+                case "wolf": Beasts(false, 1); break;
                 case "wolves": Beasts(false, 3); break;
                 case "bear": Beasts(true, 1); break;
                 case "spider": Nest(1, 0); break;
-                case "nest": Nest(6, 1); break;
+                case "nest": Nest(8, 1, 2); break;   // as WildlifeSpawner.TryNest makes them: 7 to 9
                 default: throw new System.ArgumentException("no such enemy: " + kind);
             }
         }
 
-        struct Kit { public string Name; public int Armor; public ItemId Weapon; public ItemId[] Food; }
+        // Armor: a set of Items/Armor.cs, -1 for none, Armor.PowerTier for power armor with every upgrade at Level.
+        struct Kit { public string Name; public int Armor, Level; public ItemId Weapon; public ItemId[] Food; }
         static readonly Kit[] Kits =
         {
             new Kit { Name = "nothing, flint axe",       Armor = -1, Weapon = ItemId.FlintAxe,  Food = new ItemId[0] },
@@ -493,13 +521,37 @@ namespace Autonomia
             new Kit { Name = "sapphire, ruby sword",     Armor = 3,  Weapon = ItemId.RubySword, Food = new[] { ItemId.ChickenSoup, ItemId.CookedMeat, ItemId.GardenSalad } },
             new Kit { Name = "kelvar, ruby sword",       Armor = 4,  Weapon = ItemId.RubySword, Food = new[] { ItemId.HeartyStew, ItemId.ChickenSoup, ItemId.GardenSalad } },
             new Kit { Name = "platinum, ruby sword",     Armor = 6,  Weapon = ItemId.RubySword, Food = new[] { ItemId.HeartyStew, ItemId.HunterSandwich, ItemId.FishAndGreens } },
+            new Kit { Name = "iron, flint axe",          Armor = 0,  Weapon = ItemId.FlintAxe,  Food = new[] { ItemId.CookedMeat, ItemId.CookedFish } },
+            new Kit { Name = "nothing, flint axe, fed",  Armor = -1, Weapon = ItemId.FlintAxe,  Food = new[] { ItemId.CookedMeat } },
+            new Kit { Name = "sapphire, chainsaw",       Armor = 3,  Weapon = ItemId.Chainsaw,  Food = new[] { ItemId.ChickenSoup, ItemId.CookedMeat, ItemId.GardenSalad } },
+            new Kit { Name = "kelvar, chainsaw",         Armor = 4,  Weapon = ItemId.Chainsaw,  Food = new[] { ItemId.HeartyStew, ItemId.ChickenSoup, ItemId.GardenSalad } },
+            new Kit { Name = "adv kelvar, diamond sword", Armor = 5, Weapon = ItemId.DiamondSword, Food = new[] { ItemId.HeartyStew, ItemId.HunterSandwich, ItemId.FishAndGreens } },
+            new Kit { Name = "power armor 0, claw 0",    Armor = Armor.PowerTier, Level = 0, Weapon = ItemId.PowerClaw, Food = new[] { ItemId.HeartyStew, ItemId.HunterSandwich, ItemId.FishAndGreens } },
+            new Kit { Name = "power armor 2, claw 2",    Armor = Armor.PowerTier, Level = 2, Weapon = ItemId.PowerClaw, Food = new[] { ItemId.HeartyStew, ItemId.HunterSandwich, ItemId.FishAndGreens } },
         };
+
+        static ItemStack Powered(ItemId id, int level)
+        {
+            var st = ItemStack.Of(id, 1);
+            var all = PowerSuit.Upgrades((ushort)id);
+            for (int i = 0; i < all.Length; i++) st.mods |= Mathf.Min(level, all[i].Max) << i * 3;
+            st.ChargeWh = PowerSuit.IsPart((ushort)id) ? PowerSuit.CapacityWh(st) : ItemInfo.CapacityWh(st);
+            return st;
+        }
+
+        void Equip(Kit kit)
+        {
+            Give(kit.Weapon);
+            if (ItemInfo.IsPoweredTool((ushort)kit.Weapon)) gm.Inventory.Slots[0] = Powered(kit.Weapon, kit.Level);
+            if (kit.Armor == Armor.PowerTier) for (int s = 0; s < 3; s++) gm.Local.Equip[s] = Powered((ItemId)((int)ItemId.PowerHelmet + s), kit.Level);
+            else if (kit.Armor >= 0) Wear(kit.Armor);
+        }
 
         IEnumerator Duels(string enemy)
         {
             int fights = int.Parse(Arg("-fights", "20"));
             float skill = float.Parse(Arg("-skill", "0.6"), System.Globalization.CultureInfo.InvariantCulture);
-            var which = Arg("-gear", "0,1,2,3,4,5,6,7").Split(',').Select(int.Parse).ToArray();
+            var which = Arg("-gear", string.Join(",", Enumerable.Range(0, Kits.Length))).Split(',').Select(int.Parse).ToArray();
             foreach (int k in which)
             {
                 var kit = Kits[k];
@@ -508,8 +560,7 @@ namespace Autonomia
                 {
                     Clear(); Fresh();
                     Random.InitState(k * 1000 + f);
-                    Give(kit.Weapon);
-                    if (kit.Armor >= 0) Wear(kit.Armor);
+                    Equip(kit);
                     foreach (var m in kit.Food) gm.Player.Food.Eat((ushort)m);
                     Life.SetCurrent(999);
                     Wind.Refill();
@@ -533,7 +584,7 @@ namespace Autonomia
                             if (!plan.ContainsKey(e.key)) { plan[e.key] = Random.value < skill ? Random.Range(.05f, .27f) : -1f; seen[e.key] = Time.time + Random.Range(.2f, .34f); }
                             if (plan[e.key] > 0f && e.contact <= plan[e.key] && Time.time >= seen[e.key]) { dash = true; danger = e.at; plan[e.key] = -1f; }
                         }
-                        if (n == 0 || n == 1 && enemy == "wolves" && WildAnimal.All.All(a => a.Group == null || a.Group.Mood == WildMood.Flee)) { fled = n > 0; break; }   // the last wolf runs
+                        if (n == 0 || n == 1 && enemy.StartsWith("wol") && WildAnimal.All.All(a => a.Group == null || a.Group.Mood == WildMood.Flee)) { fled = n > 0; break; }   // the last wolf runs
                         held.Clear(); down.Clear();
                         if (dash && CombatSettings.CanBlock((ushort)kit.Weapon))
                         {

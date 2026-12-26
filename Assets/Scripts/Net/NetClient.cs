@@ -437,7 +437,7 @@ namespace Autonomia
                     else m = kind == NetServer.MobChicken ? (Component)Chicken.SpawnRemote(id, pos) : Goblin.SpawnRemote((GoblinKind)Mathf.Min(kind, (int)GoblinKind.BeastMaster), id, pos);
                     mobs[id] = m;
                 }
-                if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse == 255 ? -1f : fuse / 100f, flags);
+                if (m is Goblin g) g.ApplyRemote(t, pos, yaw, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, health, fuse >= 254 ? -1f : fuse / 100f, flags, fuse >= 254 ? fuse == 254 : (bool?)null);
                 else if (m is SpiderNestView || m is Campfire) { }
                 else if (m is Golem golem) golem.ApplyRemote(t, pos, yaw, flags, health, fuse);
                 else if (m is LavaFrog frog) frog.ApplyRemote(t, pos, yaw, health, fuse);
