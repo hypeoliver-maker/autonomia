@@ -171,7 +171,7 @@ namespace Autonomia
             CombatSettings.BruteAgain = 1f;
             Fresh(); Stand(g.transform.position + new Vector3(0f, 0f, 2.4f), g.transform.position);
             int before = g.Backhands; yield return Until(() => g.Swinging && !g.SecondSwing, 6f);
-            Stand(g.transform.position + new Vector3(0f, 0f, 4.6f), g.transform.position);
+            Stand(g.transform.position + new Vector3(0f, 0f, 5.3f), g.transform.position);
             yield return Until(() => g.SecondSwing, 3f); float started = Time.time; bool whole = Life == 20;
             Stand(g.transform.position + g.transform.forward * 2.4f, g.transform.position);
             yield return Until(() => Life < 20, 2f);
