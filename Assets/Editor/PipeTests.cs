@@ -428,8 +428,8 @@ namespace Autonomia.EditorTools
                 Check(r != null && r.Output == (ushort)BlockType.GoldPipe, "a pipe and a gold ingot make a gold pipe");
                 r = Recipes.Match(Grid(T, (ushort)ItemId.Sapphire, (ushort)ItemId.ElectronicCircuit, 0, 0, 0, 0, 0, 0), 3);
                 Check(r != null && r.Output == (ushort)BlockType.SortingPipe, "a pipe, a sapphire and a circuit make a sorting pipe");
-                r = Recipes.Match(Grid(T, (ushort)ItemId.IronPlate, (ushort)ItemId.IronGear, 0, 0, 0, 0, 0, 0), 3);
-                Check(r != null && r.Output == (ushort)BlockType.ValvePipe, "a pipe, an iron plate and a gear make a valve pipe");
+                r = Recipes.Match(Grid(T, (ushort)ItemId.BauxitePlate, (ushort)ItemId.IronGear, 0, 0, 0, 0, 0, 0), 3);
+                Check(r != null && r.Output == (ushort)BlockType.ValvePipe, "a pipe, a bauxite plate and a gear make a valve pipe");
             }
         }
     }

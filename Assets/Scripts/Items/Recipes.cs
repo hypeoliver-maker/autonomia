@@ -193,7 +193,7 @@ namespace Autonomia
             // Waterproof pipe (the block is FluidPipe): an item pipe sealed with cactus substance from the desert. Only these carry liquids.
             Shapeless(1, B(BlockType.FluidPipe), 1, B(BlockType.TransportPipe), I(ItemId.CactusSubstance));
             // The tier 2 pipes (Pipes update, Machines/PipeKinds.cs), after the pipes of BuildCraft.
-            Shapeless(2, B(BlockType.ValvePipe), 1, B(BlockType.TransportPipe), I(ItemId.IronPlate), I(ItemId.IronGear));   // one way, like the iron pipe
+            Shapeless(2, B(BlockType.ValvePipe), 1, B(BlockType.TransportPipe), I(ItemId.BauxitePlate), I(ItemId.IronGear));   // one way, like the iron pipe
             Shapeless(2, B(BlockType.SortingPipe), 1, B(BlockType.TransportPipe), I(ItemId.Sapphire), I(ItemId.ElectronicCircuit));   // a filter a side, like the diamond pipe
             Shapeless(2, B(BlockType.GoldPipe), 1, B(BlockType.TransportPipe), I(ItemId.GoldIngot));   // fast, like the gold pipe
             // The quantum component (found in crashed ships) and two glass on each side make two teleport pipes: two with the same number are joined.
