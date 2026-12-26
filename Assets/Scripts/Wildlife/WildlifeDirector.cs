@@ -152,7 +152,7 @@ namespace Autonomia
                 foreach (var e in h.Members) middle += e.Pos;
                 middle /= h.Members.Count;
                 float d = WorldPlayers.NearestFlat(players, middle);
-                if (d > (h.Danger ? WildlifeSettings.DangerReturn : WildlifeSettings.ReturnDistance) || !Room(players, middle, h.Members.Count)) continue;
+                if (d > (h.Danger ? WildlifeSettings.DangerReturn : WildlifeSettings.ReturnDistance) || !Room(players, middle, h.Members.Count) || h.Danger && Crowded(h)) continue;
                 bool ok = true;
                 spots.Clear();
                 foreach (var e in h.Members)
@@ -343,6 +343,15 @@ namespace Autonomia
                 foreach (var e in h.Members) if (Flat(e.Pos, at) < gap) return false;
             }
             return true;
+        }
+
+        /// <summary>One that was put away: has another bear, or another pack, come too near its place meanwhile? Then it waits.</summary>
+        bool Crowded(Herd mine)
+        {
+            float gap = mine.Sort == WildSort.Bear ? WildlifeSettings.BearSpacing : WildlifeSettings.WolfSpacing;
+            foreach (var h in herds)
+                if (h != mine && h.Sort == mine.Sort && !h.Away) foreach (var e in h.Members) foreach (var m in mine.Members) if (Flat(e.Pos, m.Pos) < gap) return true;
+            return false;
         }
 
         static bool Seen(VoxelWorld world, List<WorldPlayer> players, Vector3 feet, WildSort sort, bool polar)

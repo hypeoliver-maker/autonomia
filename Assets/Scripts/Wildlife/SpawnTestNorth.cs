@@ -86,12 +86,12 @@ namespace Autonomia
             gm.Player.Teleport(WildlifeArena.At(0, 0));
             yield return new WaitForSeconds(1f);
             var spawner = gm.GetComponent<WildlifeSpawner>();
-            float[] size = new float[2], wide = new float[2], begins = new float[2], struck = new float[2]; int[] health = new int[2], hurt = new int[2];
+            float[] size = new float[2], wide = new float[2], begins = new float[2], struck = new float[2], noticed = new float[2]; int[] health = new int[2], hurt = new int[2];
             for (int k = 0; k < 2; k++)
             {
                 bool polar = k == 1;
                 gm.Player.Health.SetCurrent(PlayerHealth.Max);
-                // Fourteen blocks away: a brown bear does not even look up.
+                // Fourteen blocks away: a brown bear does not even look up, unless it happens to stroll nearer.
                 var g = new WildlifeGroup(true, false, polar) { Home = WildlifeArena.At(0, 14) };
                 var a = WildAnimal.Spawn(g, WildlifeArena.At(0, 14));
                 a.transform.rotation = Quaternion.identity;   // boxes are measured along the axes
@@ -100,10 +100,11 @@ namespace Autonomia
                 size[k] = box.size.y; wide[k] = box.size.x; health[k] = a.Health;
                 spawner.Adopt(g);
                 float t0 = Time.time, end = t0 + 9f;
-                begins[k] = struck[k] = 99f;
+                begins[k] = struck[k] = noticed[k] = 99f;
                 while (Time.time < end && !gm.Dead)
                 {
                     gm.Player.Teleport(WildlifeArena.At(0, 0) + Vector3.up * .01f);
+                    if (noticed[k] == 99f && (g.Mood == WildMood.Warn || g.Mood == WildMood.Attack)) noticed[k] = Flat(a.transform.position, gm.Player.transform.position);
                     if (g.Mood == WildMood.Attack) begins[k] = Mathf.Min(begins[k], Time.time - t0);
                     int left = gm.Player.Health.Current;
                     if (left < PlayerHealth.Max && hurt[k] == 0) { hurt[k] = PlayerHealth.Max - left; struck[k] = Time.time - t0; break; }
@@ -115,7 +116,8 @@ namespace Autonomia
             Note($"brown: {size[0]:0.00} high, {wide[0]:0.00} wide, health {health[0]}, damage {CombatSettings.Bear.Damage}; polar: {size[1]:0.00} high, {wide[1]:0.00} wide, health {health[1]}, damage {CombatSettings.PolarBear.Damage}");
             Check(size[1] > size[0] * 1.2f && wide[1] > wide[0] * 1.2f, $"a polar bear is bigger ({size[1] / size[0]:0.00} times as high)");
             Check(health[1] > health[0] && CombatSettings.PolarBear.Damage > CombatSettings.Bear.Damage && CombatSettings.PolarBear.Reach > CombatSettings.Bear.Reach, "and stronger");
-            Check(begins[0] > 9f && begins[1] < 4f, $"somebody 14 blocks away: the polar bear comes after {begins[1]:0.0} s, the brown bear {(begins[0] > 9f ? "does not mind" : "after " + begins[0].ToString("0.0") + " s")}");
+            Check(noticed[1] > WildlifeSettings.BearNotice + 1f && noticed[1] < 99f && begins[1] < 4f, $"the polar bear minds somebody {noticed[1]:0.0} blocks away and comes after {begins[1]:0.0} s");
+            Check(noticed[0] == 99f || noticed[0] <= WildlifeSettings.BearNotice + .5f, $"the brown bear {(noticed[0] == 99f ? "does not mind" : $"strolled nearer and minded only at {noticed[0]:0.0} blocks")}");
             Check(struck[1] < 9f && hurt[1] > 0 && !gm.Dead, $"it gets there and strikes ({hurt[1]} half-hearts after {struck[1]:0.0} s, and that alone never kills)");
             gm.SetDevMode(true);
         }

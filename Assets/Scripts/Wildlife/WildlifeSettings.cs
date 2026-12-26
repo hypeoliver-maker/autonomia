@@ -53,6 +53,7 @@ namespace Autonomia
         public static float FishReturn = 116f, FishAway = 140f;     // as with bears and wolves
         public static float FishGone = 260f;
         public static float FishVisit = 14f, FishStray = 14f;       // the school that visits a player swims in to about this far; the others stay this close to their own spot
+        public static float FishNear = 24f, FishVisitFor = 60f, FishWait = 20f;   // this near counts as having fish; how long it stays when somebody else has had none for so many seconds
         public static float FishStuckBeyond = 40f, FishStuckAfter = 60f, FishStuckRest = 180f;   // still this far away and no nearer for so many seconds: it gives up for a while, and another school may try
         public static float FishRefillAfter = 240f;                 // a school you caught: its water stays empty this long
 

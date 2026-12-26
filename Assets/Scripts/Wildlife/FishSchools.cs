@@ -5,8 +5,8 @@ namespace Autonomia
 {
     /// <summary>
     /// When and where fish appear. They live in small schools, and a school only comes or goes in water that nobody can see, whichever way
-    /// they look: you find them there when you reach a lake, or they swim in from round the corner. One school comes to each player's
-    /// end of the water, the others keep to their own spot, so they stay spread out. A school far from everybody is put away
+    /// they look: you find them there when you reach a lake, or they swim in from round the corner. A school comes to each player's
+    /// end of the water, by turns if there is only one, and the others keep to their own spot, so they stay spread out. A school far from everybody is put away
     /// and the same one comes back later. One school at a time. WildlifeSpawner runs this on the game that owns the world; how a fish swims
     /// and looks is PondFish. All numbers are in WildlifeSettings.
     /// </summary>
@@ -18,10 +18,12 @@ namespace Autonomia
             public Vector3 Home;
             public WildlifeGroup Group;
             public bool Away;
-            // On its way to a player: where they stand, how near it has come, since when no nearer, and until when it has given up.
-            public bool Visits;
+            // On its way to a player (For): where they stand, how near it has come and since when no nearer, when it got there, and whether it has
+            // been there long enough. NotTo: the one it could not reach, and until when it does not try again.
+            public object For, NotTo;
             public Vector3 Middle, Goal;
-            public float Nearest, Since, RestUntil;
+            public float Nearest, Since, Arrived, RestUntil;
+            public bool Done;
             public readonly List<Fish> Members = new List<Fish>();
         }
 
@@ -30,7 +32,9 @@ namespace Autonomia
 
         readonly List<School> schools = new List<School>();
         readonly List<(Vector3 at, float until)> caught = new List<(Vector3, float)>();
-        readonly List<Vector3> spots = new List<Vector3>(), guests = new List<Vector3>();
+        readonly List<Vector3> spots = new List<Vector3>();
+        readonly List<WorldPlayer> waiting = new List<WorldPlayer>();
+        readonly Dictionary<object, float> lastFish = new Dictionary<object, float>();   // when each player last had fish near them
         float nextThink, nextSchool;
         int turn;
 
@@ -55,6 +59,7 @@ namespace Autonomia
             foreach (var s in schools) foreach (var f in s.Members) Remove(f);
             schools.Clear();
             caught.Clear();
+            lastFish.Clear();
             Spawned = Returned = 0;
             nextThink = 0f;
             nextSchool = now + WildlifeSettings.FirstSpawn;
@@ -100,52 +105,79 @@ namespace Autonomia
             return sum / s.Members.Count;
         }
 
-        // Where each school is heading. Every player has one school coming to their end of the water; two who stand close together share it, so
-        // the schools stay apart. The others keep to their own spot. A fish that strays from its fellows goes back to them first.
+        // Who a player is, for as long as they play: a joined friend's own state, or this game's player.
+        object Key(WorldPlayer p) => (object)p.Remote ?? this;
+
+        // Where each school is heading. Every player gets a school that comes to their end of the water. Where there is only one, in a small lake
+        // for instance, it goes from one player to the next, first to whoever has been without fish the longest. All others keep to their own spot,
+        // and so the schools stay apart. A fish that strays from its fellows goes back to them first.
         void Lead(List<WorldPlayer> players, float now)
         {
-            foreach (var s in schools) if (!s.Away) { s.Middle = Middle(s); s.Visits = false; }
-            guests.Clear();
+            foreach (var s in schools) if (!s.Away) s.Middle = Middle(s);
+            waiting.Clear();
             foreach (var p in players)
             {
-                bool shared = false;
-                foreach (var g in guests) if (Flat(g, p.Feet) < WildlifeSettings.FishSpacing + 2f * WildlifeSettings.FishVisit) shared = true;
-                if (shared) continue;
+                bool fish = false;
+                foreach (var s in schools) if (!s.Away && Flat(s.Middle, p.Feet) < WildlifeSettings.FishNear) fish = true;
+                if (fish) lastFish[Key(p)] = now;
+                else if (!lastFish.ContainsKey(Key(p))) lastFish[Key(p)] = now - 9999f;
+                if (now - lastFish[Key(p)] > WildlifeSettings.FishWait) waiting.Add(p);
+            }
+            waiting.Sort((a, b) => lastFish[Key(a)].CompareTo(lastFish[Key(b)]));
+            foreach (var s in schools) if (!s.Away && s.For != null) OnItsWay(s, players, now);
+            foreach (var p in waiting)
+            {
                 School best = null;
                 float near = WildlifeSettings.FishReturn;
                 foreach (var s in schools)
                 {
-                    if (s.Away || s.Visits || now < s.RestUntil) continue;
+                    if (s.Away || s.For != null && !s.Done || s.NotTo == Key(p) && now < s.RestUntil) continue;
                     float d = Flat(p.Feet, s.Middle);
-                    if (d <= near && !Blocked(s, p.Feet, d)) { near = d; best = s; }
+                    if (d <= near && !Taken(s, p) && !Blocked(s, p.Feet, d)) { near = d; best = s; }
                 }
                 if (best == null) continue;
-                if (Flat(best.Goal, p.Feet) > 20f || near < best.Nearest - 3f) { best.Goal = p.Feet; best.Nearest = near; best.Since = now; }
-                else if (near > WildlifeSettings.FishStuckBeyond && now - best.Since > WildlifeSettings.FishStuckAfter)
-                {
-                    // Land in the way, or it lives in another pond: let another one try.
-                    best.RestUntil = now + WildlifeSettings.FishStuckRest;
-                    continue;
-                }
-                best.Visits = true;
-                guests.Add(p.Feet);
+                best.For = Key(p); best.Goal = p.Feet; best.Nearest = near; best.Since = now;
+                best.Arrived = -1f; best.Done = false;
             }
             foreach (var s in schools)
             {
                 if (s.Away) continue;
                 Vector3? to = null;
-                if (s.Visits)
+                if (s.For != null)
                 {
                     s.Home = s.Middle;
                     if (Flat(s.Goal, s.Middle) > WildlifeSettings.FishVisit) to = s.Goal;
                 }
-                else
-                {
-                    s.Goal = Vector3.zero;   // the next visit starts afresh
-                    if (Flat(s.Home, s.Middle) > WildlifeSettings.FishStray) to = s.Home;
-                }
+                else if (Flat(s.Home, s.Middle) > WildlifeSettings.FishStray) to = s.Home;
                 foreach (var f in s.Members) f.Body.Fish.Toward = Flat(f.At, s.Middle) > 3.5f ? s.Middle : to;
             }
+        }
+
+        // Is it getting there, is it there, and has it been there long enough to go to somebody else who is waiting?
+        void OnItsWay(School s, List<WorldPlayer> players, float now)
+        {
+            foreach (var p in players)
+            {
+                if (Key(p) != s.For) continue;
+                float d = Flat(p.Feet, s.Middle);
+                if (d > WildlifeSettings.FishReturn) break;
+                if (Flat(s.Goal, p.Feet) > 20f || d < s.Nearest - 3f) { s.Goal = p.Feet; s.Nearest = d; s.Since = now; }
+                if (d < WildlifeSettings.FishNear && s.Arrived < 0f) s.Arrived = now;
+                s.Done = s.Arrived >= 0f && now - s.Arrived > WildlifeSettings.FishVisitFor;
+                if (d <= WildlifeSettings.FishStuckBeyond || now - s.Since <= WildlifeSettings.FishStuckAfter) return;
+                // Land in the way, or they stand by another pond: let another school try.
+                s.NotTo = s.For; s.RestUntil = now + WildlifeSettings.FishStuckRest;
+                break;
+            }
+            s.For = null;
+        }
+
+        // Another school is on its way to this player, or to somebody so near them that the two schools would meet.
+        bool Taken(School s, WorldPlayer p)
+        {
+            foreach (var o in schools)
+                if (o != s && !o.Away && o.For != null && (o.For == Key(p) || Flat(o.Goal, p.Feet) < WildlifeSettings.FishSpacing + 2f * WildlifeSettings.FishVisit)) return true;
+            return false;
         }
 
         // Another school is close by and nearer to this player: following it would bring the two together.
@@ -153,6 +185,14 @@ namespace Autonomia
         {
             foreach (var o in schools)
                 if (o != s && !o.Away && Flat(o.Middle, s.Middle) < WildlifeSettings.FishSpacing && Flat(o.Middle, feet) < d) return true;
+            return false;
+        }
+
+        // Where a school would come back: not beside one that has swum there meanwhile.
+        bool Crowded(School s)
+        {
+            foreach (var o in schools)
+                if (o != s && !o.Away) foreach (var f in o.Members) foreach (var mine in s.Members) if (Flat(f.At, mine.At) < WildlifeSettings.FishSpacing) return true;
             return false;
         }
 
@@ -173,7 +213,7 @@ namespace Autonomia
                 if (!go) continue;
                 foreach (var f in s.Members) { f.Health = f.Body.Health; Remove(f); }
                 s.Group = null;
-                s.Goal = Vector3.zero;
+                s.For = null;
                 s.Away = true;
             }
         }
@@ -182,7 +222,7 @@ namespace Autonomia
         {
             foreach (var s in schools)
             {
-                if (!s.Away || WorldPlayers.NearestFlat(players, s.Members[0].At) > WildlifeSettings.FishReturn) continue;
+                if (!s.Away || WorldPlayers.NearestFlat(players, s.Members[0].At) > WildlifeSettings.FishReturn || Crowded(s)) continue;
                 spots.Clear();
                 foreach (var f in s.Members)
                     for (int i = 0; i < 10; i++)
