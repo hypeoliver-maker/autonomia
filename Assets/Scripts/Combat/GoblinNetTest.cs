@@ -75,7 +75,7 @@ namespace Autonomia
             for (int i = 0; i < kinds.Length; i++) { var g = Goblin.Spawn(kinds[i], Camp + Quaternion.Euler(0, i * 90, 0) * Vector3.forward * 1.6f); g.Shy = kinds[i] == GoblinKind.Crossbowman; band.Add(g); }
             band.MakeCamp(gm.World);
             int hunting = 0; bool scared = false;
-            float end = Time.realtimeSinceStartup + 75f;
+            float end = Time.realtimeSinceStartup + 105f;
             while (!File.Exists(File_("client-left")) && Time.realtimeSinceStartup < end)
             {
                 GoblinBand.TickAll(gm.World, WorldPlayers.All(), Mathf.Min(Time.deltaTime, .05f));
@@ -141,20 +141,23 @@ namespace Autonomia
             Check(hurtAt >= 0, $"is hurt after {hurtAt:0.0} s");
 
             // Kills everyone but the bowman. This checks what is seen, not the balance: the friend is kept alive.
-            bool scared = false;
-            end = Time.realtimeSinceStartup + 30f;
+            bool scared = false; float fight = Time.realtimeSinceStartup;
+            end = Time.realtimeSinceStartup + 60f;
             while (Time.realtimeSinceStartup < end && !(scared && Goblin.All.Count <= 1) && !gm.Dead)
             {
                 yield return null; Fighting();
                 if (!gm.Dead && gm.Player.Health.Current < PlayerHealth.Max) gm.Player.Health.SetCurrent(PlayerHealth.Max);
                 scared |= Goblin.All.Any(g => g.Scared);
+                // A wounded spearman backs off and throws rocks: walk after him, as a player would.
+                var fled = Goblin.All.Where(g => g.Health > 0 && g.Kind != GoblinKind.Crossbowman).OrderBy(g => (g.transform.position - spot).sqrMagnitude).FirstOrDefault();
+                if (fled != null && (fled.transform.position - spot).magnitude > 2.5f) spot = Vector3.MoveTowards(spot, new Vector3(fled.transform.position.x, spot.y, fled.transform.position.z), 5f * Time.deltaTime);
                 if (Time.realtimeSinceStartup < next) continue;
                 var hit = Goblin.All.Where(g => g.Health > 0 && g.Kind != GoblinKind.Crossbowman && (g.transform.position - spot).magnitude < 3.4f).OrderBy(g => g.Health).FirstOrDefault();
                 if (hit == null) continue;
                 next = Time.realtimeSinceStartup + .2f;            // faster than a real sword: this checks what is seen, not the balance
                 NetClient.SendAct(ActKind.HitMob, new Vector3Int(hit.NetId, 0, 0), Vector3Int.zero, false);
             }
-            Check(Goblin.All.Count == 1 && !gm.Dead, $"kills three ({Goblin.All.Count} left, health {gm.Player.Health.Current})");
+            Check(Goblin.All.Count == 1 && !gm.Dead, $"kills three ({Goblin.All.Count} left, health {gm.Player.Health.Current}) in {Time.realtimeSinceStartup - fight:0} s");
             Check(scared, "sees the last one run scared");
             if (Goblin.All.Count == 1) SpiderTests.Shot(dir, "client-scared", Goblin.All[0].transform.position + new Vector3(2.4f, 1.7f, 2.4f), Goblin.All[0].transform.position + Vector3.up, 50f);
             gm.ExitToTitle();
