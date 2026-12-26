@@ -175,7 +175,7 @@ namespace Autonomia
             Stand(g.transform.position + new Vector3(0f, 0f, 6.6f), g.transform.position);
             yield return Until(() => g.Striding, 3f); Vector3 stride = g.transform.position;
             yield return Until(() => !g.Striding, 1f); float far = Vector3.Dot(g.transform.position - stride, g.transform.forward);
-            Check(far > 1.1f && far < 2.1f, $"it strides into its first blow: {far:0.0} blocks forward");
+            Check(far > .9f && far < 1.6f, $"it strides into its first blow: {far:0.0} blocks forward");
             yield return Until(() => g.SecondSwing, 3f); float started = Time.time; bool whole = Life == 20;
             Stand(g.transform.position + g.transform.forward * 2.4f, g.transform.position);
             yield return Until(() => Life < 20, 2f);
