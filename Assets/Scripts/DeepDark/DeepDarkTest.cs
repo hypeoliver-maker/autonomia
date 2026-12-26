@@ -192,7 +192,7 @@ namespace Autonomia
             Fresh(); Stand(At(0, 18), At(0, 0)); yield return null;
             var h = dir.Force(StalkMood.Hunt); started = Time.time; float hit = -1f, wind = -1f;
             while (h != null && Time.time - started < 14f && hit < 0f) { if (wind < 0f && h.Mood == StalkMood.Windup) wind = Time.time; if (Life < 20) hit = Time.time; yield return null; }
-            Check(hit > 0f && 20 - Life == DeepSettings.StalkerDamage, $"it hunts and hits for {20 - Life} half hearts after {hit - started:0.0} s");
+            Check(hit > 0f && 20 - Life == PlayerHealth.Survivable(DeepSettings.StalkerDamage, 20, 20), $"it hunts and hits for {20 - Life} half hearts after {hit - started:0.0} s");
             Check(wind > 0f && hit - wind >= Stalker.WindupTime - .05f, $"you see the blow coming for {hit - wind:0.00} s");
             Check(Life > 0, "one blow does not kill a healthy player");
             // Fight it: a sword of tier 2, step by step.

@@ -157,7 +157,7 @@ namespace Autonomia
             Check(speed > 1.2f && speed < 2.6f, $"it comes slowly: {speed:0.0} blocks a second");
             float began = -1f, hit = -1f; float until = Time.time + 12f;
             while (Time.time < until && hit < 0f) { if (began < 0f && g.Swinging) began = Time.time; if (Life < 20) hit = Time.time; yield return null; }
-            Check(began > 0f && hit - began > 1.2f && 20 - Life == CombatSettings.Brute.Damage, $"it swings for {hit - began:0.0} s and takes {20 - Life} of 20 half-hearts");
+            Check(began > 0f && hit - began > 1.2f && 20 - Life == PlayerHealth.Survivable(CombatSettings.Brute.Damage, 20, 20), $"it swings for {hit - began:0.0} s and takes {20 - Life} of 20 half-hearts");
             yield return Until(() => !g.Swinging, 4f);
             Fresh(); Stand(g.transform.position + new Vector3(0f, 0f, 2.4f), g.transform.position);
             yield return Until(() => g.Swinging, 6f);
