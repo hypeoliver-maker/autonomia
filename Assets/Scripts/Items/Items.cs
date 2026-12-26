@@ -590,6 +590,7 @@ namespace Autonomia
                 case BlockType.Leaves:
                 case BlockType.LeavesLight:
                 case BlockType.PineNeedles: return new Color(0.2f, 0.46f, 0.17f);
+                case BlockType.RubberLeaves: return new Color(0.27f, 0.41f, 0.18f);
                 case BlockType.SaplingOak: return new Color(0.30f, 0.62f, 0.20f);
                 case BlockType.SaplingPine: return new Color(0.12f, 0.40f, 0.24f);
                 case BlockType.SaplingRubber: return new Color(0.62f, 0.66f, 0.34f);

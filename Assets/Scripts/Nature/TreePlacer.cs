@@ -21,7 +21,7 @@ namespace Autonomia
     {
         const int S = Chunk.S;
         const int Cell = 8;
-        const int Margin = 8;          // how far (in blocks) a tree reaches from its trunk
+        internal const int Margin = 8;          // how far (in blocks) a tree reaches from its trunk
         const int MaxAboveWater = 30;  // no trees higher than this above the water level (rocky and snowy ground)
 
         // Chance that a cell holds a tree.
@@ -124,14 +124,14 @@ namespace Autonomia
             return true;
         }
 
-        static BlockType BlockFor(TreePart part, TreeSpecies species)
+        internal static BlockType BlockFor(TreePart part, TreeSpecies species)
         {
             switch (part)
             {
                 case TreePart.Trunk:
                 case TreePart.Branch: return BlockType.Log;
-                case TreePart.LeavesLight: return species == TreeSpecies.Pine ? BlockType.PineNeedles : BlockType.LeavesLight;
-                default: return species == TreeSpecies.Pine ? BlockType.PineNeedles : BlockType.Leaves;
+                case TreePart.LeavesLight: return species == TreeSpecies.Pine ? BlockType.PineNeedles : species == TreeSpecies.Rubber ? BlockType.RubberLeaves : BlockType.LeavesLight;
+                default: return species == TreeSpecies.Pine ? BlockType.PineNeedles : species == TreeSpecies.Rubber ? BlockType.RubberLeaves : BlockType.Leaves;
             }
         }
 
@@ -179,11 +179,11 @@ namespace Autonomia
                     if (!grove && ForestDecor.DeadTree(c, g, mix.Main, ax, ground, az, h)) continue;
 
                     // Spruce (pine) in the spruce forest and the snow, oaks in the oak forest and on the plains; on hills
-                    // and mountains spruce high up. Rubber trees keep their own (oak) shape everywhere.
+                    // and mountains spruce high up. Rubber trees have a shape and leaves of their own, but for places known from before (TreeLayout.cs).
                     bool pine = !grove && (BiomeSettings.Spruce[(int)mix.Main]
                         || ((mix.Main == Biome.Hills || mix.Main == Biome.Mountains) && ground > WorldGenerator.WaterLevel + 20));
-                    var species = pine ? TreeSpecies.Pine : TreeSpecies.Oak;
-                    var tree = TreeBlueprint.Generate(species, unchecked((int)(h >> 4)));
+                    var species = pine ? TreeSpecies.Pine : grove ? TreeSpecies.Rubber : TreeSpecies.Oak;
+                    var tree = TreeBlueprint.Generate(species, unchecked((int)(h >> 4)), !g.Trees.New(ax, az));
                     // Rubber trees only in their groves (place a tree tap on them for raw rubber).
                     bool rubber = grove;
                     Place(c, tree, ax, ground + 1, az, rubber ? BlockType.RubberLog : pine ? BlockType.PineLog : BlockType.Log);
@@ -208,7 +208,7 @@ namespace Autonomia
                 var existing = (BlockType)c.Blocks[i];
                 // Only grow into air; wood may also replace leaves of a neighbouring tree.
                 bool free = existing == BlockType.Air
-                    || (wood && (existing == BlockType.Leaves || existing == BlockType.LeavesLight || existing == BlockType.PineNeedles));
+                    || (wood && BlockInfo.IsLeaves(existing));
                 if (!free) continue;
                 c.Blocks[i] = (byte)block;
                 if (wy > c.MaxY) c.MaxY = wy;

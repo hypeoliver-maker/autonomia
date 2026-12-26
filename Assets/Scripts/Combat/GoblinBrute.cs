@@ -6,6 +6,7 @@ namespace Autonomia
     /// The orc brute (Oliver, 25 Dec 2026): a head taller than any goblin and twice as wide, in horns and spikes, with a spiked iron ball
     /// on a chain. It takes a great many hits and nothing moves it. It walks at you slowly, lifts the ball for a long moment, moans with
     /// the effort and brings it down on everybody in front of it. Then it needs a breath: that is your turn.
+    /// Now and then it is not done: the ball comes back from the side at once (CombatSettings.BruteAgain), so wait a moment before you go in.
     /// Only in dungeons (Kingdom/GoblinFortress.cs, the totem room of the goblin mine): GoblinSpawner never makes one.
     /// Its blow and health are in CombatSettings.
     /// </summary>
@@ -16,7 +17,7 @@ namespace Autonomia
         {
             public GoblinBody Body = new GoblinBody { Speed = 2.2f, Notice = 12f, Pursuit = 20f, Memory = 6f };
             /// <summary>Stops this near. While the ball is up it still comes on, at this share of its speed.</summary>
-            public float StopAt = 1.9f, StrikePace = 0.45f;
+            public float StopAt = 1.9f, StrikePace = 0.45f, BackhandPace = 1.3f, StepTo = 1.3f;
         }
         public static readonly Settings Defaults = new Settings();
         readonly Settings set;
@@ -25,7 +26,8 @@ namespace Autonomia
         public override void Think(Goblin g, in GoblinSense s, ref GoblinIntent i, float dt)
         {
             State = g.Striking ? g.WindingUp ? "lift" : "breath" : s.Dist > set.StopAt ? "stalk" : "wait";
-            if (g.Striking) { if (g.WindingUp && s.Dist > set.StopAt) i.Wish = s.Dir * set.StrikePace; return; }
+            if (g.Striding) { if (s.Dist > set.StepTo) i.Wish = new Vector3(g.transform.forward.x, 0f, g.transform.forward.z).normalized * CombatSettings.BruteStep; return; }
+            if (g.Striking) { if (g.WindingUp && s.Dist > set.StopAt) i.Wish = s.Dir * (g.SecondSwing ? set.BackhandPace : set.StrikePace); return; }
             if (s.Dist > set.StopAt) i.Wish = s.Dir;
             g.Strike(s, CombatSettings.Brute);
         }

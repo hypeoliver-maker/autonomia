@@ -31,7 +31,7 @@ namespace Autonomia
         GameObject halo;
         readonly bool web, scout;
         readonly float size;
-        float idle, rear, flinch, air, sway, curl;
+        float idle, rear, flinch, air, sway, curl, low;
         bool placed;
         Vector3 lastAt, speed;
 
@@ -67,8 +67,9 @@ namespace Autonomia
         public void Flinch() => flinch = 1f;
 
         /// <summary>rearing: threat pose, front up and forelegs waving. dead: curled up on its back.</summary>
-        public void Pose(VoxelWorld world, float attack, bool rearing, bool flying, bool dead, float dt)
+        public void Pose(VoxelWorld world, float attack, bool rearing, bool flying, bool dead, float dt, bool crouch = false)
         {
+            low = Mathf.MoveTowards(low, crouch ? 1f : 0f, dt * (crouch ? 5f : 12f));
             var at = root.position;
             if (!placed || (at - lastAt).sqrMagnitude > 9f) { placed = false; lastAt = at; speed = Vector3.zero; }
             if (dt > 0f) speed = Vector3.Lerp(speed, (at - lastAt) / dt, 1f - Mathf.Exp(-18f * dt));
@@ -104,12 +105,12 @@ namespace Autonomia
             float breath = Mathf.Sin(idle * 2.1f) * .012f * (1f - Mathf.Clamp01(pace));
             float bob = Mathf.Sin(idle * 21f) * .018f * Mathf.Clamp01(pace / 4f);
             torso.localPosition = new Vector3(0,
-                breath + bob + mid.y * .45f * solid + .07f * raised - .13f * flinch - .05f * Mathf.Clamp01(pace / 6f),
-                (web ? -.08f * strike : .36f * strike - .16f * windup) - .08f * rear);
-            torso.localRotation = Quaternion.Euler(pitch - 27f * raised + (web ? 0f : 16f * strike) + 10f * flinch,
+                breath + bob + mid.y * .45f * solid + .07f * raised - .13f * flinch - (.15f - .012f * Mathf.Sin(idle * 38f)) * low - .05f * Mathf.Clamp01(pace / 6f),
+                (web ? -.08f * strike : .36f * strike - .16f * windup) - .08f * rear - .2f * low);
+            torso.localRotation = Quaternion.Euler(pitch - 27f * raised + (web ? 0f : 16f * strike) + 10f * flinch + 9f * low,
                 0f, roll - sway * 1.6f);
             float pulse = rear * Mathf.Sin(idle * 30f) * 3f;
-            abdomen.localRotation = Quaternion.Euler((web ? 38f + 19f * Mathf.Sin(Mathf.PI * attack) : 8f - 9f * strike) + 14f * rear + pulse
+            abdomen.localRotation = Quaternion.Euler((web ? 38f + 19f * Mathf.Sin(Mathf.PI * attack) : 8f - 9f * strike) + 14f * rear + 26f * low + pulse
                 + Mathf.Sin(idle * 1.3f) * 2f, Mathf.Sin(idle * 10f) * 3f * Mathf.Clamp01(pace / 4f), 0);
 
             var up = root.up;

@@ -88,6 +88,13 @@ namespace Autonomia
         public static readonly EnemyStrike Elite = new EnemyStrike { Windup = 1.05f, Every = 1.9f, Start = 2f, Reach = 2.5f, Damage = 18, Push = 8f };
         /// <summary>Orc brute: the slowest and the heaviest of all. It hits everybody in front of it.</summary>
         public static readonly EnemyStrike Brute = new EnemyStrike { Windup = 1.5f, Every = 3.1f, Start = 2.7f, Reach = 3.3f, Damage = 23, Push = 13f };
+        /// <summary>Now and then (this share of its swings) the brute has not finished: the ball comes back from the side (Oliver, 26 Dec 2026, after
+        /// Valheim). It starts so many seconds after the first blow, is quicker and hurts less; after it the brute needs a longer breath.
+        /// It strides into the first blow (Oliver, 26 Dec 2026): for its last moment, at this many times its walk, straight ahead and no longer turning.
+        /// So the second one comes from further forward.</summary>
+        public static float BruteStepTime = 0.35f, BruteStep = 1.6f;
+        public static float BruteAgain = 0.35f, BruteAgainAfter = 0.2f;
+        public static readonly EnemyStrike BruteBackhand = new EnemyStrike { Windup = 0.75f, Every = 2.8f, Start = 5.5f, Reach = 3.4f, Damage = 16, Push = 11f };
         /// <summary>Share of its speed it keeps coming at you with during the wind-up (and Run, for a spider).</summary>
         public static float SpearPace = 0.8f, SpiderPace = 0.6f;
         /// <summary>Bow and crossbow goblins: lift and aim, then let go. Every = the reload. The bow is the common one, the crossbow is rare and hurts twice as much.</summary>
@@ -105,6 +112,10 @@ namespace Autonomia
         public static int SpiderLeapDamage = 8, WebDamage = 3;
         /// <summary>The small hunting spider bites and leaps like the big one, for less.</summary>
         public static int ScoutDamage = 10, ScoutLeapDamage = 6;
+        /// <summary>The hunting spider's long leap (Oliver, 26 Dec 2026, after the big stinger of Satisfactory): from this near to this far it stops, crouches
+        /// for so many seconds, and flies at where you will be. Step aside while it is in the air; then it needs a moment to get up.</summary>
+        public static float PounceNear = 4.5f, PounceFar = 12.5f, PounceCrouch = 0.6f, PounceSpeed = 13.5f, PounceRest = 0.9f, PounceEvery = 5f;
+        public static int PounceDamage = 10;
         /// <summary>A nest takes turns: how many come in at once, and the time between two bites of all of them.</summary>
         public static int NestBiters = 2;
         public static float NestBiteGap = 2.5f;

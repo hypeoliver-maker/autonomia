@@ -112,7 +112,7 @@ namespace Autonomia.EditorTools
             var save = new SaveData { seed = seed, hasPlayer = true, x = 5000, y = 560, z = 5000 };
             var mixed = new WorldGenerator(seed, save);
             Check(save.groundLayout != null && save.groundLayout.StartsWith("0+1:"), "an old world remembers what had been seen");
-            var never = new WorldGenerator(seed, new SaveData { seed = seed, groundLayout = "none" });
+            var never = new WorldGenerator(seed, new SaveData { seed = seed, groundLayout = "none", treeLayout = "none" });
             var fresh = new WorldGenerator(seed, new SaveData { seed = seed, groundLayout = GroundLayout.Current });
             int mid = WorldSettings.ChunksPerSide / 2, changed = 0, news = 0, looked = 0; uint all = 0;
             for (int x = -40; x <= 40; x += 4)
@@ -141,7 +141,7 @@ namespace Autonomia.EditorTools
         public static void OldHash()
         {
             var save = new SaveData { seed = 12345 };
-            typeof(SaveData).GetField("groundLayout")?.SetValue(save, "none");
+            typeof(SaveData).GetField("groundLayout")?.SetValue(save, "none"); typeof(SaveData).GetField("treeLayout")?.SetValue(save, "none");
             var gen = new WorldGenerator(12345, save);
             int mid = WorldSettings.ChunksPerSide / 2; uint all = 0;
             for (int x = -40; x <= 40; x += 4)

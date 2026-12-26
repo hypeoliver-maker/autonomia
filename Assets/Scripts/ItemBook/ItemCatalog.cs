@@ -50,7 +50,7 @@ namespace Autonomia
             (700, "Ground and plants", new object[] {
                 BlockType.Grass, BlockType.GrassHalf, BlockType.Dirt, BlockType.DirtHalf, BlockType.Sand, BlockType.Glass, BlockType.Clay,
                 BlockType.ClayKiln, BlockType.Snow, BlockType.Ice, BlockType.Cactus, ItemId.CactusSubstance, BlockType.Leaves,
-                BlockType.LeavesLight, BlockType.PineNeedles, BlockType.SaplingOak, BlockType.SaplingPine, BlockType.SaplingRubber,
+                BlockType.LeavesLight, BlockType.PineNeedles, BlockType.RubberLeaves, BlockType.SaplingOak, BlockType.SaplingPine, BlockType.SaplingRubber,
                 BlockType.TallGrass, BlockType.Flower, BlockType.Wildflowers, BlockType.Reeds, BlockType.MossyRock, BlockType.DeadTrunk,
                 BlockType.FallenLogX, BlockType.FallenLogZ }),
             (800, "Food and farming", new object[] {
@@ -192,7 +192,7 @@ namespace Autonomia
             new object[] {
                 BlockType.Grass, BlockType.GrassHalf, BlockType.Dirt, BlockType.Sand, BlockType.Clay, BlockType.Snow, BlockType.Ice,
                 BlockType.Basalt, BlockType.Cactus, BlockType.Log, BlockType.PineLog, BlockType.RubberLog, BlockType.Leaves,
-                BlockType.LeavesLight, BlockType.PineNeedles, BlockType.SaplingOak, BlockType.SaplingPine, BlockType.SaplingRubber,
+                BlockType.LeavesLight, BlockType.PineNeedles, BlockType.RubberLeaves, BlockType.SaplingOak, BlockType.SaplingPine, BlockType.SaplingRubber,
                 BlockType.TallGrass, BlockType.Flower, BlockType.Wildflowers, BlockType.Reeds, BlockType.MossyRock, BlockType.DeadTrunk,
                 BlockType.FallenLogX, BlockType.FallenLogZ, BlockType.LooseStick, BlockType.Sandstone, BlockType.BerryBush,
                 BlockType.BerryBushPicked, BlockType.RuinBrick, BlockType.Fire, BlockType.TilledSoil, ItemId.Flint, ItemId.IronPebble,

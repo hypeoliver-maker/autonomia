@@ -238,6 +238,7 @@ namespace Autonomia
         ArmorWorkbench = 243,     // where power armor and the claw get their modules (DeepDark/PowerSuit.cs)
         TitaniumQuarry = 244,     // digs the ores of tier 3 too (Machines/Quarry.cs)
         JungleMoss = 245, JungleLog = 246, JungleLeaves = 247, JungleVine = 248, JungleFern = 249,   // the jungle under the hard stone (DeepDark/Jungle.cs)
+        RubberLeaves = 250,       // the broad smooth leaves of a rubber tree (Nature/TreeBlueprint.cs)
     }
 
     public static class BlockInfo
@@ -320,7 +321,9 @@ namespace Autonomia
         public const int DeepTile = MoreTiles, DeepTiles = 12;
         /// <summary>Lid, side and front of its machines (World/MachineArt.cs), in the order of DeepDark.MachineLooks.</summary>
         public const int DeepMachineTile = DeepTile + DeepTiles, DeepMachines = 7;
-        public const int AllTiles = DeepMachineTile + DeepMachines * 3;
+        /// <summary>The leaves of the rubber tree.</summary>
+        public const int RubberLeavesTile = DeepMachineTile + DeepMachines * 3;
+        public const int AllTiles = RubberLeavesTile + 1;
 
         /// <summary>
         /// Tile of a power machine design (0 industrial battery box, 1 macerator, 2 ingot smasher, 3 industrial solar panel,
@@ -367,6 +370,7 @@ namespace Autonomia
                 case BlockType.HomeCube: case BlockType.HomeShape: case BlockType.HomeDecor: return 33;   // never drawn like this (Home/HomeShapes.cs)
                 case BlockType.Leaves: return 22;
                 case BlockType.LeavesLight: return 23;
+                case BlockType.RubberLeaves: return RubberLeavesTile;
                 case BlockType.PineNeedles: return 24;
                 case BlockType.Lava: return 25;
                 case BlockType.Generator: return MachinePanels.Face(0, face);
@@ -591,7 +595,7 @@ namespace Autonomia
         public static bool IsTargetable(BlockType type) => type != BlockType.Air && !IsLiquid(type) && type != BlockType.Fire && !IsFlag(type);
 
         public static bool IsLog(BlockType type) => type == BlockType.Log || type == BlockType.RubberLog || type == BlockType.PineLog || type == BlockType.JungleLog;
-        public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles || type == BlockType.JungleLeaves;
+        public static bool IsLeaves(BlockType type) => type == BlockType.Leaves || type == BlockType.LeavesLight || type == BlockType.PineNeedles || type == BlockType.JungleLeaves || type == BlockType.RubberLeaves;
         /// <summary>Any ore block, normal or rich.</summary>
         public static bool IsOre(BlockType type) => (type >= BlockType.CoalOre && type <= BlockType.UraniumOre) || IsRichOre(type) || type == BlockType.RubyOre ||
                                                     (type >= BlockType.CoalOreT2 && type <= BlockType.SapphireOre) || type == BlockType.Voltite || type == BlockType.LithiumOre || Titanium.IsOre(type);

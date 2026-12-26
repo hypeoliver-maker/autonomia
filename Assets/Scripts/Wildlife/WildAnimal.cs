@@ -31,6 +31,8 @@ namespace Autonomia
         /// <summary>Spiders: in mid leap, and the threat pose. Sent to joined games.</summary>
         public bool Flying { get; private set; }
         public bool Rearing { get; private set; }
+        /// <summary>The hunting spider, low before its long leap.</summary>
+        public bool Crouching { get; private set; }
         SpiderNest nest;
         Vector3 sampled, behind;                 // copies: where the host had it, and how far the drawn one still trails
         WildlifeGroup group;
@@ -165,6 +167,7 @@ namespace Autonomia
             Running = (flags & 1) != 0;
             Flying = (flags & 2) != 0;
             Rearing = (flags & 4) != 0;
+            Crouching = (flags & 8) != 0;
             if (health < Health) spiderModel.Flinch();
             Health = health;
             HearAttack(time, attack / 255f);
@@ -212,7 +215,7 @@ namespace Autonomia
                 sampled = at;
                 behind *= Mathf.Exp(-14f * dt);
                 transform.SetPositionAndRotation(at + behind, turn);
-                spiderModel.Pose(VoxelWorld.Instance, ShownAttack, Rearing, Flying, false, Time.deltaTime);
+                spiderModel.Pose(VoxelWorld.Instance, ShownAttack, Rearing, Flying, false, Time.deltaTime, Crouching);
                 return;
             }
             path.Sample(NetClient.RenderTime, out var feet, out float yaw);
@@ -261,7 +264,7 @@ namespace Autonomia
             return at;
         }
 
-        internal void PoseForTest(VoxelWorld world, bool rearing, float attack, float dt) => spiderModel.Pose(world, attack, rearing, Brain != null && Brain.Body.Air, false, dt);
+        internal void PoseForTest(VoxelWorld world, bool rearing, float attack, float dt, bool crouch = false) => spiderModel.Pose(world, attack, rearing, Brain != null && Brain.Body.Air, false, dt, crouch);
 
         // Two local boxes keep shots above a wolf's back and beside the muzzle from counting.
         public float RayHit(Vector3 origin, Vector3 direction)
@@ -304,8 +307,9 @@ namespace Autonomia
                 Brain.Tick(world, dt);
                 Flying = Brain.Body.Air;
                 Rearing = Brain.Rearing;
+                Crouching = Brain.Crouching;
                 transform.SetPositionAndRotation(Brain.Body.DrawnPoint, Brain.Body.DrawnTurn);
-                spiderModel.Pose(world, Attack, Rearing, Flying, false, dt);
+                spiderModel.Pose(world, Attack, Rearing, Flying, false, dt, Crouching);
                 if (Brain.Body.Drowned) { Health = 0; Destroy(gameObject); }
                 return;
             }
