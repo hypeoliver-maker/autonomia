@@ -1074,9 +1074,9 @@ namespace Autonomia
             float twist = 0f;
             if (backhand && Striking)
             {
-                // Far out to its right, and across in front of it.
+                // Far out to its right, and across in front of it. The shaft stands square to the arm: it lies flat when the arm hangs.
                 var arm = Quaternion.Slerp(swungTo, Quaternion.Euler(stride, 0f, 0f), (strikeTime - blow.Windup) / 0.3f);
-                armR.localRotation = Quaternion.Slerp(Quaternion.Slerp(arm, Quaternion.Euler(-82f, 95f, 0f), up), Quaternion.Euler(-72f, -60f, 0f), outward);
+                armR.localRotation = Quaternion.Slerp(Quaternion.Slerp(arm, Quaternion.Euler(-24f, 100f, 0f), up), Quaternion.Euler(-14f, -55f, 0f), outward);
                 armL.localRotation = Quaternion.Euler(-35f * up - 20f * outward, 0f, -30f * outward);
                 twist = 42f * up - 38f * outward;
                 lean = 6f * up + 10f * outward;

@@ -291,16 +291,16 @@ namespace Autonomia
             for (int y = 0; y <= h; y++) Put(0, y, 0, TreePart.Trunk);
             Height = h + 2;
             float wide = young ? 2.1f : 3.1f;
-            Plate(h - 1, wide, rng);
+            Plate(h - 1, wide, true, rng);
             if (!young) for (int i = 0, d = rng.Next(4) * 2; i < 4; i++) { Put(Dx[(d + i * 2) & 7], h - 1, Dz[(d + i * 2) & 7], TreePart.Branch); }
-            Plate(h + 1, wide - 0.9f, rng);
+            Plate(h + 1, wide - 0.9f, false, rng);
             Put(0, h + 2, 0, TreePart.Leaves);
             if (!young) foreach (int i in new[] { 0, 2, 4, 6 }) if (rng.NextDouble() < 0.5) Put(Dx[i], h + 2, Dz[i], TreePart.Leaves);
             // The leaves between the plates, close to the trunk.
-            foreach (int i in new[] { 0, 2, 4, 6 }) if (rng.NextDouble() < 0.6) Put(Dx[i], h, Dz[i], TreePart.Leaves);
+            foreach (int i in new[] { 0, 2, 4, 6 }) if (rng.NextDouble() < 0.35) Put(Dx[i], h, Dz[i], TreePart.Leaves);
         }
 
-        void Plate(int y, float radius, System.Random rng)
+        void Plate(int y, float radius, bool hangs, System.Random rng)
         {
             int r = Mathf.CeilToInt(radius);
             for (int x = -r; x <= r; x++)
@@ -310,9 +310,9 @@ namespace Autonomia
                     if (d > radius + 0.15f) continue;
                     bool rim = d > radius - 0.95f;
                     if (rim && rng.NextDouble() < 0.18) continue;
-                    // The rim hangs: a block lower than the rest, or a leaf under it.
+                    // The rim of the lower one hangs down here and there.
                     Put(x, y, z, TreePart.Leaves);
-                    if (rim && rng.NextDouble() < 0.5) Put(x, y - 1, z, TreePart.Leaves);
+                    if (rim && hangs && rng.NextDouble() < 0.5) Put(x, y - 1, z, TreePart.Leaves);
                 }
         }
 

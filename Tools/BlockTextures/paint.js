@@ -188,11 +188,11 @@ function needles(k) {
   }
   return s;
 }
-// the rubber tree: long smooth leaves in threes, hanging from one point, dark and glossy with a pale middle line
+// the rubber tree: long smooth leaves in threes, hanging from one point, fresh green and glossy with a pale middle line; the young ones are copper red
 function rubberLeaves(k) {
-  const { T, w, S } = k, s = S((u, v, x, y) => mul(hex(0x0b1d17), 0.7 + hash(x, y, 660) * 0.6)), r = rng(661), count = 34 * T * T;
+  const { T, w, S } = k, s = S((u, v, x, y) => mul(hex(0x122010), 0.7 + hash(x, y, 660) * 0.6)), r = rng(661), count = 34 * T * T;
   for (let i = 0; i < count; i++) {
-    const x = r() * w, y = r() * w, down = 1.57 + (r() - 0.5) * 1.3, tone = mul(mix(hex(0x164a2c), hex(0x3a7a3c), r()), 0.46 + i / count * 0.6);
+    const x = r() * w, y = r() * w, down = 1.57 + (r() - 0.5) * 1.3, young = hash(i, 5, 662) < 0.13, tone = mul(young ? mix(hex(0x8a3f22), hex(0xc07a3c), r()) : mix(hex(0x2c6420), hex(0x6aa838), r()), 0.5 + i / count * 0.6);
     for (const turn of [-0.78, 0.78, 0]) {
       const a = down + turn + (r() - 0.5) * 0.2, ca = Math.cos(a), sa = Math.sin(a), len = (turn ? 8.5 : 10.5) + r() * 2.5, wd = len * 0.36, side = 0.9 + r() * 0.2;
       for (let j = -14; j <= 28; j++) for (let q = -28; q <= 28; q++) {
@@ -202,7 +202,7 @@ function rubberLeaves(k) {
         if (!(e < 1)) continue;
         let f = side * (z < 0 ? 1.12 : 0.86) * (1.06 - 0.25 * t); if (e > 0.82) f *= 0.72;
         const gloss = z < 0 ? smooth(0.55, 0.1, Math.abs(e - 0.45)) * smooth(0.1, 0.4, t) * smooth(0.85, 0.5, t) * 0.34 : 0;
-        const c = Math.abs(z) < 0.55 ? mix(tone, hex(0x9cc78a), 0.5) : mix(mul(tone, f), hex(0xa9d2a4), gloss);
+        const c = Math.abs(z) < 0.55 ? mix(tone, hex(0xd2e0a0), 0.45) : mix(mul(tone, f), hex(0xe2f0c0), gloss);
         s.set(Math.round(x + q), Math.round(y - j), c);
       }
     }
