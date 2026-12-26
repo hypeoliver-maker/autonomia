@@ -397,7 +397,7 @@ namespace Autonomia.EditorTools
                 Check(!TradePanel.Buy(bag, 0) && bag.CountOf((ushort)ItemId.GoldCoin) == 4 && bag.CountOf((ushort)ItemId.SpeedRune1) == 0, "not without enough coins");
                 Check(TradePanel.Goods.All(g => Runes.Is((ushort)g)) && TradePanel.Goods.Length == 10, "ten runes on his shelf");
                 Check(GoblinBrain.Body(GoblinKind.Brute).Speed < GoblinBrain.Body(GoblinKind.Warrior).Speed * 0.75f && CombatSettings.BruteHealth > 2 * CombatSettings.EliteHealth && CombatSettings.BruteHealth <= 255, "the brute: " + CombatSettings.BruteHealth + " health, " + GoblinBrain.Body(GoblinKind.Brute).Speed + " blocks a second");
-                Check(Mathf.Abs(CombatSettings.DireWolf.Damage / (float)CombatSettings.Wolf.Damage - 1.5f) < 0.08f && CombatSettings.DireWolfHealth * 2 == CombatSettings.WolfHealth, "the dire wolf: " + CombatSettings.DireWolf.Damage + " damage to a wolf's " + CombatSettings.Wolf.Damage + ", " + CombatSettings.DireWolfHealth + " health to its " + CombatSettings.WolfHealth);
+                Check(CombatSettings.DireWolf.Damage >= 2 * CombatSettings.Wolf.Damage && CombatSettings.DireWolfHealth * 2 == CombatSettings.WolfHealth, "the dire wolf: " + CombatSettings.DireWolf.Damage + " damage to a wolf's " + CombatSettings.Wolf.Damage + ", " + CombatSettings.DireWolfHealth + " health to its " + CombatSettings.WolfHealth);
             }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         });
