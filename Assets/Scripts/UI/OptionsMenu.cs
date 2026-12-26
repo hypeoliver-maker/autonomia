@@ -18,6 +18,9 @@ namespace Autonomia
 
         public static void Reset() { Tab = Page.Graphics; Scroll = Vector2.zero; waiting = null; sureReset = false; }
 
+        /// <summary>The next key pressed is being chosen for an action, so it does nothing else.</summary>
+        public static bool WaitingForKey => waiting != null;
+
         /// <summary>Esc: stops waiting for a key first. Returns true if it did.</summary>
         public static bool StopWaiting() { if (waiting == null) return false; waiting = null; return true; }
 

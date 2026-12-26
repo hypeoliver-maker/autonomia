@@ -472,6 +472,7 @@ namespace Autonomia
         {
             if (!MenuScenes.Running) cam.fieldOfView = GameSettings.Fov - SneakView.Narrower + (Player != null ? Player.DashWiden : 0f) + ZipRide.Widen;
             if (Input.GetKeyDown(Keys.Of(KeyCode.F11))) GameSettings.Fullscreen = !GameSettings.Fullscreen;
+            GameMute.Enforce();
 
             if (!InGame) return;
             if (Net.IsAuthority) TierProgress.Watch(this);
@@ -481,6 +482,11 @@ namespace Autonomia
                 Player.Frozen = true;
                 UpdateCursor();
                 return;
+            }
+            if (Input.GetKeyDown(GameMute.Key) && !MapSystem.TextFocused && !(InventoryOpen && ItemBook.TextFocused) && !OptionsMenu.WaitingForKey)
+            {
+                GameMute.Toggle();   // works paused too; typing in a text box or choosing a key does not mute
+                ShowToast(GameMute.On ? "Sound off (" + Keys.Name(GameMute.Key) + " to turn it on)" : "Sound on");
             }
             if (Input.GetKeyDown(KeyCode.Escape))
             {

@@ -19,6 +19,11 @@ Rules that follow from this:
    (`Temp/UnityLockfile`), and the second instance fails or corrupts the import. Ask first.
 6. If two areas need to meet (for example a new setting that both UI and world generation use), tell Oliver
    and agree the interface first.
+7. **Test quietly.** Oliver can hear everything the game plays, including music and sound effects, while you
+   test. Mute the game before any playtest, Play build or test scene you start. Only mute for the run itself:
+   set `AudioListener.volume = 0` in your test code. Do not call the `GameSettings` volume setters, because
+   they save to the player's settings and would silence Oliver's own game too. Do not start music or sound
+   loops in a headless test. Tell Oliver in your reply that you muted it.
 
 ## Who owns what
 

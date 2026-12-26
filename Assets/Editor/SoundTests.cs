@@ -103,8 +103,23 @@ namespace Autonomia.EditorTools
                 Check(!list.Contains((ushort)BlockType.Air) && !list.Contains((ushort)BlockType.Water), "book skips air and water");
             }
             catch (Exception e) { failures++; Debug.LogError("[Autonomia] sound test crashed: " + e); }
+            try { Mute(); } catch (Exception e) { failures++; Debug.LogError("[Autonomia] mute check crashed: " + e); }
             Debug.Log(failures == 0 ? "[Autonomia] SOUND TESTS PASSED" : "[Autonomia] SOUND TESTS FAILED (" + failures + ")");
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(failures == 0 ? 0 : 1);
+        }
+
+        // The mute key (Audio/GameMute.cs): off stays off, on brings the player's own loudness back, and nothing is saved.
+        static void Mute()
+        {
+            float before = AudioListener.volume, saved = GameSettings.MasterVolume;
+            GameMute.Toggle();
+            Check(GameMute.On && AudioListener.volume == 0f, "the mute key turns all sound off");
+            AudioListener.volume = 0.5f; GameMute.Enforce();
+            Check(AudioListener.volume == 0f, "it stays off when something else sets the loudness");
+            GameMute.Toggle();
+            Check(!GameMute.On && AudioListener.volume == saved, "the key again brings the player's own loudness back");
+            Check(GameSettings.MasterVolume == saved, "the saved loudness is not touched");
+            AudioListener.volume = before;
         }
 
         static void Wav(string dir, string name, AudioClip c)

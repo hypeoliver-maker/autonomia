@@ -13,7 +13,7 @@ namespace Autonomia
         {
             (KeyCode.W, "Walk forward"), (KeyCode.S, "Walk back"), (KeyCode.A, "Walk left"), (KeyCode.D, "Walk right"),
             (KeyCode.Space, "Jump, swim up"), (KeyCode.LeftShift, "Sprint"), (KeyCode.LeftControl, "Crouch, sneak"),
-            (KeyCode.E, "Inventory"), (KeyCode.M, "Map"), (KeyCode.R, "Drill mode"), (KeyCode.H, "Helmet lamp"), (KeyCode.V, "Night vision"),
+            (KeyCode.E, "Inventory"), (KeyCode.M, "Map"), (KeyCode.R, "Drill mode"), (KeyCode.H, "Helmet lamp"), (KeyCode.V, "Night vision"), (KeyCode.N, "Sound on and off"),
             (KeyCode.F1, "Dev mode"), (KeyCode.F11, "Fullscreen on and off"),
         };
 
