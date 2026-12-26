@@ -269,7 +269,7 @@ namespace Autonomia
 
             // the trigger: spin up while the button is held (slowly, then spin down even slower)
             bool trigger = (Input.GetMouseButton(0) || TestPull || BlockInteraction.TestDig) && CanRun(held) && !player.Frozen;
-            bool biting = blocks.BreakProgress > 0f;
+            bool biting = blocks.BreakProgress > 0f || blocks.Waiting;
             float target = trigger ? (biting ? MaxSpin : MaxSpin * 0.6f) : saw && CanRun(held) ? MaxSpin * 0.10f : 0f;   // a chainsaw idles
             // Bored: look at its side, wipe it off, and two short turns to hear if it still runs.
             float idle = m.Idle == Fidget.Wipe ? Ease(m.IdleWeight) : 0f, it = m.IdleTime;

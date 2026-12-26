@@ -70,6 +70,7 @@ namespace Autonomia.EditorTools
                 var s1 = new float[a1.samples]; var s2 = new float[a2.samples]; a1.GetData(s1, 0); a2.GetData(s2, 0);
                 int same = 0; int n = Math.Min(s1.Length, s2.Length); for (int i = 0; i < n; i++) if (Mathf.Abs(s1[i] - s2[i]) < 1e-5f) same++;
                 Check(same < n / 2, "two variants of a sound are not identical");
+                Mining();
                 Debug.Log("[Autonomia] inspected " + clips + " clips");
 
                 string dir = Arg("-wavDir");
@@ -106,6 +107,63 @@ namespace Autonomia.EditorTools
             try { Mute(); } catch (Exception e) { failures++; Debug.LogError("[Autonomia] mute check crashed: " + e); }
             Debug.Log(failures == 0 ? "[Autonomia] SOUND TESTS PASSED" : "[Autonomia] SOUND TESTS FAILED (" + failures + ")");
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(failures == 0 ? 0 : 1);
+        }
+
+        // Stone and wood when mined (Tools/MineSounds/render.js): every one of them must be told apart by ear, so by measuring too.
+        static void Mining()
+        {
+            var stone = Measure(v => SoundLib.Make(SfxMat.Stone, SfxKind.Hit, v)); var stoneBreak = Measure(v => SoundLib.Make(SfxMat.Stone, SfxKind.Break, v));
+            var soft = Measure(v => SoundLib.Make(SfxMat.SoftStone, SfxKind.Hit, v)); var softBreak = Measure(v => SoundLib.Make(SfxMat.SoftStone, SfxKind.Break, v));
+            var wood = Measure(v => SoundLib.Make(SfxMat.Planks, SfxKind.Hit, v)); var woodBreak = Measure(v => SoundLib.Make(SfxMat.Planks, SfxKind.Break, v));
+            var clink = Measure(v => SoundLib.Make(SfxId.Clink, v)); var knock = Measure(v => SoundLib.Make(SfxId.Knock, v));
+            Debug.Log($"[Autonomia] mining sounds (pitch, length, loudness): stone {stone} / {stoneBreak}, soft stone {soft} / {softBreak}, wood {wood} / {woodBreak}, clink {clink}, knock {knock}");
+            Check(stone.pitch > wood.pitch * 1.6f && soft.pitch > wood.pitch * 1.2f && stone.pitch > soft.pitch * 1.2f, "stone rings higher than soft stone, and that higher than wood");
+            Check(stoneBreak.length > stone.length * 2.5f && softBreak.length > soft.length * 2.5f && woodBreak.length > wood.length * 2.5f, "a break lasts clearly longer than a hit");
+            Check(stoneBreak.rms > stone.rms && softBreak.rms > soft.rms && woodBreak.rms > wood.rms, "and is louder");
+            Check(clink.rms < stone.rms * .85f && clink.rms < wood.rms * .85f, "the clink of the wrong tool is duller than a hit");
+            Check(knock.pitch < wood.pitch * .6f, "a bare hand on rock only knocks");
+            Check(Sfx.StruckAs(BlockType.Planks) == SfxMat.Planks && Sfx.StruckAs(BlockType.Log) == SfxMat.Wood && Sfx.StruckAs(BlockType.SoftStone) == SfxMat.SoftStone && Sfx.StruckAs(BlockType.Stone) == SfxMat.Stone
+                && Sfx.StruckAs(BlockType.Dirt) == Sfx.MaterialOf(BlockType.Dirt), "every block is struck with its own sound, trees with the chopping sound");
+            // The chopping, falling tree and rain sounds stay the ones Oliver knows: 21 files, byte for byte.
+            var all = new System.Collections.Generic.List<string>();
+            foreach (string f in Directory.GetFiles("Assets/Resources/Sound", "*.*", SearchOption.AllDirectories))
+            {
+                string n = Path.GetFileName(f), dir = Path.GetFileName(Path.GetDirectoryName(f));
+                if ((n.EndsWith(".wav") || n.EndsWith(".ogg") || n.EndsWith(".mp3")) && (dir == "Wood" || n.IndexOf("Tree", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Rain", StringComparison.OrdinalIgnoreCase) >= 0)) all.Add(f.Replace('\\', '/'));
+            }
+            all.Sort(string.CompareOrdinal);
+            using (var md5 = System.Security.Cryptography.MD5.Create())
+            {
+                foreach (string f in all) { var b = File.ReadAllBytes(f); md5.TransformBlock(b, 0, b.Length, null, 0); }
+                md5.TransformFinalBlock(new byte[0], 0, 0);
+                string got = BitConverter.ToString(md5.Hash).Replace("-", "").ToLowerInvariant();
+                Check(got == "1eecbc2efe9a0a722200876e119c09d4", "chopping and rain are the same files as ever (" + all.Count + " files, " + got + ")");
+            }
+        }
+
+        struct Heard { public float pitch, length, rms; public override string ToString() => $"{pitch:0} Hz {length * 1000f:0} ms {rms:0.000}"; }
+
+        /// <summary>The middle of its frequencies, how long until nine tenths of it is over, and its loudness: the mean of the four variants.</summary>
+        static Heard Measure(Func<int, AudioClip> make)
+        {
+            var h = new Heard();
+            for (int v = 0; v < 4; v++)
+            {
+                var c = make(v); var d = new float[c.samples * c.channels]; c.GetData(d, 0);
+                double sum = 0, run = 0; foreach (float s in d) sum += s * s;
+                int end = 0; while (end < d.Length && run < sum * .9) { run += d[end] * d[end]; end++; }
+                h.length += end / (float)c.frequency / c.channels / 4f; h.rms += (float)Math.Sqrt(sum / d.Length) / 4f;
+                int n = Math.Min(d.Length, 6000); double top = 0, all = 0;
+                for (double f = 90; f < 9000; f *= 1.06)
+                {
+                    double re = 0, im = 0, w = 2 * Math.PI * f / c.frequency;
+                    for (int i = 0; i < n; i++) { re += d[i] * Math.Cos(w * i); im += d[i] * Math.Sin(w * i); }
+                    double power = (re * re + im * im) * f;   // steps grow with the frequency
+                    top += power * f; all += power;
+                }
+                h.pitch += (float)(top / all) / 4f;
+            }
+            return h;
         }
 
         // The mute key (Audio/GameMute.cs): off stays off, on brings the player's own loudness back, and nothing is saved.

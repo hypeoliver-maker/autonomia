@@ -102,6 +102,15 @@ namespace Autonomia
         public int Add(BlockType type, int amount) => Add(ItemStack.Of(type, amount));
         public int Add(ItemId id, int amount) => Add(ItemStack.Of(id, amount));
 
+        /// <summary>Is there room for at least one of these?</summary>
+        public bool HasRoom(ItemStack st)
+        {
+            int max = ItemInfo.MaxStackOf(st.id);
+            for (int i = 0; i < Size; i++)
+                if (Slots[i].IsEmpty || max > 1 && Slots[i].id == st.id && Slots[i].wear == st.wear && Slots[i].count < max) return true;
+            return false;
+        }
+
         /// <summary>Adds items, topping up stacks first. Returns how many did not fit.</summary>
         public int Add(ItemStack st)
         {

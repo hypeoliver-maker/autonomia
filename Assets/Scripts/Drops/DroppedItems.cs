@@ -6,7 +6,8 @@ namespace Autonomia
     /// <summary>
     /// Items lying on the ground (Vintage Story style): a broken block pops out as a small cube, any
     /// other item as a flat pixel sprite. It falls, lands and then just lies there - no hovering or
-    /// spinning. Walk over it to pick it up.
+    /// spinning. Walk over it to pick it up. What you mined or chopped yourself (rock and wood) pops out and
+    /// then flies to you, if you are near and have room for it (numbers in Player/MineFeel.cs).
     ///
     /// Kept cheap on purpose:
     /// - no physics engine: one manager moves every drop with a few block lookups, and a drop that
@@ -46,6 +47,10 @@ namespace Autonomia
             public GameObject go;
             public int netId;   // the host's number for this drop (multiplayer: friends get the changes, see NetServer)
             public Interp path; // a friend's game: the host's positions, drawn smoothly
+            public PlayerState to;       // who broke it: it flies to them
+            public bool flying, arriving;  // on its way; a friend's game: the host has handed it over, only the last bit is drawn
+            public float speed, look;    // how fast it flies, and when to look again whether it can
+            public Vector3 moved;        // a friend's game: how it moved in the last frame, blocks a second
         }
 
         static DroppedItems instance;
@@ -113,7 +118,12 @@ namespace Autonomia
             foreach (var id in removed)
             {
                 goneIds.Add(id);
-                if (byNetId.TryGetValue(id, out var gone)) Remove(drops.IndexOf(gone));
+                if (!byNetId.TryGetValue(id, out var gone)) continue;
+                // It flew to you and the host has put it in your bag: here it is drawn a moment late, so let it arrive.
+                var me = GameManager.Instance != null ? GameManager.Instance.Player : null;
+                Vector3 way = me != null ? me.transform.position + Vector3.up * .9f - gone.pos : Vector3.zero;
+                if (me != null && gone.moved.magnitude > 2.5f && way.magnitude < 4f && Vector3.Dot(gone.moved, way) > 0f) { byNetId.Remove(id); gone.path = null; gone.arriving = true; gone.age = 0f; }
+                else Remove(drops.IndexOf(gone));
             }
             foreach (var e in changed)
             {
@@ -132,6 +142,10 @@ namespace Autonomia
         Color32[] iconPx;
         int iconW;
         float restCheck;
+
+        /// <summary>Tests: drops that flew to somebody and arrived, and how many are on their way now.</summary>
+        internal static int Arrived { get; private set; }
+        internal static int OnTheirWay { get { int n = 0; if (instance != null) foreach (var d in instance.drops) if (d.flying || d.arriving) n++; return n; } }
 
         /// <summary>How many drops are lying around (for tests and debugging).</summary>
         public static int Count => instance == null ? 0 : instance.drops.Count;
@@ -153,16 +167,17 @@ namespace Autonomia
         }
 
         /// <summary>Drops a stack at a world position: it pops up a little, scatters and falls.</summary>
-        public static void Spawn(ItemStack st, Vector3 at, bool fromCrate = false)
+        public static void Spawn(ItemStack st, Vector3 at, bool fromCrate = false, PlayerState to = null)
         {
             if (st.IsEmpty || Net.IsClient) return;   // a friend's game only shows the host's drops (ApplyRemote)
             if (instance == null) instance = new GameObject("DroppedItems").AddComponent<DroppedItems>();
             instance.Add(st, at, fromCrate || (ItemInfo.IsBlock(st.id) && Crates.IsCrate((BlockType)st.id)));
+            if (to != null) { var d = instance.drops[instance.drops.Count - 1]; d.to = to; d.look = MineFeel.FlyAfter; PopOut(d); }
             Blindhorn.Noise(at, Blindhorn.ItemHeard);
         }
 
         /// <summary>Drops a list of stacks at one place, joining equal items into as few drops as possible.</summary>
-        public static void SpawnAll(List<ItemStack> stacks, Vector3 at, bool fromCrate = false)
+        public static void SpawnAll(List<ItemStack> stacks, Vector3 at, bool fromCrate = false, PlayerState to = null)
         {
             var joined = new List<ItemStack>();
             foreach (var st in stacks)
@@ -183,7 +198,7 @@ namespace Autonomia
                     left -= n;
                 }
             }
-            foreach (var st in joined) Spawn(st, at, fromCrate);
+            foreach (var st in joined) Spawn(st, at, fromCrate, to);
         }
 
         /// <summary>Removes every drop (leaving a world).</summary>
@@ -261,10 +276,22 @@ namespace Autonomia
                 // the past, between the host's updates (Net/Interp.cs), so they fall smoothly.
                 double at = NetClient.RenderTime;
                 bool relight = Time.frameCount % 8 == 0;
-                foreach (var m in drops)
+                float step = Mathf.Max(Time.deltaTime, .0001f);
+                Vector3 me = gm.Player != null ? gm.Player.transform.position + Vector3.up * .9f : Vector3.zero;
+                for (int i = drops.Count - 1; i >= 0; i--)
                 {
+                    var m = drops[i];
+                    if (m.arriving)
+                    {
+                        m.age += Time.deltaTime;
+                        m.pos = Vector3.MoveTowards(m.pos, me, MineFeel.FlySpeed * Time.deltaTime);
+                        m.go.transform.position = m.pos;
+                        if (m.age > .5f || (m.pos - me).sqrMagnitude < MineFeel.FlyTouch * MineFeel.FlyTouch) { Arrived++; Remove(i); }
+                        continue;
+                    }
                     if (m.path == null) continue;
                     m.path.Sample(at, out var p, out _);
+                    m.moved = Vector3.Lerp(m.moved, (p - m.pos) / step, .5f);
                     m.pos = p;
                     m.go.transform.position = p;
                     if (relight) Relight(m);
@@ -290,6 +317,11 @@ namespace Autonomia
                 d.age += dt;
                 if (d.age > Lifetime) { Remove(i); continue; }
 
+                if (d.to != null && Fly(d, dt))
+                {
+                    if (d.stack.count <= 0) Remove(i);
+                    continue;
+                }
                 if (d.resting)
                 {
                     if (checkRest && !Supported(d)) d.resting = false;
@@ -316,6 +348,60 @@ namespace Autonomia
                     if (d.stack.count <= 0) { Remove(i); continue; }
                 }
             }
+        }
+
+        // ---- flying to whoever broke it (Player/MineFeel.cs) --------------------------------------
+
+        /// <summary>The middle of the body of the player this drop belongs to, if they are here, alive and have room.</summary>
+        static bool Owner(Drop d, out Vector3 body)
+        {
+            body = default;
+            var gm = GameManager.Instance;
+            if (d.to.IsLocal) { if (gm.Player == null || gm.Dead) return false; body = gm.Player.transform.position + Vector3.up * .9f; }
+            else { if (NetServer.Instance == null || !NetServer.Instance.CanCollect(d.to)) return false; body = d.to.Position + Vector3.up * .9f; }
+            return d.to.Inventory.HasRoom(d.stack);
+        }
+
+        /// <summary>Out of the hole and a little towards whoever broke the block.</summary>
+        static void PopOut(Drop d)
+        {
+            Vector3 way = Owner(d, out var body) ? body - d.pos : Vector3.zero; way.y = 0f;
+            Vector2 stray = Random.insideUnitCircle * MineFeel.PopStray;
+            d.vel = (way.sqrMagnitude > .01f ? way.normalized * MineFeel.PopOut : Vector3.zero) + new Vector3(stray.x, Random.Range(MineFeel.PopUp * .85f, MineFeel.PopUp * 1.1f), stray.y);
+        }
+
+        /// <summary>Tests: where the newest drop is.</summary>
+        internal static Vector3 Newest => instance != null && instance.drops.Count > 0 ? instance.drops[instance.drops.Count - 1].pos : Vector3.zero;
+
+        /// <summary>Moves a drop on its way to its owner. False: it is not flying, so it falls and lies there like any other.</summary>
+        bool Fly(Drop d, float dt)
+        {
+            if (!d.flying)
+            {
+                if (d.age < d.look) return false;
+                d.look = d.age + .3f;   // not now: look again in a moment
+                if (!Owner(d, out var there) || (there - d.pos).sqrMagnitude > MineFeel.FlyReach * MineFeel.FlyReach) return false;
+                d.flying = true; d.resting = false; d.speed = MineFeel.FlyStart;
+            }
+            if (!Owner(d, out var body) || (body - d.pos).sqrMagnitude > MineFeel.FlyReach * MineFeel.FlyReach * 1.7f)
+            {
+                d.flying = false; d.vel = Vector3.zero; d.look = d.age + 1f;   // too far, dead or full: it drops where it is
+                return false;
+            }
+            d.speed = Mathf.Min(MineFeel.FlySpeed, d.speed + MineFeel.FlyGain * dt);
+            d.pos = Vector3.MoveTowards(d.pos, body, d.speed * dt);
+            d.go.transform.position = d.pos;
+            if (Time.frameCount % 8 == 0) Relight(d);
+            if ((d.pos - body).sqrMagnitude > MineFeel.FlyTouch * MineFeel.FlyTouch) return true;
+            if (d.to.IsLocal)
+            {
+                int left = d.to.Inventory.Add(d.stack);
+                if (left < d.stack.count) { Sfx.Gather(); Arrived++; }
+                d.stack.count = left;
+            }
+            else if (NetServer.Instance.Collect(d.to, ref d.stack)) Arrived++;
+            if (d.stack.count > 0) { d.flying = false; d.vel = Vector3.zero; d.look = d.age + 1f; }   // the bag is full: the rest stays on the ground
+            return true;
         }
 
         // ---- falling ----------------------------------------------------------------------------

@@ -134,7 +134,7 @@ namespace Autonomia
             landT += dt / LandTime;
             Land = landT >= 1f ? 0f : landPower * (landT < 0.14f ? Ease(landT / 0.14f) : 1f - Ease((landT - 0.14f) / 0.86f));
 
-            bool working = blocks.BreakProgress > 0f;
+            bool working = blocks.Working;
             Run = Mathf.MoveTowards(Run, player.Sprinting && Speed > 3.5f && airTime < 0.25f ? 1f : 0f, dt * 4.5f);
             Climb = Mathf.MoveTowards(Climb, player.Climbing && !working && !Clicked && (Mathf.Abs(vy) > 0.2f || Climb > 0f) ? 1f : 0f, dt * 5f);
             Swim = Mathf.MoveTowards(Swim, player.Wet && !player.OnGround && (Speed > 0.7f || vy > 0.5f) ? 1f : 0f, dt * 3f);
@@ -151,7 +151,7 @@ namespace Autonomia
 
         void Bored(float dt, bool playing)
         {
-            bool busy = !playing || Speed > 0.7f || Clicked || blocks.BreakProgress > 0f || blocks.SwingTimer > 0f || player.Blocking || Eating >= 0f || Stow > 0f || Climb > 0f || Swim > 0f || Sleep.Lying
+            bool busy = !playing || Speed > 0.7f || Clicked || blocks.Working || blocks.SwingTimer > 0f || player.Blocking || Eating >= 0f || Stow > 0f || Climb > 0f || Swim > 0f || Sleep.Lying
                 || player.Frozen || Time.time - HurtAt < 4f;
             if (busy) { Leave(); wait = Mathf.Min(wait, FirstWait + 3f); }
             else if (Mathf.Abs(Input.GetAxisRaw("Mouse X")) + Mathf.Abs(Input.GetAxisRaw("Mouse Y")) > 0.5f && Idle == Fidget.None) still = Mathf.Min(still, 2f);   // looking round
