@@ -528,9 +528,9 @@ namespace Autonomia
 
         static void ReleaseObject(Chunk c)
         {
+            HideAll(c);   // also with nothing on the screen yet: a picture still being made would turn up later (see MeshJob.Targets)
             if (c.Object == null) return;
             DropBark(c);
-            HideAll(c);
             if (Application.isPlaying) Destroy(c.Object); else DestroyImmediate(c.Object);
             c.Object = null;
         }

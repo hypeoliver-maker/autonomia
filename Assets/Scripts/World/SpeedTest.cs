@@ -41,7 +41,7 @@ namespace Autonomia
             gm = GameManager.Instance;
             foreach (int seed in new[] { 12345, 777 })
             {
-                var info = SaveSystem.Create("speedtest-" + part + "-" + seed, seed);
+                var info = SaveSystem.Create("speedtest-" + part + "-" + seed + "-temp" + Process.GetCurrentProcess().Id, seed);
                 if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldtrees") >= 0) info.Data.treeLayout = "none";   // land: compare with a build from before the new trees
                 gm.OpenWorld(info);
                 yield return new WaitForSeconds(1f);
@@ -176,6 +176,14 @@ namespace Autonomia
             yield return Look("deep under the start");
             t.position = home;
             yield return Look("back up");
+            // To land far off and home again before its near pictures are ready, longer every time. Then nothing may be drawn near and far at once.
+            for (int i = 0; i < 24; i++)
+            {
+                var there = home + Quaternion.Euler(0f, i * 75f, 0f) * Vector3.forward * (Chunk.S * 7);
+                for (float s = 0; s < .02f + i * .015f; s += Time.unscaledDeltaTime) { t.position = there; yield return null; }
+                for (float s = 0; s < .05f + i % 5 * .1f; s += Time.unscaledDeltaTime) { t.position = home; yield return null; }
+            }
+            yield return Look("after turning round 24 times");
             int x0 = Mathf.FloorToInt(home.x) / Chunk.S * Chunk.S, z0 = Mathf.FloorToInt(home.z) / Chunk.S * Chunk.S;
             for (int i = 0; i < 60; i++)   // along a corner of four chunks, down through two sections
             {
