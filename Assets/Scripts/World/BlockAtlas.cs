@@ -188,6 +188,7 @@ namespace Autonomia
             for (int i = 0; i < deep.Length; i++) sheets[BlockInfo.DeepTile + deep[i]] = i == 8 ? new Sheet(208, 9, 8) : new Sheet(224 + i % 4 * 8, 1 + i / 4 * 8, 8);
             sheets[BlockInfo.DeepTile + 8] = new Sheet(192, 13, 4);
             sheets[BlockInfo.DeepTile + 9] = new Sheet(196, 13, 4);
+            sheets[BlockInfo.RubberLeavesTile] = new Sheet(216, 9, 8);   // right of the jungle's leaves
             return sheets;
         }
 

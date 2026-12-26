@@ -188,6 +188,23 @@ function needles(k) {
   }
   return s;
 }
+// the rubber tree: broad smooth oval leaves, bigger than an oak's, in the same calm greens and a little deeper; a soft shine, no other colours
+// (Oliver, 26 Dec 2026: the pointed ones with copper red between them were ugly)
+function rubberLeaves(k) {
+  const { T, w, S } = k, s = S((u, v, x, y) => mul(hex(0x1b2716), 0.75 + hash(x, y, 660) * 0.5)), r = rng(661), count = 105 * T * T;
+  for (let i = 0; i < count; i++) {
+    const x = r() * w, y = r() * w, a = 1.57 + (r() - 0.5) * 2.5, len = 7 + r() * 2.5, wd = len * 0.52, ca = Math.cos(a), sa = Math.sin(a);
+    const tone = mul(mix(hex(0x3a5727), hex(0x66853c), r()), 0.7 + i / count * 0.38);
+    for (let j = -12; j <= 12; j++) for (let q = -12; q <= 12; q++) {
+      const p = q * ca + j * sa, z = j * ca - q * sa, t = p / len, half = wd * Math.sqrt(Math.max(0, 1 - t * t)) * (1 - 0.18 * t), e = Math.abs(z) / Math.max(half, 0.01);
+      if (Math.abs(t) < 1 && e < 1) {
+        let g = (z < 0 ? 1.06 : 0.95) - (q + j) * 0.012; if (Math.abs(z) < 0.5 && t < 0.8) g *= 1.12; if (e > 0.84) g *= 0.82;
+        s.set(Math.round(x + q), Math.round(y + j), mix(mul(tone, g), hex(0xb9cc8c), z < 0 ? smooth(0.5, 0, Math.hypot(t + 0.15, e - 0.45)) * 0.16 : 0));
+      } else if (j + q > 0 && Math.hypot(p / (len + 1.6), z / (wd + 1.6)) < 1) s.scale(Math.round(x + q), Math.round(y + j), 0.8);
+    }
+  }
+  return s;
+}
 function berryBush(k) {
   const s = leaves(620, 0x1d2914, 0x3f5825, 0x7e9743)(k), r = rng(651);
   for (let i = 0; i < 15 * k.T * k.T; i++) { const x = r() * k.w, y = r() * k.w, q = 2.7 + r() * 0.9; for (let j = -5; j <= 5; j++) for (let z = -5; z <= 5; z++) { const d = Math.hypot(z, j) / q; if (d < 1) s.set(Math.round(x + z), Math.round(y + j), Math.hypot(z + 1, j + 1) < 0.9 ? hex(0xf0a0a0) : mul(hex(0xb4202f), clamp(1.1 - (z + j) * 0.09 - d * 0.25, 0.4, 1.3))); else if (d < 1.4) s.scale(Math.round(x + z), Math.round(y + j), 0.6); } }
@@ -306,17 +323,17 @@ const jungleMoss = k => {
 const jungleLog = k => bark(k, 0x1f2220, 0x5c5a4c, 0x3f7a55), jungleLogTop = k => { const s = logTop(k); for (let i = 0; i < s.d.length; i += 3) { s.d[i] *= 0.62; s.d[i + 1] *= 0.72; s.d[i + 2] *= 0.7; } return s; };
 
 // The game's own light and contrast darken things, so the dark materials are lifted a little (gamma, 1 = as painted).
-const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, silver: 0.55, platinum: 0.6, lithium: 0.65, tungsten: 0.8, iridium: 0.6, junglelog: 0.85, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85, fortstone: 0.85, fortplate: 0.8, dwarfstone: 0.85, dwarfcracked: 0.85, dwarfrune: 0.85, totem: 0.8 };
+const lift = { grass: 0.82, grassside: 0.86, dirt: 0.89, log: 0.82, logtop: 0.9, rubberlog: 0.85, planks: 0.8, softstone: 0.95, hardstone: 0.9, leaves: 0.93, rubberleaves: 0.93, berrybush: 0.93, iron: 0.9, tin: 0.5, silver: 0.55, platinum: 0.6, lithium: 0.65, tungsten: 0.8, iridium: 0.6, junglelog: 0.85, titanium: 0.6, nickel: 0.62, zinc: 0.8, sapphire: 0.85, fortstone: 0.85, fortplate: 0.8, dwarfstone: 0.85, dwarfcracked: 0.85, dwarfrune: 0.85, totem: 0.8 };
 // Less difference between light and dark pixels, for ground that would look like noise up close (1 = as painted).
 const calm = { grass: 0.8 };
 // Greens a little greyer and warmer: the game makes colours stronger in the sun (1 = as painted, only where a pixel is green).
-const earthy = { grass: 0.72, grassside: 0.72, leaves: 0.85, leaveslight: 0.85 };
+const earthy = { grass: 0.72, grassside: 0.72, leaves: 0.85, leaveslight: 0.85, rubberleaves: 0.85 };
 
 const all = {
   // name: [blocks per side, painter]
   grass: [16, grassTop], stone: [16, stone], dirt: [8, dirt], grassside: [8, grassSide], softstone: [8, soft], hardstone: [8, hard],
   water: [8, water], log: [8, log], logtop: [4, logTop], rubberlog: [8, rubberLog], planks: [8, planks],
-  leaves: [8, leaves(620, 0x1d2914, 0x3f5825, 0x7e9743)], leaveslight: [8, leaves(630, 0x2b3616, 0x5e7430, 0xacb956)], needles: [8, needles], berrybush: [1, berryBush],
+  leaves: [8, leaves(620, 0x1d2914, 0x3f5825, 0x7e9743)], leaveslight: [8, leaves(630, 0x2b3616, 0x5e7430, 0xacb956)], needles: [8, needles], rubberleaves: [8, rubberLeaves], berrybush: [1, berryBush],
   coal: [4, metal(570, 0x0c0c0e, 0x303238, 0x8f97a3)], iron: [4, metal(550, 0x3f1c12, 0xab5630, 0xe9b38c, 0x6b5a56)], copper: [4, metal(560, 0x7a3a12, 0xdf8538, 0xffd9a0, 0x4f9a85)],
   tin: [4, metal(700, 0x3e464c, 0xdbe3e6, 0xffffff, 0x8f9ba4)], zinc: [4, metal(710, 0x24505c, 0x74b4c0, 0xdff6fa, 0x3f7f8c)], nickel: [4, metal(720, 0x2f4a34, 0xb2d6a0, 0xf4ffe2, 0x6fa07a)],
   gold: [4, metal(730, 0x7a4c0c, 0xf0b63c, 0xfff2b0)], uranium: [4, metal(740, 0x35501a, 0x9acb4c, 0xe8ffb0, 0x5c7a2a)], bauxite: [4, metal(750, 0x74301a, 0xcf6a40, 0xf6cfae, 0xe2b48e)],

@@ -49,28 +49,38 @@ namespace Autonomia
         static bool Free(BlockType b) => b == BlockType.Air || BlockInfo.IsLeaves(b) || BlockInfo.IsPebble(b) || BlockInfo.IsSapling(b);
 
         /// <summary>
-        /// Tries to grow the sapling at 'pos' into a tree. The tree's 2x2 trunk starts at the sapling and
-        /// reaches towards +x and +z. Fails (and the sapling waits) if the ground under the trunk isn't grass or dirt,
+        /// Tries to grow the sapling at 'pos' into a tree. A trunk of 2x2 blocks (the big oak, the grown pine) starts at the sapling and
+        /// reaches towards +x and +z; without room for it an oak becomes a kind with a slim trunk. Fails (and the sapling waits) if the ground under the trunk isn't grass or dirt,
         /// or something solid is in the way of the first few blocks of trunk. Returns true if the tree grew.
         /// </summary>
         public static bool TryGrow(VoxelWorld world, Vector3Int pos, BlockType sapling)
         {
             if (world == null || !BlockInfo.IsSapling(sapling)) return false;
 
-            for (int dz = 0; dz < 2; dz++)
-                for (int dx = 0; dx < 2; dx++)
-                {
-                    var under = world.GetBlock(pos.x + dx, pos.y - 1, pos.z + dz);
-                    if (under != BlockType.Grass && under != BlockType.Dirt) return false;
-                    for (int dy = 0; dy < 4; dy++)
-                        if (!Free(world.GetBlock(pos.x + dx, pos.y + dy, pos.z + dz))) return false;
-                }
+            bool Room(int side)
+            {
+                for (int dz = 0; dz < side; dz++)
+                    for (int dx = 0; dx < side; dx++)
+                    {
+                        var under = world.GetBlock(pos.x + dx, pos.y - 1, pos.z + dz);
+                        if (under != BlockType.Grass && under != BlockType.Dirt) return false;
+                        for (int dy = 0; dy < 4; dy++)
+                            if (!Free(world.GetBlock(pos.x + dx, pos.y + dy, pos.z + dz))) return false;
+                    }
+                return true;
+            }
+            if (!Room(1)) return false;
 
             bool rubber = sapling == BlockType.SaplingRubber;
-            var species = sapling == BlockType.SaplingPine ? TreeSpecies.Pine : TreeSpecies.Oak;
+            var species = sapling == BlockType.SaplingPine ? TreeSpecies.Pine : rubber ? TreeSpecies.Rubber : TreeSpecies.Oak;
             var logType = rubber ? BlockType.RubberLog : sapling == BlockType.SaplingPine ? BlockType.PineLog : BlockType.Log;
             int seed = unchecked((int)Noise.Mix((uint)world.Seed ^ (uint)(pos.x * 73856093) ^ (uint)(pos.y * 19349663) ^ (uint)(pos.z * 83492791)));
             var tree = TreeBlueprint.Generate(species, seed);
+            if (tree.Wide && !Room(2))
+            {
+                if (species == TreeSpecies.Pine) return false;
+                tree = TreeBlueprint.Generate(species, seed, false, true);
+            }
 
             world.BeginBatch();
             try
@@ -81,9 +91,7 @@ namespace Autonomia
                     if (wy < 0 || wy >= Chunk.H) continue;
                     BlockType block;
                     bool wood = v.Part == TreePart.Trunk || v.Part == TreePart.Branch;
-                    if (wood) block = logType;
-                    else if (species == TreeSpecies.Pine) block = BlockType.PineNeedles;
-                    else block = v.Part == TreePart.LeavesLight ? BlockType.LeavesLight : BlockType.Leaves;
+                    block = wood ? logType : TreePlacer.BlockFor(v.Part, species);
 
                     var existing = world.GetBlock(wx, wy, wz);
                     bool free = existing == BlockType.Air || BlockInfo.IsPebble(existing) || BlockInfo.IsSapling(existing)

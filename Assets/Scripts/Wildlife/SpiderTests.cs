@@ -60,6 +60,7 @@ namespace Autonomia
             if (Want("roof")) yield return RoofNest();
             if (Want("memory")) yield return Memory();
             if (Want("far")) yield return FarHunt();
+            if (Want("pounce")) yield return Pounce();
             if (Want("body")) { yield return Physics(); yield return Fuzz(); }
             if (Want("look")) yield return Model();
             if (Want("nest")) yield return NestLife();
@@ -666,6 +667,52 @@ namespace Autonomia
             }
             gm.Player.Frozen = false;
             gm.Player.DevMode = false;
+        }
+
+        /// <summary>The hunting spider's long leap: seen coming, over a long way, and a step aside is enough.</summary>
+        IEnumerator Pounce()
+        {
+            foreach (var dodge in new[] { false, true })
+            {
+                gm.Player.Teleport(Start1);
+                gm.Player.Health.SetCurrent(PlayerHealth.Max);
+                var n = spawner.Found(world, new SurfaceNode(HomeCell, SpiderGrid.Floor), new Vector3Int(-9, -9, -9), 1, 0, 1);
+                var a = n.Members[0];
+                SpiderGrid.Nearest(world, new Vector3(X0 + 11.5f, Y0 + .1f, Z0 + 13.4f), 1, out var post);
+                a.Brain.Body.Place(post, Vector3.back);
+                foreach (var who in WorldPlayers.All()) n.Raise(who, Time.time);
+                float t0 = Time.time, low = -1f, up = -1f, down = -1f, lost = 0f; Vector3 from = default, to = default; bool stood = true, showed = false; var at = Vector3.zero;
+                while (down < 0f && Time.time - t0 < 15f)
+                {
+                    if (low < 0f && a.Crouching) { low = Time.time; at = a.transform.position; }
+                    if (low >= 0f && up < 0f && a.Crouching) { stood &= (a.transform.position - at).magnitude < .3f; showed |= Time.time - low > .3f; }
+                    if (up < 0f && a.Brain.Pounced) { up = Time.time; from = a.transform.position; if (dodge) gm.Player.Teleport(gm.Player.transform.position + new Vector3(3f, 0f, 0f)); }
+                    if (up >= 0f) lost = Mathf.Max(lost, PlayerHealth.Max - gm.Player.Health.Current);
+                    if (up >= 0f && !a.Brain.Body.Air) { down = Time.time; to = a.transform.position; }
+                    yield return null;
+                }
+                Check(a.Spider == SpiderKind.Scout && a.Brain.Pounces == 1 && stood && showed && up - low > .4f, $"the hunting spider crouches {up - low:0.0} s and leaps");
+                if (!dodge) { Check(lost == CombatSettings.PounceDamage, $"stand still and it lands on you for {lost}"); }
+                else
+                {
+                    Check(lost == 0 && (to - from).magnitude > 5f, $"step aside and it flies past, {(to - from).magnitude:0.0} blocks in {down - up:0.0} s");
+                    at = a.transform.position; bool rests = true;
+                    while (Time.time - down < CombatSettings.PounceRest - .1f) { rests &= a.Attack <= 0f && (a.transform.position - at).magnitude < .5f; yield return null; }
+                    Check(rests, "then it needs a moment to get up");
+                }
+                Close(n);
+                yield return null;
+            }
+            // Only the small one does it, and never under a roof it would hit.
+            gm.Player.Teleport(Start1); gm.Player.Health.SetCurrent(PlayerHealth.Max);
+            var big = spawner.Found(world, new SurfaceNode(HomeCell, SpiderGrid.Floor), new Vector3Int(-9, -9, -9), 1, 0, 0);
+            SpiderGrid.Nearest(world, new Vector3(X0 + 11.5f, Y0 + .1f, Z0 + 13.4f), 1, out var there);
+            big.Members[0].Brain.Body.Place(there, Vector3.back);
+            foreach (var who in WorldPlayers.All()) big.Raise(who, Time.time);
+            for (int i = 0; i < 60 * 5; i++) { gm.Player.Health.SetCurrent(PlayerHealth.Max); yield return null; }
+            Check(big.Members[0].Spider == SpiderKind.Hunter && big.Members[0].Brain.Pounces == 0, "the big ones do not");
+            Close(big);
+            yield return null;
         }
 
         IEnumerator ScoutKilled()

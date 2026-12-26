@@ -680,7 +680,7 @@ namespace Autonomia
                             w.Write(spider.NetId);
                             w.Write(spider.Spider == SpiderKind.Weaver ? MobWeaver : spider.Spider == SpiderKind.Scout ? MobScout : MobHunter);
                             w.Write(t.position); w.Write(NetIO.PackTurn(t.rotation));   // in place of the yaw: it may hang from a roof
-                            w.Write((byte)((spider.Running ? 1 : 0) | (spider.Flying ? 2 : 0) | (spider.Rearing ? 4 : 0)));
+                            w.Write((byte)((spider.Running ? 1 : 0) | (spider.Flying ? 2 : 0) | (spider.Rearing ? 4 : 0) | (spider.Crouching ? 8 : 0)));
                             w.Write((byte)spider.Health);
                             w.Write((byte)Mathf.RoundToInt(spider.Attack * 255f));
                         }

@@ -45,6 +45,8 @@ namespace Autonomia
             if (part == null || part == "plants") yield return Plants();
             if (part == null || part == "huts") yield return Huts();
             if (part == null || part == "hands") yield return Hands();
+            if (part == "trees") yield return Trees();
+            if (part == "moves") yield return Moves();
             GameSettings.FancyLook = had; GameSettings.ShowDebug = debug; GameSettings.Save();
             gm.ExitToTitle(); SaveSystem.Delete(info);
             Debug.Log("[Alive] FINISHED, failed " + failed);
@@ -68,12 +70,16 @@ namespace Autonomia
             yield return null;
         }
 
+        /// <summary>Another angle of view for the pictures (0: the game's own).</summary>
+        static float Lens;
+
         static void Draw(string name)
         {
             var cam = Camera.main;
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32) { antiAliasing = 2 };
             var was = cam.targetTexture; var active = RenderTexture.active;
-            cam.targetTexture = rt; cam.Render();
+            float wide = cam.fieldOfView; if (Lens > 0f) cam.fieldOfView = Lens;
+            cam.targetTexture = rt; cam.Render(); cam.fieldOfView = wide;
             RenderTexture.active = rt;
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);

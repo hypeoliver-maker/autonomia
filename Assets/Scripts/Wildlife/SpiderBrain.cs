@@ -22,7 +22,12 @@ namespace Autonomia
         /// <summary>One of the few that are going in to bite (Score: smaller is keener).</summary>
         public bool Closing { get; private set; }
         public float Score { get; private set; } = 99f;
-        public bool Rearing => State == Doing.Startled || State == Doing.Waking && now > rearAt || State == Doing.Watching && peeking;
+        /// <summary>Low on its legs, about to jump from far off (CombatSettings.PounceCrouch).</summary>
+        public bool Crouching => crouchUntil > 0f;
+        /// <summary>In the air on a long leap; and how many it has made (tests).</summary>
+        public bool Pounced { get; private set; }
+        public int Pounces { get; private set; }
+        public bool Rearing => Pounced && Body.Air || State == Doing.Startled || State == Doing.Waking && now > rearAt || State == Doing.Watching && peeking;
         /// <summary>How many times it had to be freed after getting nowhere (tests).</summary>
         public int Stuck { get; private set; }
         public static bool Trace;                   // tests: say why
@@ -34,6 +39,7 @@ namespace Autonomia
         SurfaceNode rest;
         int at, seed, sorry;
         float now, until, rearAt, stateAt, nextPath, nextAim, cooldown, leapAt, circle, circleUntil, coolOff, checkAt;
+        float crouchUntil, pounceAt, restUntil;
         bool walking, pounce, reached;
         Vector3 aim, checkFrom, goal, wish, look;
 
@@ -60,6 +66,7 @@ namespace Autonomia
             Closing = false;
             Score = 99f;
             sorry = 0;
+            crouchUntil = 0f;
         }
 
         public void GoScouting() { now = Time.time; Set(Doing.Scout); until = now + Random.Range(.5f, 2f); walking = false; scared = false; trail.Clear(); trail.Add(nest.Home.Point); }
@@ -111,6 +118,7 @@ namespace Autonomia
             rearAt = now + wait * .4f;
             until = now + wait + .3f;
             leapAt = until + Random.Range(.4f, 1.6f);
+            pounceAt = until + Random.Range(0f, .8f);
             cooldown = Random.Range(0f, .5f);
             if (Random.value < .45f) me.Cry(SpiderCry.Screech);
         }
@@ -125,7 +133,8 @@ namespace Autonomia
             away = away.sqrMagnitude > .01f ? away.normalized : Vector3.forward;
             Body.Launch(Body.Up * (Body.Face == SpiderGrid.Floor ? 3.2f : 2f) + away * 3f);
             me.Attack = 0f;
-            pounce = false;
+            pounce = Pounced = false;
+            crouchUntil = 0f;
             coolOff = Time.time + .15f;
         }
 
@@ -138,6 +147,7 @@ namespace Autonomia
             if (!Body.Air)
             {
                 pounce = false;
+                if (Pounced) { Pounced = false; restUntil = now + CombatSettings.PounceRest; }
                 switch (State)
                 {
                     case Doing.Rest: Resting(world); break;
@@ -304,6 +314,21 @@ namespace Autonomia
             bool sees = nest.Sure && dist < 14f && me.CanSee(world, nest.Target.Eye);
             Closing = !weaver && sees && dist < 7f && now > coolOff;
             Score = dist + (Attacking ? -3f : 0f);
+            if (now < restUntil) { look = to; return; }          // gets its legs under it again: your turn
+            if (Crouching)
+            {
+                look = to;
+                if (now < crouchUntil) return;
+                crouchUntil = 0f;
+                if (sees && LongLeap(world, feet, true)) return;
+                pounceAt = now + 1f;
+            }
+            else if (sees && me.Spider == SpiderKind.Scout && now > pounceAt && dist > CombatSettings.PounceNear && dist < CombatSettings.PounceFar && Body.Face == SpiderGrid.Floor && !Attacking)
+            {
+                // Only if there is room to fly; otherwise it runs on and looks again soon.
+                if (LongLeap(world, feet, false)) { crouchUntil = now + CombatSettings.PounceCrouch; look = to; route.Clear(); nextPath = 0f; me.Cry(SpiderCry.Hiss); return; }
+                pounceAt = now + .3f;
+            }
 
             if (Attacking)
             {
@@ -438,6 +463,36 @@ namespace Autonomia
             return true;
         }
 
+        /// <summary>From far off over the floor in one low curve, at where he is going. False when something is in the way.</summary>
+        bool LongLeap(VoxelWorld world, Vector3 feet, bool go)
+        {
+            var from = Body.Point + Vector3.up * .4f;
+            var flat = feet - from;
+            flat.y = 0f;
+            float t = Mathf.Clamp(flat.magnitude / CombatSettings.PounceSpeed, .4f, .95f);
+            var target = feet + Vector3.up * .9f + Vector3.ClampMagnitude(new Vector3(TargetFlat.x, 0, TargetFlat.z), 5f) * t * .6f;
+            var v = (target - from) / t + Vector3.up * (SpiderMover.Gravity * t * .5f);
+            if (v.y < 1.5f || v.magnitude > 22f) return false;
+            var side = Vector3.Cross(Vector3.up, flat.normalized) * SpiderMover.Radius;
+            for (int i = 1; i < 14; i++)
+            {
+                float s = t * i / 14f;
+                var p = from + v * s + Vector3.down * (SpiderMover.Gravity * s * s * .5f);
+                if (!SpiderGrid.Open(world, SpiderGrid.CellOf(p + side)) || !SpiderGrid.Open(world, SpiderGrid.CellOf(p - side))) return false;
+            }
+            if (!go) return true;
+            Body.Launch(v);
+            pounce = Pounced = true;
+            Pounces++;
+            leaptAt = now;
+            pounceAt = now + CombatSettings.PounceEvery * Random.Range(.8f, 1.4f);
+            leapAt = now + Random.Range(2.2f, 4.5f);
+            route.Clear();
+            nextPath = 0f;
+            me.Cry(SpiderCry.Screech);
+            return true;
+        }
+
         float leaptAt;
         Vector3 TargetFlat => nest.TargetSpeed;
 
@@ -449,7 +504,7 @@ namespace Autonomia
                 var gap = NearestOn(who.Feet, Body.Point) - Body.Point;
                 if (gap.magnitude > .85f) return;
                 pounce = false;
-                if (nest.TakeBite(now)) WorldPlayers.Hit(who, me.LeapDamage, Body.Point, 3f, 0f, now - leaptAt);
+                if (nest.TakeBite(now)) WorldPlayers.Hit(who, Pounced ? CombatSettings.PounceDamage : me.LeapDamage, Body.Point, Pounced ? 6f : 3f, 0f, now - leaptAt);
                 // Lands beside him, not inside him.
                 var off = -gap;
                 off.y = 0f;

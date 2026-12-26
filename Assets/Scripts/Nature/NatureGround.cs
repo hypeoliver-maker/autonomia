@@ -6,7 +6,7 @@ namespace Autonomia
     public static class NatureGround
     {
         public static bool IsFoliage(BlockType t) =>
-            t == BlockType.Leaves || t == BlockType.LeavesLight || t == BlockType.PineNeedles;
+            t == BlockType.Leaves || t == BlockType.LeavesLight || t == BlockType.PineNeedles || t == BlockType.RubberLeaves;
 
         /// <summary>
         /// Looks straight down from 'fromY' (at most 'depth' blocks) for something to stand on.
