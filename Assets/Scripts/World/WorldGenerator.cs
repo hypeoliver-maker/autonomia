@@ -67,6 +67,8 @@ namespace Autonomia
         public readonly WaterLakes WaterLakes; // the water lakes under the ground in tier 1 (World/WaterLakes.cs)
         /// <summary>Where the newest shape of the ground may come: only in land nobody had seen (World/GroundLayout.cs).</summary>
         public readonly GroundLayout Ground;
+        /// <summary>Where the newer kinds of trees stand (Nature/TreeLayout.cs).</summary>
+        public readonly TreeLayout Trees;
 
         // The lava lakes of the flat stonelands: ponds of lava, worked out the first time a square is needed.
         readonly System.Collections.Generic.Dictionary<long, Pond> lavaLakes = new System.Collections.Generic.Dictionary<long, Pond>();
@@ -116,6 +118,7 @@ namespace Autonomia
             pondDone = new bool[ponds.Length];
             lavaSeed = Noise.SubSeed(seed, LayerLavaLakes);
             Ground = new GroundLayout(save);
+            Trees = new TreeLayout(save);
             Biomes = new Biomes(seed, Ground);
             Biomes.PlanVolcanoes(VolcanoFits);
             Caves = new Caves(this, seed);

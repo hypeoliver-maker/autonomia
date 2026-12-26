@@ -45,6 +45,8 @@ namespace Autonomia
             if (part == null || part == "plants") yield return Plants();
             if (part == null || part == "huts") yield return Huts();
             if (part == null || part == "hands") yield return Hands();
+            if (part == "trees") yield return Trees();
+            if (part == "moves") yield return Moves();
             GameSettings.FancyLook = had; GameSettings.ShowDebug = debug; GameSettings.Save();
             gm.ExitToTitle(); SaveSystem.Delete(info);
             Debug.Log("[Alive] FINISHED, failed " + failed);

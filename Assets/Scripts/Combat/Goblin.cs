@@ -127,7 +127,7 @@ namespace Autonomia
         /// <summary>Beast master: the spell it is casting calls its wolf (staff up), it is not a shot (staff at you).</summary>
         public bool Summoning { get; set; }
         public bool Scared => Remote ? remoteScared : Social.Scared;
-        public byte Pose => (byte)((Sitting ? 8 : 0) | (shout > 0f ? 16 : 0) | (gesture > 0f || Summoning ? 32 : 0) | (Scared ? 64 : 0) | (Shield ? 128 : 0));
+        public byte Pose => (byte)((Sitting ? 8 : 0) | (shout > 0f ? 16 : 0) | (gesture > 0f || Summoning ? 32 : 0) | (Scared ? 64 : 0) | (Shield || backhand && Striking ? 128 : 0));
         const float ShoutTime = 0.9f;
         float shout, gesture, sit, heardAt = -1f, nextWay, nextRoute;
         bool remoteScared;
@@ -329,11 +329,12 @@ namespace Autonomia
         }
 
         /// <summary>For pictures: switches its wits off and holds a pose. casting: seconds until its spell leaves, below 0 for none.</summary>
-        internal void HoldPose(bool walking = false, bool hunt = false, bool striking = false, float casting = -1f, float lift = 1f)
+        internal void HoldPose(bool walking = false, bool hunt = false, bool striking = false, float casting = -1f, float lift = 1f, bool second = false)
         {
             enabled = false;
             hunting = hunt;
             if (striking) { blow = CombatSettings.Of(Kind); strikeTime = blow.Windup * lift; }   // the moment the blow lands
+            if (second) { Animate(1f / 60f, false); Backhand(); strikeTime = blow.Windup * lift; }
             for (int i = 0; i < 40; i++) { Casting = casting; Animate(1f / 60f, walking); }
         }
 
@@ -347,6 +348,8 @@ namespace Autonomia
         public bool Remote { get; private set; }
         Interp path;
         bool remoteWalking, remoteSwing, remoteCall;
+        bool remoteBackhand;
+        double remoteBackhandAt = -1;
         double remoteStrikeAt = -1;   // the host time an attack began that is not shown yet
 
         /// <summary>For the host's updates: walking, in the middle of an attack, hunting someone; the fuse (-1 when none).</summary>
@@ -355,6 +358,8 @@ namespace Autonomia
         /// <summary>From the start of the wind-up until it has recovered.</summary>
         public bool Striking => strikeTime >= 0f;
         public bool WindingUp => Striking && strikeTime < blow.Windup;
+        /// <summary>The brute: in the second of two swings.</summary>
+        public bool SecondSwing => backhand && Striking;
         /// <summary>Seconds until its blow lands, or -1 (tests).</summary>
         internal float ContactIn => WindingUp ? blow.Windup - strikeTime : -1f;
         /// <summary>Seconds after the blow in which it does nothing else.</summary>
@@ -384,7 +389,8 @@ namespace Autonomia
             if (Kind == GoblinKind.BeastMaster) remoteCall = (pose & 32) != 0;
             else if ((pose & 32) != 0 && gesture <= 0f) Gesture(false);
             remoteScared = (pose & 64) != 0;
-            SetShield((pose & 128) != 0, null);
+            if (Kind != GoblinKind.Brute) SetShield((pose & 128) != 0, null);
+            else { bool second = (pose & 128) != 0; if (second && !remoteBackhand) remoteBackhandAt = t; remoteBackhand = second; }
             remoteWalking = walking;
             if (swinging && !remoteSwing) remoteStrikeAt = t;   // shown when this game gets to that moment, as the hit is
             remoteSwing = swinging;
@@ -411,8 +417,9 @@ namespace Autonomia
                 remoteStrikeAt = -1;
                 if (Kind == GoblinKind.Wizard) { Casting = WizardBrain.Defaults.Windup; MagicSound.Cast(transform.position + Vector3.up * 1.4f); }
                 else if (Kind == GoblinKind.BeastMaster) { Summoning = remoteCall; Casting = Summoning ? BeastMasterBrain.Defaults.CallWindup : BeastMasterBrain.Defaults.ShotWindup; MagicSound.Cast(transform.position + Vector3.up * 1.4f); }
-                else { blow = CombatSettings.Of(Kind); strikeTime = 0f; landed = moaned = false; if (!Alien && !Archer) Sfx.GoblinWindup(transform.position + Vector3.up, Kind); }
+                else { blow = CombatSettings.Of(Kind); strikeTime = 0f; landed = moaned = backhand = false; if (!Alien && !Archer) Sfx.GoblinWindup(transform.position + Vector3.up, Kind); }
             }
+            if (remoteBackhandAt >= 0 && NetClient.RenderTime >= remoteBackhandAt) { remoteBackhandAt = -1; Backhand(); }
             Effort();
             if (!Archer && strikeTime >= blow?.Windup - 0.1f && !landed) { landed = true; Sfx.Swish(transform.position + Vector3.up); }
             if (Casting >= 0f && (Casting -= dt) < 0f) Summoning = false;
@@ -427,7 +434,7 @@ namespace Autonomia
         {
             if (Kind != GoblinKind.Brute || strikeTime < 0f) return;
             if (!moaned && strikeTime >= blow.Windup - 0.38f) { moaned = true; thumped = false; BruteSound.Moan(transform.position + Vector3.up * 2f); }
-            if (!thumped && strikeTime >= blow.Windup)
+            if (!thumped && !backhand && strikeTime >= blow.Windup)
             {
                 thumped = true;
                 Vector3 at = transform.position + transform.forward * 1.7f;
@@ -790,6 +797,7 @@ namespace Autonomia
             if (Band != null && !Band.MayStrike()) return false;
             attackCooldown = with.Every;
             Begin(s, with);
+            again = Kind == GoblinKind.Brute && Random.value < CombatSettings.BruteAgain;
             if (!Alien) Sfx.GoblinWindup(transform.position + Vector3.up, Kind);
             Swings++;
             return true;
@@ -804,7 +812,22 @@ namespace Autonomia
             return true;
         }
 
-        void Begin(in GoblinSense s, EnemyStrike with) { blow = with; victim = s.Prey; strikeTime = 0f; landed = false; blowSeen = false; moaned = false; }
+        void Begin(in GoblinSense s, EnemyStrike with) { blow = with; victim = s.Prey; strikeTime = 0f; landed = false; blowSeen = false; moaned = false; backhand = false; }
+
+        /// <summary>The brute's second swing, from the side, right after the first (CombatSettings.BruteAgain).</summary>
+        bool backhand, again;
+        Quaternion swungTo;
+        /// <summary>Second swings begun (tests).</summary>
+        public int Backhands { get; private set; }
+        void Backhand()
+        {
+            blow = CombatSettings.BruteBackhand;
+            strikeTime = 0f;
+            landed = blowSeen = moaned = false;
+            backhand = true;
+            swungTo = armR.localRotation;
+            Backhands++;
+        }
 
         /// <summary>The attack in progress: swish, land, recover.</summary>
         void StrikeStep(VoxelWorld world, List<WorldPlayer> players, float dt)
@@ -824,6 +847,16 @@ namespace Autonomia
                 foreach (var who in players)
                     if (Kind == GoblinKind.Brute) { if (!who.Ignored) Land(world, who); }   // whoever stands there
                     else if (who.Remote == victim.Remote) { if (!who.Ignored) Land(world, who); break; }
+            }
+            if (Kind == GoblinKind.Brute && landed && again && !backhand && strikeTime > blow.Windup + CombatSettings.BruteAgainAfter)
+            {
+                again = false;
+                foreach (var who in players)
+                {
+                    if (who.Remote != victim.Remote || who.Ignored) continue;
+                    if ((who.Feet - transform.position).magnitude < CombatSettings.BruteBackhand.Start) { Backhand(); attackCooldown = blow.Every; }
+                    break;
+                }
             }
             if (strikeTime > blow.Windup + RecoverTime) strikeTime = -1f;
         }
@@ -1038,6 +1071,16 @@ namespace Autonomia
                 if (cast > 0f) armL.localRotation = Quaternion.Euler(Mathf.Lerp(-stride, -95f, cast), -20f * cast, 0f);
             }
             armR.localRotation = Quaternion.Euler(right, arrow != null && Striking ? -34f * Mathf.Max(up, outward) : 0f, 0f);
+            float twist = 0f;
+            if (backhand && Striking)
+            {
+                // Far out to its right, and across in front of it.
+                var arm = Quaternion.Slerp(swungTo, Quaternion.Euler(stride, 0f, 0f), (strikeTime - blow.Windup) / 0.3f);
+                armR.localRotation = Quaternion.Slerp(Quaternion.Slerp(arm, Quaternion.Euler(-82f, 95f, 0f), up), Quaternion.Euler(-72f, -60f, 0f), outward);
+                armL.localRotation = Quaternion.Euler(-35f * up - 20f * outward, 0f, -30f * outward);
+                twist = 42f * up - 38f * outward;
+                lean = 6f * up + 10f * outward;
+            }
 
             // Sitting by the fire, talking, shouting, running scared.
             sit = Mathf.MoveTowards(sit, Sitting ? 1f : 0f, dt * 3.5f);
@@ -1062,7 +1105,7 @@ namespace Autonomia
                 spear.localPosition = armR.localPosition + armR.localRotation * new Vector3(0f, -0.5f, 0f);
                 spear.localRotation = Quaternion.Euler(Mathf.Lerp(-82f, -4f + 6f * up, Scared || sit > 0f ? 0f : level), Mathf.Lerp(0f, -4f, level), 0f);
             }
-            model.localRotation = Quaternion.Euler(lean, 0f, 0f);
+            model.localRotation = Quaternion.Euler(lean, twist, 0f);
             if (staff != null)
             {
                 staff.localPosition = armR.localPosition + armR.localRotation * new Vector3(0f, -0.5f, 0f);

@@ -591,7 +591,7 @@ namespace Autonomia
                 case BlockType.Torch: return SfxMat.Wood;
                 case BlockType.Leaves:
                 case BlockType.LeavesLight:
-                case BlockType.PineNeedles: case BlockType.JungleLeaves: case BlockType.JungleVine: case BlockType.JungleFern: case BlockType.JungleMoss:
+                case BlockType.PineNeedles: case BlockType.RubberLeaves: case BlockType.JungleLeaves: case BlockType.JungleVine: case BlockType.JungleFern: case BlockType.JungleMoss:
                 case BlockType.SaplingOak:
                 case BlockType.SaplingPine:
                 case BlockType.SaplingRubber: return SfxMat.Leaves;

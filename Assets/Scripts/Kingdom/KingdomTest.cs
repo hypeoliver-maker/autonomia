@@ -146,7 +146,8 @@ namespace Autonomia
         {
             var hands = FindAnyObjectByType<BlockInteraction>();
 
-            // The brute: slow, then a blow that nearly kills.
+            // The brute: slow, then a blow that nearly kills. (Its second swing: further down.)
+            float again = CombatSettings.BruteAgain; CombatSettings.BruteAgain = 0f;
             Fresh(); Empty(); Stand(At(0, 9), At(0, 0)); yield return new WaitForSeconds(.5f);
             var g = Goblin.Spawn(GoblinKind.Brute, At(0, 0)); g.transform.rotation = Quaternion.LookRotation(Vector3.forward);
             Check(g.Health == CombatSettings.BruteHealth, "a brute with " + g.Health + " health");
@@ -165,6 +166,21 @@ namespace Autonomia
             Stand(g.transform.position + new Vector3(0f, 0f, 7f), g.transform.position);
             yield return new WaitForSeconds(1.6f);
             Check(Life == 20, "step back in time and it misses");
+
+            // Its second swing: always one now. Out of the first blow's reach and back in: the second one lands, and soon after.
+            CombatSettings.BruteAgain = 1f;
+            Fresh(); Stand(g.transform.position + new Vector3(0f, 0f, 2.4f), g.transform.position);
+            int before = g.Backhands; yield return Until(() => g.Swinging && !g.SecondSwing, 6f);
+            Stand(g.transform.position + new Vector3(0f, 0f, 4.6f), g.transform.position);
+            yield return Until(() => g.SecondSwing, 3f); float started = Time.time; bool whole = Life == 20;
+            Stand(g.transform.position + g.transform.forward * 2.4f, g.transform.position);
+            yield return Until(() => Life < 20, 2f);
+            Check(whole && g.Backhands == before + 1 && 20 - Life == CombatSettings.BruteBackhand.Damage && Time.time - started > .5f && Time.time - started < 1.1f, $"now and then it swings again: {Time.time - started:0.0} s later, for {20 - Life}");
+            Stand(g.transform.position + new Vector3(0f, 0f, 9f), g.transform.position); float over = Time.time;
+            Fresh(); Stand(g.transform.position + new Vector3(0f, 0f, 2f), g.transform.position);
+            yield return Until(() => g.Swinging && !g.SecondSwing, 6f);
+            Check(g.Backhands == before + 1 && Time.time - over > .8f, $"never a third, and a longer breath after it: {Time.time - over:0.0} s");
+            CombatSettings.BruteAgain = again; yield return Until(() => !g.Swinging, 5f);
 
             // How many blows of an iron sword.
             gm.Inventory.Slots[0] = ItemStack.Of(ItemId.IronSword, 1); gm.Inventory.Selected = 0;

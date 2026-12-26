@@ -42,6 +42,7 @@ namespace Autonomia
             foreach (int seed in new[] { 12345, 777 })
             {
                 var info = SaveSystem.Create("speedtest-" + part + "-" + seed, seed);
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldtrees") >= 0) info.Data.treeLayout = "none";   // land: compare with a build from before the new trees
                 gm.OpenWorld(info);
                 yield return new WaitForSeconds(1f);
                 gm.SetDevMode(true);

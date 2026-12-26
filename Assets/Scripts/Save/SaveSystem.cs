@@ -38,6 +38,7 @@ namespace Autonomia
         public string detailLayout;        // where the caves stay without spikes, pillars, half blocks and pebbles (World/DetailLayout.cs)
         public string groundLayout;        // where the land keeps its shape from before the flat stonelands and open lakes (World/GroundLayout.cs)
         public string jungleLayout;        // the squares without a jungle in their hard stone, in a world from before there were any (DeepDark/Jungle.cs)
+        public string treeLayout;          // where the trees keep their shapes from before 26 Dec 2026 (Nature/TreeLayout.cs)
         public MapWaypoint[] waypoints;
         public bool hasHome;
         public float homeX, homeY, homeZ, homeYaw;
@@ -175,7 +176,7 @@ namespace Autonomia
             for (int i = 2; Directory.Exists(Path.Combine(Root, unique)); i++) unique = folder + " (" + i + ")";
             Directory.CreateDirectory(Path.Combine(Root, unique));
             long now = DateTime.UtcNow.Ticks;
-            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, difficulty = Difficulties.Pack(difficulty), oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current, detailLayout = DetailLayout.Current, groundLayout = GroundLayout.Current, jungleLayout = Jungles.Current } };
+            var info = new WorldInfo { Folder = unique, Data = new SaveData { name = name, seed = seed, created = now, lastPlayed = now, difficulty = Difficulties.Pack(difficulty), oreLayout = OreLayout.Current, dungeonLayout = DungeonLayout.Current, detailLayout = DetailLayout.Current, groundLayout = GroundLayout.Current, jungleLayout = Jungles.Current, treeLayout = TreeLayout.Current } };
             File.WriteAllText(FileOf(unique), JsonUtility.ToJson(info.Data));
             return info;
         }

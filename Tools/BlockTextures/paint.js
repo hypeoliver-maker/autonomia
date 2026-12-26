@@ -188,6 +188,27 @@ function needles(k) {
   }
   return s;
 }
+// the rubber tree: long smooth leaves in threes, hanging from one point, dark and glossy with a pale middle line
+function rubberLeaves(k) {
+  const { T, w, S } = k, s = S((u, v, x, y) => mul(hex(0x0b1d17), 0.7 + hash(x, y, 660) * 0.6)), r = rng(661), count = 34 * T * T;
+  for (let i = 0; i < count; i++) {
+    const x = r() * w, y = r() * w, down = 1.57 + (r() - 0.5) * 1.3, tone = mul(mix(hex(0x164a2c), hex(0x3a7a3c), r()), 0.46 + i / count * 0.6);
+    for (const turn of [-0.78, 0.78, 0]) {
+      const a = down + turn + (r() - 0.5) * 0.2, ca = Math.cos(a), sa = Math.sin(a), len = (turn ? 8.5 : 10.5) + r() * 2.5, wd = len * 0.36, side = 0.9 + r() * 0.2;
+      for (let j = -14; j <= 28; j++) for (let q = -28; q <= 28; q++) {
+        const p = q * ca + j * -sa, z = j * ca + q * sa, t = p / (2 * len);      // p along the leaf from its stalk, z across it
+        if (t < 0.02 || t > 1) continue;
+        const half = wd * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.8), e = Math.abs(z) / half;
+        if (!(e < 1)) continue;
+        let f = side * (z < 0 ? 1.12 : 0.86) * (1.06 - 0.25 * t); if (e > 0.82) f *= 0.72;
+        const gloss = z < 0 ? smooth(0.55, 0.1, Math.abs(e - 0.45)) * smooth(0.1, 0.4, t) * smooth(0.85, 0.5, t) * 0.34 : 0;
+        const c = Math.abs(z) < 0.55 ? mix(tone, hex(0x9cc78a), 0.5) : mix(mul(tone, f), hex(0xa9d2a4), gloss);
+        s.set(Math.round(x + q), Math.round(y - j), c);
+      }
+    }
+  }
+  return s;
+}
 function berryBush(k) {
   const s = leaves(620, 0x1d2914, 0x3f5825, 0x7e9743)(k), r = rng(651);
   for (let i = 0; i < 15 * k.T * k.T; i++) { const x = r() * k.w, y = r() * k.w, q = 2.7 + r() * 0.9; for (let j = -5; j <= 5; j++) for (let z = -5; z <= 5; z++) { const d = Math.hypot(z, j) / q; if (d < 1) s.set(Math.round(x + z), Math.round(y + j), Math.hypot(z + 1, j + 1) < 0.9 ? hex(0xf0a0a0) : mul(hex(0xb4202f), clamp(1.1 - (z + j) * 0.09 - d * 0.25, 0.4, 1.3))); else if (d < 1.4) s.scale(Math.round(x + z), Math.round(y + j), 0.6); } }
@@ -316,7 +337,7 @@ const all = {
   // name: [blocks per side, painter]
   grass: [16, grassTop], stone: [16, stone], dirt: [8, dirt], grassside: [8, grassSide], softstone: [8, soft], hardstone: [8, hard],
   water: [8, water], log: [8, log], logtop: [4, logTop], rubberlog: [8, rubberLog], planks: [8, planks],
-  leaves: [8, leaves(620, 0x1d2914, 0x3f5825, 0x7e9743)], leaveslight: [8, leaves(630, 0x2b3616, 0x5e7430, 0xacb956)], needles: [8, needles], berrybush: [1, berryBush],
+  leaves: [8, leaves(620, 0x1d2914, 0x3f5825, 0x7e9743)], leaveslight: [8, leaves(630, 0x2b3616, 0x5e7430, 0xacb956)], needles: [8, needles], rubberleaves: [8, rubberLeaves], berrybush: [1, berryBush],
   coal: [4, metal(570, 0x0c0c0e, 0x303238, 0x8f97a3)], iron: [4, metal(550, 0x3f1c12, 0xab5630, 0xe9b38c, 0x6b5a56)], copper: [4, metal(560, 0x7a3a12, 0xdf8538, 0xffd9a0, 0x4f9a85)],
   tin: [4, metal(700, 0x3e464c, 0xdbe3e6, 0xffffff, 0x8f9ba4)], zinc: [4, metal(710, 0x24505c, 0x74b4c0, 0xdff6fa, 0x3f7f8c)], nickel: [4, metal(720, 0x2f4a34, 0xb2d6a0, 0xf4ffe2, 0x6fa07a)],
   gold: [4, metal(730, 0x7a4c0c, 0xf0b63c, 0xfff2b0)], uranium: [4, metal(740, 0x35501a, 0x9acb4c, 0xe8ffb0, 0x5c7a2a)], bauxite: [4, metal(750, 0x74301a, 0xcf6a40, 0xf6cfae, 0xe2b48e)],
