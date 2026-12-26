@@ -232,7 +232,7 @@ namespace Autonomia
         {
             var world = VoxelWorld.Instance;
             if (world == null || p.Dead) return;
-            if (kind != ActKind.UseAir && kind != ActKind.HitMob && kind != ActKind.FeedMob && kind != ActKind.Punch && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
+            if (kind != ActKind.UseAir && kind != ActKind.HitMob && kind != ActKind.FeedMob && kind != ActKind.Punch && kind != ActKind.Grave && Vector3.Distance(p.Eye, cell + Vector3.one * 0.5f) > Reach + 1.5f) return;   // too far away
             // This component's own state belongs to the host's player: keep it and put it back afterwards.
             bool savedPebble = pebbleClick;
             float savedCooldown = cooldown, savedMessage = messageCooldown, savedSwing = SwingTimer;
@@ -275,6 +275,9 @@ namespace Autonomia
                             break;
                         case ActKind.Punch:
                             Punch(p, p.Eye, p.Look);
+                            break;
+                        case ActKind.Grave:
+                            GraveSystem.Instance?.TakeRemote(p, cell.x);
                             break;
                         case ActKind.FeedMob:
                             var eater = AnimalFarm.Living().Find(x => x.NetId == cell.x);
@@ -353,6 +356,7 @@ namespace Autonomia
             float blockDist = hitBlock ? Vector3.Distance(origin, cell + Vector3.one * 0.5f) : Reach;
 
             if ((Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) && gm.Inventory.SelectedId == (ushort)ItemId.Chainsaw) && hitCooldown <= 0f && (TryHitCreature(origin, dir, blockDist) || TryHitChicken(origin, dir, blockDist) || TryHitNest(origin, dir, blockDist))) { ResetBreak(); return; }
+            if (Input.GetMouseButtonDown(1) && TryGrave(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // your things (Player/Graves.cs)
             if (Input.GetMouseButtonDown(1) && TryPunch(origin, dir, hitBlock)) { pebbleClick = true; ResetBreak(); return; }   // DeepDark/ClawActions.cs
             if (Input.GetMouseButtonDown(1) && TryTrade(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }
             if (Input.GetMouseButtonDown(1) && TryFeed(origin, dir, blockDist)) { pebbleClick = true; ResetBreak(); return; }   // before eating them yourself
@@ -1009,6 +1013,17 @@ namespace Autonomia
             SwingTimer = 0.25f;
             if (Net.IsClient) NetClient.SendAct(ActKind.HitMob, new Vector3Int(nest.NetId, 4, key), Vector3Int.zero, false);
             nest.Break(key);      // at once, also on a joined game
+            return true;
+        }
+
+        /// <summary>Right-click on your own grave: everything in it comes back.</summary>
+        public bool TryGrave(Vector3 origin, Vector3 dir, float blockDist)
+        {
+            var graves = GraveSystem.Instance;
+            if (graves == null || !graves.Aimed(origin, dir, Mathf.Min(Reach, blockDist + 0.7f), out int id)) return false;
+            SwingTimer = 0.25f;
+            if (Net.IsClient) NetClient.SendAct(ActKind.Grave, new Vector3Int(id, 0, 0), Vector3Int.zero, false);
+            else graves.Take(id, gm.Local, "");
             return true;
         }
 

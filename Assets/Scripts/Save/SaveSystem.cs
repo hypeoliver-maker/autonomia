@@ -52,6 +52,7 @@ namespace Autonomia
         public List<AnimalSave> animals;   // your goats, pigs and chickens (Animals/AnimalFarm.cs)
         public long[] home;                // which building piece or piece of furniture stands where (Home/Home.cs)
         public int[] zips;                 // zip lines: the two anchors of each cable (ZipLine/ZipLines.cs)
+        public List<Grave> graves;         // what each death left behind, until it is picked up (Player/Graves.cs)
         public bool hasBed;                // the bed you wake up in after dying (Home/Sleep.cs)
         public int bedX, bedY, bedZ;
     }
@@ -185,14 +186,18 @@ namespace Autonomia
         {
             var p = gm.Player;
             var d = info.Data;
+            GraveSystem.Instance?.Check();   // somebody who has just died: the things are in the grave, not on them
+            d.graves = GraveSystem.Instance?.Export();
             d.seed = gm.World.Seed;
             d.hasPlayer = true;
             d.lastPlayed = DateTime.UtcNow.Ticks;
             var at = RocketRide.SavePosition ?? p.transform.position;   // in the air: beside the landing place
-            d.x = at.x; d.y = at.y; d.z = at.z;
-            d.yaw = p.Yaw;
             d.health = p.Health.Current; d.hunger = 20;   // no longer used; an older version of the game reads it
             d.meals = (Meal[])p.Food.Meals.Clone();
+            // Leaving from the death screen: you come back where you would have woken, not on top of your grave.
+            if (gm.Dead) { at = Sleep.WakePoint() ?? gm.World.SpawnPoint(); d.health = PlayerHealth.Max; d.meals = null; }
+            d.x = at.x; d.y = at.y; d.z = at.z;
+            d.yaw = p.Yaw;
             d.selected = gm.Inventory.Selected; d.dev = p.DevMode;
             d.items = (ItemStack[])gm.Inventory.Slots.Clone();
             d.equip = (ItemStack[])gm.Local.Equip.Clone();

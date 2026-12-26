@@ -148,6 +148,11 @@ namespace Autonomia
             if (p.FlightTo == null && p.Ride != 0 && VoxelWorld.Instance != null && Rockets.BaseOf(VoxelWorld.Instance, Vector3Int.FloorToInt(p.Position), out var foot)) at = Rockets.Beside(VoxelWorld.Instance, foot);   // sitting in a rocket
             s.x = at.x; s.y = at.y; s.z = at.z; s.yaw = p.Yaw;
             s.health = p.Health; s.hunger = 20; s.meals = (Meal[])p.Meals.Clone(); s.dev = p.DevMode;
+            if (p.Dead && VoxelWorld.Instance != null)   // left from the death screen: comes back where they would have woken
+            {
+                var wake = Sleep.WakePoint(p) ?? VoxelWorld.Instance.SpawnPoint();
+                s.x = wake.x; s.y = wake.y; s.z = wake.z; s.health = PlayerHealth.Max; s.meals = null;
+            }
             s.selected = p.Inventory.Selected;
             s.items = (ItemStack[])p.Inventory.Slots.Clone();
             // Snapshot only. Saving mid-craft must not move anything on the connected player's screen.
@@ -206,7 +211,7 @@ namespace Autonomia
             TierProgress.Store(d);
             Research.Store(d);
             // The map, home, waypoints and pending items are the host's own.
-            d.mapSeen = null; d.waypoints = null; d.hasHome = false; d.pendingReturns = null; d.players = null;
+            d.mapSeen = null; d.waypoints = null; d.hasHome = false; d.pendingReturns = null; d.players = null; d.graves = null;
             d.animals = null;   // creatures arrive as mobs
 
             byte[] packed = NetIO.Gzip(Encoding.UTF8.GetBytes(JsonUtility.ToJson(d)));
@@ -227,6 +232,17 @@ namespace Autonomia
         // ---- requests from friends --------------------------------------------------------------------
 
         /// <summary>The zip lines, and the anchor this friend's next cable starts from.</summary>
+        void SendGraves(PlayerState p)
+        {
+            p.SentGraves = GraveSystem.Instance.Version;
+            var theirs = GraveSystem.Instance.Of(p.Id);
+            Send(p.ClientId, Msg.Graves, w =>
+            {
+                w.Write(theirs.Count);
+                foreach (var g in theirs) { w.Write(g.id); w.Write(g.At); }
+            });
+        }
+
         void SendZips(PlayerState p)
         {
             p.SentZips = ZipLines.Version; p.SentZipStart = p.ZipStart;
@@ -472,6 +488,8 @@ namespace Autonomia
 
             foreach (var p in players.Values) if (p.Welcomed) Packs.Tick(p, dt);   // their jetpack, hoverpack and battery pack
             foreach (var p in players.Values) if (p.Welcomed && (p.SentZips != ZipLines.Version || p.SentZipStart != p.ZipStart)) SendZips(p);
+            if (GraveSystem.Instance != null)
+                foreach (var p in players.Values) if (p.Welcomed && p.SentGraves != GraveSystem.Instance.Version) SendGraves(p);
             foreach (var p in players.Values)
                 if (p.Welcomed && p.StateHash() != p.SentHash) SendInv(p);   // picked something up, a crafting result...
 

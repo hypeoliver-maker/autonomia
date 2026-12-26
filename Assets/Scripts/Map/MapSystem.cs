@@ -108,6 +108,7 @@ namespace Autonomia
             buildRow = MiniPx;
             viewInit = false;
             hasPoint = false; selectedWp = -1;
+            homeWait = -1f;
 
             waypoints.Clear();
             if (d.waypoints != null) waypoints.AddRange(d.waypoints);
@@ -205,7 +206,8 @@ namespace Autonomia
 
         void Update()
         {
-            if (gm == null || !gm.InGame || gen == null || gm.World.Generator != gen) return;
+            if (gm == null || !gm.InGame || gen == null || gm.World.Generator != gen) { homeWait = -1f; return; }
+            WaitForHome();
 
             Vector3 p = gm.Player.transform.position;
             var flat = new Vector2(p.x, p.z);
@@ -277,7 +279,7 @@ namespace Autonomia
 
         public bool HasHome => hasHome;
 
-        void SetHome()
+        public void SetHome()
         {
             if (RocketRide.Riding) { gm.ShowToast("Get out of the rocket first"); return; }
             Vector3 p = gm.Player.transform.position;
@@ -292,16 +294,68 @@ namespace Autonomia
             return b != BlockType.Air && b != BlockType.Water;
         }
 
-        void GoHome()
+        /// <summary>Seconds you stand still after pressing Go home (Oliver, 26 Dec 2026).</summary>
+        public const float HomeSeconds = 3f;
+        float homeWait = -1f;         // what is left of them, or below 0: not on the way
+        Vector3 homeStood;
+
+        /// <summary>Seconds left until you are taken home, or 0.</summary>
+        public float GoingHome => homeWait < 0f ? 0f : Mathf.Max(0.001f, homeWait);
+
+        bool MayGoHome()
         {
-            if (!hasHome || gm.Dead) return;
-            if (RocketRide.Riding || Moon.Contains(gm.Player.transform.position) != Moon.Contains(home)) { gm.ShowToast(RocketRide.Riding ? "Get out of the rocket first" : "Too far: only the rocket goes between the moon and the Earth"); return; }
+            if (!hasHome || gm.Dead) return false;
+            if (RocketRide.Riding || Moon.Contains(gm.Player.transform.position) != Moon.Contains(home)) { gm.ShowToast(RocketRide.Riding ? "Get out of the rocket first" : "Too far: only the rocket goes between the moon and the Earth"); return false; }
+            return true;
+        }
+
+        /// <summary>The button on the map: shuts the map and starts the count. Moving stops it.</summary>
+        public void GoHome()
+        {
+            if (!MayGoHome()) return;
+            gm.SetInventoryOpen(false);
+            homeStood = gm.Player.transform.position;
+            homeWait = HomeSeconds;
+        }
+
+        void WaitForHome()
+        {
+            if (homeWait < 0f) return;
+            Vector3 moved = gm.Player.transform.position - homeStood;
+            // A step or a jump. The little settling of somebody who stands does not count.
+            if (gm.Dead || RocketRide.Riding || ZipRide.Riding || new Vector2(moved.x, moved.z).magnitude > 0.25f || Mathf.Abs(moved.y) > 0.5f)
+            {
+                homeWait = -1f;
+                if (!gm.Dead) gm.ShowToast("You moved: not going home");
+                return;
+            }
+            homeWait -= Time.deltaTime;
+            if (homeWait <= 0f) { homeWait = -1f; Arrive(); }
+        }
+
+        /// <summary>The count in the middle of the screen.</summary>
+        public void DrawHomeWait(float s)
+        {
+            if (homeWait < 0f) return;
+            var box = new Rect(Screen.width / 2f - 130f * s, Screen.height * 0.26f, 260f * s, 92f * s);
+            Glass.Box(box, Glass.A(Glass.Fill, 0.72f), 10f * s);
+            Glass.Ring(box, Glass.Edge, Mathf.Max(1f, 1.6f * s), 10f * s);
+            var number = new GUIStyle(UiKit.Center) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = Mathf.RoundToInt(40 * s) };
+            number.normal.textColor = Glass.Text;
+            GUI.Label(new Rect(box.x, box.y + 4f * s, box.width, 52f * s), Mathf.CeilToInt(homeWait).ToString(), number);
+            var small = new GUIStyle(number) { fontStyle = FontStyle.Normal, fontSize = Mathf.RoundToInt(14 * s) };
+            GUI.Label(new Rect(box.x, box.y + 56f * s, box.width, 20f * s), "Going home: stand still", small);
+            UiKit.Fill(new Rect(box.x + 16f * s, box.yMax - 9f * s, (box.width - 32f * s) * (1f - homeWait / HomeSeconds), 3f * s), new Color(1f, 0.62f, 0.2f));
+        }
+
+        void Arrive()
+        {
+            if (!MayGoHome()) return;
             int x = Mathf.FloorToInt(home.x), z = Mathf.FloorToInt(home.z);
             int y = Mathf.Clamp(Mathf.FloorToInt(home.y), 1, WorldSettings.Height - 4);
             int top = WorldSettings.Height - 3;
             // if the ground changed since the home was set, stand on top of whatever is there now
             while (y < top && (Solid(x, y, z) || Solid(x, y + 1, z))) y++;
-            gm.SetInventoryOpen(false);
             gm.Player.Teleport(new Vector3(home.x, Mathf.Max(home.y, y + 0.01f), home.z));
             gm.Player.Yaw = homeYaw;
         }

@@ -60,6 +60,7 @@ namespace Autonomia
         /// <summary>The anchor this player's next zip line cable starts from (ZipLine/), and what a friend was last told.</summary>
         public Vector3Int? ZipStart, SentZipStart;
         public int SentZips;
+        public int SentGraves;            // host: the GraveSystem.Version this friend last got
         /// <summary>Host: this friend is on the way in a rocket. They are saved here, beside where it lands.</summary>
         public Vector3? FlightTo;
         /// <summary>Night vision is switched on (DeepDark/PowerSuit.cs).</summary>

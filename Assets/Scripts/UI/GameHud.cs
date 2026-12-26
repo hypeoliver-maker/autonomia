@@ -176,6 +176,7 @@ namespace Autonomia
             }
 
             if (GameSettings.ShowDebug && !gm.InventoryOpen) DrawInfo(s);
+            if (!gm.Dead && !gm.Paused) MapSystem.Instance?.DrawHomeWait(s);
 
 
             if (gm.Dead) DrawDeath(s);
@@ -361,7 +362,10 @@ namespace Autonomia
             float bw = 300f * s, bh = 50f * s, bx = (Screen.width - bw) / 2f, by = Screen.height * 0.3f + 90f * s;
             if (MenuKit.Button(new Rect(bx, by, bw, bh), "Respawn", true)) gm.Respawn();
             if (MenuKit.Button(new Rect(bx, by + bh + 12f * s, bw, bh), "Save and go to the main menu")) gm.ExitToTitle();
-            DrawSaveError(by + 2f * bh + 18f * s, s);
+            int kept = Mathf.RoundToInt(GraveSystem.Share(Difficulties.Of(gm.CurrentWorld.Data)) * 100f), lost = Mathf.RoundToInt(SkillSettings.LostOnDeath * 100f);
+            GUI.Label(new Rect(0, by + 2f * bh + 22f * s, Screen.width, 44f * s),
+                (kept >= 100 ? "Your things wait in a grave where you fell." : "A grave where you fell holds " + kept + "% of your things.") + "\nYou lost " + lost + "% of your skill experience.", UiKit.Center);
+            DrawSaveError(by + 2f * bh + 70f * s, s);
         }
 
         void DrawSaveError(float y, float s)

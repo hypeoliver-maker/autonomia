@@ -155,6 +155,7 @@ namespace Autonomia
             gameObject.AddComponent<RocketRide>();    // the rocket to the moon (Assets/Scripts/Rocket/)
             gameObject.AddComponent<ZipRide>();       // zip lines (Assets/Scripts/ZipLine/)
             gameObject.AddComponent<ZipView>();
+            gameObject.AddComponent<GraveSystem>();   // what a death leaves behind (Assets/Scripts/Player/Graves.cs)
             gameObject.AddComponent<RocketView>();
             gameObject.AddComponent<HomeLive>();      // moving parts, sounds and smoke of the furniture, sleeping (Assets/Scripts/Home/)
             gameObject.AddComponent<MapSystem>();     // minimap, M map, waypoints, home (Assets/Scripts/Map/)
@@ -208,6 +209,7 @@ namespace Autonomia
             World.Init(d.seed, material, d);
             Home.Import(d.home);
             ZipLines.Import(d.zips);
+            GraveSystem.Instance?.Load(d.graves);
             Sleep.Load(d);
             World.ImportEdits(d.edits);
             if (Machines.Instance != null) Machines.Instance.Import(d.machines);
@@ -480,6 +482,7 @@ namespace Autonomia
             if (Choosing) { Player.Frozen = true; UpdateCursor(); return; }
             if (Dead)
             {
+                if (InventoryOpen) SetInventoryOpen(false);   // dying shuts whatever was open
                 Player.Frozen = true;
                 UpdateCursor();
                 return;

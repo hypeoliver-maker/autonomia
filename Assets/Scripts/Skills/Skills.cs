@@ -35,8 +35,14 @@ namespace Autonomia
         public static float MineStone = 0.5f, MineOre = 3f, MineWideStone = 0.1f;   // the extra stone of a drill's wide modes counts for little
         public static float PickCrop = 2f, TapRubber = 2f;
 
-        /// <summary>Experience from this level to the next (Valheim: 0.5 x (level + 1)^1.5 + 0.5). 390 to level 20, 3,650 to 50, 20,300 to 100.</summary>
-        public static float ToNext(int level) => 0.5f * Mathf.Pow(level + 1, 1.5f) + 0.5f;
+        /// <summary>Dying loses this much of the experience in every skill (Oliver, 26 Dec 2026).</summary>
+        public static float LostOnDeath = 0.33f;
+
+        /// <summary>A level takes this many times what it takes in Valheim: a skill is the work of a whole game (Oliver, 26 Dec 2026).</summary>
+        public const float Slower = 5f;
+
+        /// <summary>Experience from this level to the next: Valheim's 0.5 x (level + 1)^1.5 + 0.5, times Slower. About 1,950 to level 20, 18,000 to 50, 101,000 to 100.</summary>
+        public static float ToNext(int level) => Slower * (0.5f * Mathf.Pow(level + 1, 1.5f) + 0.5f);
     }
 
     /// <summary>One player's skills: experience per skill, and the level that makes.</summary>
@@ -63,6 +69,20 @@ namespace Autonomia
         {
             int i = System.Array.BinarySearch(Needed, xp[(int)s]);
             return i >= 0 ? i : ~i - 1;
+        }
+
+        /// <summary>How far from this level to the next, 0 to 1. Full at the last level.</summary>
+        public float Progress(Skill s)
+        {
+            int level = Level(s);
+            return level >= SkillSettings.MaxLevel ? 1f : Mathf.Clamp01((xp[(int)s] - Needed[level]) / (Needed[level + 1] - Needed[level]));
+        }
+
+        /// <summary>This share of the experience in every skill is gone (dying).</summary>
+        public void Lose(float share)
+        {
+            for (int i = 0; i < xp.Length; i++) xp[i] *= 1f - Mathf.Clamp01(share);
+            Version++;
         }
 
         /// <summary>0 at level 0, 1 at level 100.</summary>

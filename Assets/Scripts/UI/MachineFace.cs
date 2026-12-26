@@ -13,10 +13,13 @@ namespace Autonomia
         static bool Over(Rect r) => r.Contains(Event.current.mousePosition);
         static float Pulse(float speed = 3.2f) => 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * speed);
 
+        /// <summary>No machine picture is taller than this: about an item slot (60) and a little (Oliver, 26 Dec 2026: the fire was far too big).</summary>
+        public const float Tallest = 84f;
+
         /// <summary>A machine's picture in the middle of this space: faint, and red as far as it has come. alive: it glows a little.</summary>
         public static Rect Picture(Rect space, PanelArt art, float done, bool alive = false)
         {
-            float square = Mathf.Max(1f, Mathf.Floor(Mathf.Min(space.width / art.W, space.height / art.H)));   // whole pixels: every square the same size
+            float square = Mathf.Max(1f, Mathf.Floor(Mathf.Min(space.width / art.W, Mathf.Min(space.height, Tallest * Scale) / art.H)));   // whole pixels: every square the same size
             float w = art.W * square, h = art.H * square;
             var r = new Rect(Mathf.Round(space.center.x - w / 2f), Mathf.Round(space.center.y - h / 2f), w, h);
             if (Event.current.type != EventType.Repaint) return r;

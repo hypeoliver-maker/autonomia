@@ -45,9 +45,10 @@ namespace Autonomia
         static bool IsBed(Vector3Int p) => Home.DefAt(p)?.Shape == HomeShape.Bed;
 
         /// <summary>A free place to stand beside your bed (or on it), or null without a bed.</summary>
-        public static Vector3? WakePoint()
+        public static Vector3? WakePoint() => WakePoint(GameManager.Instance.Local);
+
+        public static Vector3? WakePoint(PlayerState me)
         {
-            var me = GameManager.Instance.Local;
             var world = VoxelWorld.Instance;
             if (!me.HasBed || world == null || !IsBed(me.Bed)) return null;
             return Beside(world, me.Bed);

@@ -59,6 +59,12 @@ namespace Autonomia
             Register(m, Msg.MobEvent, OnMobEvent);
             Register(m, Msg.Webs, OnWebs);
             Register(m, Msg.Zips, OnZips);
+            Register(m, Msg.Graves, r =>
+            {
+                var list = new System.Collections.Generic.List<(int, Vector3)>();
+                for (int n = r.ReadInt32(); n > 0; n--) { int id = r.ReadInt32(); list.Add((id, r.ReadVector3())); }
+                GraveSystem.Instance?.Received(list);
+            });
             Register(m, Msg.MachineComplete, r => Sfx.MachineCompleteAt(r.ReadVector3()));
             Register(m, Msg.Hurt, OnHurt);
             Register(m, Msg.Bolts, OnBolts);
@@ -70,7 +76,7 @@ namespace Autonomia
             Register(m, Msg.Sound, r => Sfx.PlayOwn((SfxId)r.ReadByte()));
         }
 
-        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills, Msg.Webs, Msg.Tier, Msg.Research };
+        static readonly string[] Names = { Msg.Sleep, Msg.World, Msg.Guards, Msg.Blocks, Msg.Ents, Msg.Inv, Msg.Poses, Msg.Toast, Msg.Open, Msg.Vitals, Msg.Clock, Msg.Drops, Msg.DropMoves, Msg.Mobs, Msg.MobEvent, Msg.Hurt, Msg.Bolts, Msg.Pipes, Msg.Looks, Msg.Levels, Msg.MachineComplete, Msg.Sound, Msg.Skills, Msg.Webs, Msg.Tier, Msg.Research, Msg.Graves };
 
         void Register(CustomMessagingManager m, string name, Action<BinaryReader> handle)
         {

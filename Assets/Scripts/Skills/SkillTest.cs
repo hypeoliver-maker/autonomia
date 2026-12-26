@@ -74,7 +74,7 @@ namespace Autonomia
             // ---- the curve ----
             bool all0 = true; for (int i = 0; i < SkillSet.Count; i++) all0 &= skills.Level((Skill)i) == 0;
             Check(SkillSet.Count == 6 && all0, "a new world starts with six skills at level 0");
-            Check(Mathf.Abs(SkillSet.ExperienceFor(20) - 390f) < 30f && Mathf.Abs(SkillSet.ExperienceFor(100) - 20300f) < 500f, $"the curve is Valheim's ({SkillSet.ExperienceFor(20):0}, {SkillSet.ExperienceFor(50):0}, {SkillSet.ExperienceFor(100):0})");
+            Check(Mathf.Abs(SkillSet.ExperienceFor(20) - 390f * SkillSettings.Slower) < 30f * SkillSettings.Slower && Mathf.Abs(SkillSet.ExperienceFor(100) - 20300f * SkillSettings.Slower) < 500f * SkillSettings.Slower, $"the curve is Valheim's, slowed down ({SkillSet.ExperienceFor(20):0}, {SkillSet.ExperienceFor(50):0}, {SkillSet.ExperienceFor(100):0})");
             var trial = new SkillSet();
             bool steps = true;
             for (int l = 0; l <= 100; l++) { trial.SetLevel(Skill.Mining, l); steps &= trial.Level(Skill.Mining) == l; }

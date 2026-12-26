@@ -5,7 +5,8 @@ namespace Autonomia
 {
     /// <summary>
     /// The Skills button at the top of the inventory opens this, where the character and hand crafting otherwise are: six names and six
-    /// levels. On purpose it says nothing about what a skill does or how to raise it (Oliver: the player has to find out).
+    /// levels, each with a bar for how far it is to the next. On purpose it says nothing about what a skill does or how to raise it
+    /// (Oliver: the player has to find out).
     /// </summary>
     public static class SkillsPanel
     {
@@ -25,8 +26,12 @@ namespace Autonomia
                 GUI.color = Cyan;
                 GUI.DrawTexture(At(r, 13, 11, 24, 24), Glyph((Skill)i));
                 GUI.color = Color.white;
-                Text(At(r, 50, 0, 110, high), Name((Skill)i), 16, Ink, -1, true);
-                Text(At(r, 158, 0, 50, high), gm.Local.Skills.Level((Skill)i).ToString(), 22, Ink, 1, true);
+                Text(At(r, 50, 0, 110, high - 8), Name((Skill)i), 16, Ink, -1, true);
+                Text(At(r, 158, 0, 50, high - 8), gm.Local.Skills.Level((Skill)i).ToString(), 22, Ink, 1, true);
+                var bar = At(r, 50, high - 11, w - 62, 5);
+                Glass.Box(bar, new Color(0f, 0.05f, 0.10f, 0.66f), bar.height / 2f);
+                float done = gm.Local.Skills.Progress((Skill)i);
+                if (done > 0f) Glass.Box(new Rect(bar.x, bar.y, Mathf.Max(bar.height, bar.width * done), bar.height), Cyan, bar.height / 2f);
             }
         }
 
