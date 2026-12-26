@@ -394,6 +394,7 @@ namespace Autonomia
             yield return Until(() => Has("client-done"), 90f);
             Judge(true);
             Check(events.Any(e => e.Came && e.Sort == Sort.Fish), $"there are fish in the lake (at most {most} at one time)");
+            Check(Minutes < 8f || closest < 30f, $"with a friend on another shore, fish swim in to the host as well (as near as {closest:0} blocks, first within 30 after {visitAt:0} s)");
             yield return Until(() => Has("client-left"), 20f);
         }
 

@@ -18,12 +18,15 @@ namespace Autonomia
             public Vector3 Home;
             public WildlifeGroup Group;
             public bool Away;
-            // On its way to a player (For): where they stand, how near it has come and since when no nearer, when it got there, and whether it has
-            // been there long enough. NotTo: the one it could not reach, and until when it does not try again.
-            public object For, NotTo;
+            // On its way to a player (For): where they stand, the corners of the way through the water and which one is next, since when it has
+            // passed none, when it got there, and whether it has been there long enough. Not: whom it cannot reach, and until when it does not try again.
+            public object For;
             public Vector3 Middle, Goal;
-            public float Nearest, Since, Arrived, RestUntil;
+            public readonly List<Vector3> Way = new List<Vector3>();
+            public int Next;
+            public float Since, Arrived;
             public bool Done;
+            public readonly Dictionary<object, float> Not = new Dictionary<object, float>();
             public readonly List<Fish> Members = new List<Fish>();
         }
 
@@ -91,7 +94,7 @@ namespace Autonomia
             if (players.Count == 0) return;
             caught.RemoveAll(c => now >= c.until);
             PutAway(world, players);
-            Lead(players, now);
+            Lead(world, players, now);
             if (now < nextSchool) return;
             WildSight.Begin();
             nextSchool = now + (ComeBack(world, players) || TryNew(world, players, players[turn++ % players.Count]) ? WildlifeSettings.FishEvery : WildlifeSettings.FishRetry);
@@ -111,7 +114,7 @@ namespace Autonomia
         // Where each school is heading. Every player gets a school that comes to their end of the water. Where there is only one, in a small lake
         // for instance, it goes from one player to the next, first to whoever has been without fish the longest. All others keep to their own spot,
         // and so the schools stay apart. A fish that strays from its fellows goes back to them first.
-        void Lead(List<WorldPlayer> players, float now)
+        void Lead(VoxelWorld world, List<WorldPlayer> players, float now)
         {
             foreach (var s in schools) if (!s.Away) s.Middle = Middle(s);
             waiting.Clear();
@@ -124,20 +127,21 @@ namespace Autonomia
                 if (now - lastFish[Key(p)] > WildlifeSettings.FishWait) waiting.Add(p);
             }
             waiting.Sort((a, b) => lastFish[Key(a)].CompareTo(lastFish[Key(b)]));
-            foreach (var s in schools) if (!s.Away && s.For != null) OnItsWay(s, players, now);
+            foreach (var s in schools) if (!s.Away && s.For != null) OnItsWay(world, s, players, now);
             foreach (var p in waiting)
             {
                 School best = null;
                 float near = WildlifeSettings.FishReturn;
                 foreach (var s in schools)
                 {
-                    if (s.Away || s.For != null && !s.Done || s.NotTo == Key(p) && now < s.RestUntil) continue;
+                    if (s.Away || s.For != null && !s.Done || s.Not.TryGetValue(Key(p), out float until) && now < until) continue;
                     float d = Flat(p.Feet, s.Middle);
                     if (d <= near && !Taken(s, p) && !Blocked(s, p.Feet, d)) { near = d; best = s; }
                 }
                 if (best == null) continue;
-                best.For = Key(p); best.Goal = p.Feet; best.Nearest = near; best.Since = now;
-                best.Arrived = -1f; best.Done = false;
+                if (Find(world, best, p.Feet, now)) { best.For = Key(p); best.Arrived = -1f; best.Done = false; }
+                else best.Not[Key(p)] = now + WildlifeSettings.FishLookAgain;   // they stand by other water, or not by water yet: another school may try
+                break;   // one search at a time
             }
             foreach (var s in schools)
             {
@@ -146,7 +150,8 @@ namespace Autonomia
                 if (s.For != null)
                 {
                     s.Home = s.Middle;
-                    if (Flat(s.Goal, s.Middle) > WildlifeSettings.FishVisit) to = s.Goal;
+                    if (s.Next < s.Way.Count) to = s.Way[s.Next];
+                    else if (s.Way.Count > 0 && Flat(s.Way[s.Way.Count - 1], s.Middle) > WildlifeSettings.FishVisit) to = s.Way[s.Way.Count - 1];
                 }
                 else if (Flat(s.Home, s.Middle) > WildlifeSettings.FishStray) to = s.Home;
                 foreach (var f in s.Members) f.Body.Fish.Toward = Flat(f.At, s.Middle) > 3.5f ? s.Middle : to;
@@ -154,22 +159,32 @@ namespace Autonomia
         }
 
         // Is it getting there, is it there, and has it been there long enough to go to somebody else who is waiting?
-        void OnItsWay(School s, List<WorldPlayer> players, float now)
+        void OnItsWay(VoxelWorld world, School s, List<WorldPlayer> players, float now)
         {
             foreach (var p in players)
             {
                 if (Key(p) != s.For) continue;
                 float d = Flat(p.Feet, s.Middle);
                 if (d > WildlifeSettings.FishReturn) break;
-                if (Flat(s.Goal, p.Feet) > 20f || d < s.Nearest - 3f) { s.Goal = p.Feet; s.Nearest = d; s.Since = now; }
+                if (Flat(s.Goal, p.Feet) > 20f && !Find(world, s, p.Feet, now)) break;   // they walked on, to where it cannot follow
+                while (s.Next < s.Way.Count && Flat(s.Way[s.Next], s.Middle) < 5f) { s.Next++; s.Since = now; }
                 if (d < WildlifeSettings.FishNear && s.Arrived < 0f) s.Arrived = now;
                 s.Done = s.Arrived >= 0f && now - s.Arrived > WildlifeSettings.FishVisitFor;
-                if (d <= WildlifeSettings.FishStuckBeyond || now - s.Since <= WildlifeSettings.FishStuckAfter) return;
-                // Land in the way, or they stand by another pond: let another school try.
-                s.NotTo = s.For; s.RestUntil = now + WildlifeSettings.FishStuckRest;
+                if (s.Next >= s.Way.Count || now - s.Since <= WildlifeSettings.FishStuckAfter) return;
+                s.Not[s.For] = now + WildlifeSettings.FishStuckRest;   // something is in the way after all: let another school try
                 break;
             }
             s.For = null;
+        }
+
+        static bool Find(VoxelWorld world, School s, Vector3 feet, float now)
+        {
+            WildSight.Begin();
+            // From one of its fish: the middle of them may be over land.
+            bool found = WaterWay.Find(world, s.Members[0].At, feet, WildlifeSettings.FishNear, s.Way);
+            WildSight.End();
+            s.Goal = feet; s.Next = 0; s.Since = now;
+            return found;
         }
 
         // Another school is on its way to this player, or to somebody so near them that the two schools would meet.
