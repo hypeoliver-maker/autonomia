@@ -40,9 +40,20 @@ namespace Autonomia.EditorTools
             big.Apply();
             File.WriteAllBytes(path, big.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(big);
+            SaveNames(Path.ChangeExtension(path, ".txt"));
             Debug.Log("Item icons saved to " + Path.GetFullPath(path));
             for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-wireOut") ExportWires(args[i + 1]);
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        /// <summary>Next to the sheet: which picture is whose (column, row from the top, id, name).</summary>
+        static void SaveNames(string path)
+        {
+            var src = ItemIcons.Atlas; int rows = src.height / ItemIcons.Cell;
+            using (var o = new StreamWriter(path))
+                for (int id = 1; id <= ushort.MaxValue; id++)
+                    if (ItemIcons.TryGet((ushort)id, out Rect r))
+                        o.WriteLine(Mathf.RoundToInt(r.x * src.width / ItemIcons.Cell) + " " + (rows - 1 - Mathf.RoundToInt(r.y * rows)) + " " + id + " " + (ItemInfo.IsBlock((ushort)id) ? ((BlockType)id).ToString() : ((ItemId)id).ToString()));
         }
 
         /// <summary>

@@ -338,9 +338,6 @@ namespace Autonomia
                         Box(8,6,16,23,0x5b5560); Box(9,6,13,21,0xb8aeb8); Box(9,7,3,20,0xfff4fa); Box(8,10,16,14,0x4a2340);
                         Box(10,10,11,12,0xa8457e); Box(10,10,2,12,0xf28cc4);
                         Face(Glint,16,11,20,11,17,15,20,15,14,22,15,17,13,17); Box(10,25,11,1,Glint); break;
-                    case "SilverWire":
-                        Box(4,9,24,5,0x5c6874); Box(5,10,22,3,0xc3ced8); Box(5,10,22,1,0xffffff);
-                        Box(4,18,24,5,0x5c6874); Box(5,19,22,3,0xc3ced8); Box(5,19,22,1,0xffffff); break;
                     case "SilverCoil": Coil(0x5c6874,0xc3ced8,0xffffff,0x3a2f4a); break;
                     case "SilverCircuit": CircuitBoard(0x24324d,0xe6eef4,0x7fe7ff); break;
                     case "ProcessorBlade":   // a slim board with two chips under coolers
@@ -401,8 +398,6 @@ namespace Autonomia
                         Metal(name=="RefinedIronPlate",0x26344d,0x3c5174,0x687ea0,0x99b0d1,0xd1e4ff); break;
                     case "ThinCarbonPlating": Metal(true,0x171a20,0x252930,0x393e47,0x505867,0x8996a3); break;
                     case "NickelIngot": Metal(false,0x41483c,0x70786a,0x9ca593,0xc3cbbd,0xeaf0df); break;
-                    case "NickelWire":
-                        Box(5,12,22,8,0x41483c); Box(6,13,20,5,0xa9b3a0); Box(7,13,18,2,0xeaf0df); break;
                     case "NickelWireCoil": Winding(true,false); break;
                     case "CopperCasing":
                         Face(0xa8492a,3,10,16,4,29,10,29,23,16,29,3,23);
@@ -410,11 +405,6 @@ namespace Autonomia
                         Face(0x793020,16,16,29,10,29,23,16,29);
                         Face(0x202734,6,13,13,16,13,24,6,21);
                         Face(0xd66a38,19,17,26,14,26,20,19,23); break;
-                    case "CarbonFiber":
-                        Box(5,5,22,22,0x171a20);
-                        for (int x=7;x<25;x+=4) for (int y=7;y<25;y+=4)
-                            Box(x,y,3,3,(x+y)%8==0?0x505867:0x303641);
-                        break;
                     case "IndustrialCircuit": CircuitBoard(0x763e27,0xe5a553,0xffdd8d); break;
                     // Grid monitor parts (placeholders in the style of their neighbours).
                     case "BauxiteIngot": case "BauxitePlate":
@@ -592,6 +582,7 @@ namespace Autonomia
             public bool Draw(ushort key, Color32[] px, int w, int ox, int oy)
             {
                 if (Farm(key)) { Bake(px, w, ox, oy); return true; }   // hoe, crops and seeds (FarmIcons.cs)
+                if (Sharp(ItemInfo.IsBlock(key) ? ((BlockType)key).ToString() : ((ItemId)key).ToString())) { Bake(px, w, ox, oy); return true; }   // tools, food, pipes, lamps ... (SharpIcons.cs)
                 if (ItemInfo.IsBlock(key) && (BlockType)key!=BlockType.Crank && (BlockType)key!=BlockType.Rocket && (BlockType)key!=BlockType.JungleVine && (BlockType)key!=BlockType.JungleFern && !BlockInfo.IsBeacon((BlockType)key)) return false;
                 System.Array.Clear(ink,0,ink.Length);
                 var id=(ItemId)key;
