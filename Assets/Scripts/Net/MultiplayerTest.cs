@@ -571,8 +571,7 @@ namespace Autonomia
             Check(Smooth, "the drop falls smoothly near the host (" + LastDrop.moves + " drawn steps)");
             yield return Until(() => world.GetBlock(Target.x, Target.y, Target.z) == BlockType.Air, 5f);
             Check(world.GetBlock(Target.x, Target.y, Target.z) == BlockType.Air, "client broke a block");
-            yield return Until(() => DroppedItems.Count > 0, 5f);
-            Check(DroppedItems.Count > 0, "client sees the drop");
+            Check(LastDrop.frames > 0, "client sees the drop");   // it does not lie there any more: it flies to whoever broke the block (Player/MineFeel.cs)
             gm.Player.Teleport(new Vector3(Target.x + 0.5f, L + 0.01f, Target.z + 0.5f));
             yield return Until(() => inv.CountOf((ushort)BlockType.Planks) == 10, 8f);
             Check(inv.CountOf((ushort)BlockType.Planks) == 10, "client picked the drop up");

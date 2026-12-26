@@ -28,6 +28,55 @@ namespace Autonomia
         /// <summary>The block being broken (valid while BreakProgress > 0; BreakEffects draws cracks on it).</summary>
         public Vector3Int BreakingCell => breakingCell;
 
+        // How it feels (Player/MineFeel.cs): stone and wood only.
+        /// <summary>Is the block being worked on rock or wood?</summary>
+        public MineKind BreakingKind { get; private set; }
+        /// <summary>You are beating on rock or wood that this tool cannot break.</summary>
+        public bool WrongTool { get; private set; }
+        /// <summary>The arms keep working: on a block, against one that is too hard, or while a friend's game waits for the host to take the block away.</summary>
+        public bool Working => BreakProgress > 0f || WrongTool || Waiting || Time.time - brokeAt < .12f;   // and on to the next block without letting the arm sink
+        /// <summary>Seconds until the block gives way (infinite when there is nothing to break).</summary>
+        public float BreakLeft => BreakProgress > 0f && !breakingInDev ? breakNeeded - breakTime : float.PositiveInfinity;
+        /// <summary>How often the tool has landed on this block.</summary>
+        public int Blows { get; private set; }
+        /// <summary>The side of the block you are working on.</summary>
+        public Vector3Int BreakNormal => breakNormal;
+        internal Vector3Int SentCell => sentCell;
+        internal bool Waiting => Net.IsClient && Time.time < sentUntil && VoxelWorld.Instance != null && VoxelWorld.Instance.GetBlock(sentCell.x, sentCell.y, sentCell.z) == sentType;
+        Vector3Int sentCell;
+        BlockType sentType;
+        float sentUntil, brokeAt = -1f, sinceBlow, bite;
+        Beat grind;
+
+        /// <summary>The tool in your hand lands (Models/ToolView, HandView; drills bite in HoldBreak). Makes the sound, the chips and the next step of the cracks.</summary>
+        public void Blow()
+        {
+            sinceBlow = 0f;
+            MineFeel.Landed = Time.time;
+            var world = VoxelWorld.Instance;
+            if (world == null || Dev) return;
+            if (WrongTool) { Sfx.WrongTool(breakingCell, ItemInfo.Tool(breakingTool) != ToolKind.None || CombatSettings.CanBlock(breakingTool)); return; }
+            if (BreakProgress <= 0f || Time.time - brokeAt < .08f) return;
+            var type = world.GetBlock(breakingCell.x, breakingCell.y, breakingCell.z);
+            if (type == BlockType.Air) return;
+            if (BreakingKind == MineKind.None) { Sfx.Mining(type, breakingCell, BreakProgress); return; }
+            Blows++;
+            if (BreakLeft < .07f) return;   // the last blow: the block itself is heard
+            var like = Home.Like(type, breakingCell);
+            if (!MineFeel.IsTrunk(like)) Sfx.MineHit(like, breakingCell, BreakProgress);
+            else if (ToolView.Showing) Sfx.Mining(type, breakingCell, BreakProgress);
+            BreakEffects.Hit(breakingCell, breakNormal, like);
+        }
+
+        /// <summary>A friend's game: was this block broken by our own last blow? Then it has been heard and seen already.</summary>
+        internal static bool AlreadyHeard(Vector3Int cell)
+        {
+            var b = GameManager.Instance != null && GameManager.Instance.Player != null ? GameManager.Instance.Player.GetComponent<BlockInteraction>() : null;
+            if (b == null || b.sentCell != cell || Time.time > b.sentUntil) return false;
+            b.sentUntil = 0f;
+            return true;
+        }
+
         GameManager gm;
         PlayerController player;
         GameObject highlight;
@@ -372,6 +421,11 @@ namespace Autonomia
             breakTime = 0f;
             BreakProgress = 0f;
             fellLogs = null;
+            WrongTool = false;
+            Blows = 0;
+            BreakingKind = MineKind.None;
+            grind.Again();
+            sinceBlow = bite = 0f;
         }
 
         // ---- breaking -------------------------------------------------------------------------
@@ -395,6 +449,7 @@ namespace Autonomia
             }
             ushort held = gm.Inventory.SelectedId;
             var like = Home.Like(type, cell);   // a building piece breaks like the wood or stone it is made of
+            if (Waiting && cell == sentCell && type == sentType) { if (SwingTimer <= 0f) SwingTimer = 0.25f; return; }   // the host is taking it away
 
             bool drill = DrillModes.IsDrill(held);
             var mode = DrillModes.For(gm.Inventory.SelectedStack);
@@ -413,6 +468,7 @@ namespace Autonomia
                 breakingTool = held;
                 breakingInDev = Dev;
                 breakingMode = mode;
+                BreakingKind = MineFeel.KindOf(like);
                 if (Dev) breakNeeded = 0.05f;
                 else if (!Mining.BreakTime(like, held, out breakNeeded, out string why))
                 {
@@ -439,14 +495,48 @@ namespace Autonomia
                 if (!Dev) breakNeeded /= PowerSuit.DigSpeed(gm.Inventory.SelectedStack);
                 if (!Dev) breakNeeded /= Classes.DigSpeed(type);
             }
-            if (float.IsInfinity(breakNeeded)) { BreakProgress = 0f; return; }
+            bool grinds = MineFeel.Grinds(held);
+            sinceBlow += Time.deltaTime;
+            if (float.IsInfinity(breakNeeded))
+            {
+                BreakProgress = 0f;
+                WrongTool = BreakingKind != MineKind.None;   // the arm goes on, the block does not care
+                if (WrongTool && SwingTimer <= 0f && !CombatSettings.CanBlock(held)) SwingTimer = 0.25f;
+                if (WrongTool && grinds && sinceBlow >= MineFeel.ScrapeCycle) Blow();
+                return;
+            }
 
             breakTime += Time.deltaTime;
             BreakProgress = Mathf.Clamp01(breakTime / Mathf.Max(breakNeeded, 0.0001f));
             if (SwingTimer <= 0f) SwingTimer = 0.25f;
-            if (breakTime < breakNeeded) { if (!Dev && !ToolView.Showing) Sfx.Mining(type, cell, BreakProgress); return; }   // a held pickaxe or axe plays it on impact
+            if (breakTime < breakNeeded)
+            {
+                if (Dev) return;
+                bool trunk = MineFeel.IsTrunk(like);
+                if ((BreakingKind == MineKind.None || trunk) && !ToolView.Showing) Sfx.Mining(type, cell, BreakProgress);   // a held pickaxe or axe plays it on impact
+                if (BreakingKind == MineKind.None) return;
+                if (grinds)
+                {
+                    float next = Blows == 0 ? .1f : MineFeel.GrindCycle;
+                    bite += Time.deltaTime * grind.Rate(this, Mathf.Max(0f, next - bite), MineFeel.GrindCycle);
+                    if (bite >= next) { bite = 0f; grind.Again(); Blow(); }
+                }
+                else if (sinceBlow > 1.3f) Blow();   // no arm to be seen (on a ladder): it still goes on
+                return;
+            }
 
-            if (Net.IsClient) NetClient.SendAct(ActKind.Break, cell, cell + breakNormal, false);   // the host breaks it and sends the result
+            brokeAt = Time.time;
+            if (Net.IsClient)
+            {
+                NetClient.SendAct(ActKind.Break, cell, cell + breakNormal, false);   // the host breaks it and sends the result
+                if (BreakingKind != MineKind.None && !Dev && !MineFeel.IsTrunk(like))
+                {
+                    // Do not wait for the answer to hear and see your own last blow.
+                    sentCell = cell; sentType = type; sentUntil = Time.time + .8f;
+                    Sfx.Break(type, cell + Vector3.one * .5f);
+                    BreakEffects.Burst(cell, like);
+                }
+            }
             else if (fellLogs != null) FellTree(world, fellLogs, held);
             else BreakBlock(world, cell, type, held);
             ResetBreak();
@@ -456,10 +546,10 @@ namespace Autonomia
         /// Drops items on the ground where something broke or died (Drops/DroppedItems.cs): they fall,
         /// lie still, and are picked up by walking over them. Dev mode gets nothing, as before.
         /// </summary>
-        void DropAt(List<ItemStack> drops, Vector3 at)
+        void DropAt(List<ItemStack> drops, Vector3 at, bool toYou = false)
         {
             if (Dev) return;
-            DroppedItems.SpawnAll(drops, at);
+            DroppedItems.SpawnAll(drops, at, false, toYou ? gm.Acting ?? gm.Local : null);   // rock and wood: they come to whoever broke it
         }
 
         void Give(List<ItemStack> drops)
@@ -496,12 +586,14 @@ namespace Autonomia
                 if (Dev) DroppedItems.SpawnAll(drops,cell + Vector3.one * .5f);
             }
             Sfx.Break(type, cell + new Vector3(0.5f, 0.5f, 0.5f));
+            var kind = MineFeel.KindOf(like);
+            if (kind != MineKind.None) BreakEffects.Burst(cell, like);
             int first = drops.Count;
             Mining.Drops(type, cell.x, cell.y, cell.z, drops);
             Skills.Mined(type, natural, drops, first);
             Skills.Harvested(type, drops, first);
             if (BlockInfo.IsRichOre(type) && !Dev) Message(ItemInfo.Name((ushort)type) + "!");
-            DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f));
+            DropAt(drops, cell + new Vector3(0.5f, 0.5f, 0.5f), kind != MineKind.None);
             if (!Dev && ItemInfo.IsPoweredTool(held)) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.PowerCost(like, gm.Inventory.SelectedStack);
             else if (!Dev && gm.Inventory.WearSelected(Mining.Wear(like, held))) ToolBroke(held);
             if (DrillModes.For(gm.Inventory.SelectedStack) == DrillMode.Vein) BreakVein(world, cell, type, held);
@@ -528,6 +620,7 @@ namespace Autonomia
             var drops = new List<ItemStack>();
             float perBlock = Mining.DrillCost(gm.Inventory.SelectedStack, DrillModes.For(gm.Inventory.SelectedStack));
             int sel = gm.Inventory.Selected, mined = 0;
+            bool toYou = false;
             world.BeginBatch();
             try
             {
@@ -545,11 +638,12 @@ namespace Autonomia
                     Skills.Mined(t, natural, drops, first, true);
                     if (!Dev && perBlock > 0f) gm.Inventory.Slots[sel].ChargeWh -= perBlock;
                     if (mined < 2) Sfx.Break(t, c + new Vector3(0.5f, 0.5f, 0.5f));
+                    if (MineFeel.KindOf(t) != MineKind.None) { toYou = true; if (mined < 8) BreakEffects.Burst(c, t, MineFeel.ExtraChips); }
                     mined++;
                 }
             }
             finally { world.EndBatch(); }
-            DropAt(drops, target + new Vector3(0.5f, 0.5f, 0.5f));
+            DropAt(drops, target + new Vector3(0.5f, 0.5f, 0.5f), toYou);
         }
 
         /// <summary>Outlines every extra block the drill will take, so you can see what the mode does before you dig.</summary>
@@ -632,6 +726,7 @@ namespace Autonomia
                 return;
             }
             var drops = new List<ItemStack>();
+            BlockType logType;
             world.BeginBatch();
             try
             {
@@ -646,7 +741,7 @@ namespace Autonomia
                                 if (BlockInfo.IsLeaves(world.GetBlock(q.x, q.y, q.z))) leaves.Add(q);
                             }
                 // What kind of tree is it? (decides which sapling it drops: oak, pine or rubber)
-                var logType = world.GetBlock(logs[0].x, logs[0].y, logs[0].z);
+                logType = world.GetBlock(logs[0].x, logs[0].y, logs[0].z);
                 bool pine = false;
                 foreach (var q in leaves) if (world.GetBlock(q.x, q.y, q.z) == BlockType.PineNeedles) { pine = true; break; }
                 SaplingGrowth.AddDrops(logType, pine, logs[0], drops);
@@ -665,7 +760,8 @@ namespace Autonomia
             finally { world.EndBatch(); }
             Sfx.Break(BlockType.Log, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
             Sfx.TreeFall(logs[logs.Count - 1] + new Vector3(0.5f, 0.5f, 0.5f));
-            DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f));
+            BreakEffects.Burst(logs[0], logType);
+            DropAt(drops, logs[0] + new Vector3(0.5f, 0.5f, 0.5f), true);
             if (!Dev && held == (ushort)ItemId.Chainsaw) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Chainsaw.CutWh * logs.Count;
             else if (PowerSuit.IsClaw(held)) { if (!Dev) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Mining.DrillCost(gm.Inventory.SelectedStack, DrillMode.Single) * logs.Count; }
             else if (!Dev && gm.Inventory.WearSelected(logs.Count)) ToolBroke(held);
@@ -689,7 +785,8 @@ namespace Autonomia
             if (cut.Count > 0)
             {
                 Sfx.Break(BlockType.Log, cut[0] + new Vector3(0.5f, 0.5f, 0.5f));
-                DropAt(drops, cut[0] + new Vector3(0.5f, 0.5f, 0.5f));
+                BreakEffects.Burst(cut[0], BlockType.Log);
+                DropAt(drops, cut[0] + new Vector3(0.5f, 0.5f, 0.5f), true);
             }
             if (held == (ushort)ItemId.Chainsaw) gm.Inventory.Slots[gm.Inventory.Selected].ChargeWh -= Chainsaw.CutWh * cut.Count;
             else if (gm.Inventory.WearSelected(Mathf.Max(1, cut.Count))) ToolBroke(held);

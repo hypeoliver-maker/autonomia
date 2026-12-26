@@ -230,7 +230,14 @@ namespace Autonomia
                     if (sounds >= 2) continue;
                     if (t == BlockType.TilledSoil) { BlockInteraction.TillEffects(new Vector3Int(x, y, z)); sounds++; continue; }
                     var at = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
-                    if (t == BlockType.Air && !BlockInfo.IsLiquid(was)) { Sfx.Break(was, at); sounds++; }
+                    if (t == BlockType.Air && !BlockInfo.IsLiquid(was))
+                    {
+                        var c = new Vector3Int(x, y, z);
+                        if (BlockInteraction.AlreadyHeard(c)) continue;   // your own last blow made its sound and chips at once
+                        var like = Home.Like(was, c);
+                        if (MineFeel.KindOf(like) != MineKind.None) BreakEffects.Burst(c, like, n > 1 ? MineFeel.ExtraChips : MineFeel.BreakChips);
+                        Sfx.Break(was, at); sounds++;
+                    }
                     else if (was == BlockType.Air && !BlockInfo.IsLiquid(t)) { Sfx.Place(t, at); sounds++; }
                 }
             }

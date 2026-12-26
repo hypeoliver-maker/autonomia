@@ -437,6 +437,19 @@ namespace Autonomia
             return false;
         }
 
+        /// <summary>Is this friend still here and alive? (Drops only fly to somebody who is.)</summary>
+        public bool CanCollect(PlayerState p) => p != null && !p.Dead && p.Welcomed && players.TryGetValue(p.ClientId, out var now) && now == p;
+
+        /// <summary>A drop flew to this friend. False if nothing of it fits any more.</summary>
+        public bool Collect(PlayerState p, ref ItemStack stack)
+        {
+            int left = p.Inventory.Add(stack);
+            if (left >= stack.count) return false;
+            stack.count = left;
+            SendSound(p, SfxId.Gather);
+            return true;
+        }
+
         void OnBlockSet(int x, int y, int z, BlockType t)
         {
             if (players.Count > 0) changed.Add((x, y, z, t, HomeBlocks.IsHome(t) ? Home.Get(x, y, z) : (ushort)0));

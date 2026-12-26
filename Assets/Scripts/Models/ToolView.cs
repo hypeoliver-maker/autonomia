@@ -37,6 +37,7 @@ namespace Autonomia
         Stage stage;
         float s, stageT, fromS, raiseTime;
         bool single, digging;
+        Beat beat;          // so that a blow lands when the block gives way (Player/MineFeel.cs)
         float lastSwingTimer;
 
         float equip, lastVy, shake, calm = 1f;
@@ -274,7 +275,7 @@ namespace Autonomia
         void Impact(bool real)
         {
             shake = 0.09f;
-            kickVel += real ? 1.25f : 0.8f;
+            kickVel += real ? blocks.WrongTool ? 1.75f : 1.25f : 0.8f;   // too hard: it bounces off
             HandMotion.Kick(-0.35f, 0.35f, 0.006f);
             if (striking != null)
             {
@@ -283,17 +284,26 @@ namespace Autonomia
                 if (blocks.ForgeImpact(target)) { shake = .115f; kickVel += 1.65f; }
                 return;
             }
-            if (!real) return;
-            var world = VoxelWorld.Instance;
-            if (world == null || blocks.BreakProgress <= 0f) return;
-            var cell = blocks.BreakingCell;
-            var type = world.GetBlock(cell.x, cell.y, cell.z);
-            if (type != BlockType.Air && !player.DevMode) Sfx.Mining(type, cell, blocks.BreakProgress);
+            if (real) blocks.Blow();
+        }
+
+        /// <summary>Seconds until the tool lands, at the usual speed.</summary>
+        float ToHit(float slow)
+        {
+            switch (stage)
+            {
+                case Stage.Raise: return Mathf.Max(0f, raiseTime * slow - stageT) + (HangTime + StrikeTime) * slow;
+                case Stage.Hang: return Mathf.Max(0f, HangTime * slow - stageT) + StrikeTime * slow;
+                case Stage.Strike: return Mathf.Max(0f, StrikeTime * slow - stageT);
+                case Stage.Hit: return Mathf.Max(0f, HitTime - stageT) + (FullRaise + HangTime + StrikeTime) * slow;
+                default: return (FirstRaise + HangTime + StrikeTime) * slow;
+            }
         }
 
         void StepSwing(float dt)
         {
             float slow = builtFor == (ushort)ItemId.Hammer ? .88f : builtFor == (ushort)ItemId.IronPickaxe || builtFor == (ushort)ItemId.RubyPickaxe ? 1f : 1.06f;   // axes are a touch slower to bring round
+            if (digging && !single) dt *= beat.Rate(blocks, ToHit(slow), HitTime + (FullRaise + HangTime + StrikeTime) * slow);
             stageT += dt;
             switch (stage)
             {
@@ -317,7 +327,7 @@ namespace Autonomia
                 {
                     float u = Mathf.Clamp01(stageT / (StrikeTime * slow));
                     s = Mathf.Lerp(-1.04f, 1f, Mathf.Pow(u, 2.3f));     // gathering speed all the way down
-                    if (u >= 1f) { Begin(Stage.Hit); Impact(!single); }
+                    if (u >= 1f) { Begin(Stage.Hit); Impact(!single); beat.Again(); }
                     break;
                 }
                 case Stage.Hit:
@@ -370,7 +380,7 @@ namespace Autonomia
             kick += kickVel * dt;
 
             // dig while the button is held on something that is breaking; a click (hit, use) is one swing
-            digging = Input.GetMouseButton(0) && blocks.BreakProgress > 0f && !player.Frozen && equip > 0.6f;
+            digging = (Input.GetMouseButton(0) || BlockInteraction.TestDig) && blocks.Working && !player.Frozen && equip > 0.6f;
             float sw = blocks.SwingTimer;
             if (queued != null && stage == Stage.Idle && equip >= .55f)
             {

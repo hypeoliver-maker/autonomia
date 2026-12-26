@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Autonomia
 {
-    public enum SfxMat { Stone, Wood, Dirt, Grass, Sand, Snow, Glass, Metal, Leaves, Water, SoftStone, Clay, Ore }
+    public enum SfxMat { Stone, Wood, Dirt, Grass, Sand, Snow, Glass, Metal, Leaves, Water, SoftStone, Clay, Ore, Planks }
     public enum SfxKind { Step, Hit, Break, Place }
 
     /// <summary>One-off sounds that are not tied to a material.</summary>
@@ -11,9 +11,10 @@ namespace Autonomia
         Pickup, Click, Eat, Hurt, Death, ToolBreak, Craft, Land, LandHard, Splash, Jump,
         TreeFall, GoblinHurt, GoblinDie, GoblinGrowl, ChickenCluck, ChickenHurt, Drink,
         WarriorLaugh, CrossbowSnicker, Forge, LandGrass, LandDirt, MachineComplete, Whoosh,
+        Gather, Clink, Knock,   // a drop that came to you, the wrong tool on rock or wood, and a bare hand on it
     }
 
-    /// <summary>Original effects from Tools/RenderEffects.py and the classic SoundLib (69d2ff2).
+    /// <summary>Hit and break of stone, soft stone and planks, clink and knock: node Tools/MineSounds/render.js. Original effects from Tools/RenderEffects.py and the classic SoundLib (69d2ff2).
     /// Unity owns the clips. SoundManager caches the variants as it warms up.</summary>
     public static class SoundLib
     {
@@ -27,8 +28,8 @@ namespace Autonomia
             return clip;
         }
 
-        public static AudioClip Make(SfxMat mat, SfxKind kind, int variant) => mat == SfxMat.Grass && kind == SfxKind.Step ? NatureSounds.GrassStep(variant) : Load($"{mat}/{kind}{variant}");
-        public static AudioClip Make(SfxId id, int variant) => id == SfxId.MachineComplete ? CompletionChime(variant) : id == SfxId.Whoosh ? Whoosh(variant) : Load($"Events/{id}{variant}");
+        public static AudioClip Make(SfxMat mat, SfxKind kind, int variant) => mat == SfxMat.Grass && kind == SfxKind.Step ? NatureSounds.GrassStep(variant) : mat == SfxMat.Planks && kind != SfxKind.Hit && kind != SfxKind.Break ? Make(SfxMat.Wood, kind, variant) : Load($"{mat}/{kind}{variant}");
+        public static AudioClip Make(SfxId id, int variant) => id == SfxId.MachineComplete ? CompletionChime(variant) : id == SfxId.Whoosh ? Whoosh(variant) : id == SfxId.Gather ? Make(SfxId.Pickup, variant) : Load($"Events/{id}{variant}");
 
         // Air rushing past: soft noise that swells and falls (the dash, and the elite goblin's sword).
         static AudioClip Whoosh(int variant)

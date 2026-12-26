@@ -413,19 +413,22 @@ namespace Autonomia
         {
             var move = MoveOf(held);
             float swing = blocks.SwingTimer;
-            bool digging = blocks.BreakProgress > 0f, click = move != Move.Push && !player.Frozen && Input.GetMouseButtonDown(0);
+            bool wrong = blocks.WrongTool && move != Move.Slash && move != Move.Stab;   // a weapon does not hammer away at a rock by itself
+            bool digging = blocks.BreakProgress > 0f || blocks.Waiting || wrong, timed = digging && (wrong || blocks.BreakingKind != MineKind.None), click = move != Move.Push && !player.Frozen && Input.GetMouseButtonDown(0);
             if (StrikeNow) { StrikeNow = false; click = true; }
-            bool start = swing > lastSwing + 0.01f || click;
+            bool start = swing > lastSwing + 0.01f && !timed || click;
             lastSwing = swing;
             if (m.Eating >= 0f || m.Climb > 0.5f) { blow = -1f; return; }
             sinceBlow += dt;
             float length = Length(held);
             if (blow >= 0f)
             {
-                blow += dt; sinceBlow = 0f;
+                // Rock and wood: calmer blows, and one of them lands when the block gives way (Player/MineFeel.cs).
+                blow += timed ? dt * Calm * beat.Rate(blocks, (struck ? length * 1.24f - blow : length * 0.24f - blow) / Calm, length / Calm) : dt; sinceBlow = 0f;
                 if (!struck && blow > length * 0.24f && !reach)
                 {
                     struck = true;   // the camera goes with it
+                    if (timed || blocks.WrongTool) { blocks.Blow(); beat.Again(); }
                     if (move == Move.Slash) HandMotion.Kick(cut == 0 ? 0.85f : cut == 1 ? -0.85f : 0.25f, cut == 2 ? 0.9f : 0.2f, cut == 2 ? 0.012f : 0f);
                     else if (move == Move.Stab) HandMotion.Kick(0.3f, -0.25f, 0f);
                     else if (held == 0) HandMotion.Kick(cut == 1 ? -0.3f : 0.3f, 0.1f, 0f);
@@ -440,6 +443,9 @@ namespace Autonomia
             cut = sinceBlow > 0.75f ? 0 : (cut + 1) % of;
             blow = 0f; struck = false;
         }
+
+        const float Calm = 0.75f;
+        Beat beat;
 
         // ---- crumbs ----
 

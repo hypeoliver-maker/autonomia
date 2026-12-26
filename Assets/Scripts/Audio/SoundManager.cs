@@ -20,7 +20,7 @@ namespace Autonomia
         GameManager gm;
         AudioSource[] pool;
         int next;
-        const int MaterialCount = (int)SfxMat.Ore + 1;
+        const int MaterialCount = (int)SfxMat.Planks + 1;
         readonly AudioClip[][] matClips = new AudioClip[MaterialCount * 4][];
         readonly float[] nextContact = new float[4];
         float nextPickup;
@@ -165,7 +165,7 @@ namespace Autonomia
                 case SfxId.GoblinHurt: case SfxId.GoblinDie: case SfxId.GoblinGrowl: case SfxId.WarriorLaugh: case SfxId.CrossbowSnicker:
                 case SfxId.ChickenCluck: case SfxId.ChickenHurt: return SoundGroup.Creatures;
                 case SfxId.Forge: case SfxId.MachineComplete: return SoundGroup.Machines;
-                case SfxId.Click: case SfxId.Pickup: case SfxId.Craft: return SoundGroup.Interface;
+                case SfxId.Click: case SfxId.Pickup: case SfxId.Gather: case SfxId.Craft: return SoundGroup.Interface;
                 default: return SoundGroup.Player;
             }
         }
@@ -241,7 +241,7 @@ namespace Autonomia
 
         public void PlayId(SfxId id, float volume, float pitch = 1f)
         {
-            if (id == SfxId.Pickup)
+            if (id == SfxId.Pickup || id == SfxId.Gather)
             {
                 if (Time.unscaledTime < nextPickup) return;
                 nextPickup = Time.unscaledTime + .12f;
@@ -262,6 +262,9 @@ namespace Autonomia
             nextMineTime = now + Random.Range(.31f,.37f);
             PlayMat(Sfx.MaterialOf(type), SfxKind.Hit, cell + Vector3.one * .5f, .62f, .96f + .06f*progress);
         }
+
+        /// <summary>A tool lands on rock or worked wood (BlockInteraction.Blow): a little higher as the block gives way.</summary>
+        public void MineHit(SfxMat m, Vector3Int cell, float progress) => PlayMat(m, SfxKind.Hit, cell + Vector3.one * .5f, MineFeel.HitLevel, .97f + .05f * progress);
 
         // ---------------------------------------------------------------- per frame
 
@@ -632,12 +635,26 @@ namespace Autonomia
         static SoundManager M => SoundManager.Instance;
 
         public static void Mining(BlockType t, Vector3Int cell, float progress) => M?.Mining(Home.Like(t, cell), cell, progress);
-        public static void Break(BlockType t, Vector3 pos) => M?.PlayMat(MaterialOf(Home.Like(t, Vector3Int.FloorToInt(pos))), SfxKind.Break, pos, 1f);
+        public static void Break(BlockType t, Vector3 pos) => M?.PlayMat(StruckAs(Home.Like(t, Vector3Int.FloorToInt(pos))), SfxKind.Break, pos, 1f);
+        /// <summary>A tool lands on rock or worked wood.</summary>
+        public static void MineHit(BlockType like, Vector3Int cell, float progress) { M?.MineHit(StruckAs(like), cell, progress); Heard = like; Hits++; }
+        /// <summary>Rock or wood this tool cannot break: a dull clink, or a knock of the bare hand. No crack, no chip.</summary>
+        public static void WrongTool(Vector3Int cell, bool tool)
+        {
+            M?.PlayIdAt(tool ? SfxId.Clink : SfxId.Knock, cell + Vector3.one * .5f, tool ? MineFeel.ClinkLevel : MineFeel.KnockLevel, Random.Range(.97f, 1.03f));
+            Clinks++;
+        }
+        /// <summary>Worked wood sounds hollow when it is hit or broken; trees keep their chopping sounds.</summary>
+        public static SfxMat StruckAs(BlockType like) => MineFeel.KindOf(like) == MineKind.Wood && !MineFeel.IsTrunk(like) ? SfxMat.Planks : MaterialOf(like);
+        /// <summary>Tests: blows heard, clinks heard, and what was hit last.</summary>
+        internal static int Hits, Clinks; internal static BlockType Heard;
         public static void Place(BlockType t, Vector3 pos) => M?.PlayMat(MaterialOf(Home.Like(t, Vector3Int.FloorToInt(pos))), SfxKind.Place, pos, 0.85f, 0.92f);
         public static void TreeFall(Vector3 pos) => M?.PlayIdAt(SfxId.TreeFall, pos, 1f);
         public static void Forge(Vector3 pos, bool finished) =>
             M?.PlayIdAt(SfxId.Forge,pos,finished ? .86f : .72f,finished ? 1.03f : .95f);
         public static void Pickup() => Own(SfxId.Pickup);
+        /// <summary>A drop that flew to you: the same as picking it up, much softer, because it comes with every block.</summary>
+        public static void Gather() => Own(SfxId.Gather);
         public static void Click() => M?.PlayId(SfxId.Click,.27f);
         public static void Eat() => Own(SfxId.Eat);
         public static void Drink() => Own(SfxId.Drink);
@@ -658,6 +675,7 @@ namespace Autonomia
             switch (id)
             {
                 case SfxId.Pickup: M?.PlayId(id, .32f, Random.Range(.97f, 1.03f)); break;
+                case SfxId.Gather: M?.PlayId(id, .16f, Random.Range(.97f, 1.03f)); break;
                 case SfxId.Eat: M?.Eat(); break;
                 case SfxId.Drink: M?.PlayId(id, 0.6f); break;
                 case SfxId.ToolBreak: M?.PlayId(id, 0.9f); break;
