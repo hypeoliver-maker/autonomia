@@ -113,7 +113,7 @@ namespace Autonomia
                 e.Screen |= Vector3.Angle(look, k.At - p.Eye) < 50f;
             }
             events.Add(e);
-            Debug.Log($"[Spawn] {part}: {(came ? "+" : "-")} {k.Sort} at {e.T:0} s, {e.D:0} blocks away{(e.Line ? e.Screen ? ", ON SCREEN" : ", in plain sight behind somebody" : "")}");
+            Debug.Log($"[Spawn] {part}: {(came ? "+" : "-")} {k.Sort} at {e.T:0} s, {e.D:0} blocks away, {k.At.x:0} {k.At.z:0}{(e.Line ? e.Screen ? ", ON SCREEN" : ", in plain sight behind somebody" : "")}");
         }
 
         // Nothing solid in between, whatever way they look. Leaves have holes: one block of them hides nothing.

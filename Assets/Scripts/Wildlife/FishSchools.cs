@@ -38,7 +38,9 @@ namespace Autonomia
         readonly List<(Vector3 at, float until)> caught = new List<(Vector3, float)>();
         readonly List<Vector3> spots = new List<Vector3>();
         readonly List<WorldPlayer> waiting = new List<WorldPlayer>();
-        readonly List<(float good, Vector3 at)> homes = new List<(float, Vector3)>();
+        readonly List<(float large, Vector3 at)> homes = new List<(float, Vector3)>();
+        readonly List<(float good, Vector3 at)> ranked = new List<(float, Vector3)>();
+        readonly List<(WorldPlayer who, bool none)> wants = new List<(WorldPlayer, bool)>();
         readonly Dictionary<object, (Vector3 from, Vector3 to, float when)> steps = new Dictionary<object, (Vector3, Vector3, float)>();   // the last few steps of each player
         readonly Dictionary<object, float> lastFish = new Dictionary<object, float>();   // when each player last had fish near them
         float nextThink, nextSchool;
@@ -67,6 +69,7 @@ namespace Autonomia
             caught.Clear();
             lastFish.Clear();
             steps.Clear();
+            homes.Clear();
             Spawned = Returned = 0;
             nextThink = 0f;
             nextSchool = now + WildlifeSettings.FirstSpawn;
@@ -100,9 +103,10 @@ namespace Autonomia
             PutAway(world, players);
             Steps(players, now);
             Lead(world, players, now);
-            if (now < nextSchool) return;
+            if (now < nextSchool - WildlifeSettings.FishGather) return;
             WildSight.Begin();
-            nextSchool = now + (ComeBack(world, players) || TryNew(world, players, players[turn++ % players.Count]) ? WildlifeSettings.FishEvery : WildlifeSettings.FishRetry);
+            if (now < nextSchool) Gather(world, players);
+            else nextSchool = now + (ComeBack(world, players) || TryNew(world, players) ? WildlifeSettings.FishEvery : WildlifeSettings.FishRetry);
             WildSight.End();
         }
 
@@ -276,34 +280,70 @@ namespace Autonomia
             return true;
         }
 
-        bool TryNew(VoxelWorld world, List<WorldPlayer> players, WorldPlayer who)
+        // Who has room for another school near them? One in some pond from which it cannot swim to this player counts for less: their own lake
+        // may still be empty.
+        bool Wanted(List<WorldPlayer> players)
         {
-            // A school in some pond from which it cannot swim to this player counts for less: their own lake may still be empty.
-            int near = 0, reach = 0, living = 0;
-            foreach (var s in schools)
+            wants.Clear();
+            int living = 0;
+            foreach (var s in schools) if (!s.Away) living++;
+            if (living >= WildlifeSettings.MaxSchools) return false;
+            foreach (var p in players)
             {
-                if (!s.Away) living++;
-                if (Flat(s.Home, who.Feet) > WildlifeSettings.FishAway) continue;
-                near++;
-                if (s.For == Key(who) || Flat(s.Home, who.Feet) <= WildlifeSettings.FishReturn && (!s.Not.TryGetValue(Key(who), out float until) || Time.time >= until)) reach++;
+                int near = 0, reach = 0;
+                foreach (var s in schools)
+                {
+                    float d = Flat(s.Home, p.Feet);
+                    if (d > WildlifeSettings.FishAway) continue;
+                    near++;
+                    if (s.For == Key(p) || d <= WildlifeSettings.FishReturn && (!s.Not.TryGetValue(Key(p), out float until) || Time.time >= until)) reach++;
+                }
+                if (reach < WildlifeSettings.SchoolsPerPlayer && near < WildlifeSettings.SchoolsAround) wants.Add((p, reach == 0));
             }
-            if (living >= WildlifeSettings.MaxSchools || reach >= WildlifeSettings.SchoolsPerPlayer || near >= WildlifeSettings.SchoolsAround) return false;
-            // Large water without fish where they are heading comes first: once somebody stands by a small lake, all of it is too close for new fish.
-            var heading = Heading(who);
-            homes.Clear();
+            return wants.Count > 0;
+        }
+
+        // Before a new school comes, places are collected for a while, round every player by turns: the first that fits is seldom the best.
+        void Gather(VoxelWorld world, List<WorldPlayer> players)
+        {
+            if (!Wanted(players)) { homes.Clear(); return; }
+            var who = wants[turn++ % wants.Count].who;
             for (int i = 0; i < Looks; i++)
             {
                 // Even over the ring round this player.
                 float a = WildlifeSettings.FishMin, b = WildlifeSettings.FishMax, far = Mathf.Sqrt(Mathf.Lerp(a * a, b * b, Random.value)), way = Random.value * Mathf.PI * 2f;
                 int x = Mathf.FloorToInt(who.Feet.x + Mathf.Sin(way) * far), z = Mathf.FloorToInt(who.Feet.z + Mathf.Cos(way) * far);
-                if (!PondFish.Spot(world, x, z, out var spot) || who.Feet.y < spot.y - 30f || !Apart(spot)) continue;
-                homes.Add((Vector3.Dot(heading, new Vector3(Mathf.Sin(way), 0f, Mathf.Cos(way))) - far / 300f + .6f * Lonely(spot) + .8f * Large(world, spot), spot));
+                if (PondFish.Spot(world, x, z, out var spot) && who.Feet.y >= spot.y - 30f) homes.Add((Large(world, spot), spot));
             }
-            homes.Sort((a, b) => b.good.CompareTo(a.good));
-            foreach (var (_, home) in homes)
+            if (homes.Count > 300) homes.RemoveRange(0, homes.Count - 300);
+        }
+
+        // Large water without fish where somebody is heading, or better still two of them, comes first: once they stand by a small lake, all of it is
+        // too close for new fish.
+        float Good(float large, Vector3 at)
+        {
+            float good = 0f;
+            foreach (var (p, none) in wants)
+            {
+                var d = at - p.Feet;
+                d.y = 0f;
+                float far = d.magnitude;
+                if (far <= WildlifeSettings.FishMax) good += 1f + Vector3.Dot(Heading(p), d / Mathf.Max(1f, far)) - far / 300f + (none ? .5f : 0f);
+            }
+            return good <= 0f ? 0f : good + .6f * Lonely(at) + .8f * large;
+        }
+
+        bool TryNew(VoxelWorld world, List<WorldPlayer> players)
+        {
+            Gather(world, players);
+            ranked.Clear();
+            foreach (var (large, at) in homes)
+                if (WorldPlayers.NearestFlat(players, at) >= WildlifeSettings.FishMin && Apart(at)) { float good = Good(large, at); if (good > 0f) ranked.Add((good, at)); }
+            ranked.Sort((a, b) => b.good.CompareTo(a.good));
+            foreach (var (_, home) in ranked)
             {
                 if (WildSight.Late) break;
-                if (!Hidden(world, players, home)) continue;
+                if (!Hidden(world, players, home)) { homes.RemoveAll(h => h.at == home); continue; }
                 int x = Mathf.FloorToInt(home.x), z = Mathf.FloorToInt(home.z);
                 int want = Random.Range(WildlifeSettings.SchoolMin, WildlifeSettings.SchoolMax + 1);
                 spots.Clear();
@@ -319,6 +359,7 @@ namespace Autonomia
                     Create(s, f, at, players);
                 }
                 schools.Add(s);
+                homes.Clear();
                 Spawned++;
                 return true;
             }
