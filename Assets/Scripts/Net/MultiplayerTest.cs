@@ -692,18 +692,26 @@ namespace Autonomia
             int frames = 0, moves = 0, movingFrames = 0, lastMoveFrame = -1;
             float maxStep = 0f, maxSpeed = 0f;
             Vector3 last = pos;
+            double lastAt = DroppedItems.DrawnAt; string worst = ""; float byFrame = 0f;
             while (Time.realtimeSinceStartup - start < 1.5f)
             {
                 yield return null;
                 if (!DroppedItems.DrawnNear(at, 2.5f, out pos)) break;
                 frames++;
                 float step = (pos - last).magnitude;
-                if (step > 0.0005f) { moves++; lastMove = Time.realtimeSinceStartup; lastMoveFrame = frames; maxStep = Mathf.Max(maxStep, step); maxSpeed = Mathf.Max(maxSpeed, step / Mathf.Max(Time.unscaledDeltaTime, 1f / 60f)); }
-                last = pos;
+                // By the time between the two drawings, not by the length of the frame: a hitch inside a frame is not in its length yet, and a drop that flies to you (11 m/s) is further by then.
+                float took = (float)(DroppedItems.DrawnAt - lastAt), speed = step / Mathf.Max(took, 1f / 60f);
+                if (step > 0.0005f)
+                {
+                    moves++; lastMove = Time.realtimeSinceStartup; lastMoveFrame = frames;
+                    if (step > maxStep) { maxStep = step; worst = $"{took * 1000f:0.0} ms between the drawings, a frame of {Time.unscaledDeltaTime * 1000f:0.0} ms"; }
+                    maxSpeed = Mathf.Max(maxSpeed, speed); byFrame = Mathf.Max(byFrame, step / Mathf.Max(Time.unscaledDeltaTime, 1f / 60f));
+                }
+                last = pos; lastAt = DroppedItems.DrawnAt;
             }
             movingFrames = lastMoveFrame + 1;
             LastDrop = (moves, maxSpeed, movingFrames, movingFrames > 0 ? moves / (float)movingFrames : 0f);
-            Debug.Log($"[MPTest] DROP {label}: {frames} frames, the drawn position changed in {moves} of them ({LastDrop.share:P0} of the frames while it fell), biggest jump {maxStep:0.000} m, top speed {maxSpeed:0.0} m/s, moving for {lastMove - start:0.00} s, drawn {DroppedItems.Lead:0.000} s after the last update");
+            Debug.Log($"[MPTest] DROP {label}: {frames} frames, the drawn position changed in {moves} of them ({LastDrop.share:P0} of the frames while it fell), biggest jump {maxStep:0.000} m ({worst}), top speed {maxSpeed:0.0} m/s (by the frame {byFrame:0.0}), moving for {lastMove - start:0.00} s, drawn {DroppedItems.Lead:0.000} s after the last update");
         }
 
         (int moves, float maxSpeed, int frames, float share) LastDrop;
