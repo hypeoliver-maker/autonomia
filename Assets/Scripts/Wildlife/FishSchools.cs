@@ -285,10 +285,10 @@ namespace Autonomia
                 if (!s.Away) living++;
                 if (Flat(s.Home, who.Feet) > WildlifeSettings.FishAway) continue;
                 near++;
-                if (!s.Not.TryGetValue(Key(who), out float until) || Time.time >= until) reach++;
+                if (s.For == Key(who) || Flat(s.Home, who.Feet) <= WildlifeSettings.FishReturn && (!s.Not.TryGetValue(Key(who), out float until) || Time.time >= until)) reach++;
             }
             if (living >= WildlifeSettings.MaxSchools || reach >= WildlifeSettings.SchoolsPerPlayer || near >= WildlifeSettings.SchoolsAround) return false;
-            // Water where they are heading comes first: once somebody stands by a small lake, all of it is too close for new fish.
+            // Large water without fish where they are heading comes first: once somebody stands by a small lake, all of it is too close for new fish.
             var heading = Heading(who);
             homes.Clear();
             for (int i = 0; i < Looks; i++)
@@ -297,7 +297,7 @@ namespace Autonomia
                 float a = WildlifeSettings.FishMin, b = WildlifeSettings.FishMax, far = Mathf.Sqrt(Mathf.Lerp(a * a, b * b, Random.value)), way = Random.value * Mathf.PI * 2f;
                 int x = Mathf.FloorToInt(who.Feet.x + Mathf.Sin(way) * far), z = Mathf.FloorToInt(who.Feet.z + Mathf.Cos(way) * far);
                 if (!PondFish.Spot(world, x, z, out var spot) || who.Feet.y < spot.y - 30f || !Apart(spot)) continue;
-                homes.Add((Vector3.Dot(heading, new Vector3(Mathf.Sin(way), 0f, Mathf.Cos(way))) - far / 300f, spot));
+                homes.Add((Vector3.Dot(heading, new Vector3(Mathf.Sin(way), 0f, Mathf.Cos(way))) - far / 300f + .6f * Lonely(spot) + .8f * Large(world, spot), spot));
             }
             homes.Sort((a, b) => b.good.CompareTo(a.good));
             foreach (var (_, home) in homes)
@@ -323,6 +323,27 @@ namespace Autonomia
                 return true;
             }
             return false;
+        }
+
+        // 0: another school is right there. 1: none within a hundred blocks.
+        float Lonely(Vector3 at)
+        {
+            float near = 100f;
+            foreach (var s in schools) near = Mathf.Min(near, Flat(s.Home, at));
+            return near / 100f;
+        }
+
+        // 0: a brook or a puddle. 1: water all round, sixteen blocks to every side.
+        static float Large(VoxelWorld world, Vector3 at)
+        {
+            int wet = 0;
+            for (int k = 0; k < 8; k++)
+                foreach (float far in new[] { 8f, 16f })
+                {
+                    var p = at + Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward * far;
+                    if (world.TryGetBlock(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y), Mathf.FloorToInt(p.z), out var b) && b == BlockType.Water) wet++;
+                }
+            return wet / 16f;
         }
 
         // Which way somebody has been walking: from where they were a few steps ago. Zero for one who stands still.

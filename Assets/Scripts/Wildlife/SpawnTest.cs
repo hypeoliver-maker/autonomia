@@ -271,6 +271,7 @@ namespace Autonomia
                     case "spread": run = Spread(); break;
                     case "map": run = Map(); break;
                     case "follow": run = Follow(); break;
+                    case "stock": run = Stock(); break;
                     default: Extra(part, ref run); break;
                 }
                 if (run != null) yield return run; else Check(false, "there is no such part");
@@ -372,6 +373,41 @@ namespace Autonomia
             Judge(true);
             Check(events.Any(e => e.Came && e.Sort == Sort.Bear) && events.Any(e => e.Came && e.Sort == Sort.Wolf), "bears and wolves do turn up");
             Check(!known.Keys.Any(a => a != null && a.Polar), "and no polar bear outside the snow");
+        }
+
+        // Walks up to the same lake four times, each time from somewhere else and with nothing there yet: it has fish by the time they come.
+        IEnumerator Stock()
+        {
+            var fish = gm.GetComponent<WildlifeSpawner>().Fish;
+            var gen = gm.World.Generator;
+            var mid = Lake().Middle;
+            int came = 0;
+            const int Times = 4;
+            for (int k = 0; k < Times; k++)
+            {
+                var way = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
+                float d = 4f;
+                for (int dry = 0; d < 140f && dry < 2; d++) dry = gen.Sample(Mathf.FloorToInt(mid.x + way.x * d), Mathf.FloorToInt(mid.z + way.z * d)).Water < 0 ? dry + 1 : 0;
+                Vector3 shore = Ground(mid.x + way.x * d, mid.z + way.z * d), far = Ground(shore.x + way.x * 170f, shore.z + way.z * 170f);
+                gm.Player.Teleport(far);
+                yield return new WaitForSeconds(2f);
+                fish.Clear(Time.time);
+                yield return Walk(far, shore);
+                Note($"from {way.x:0.0},{way.z:0.0}, there: {fish.Trace(shore)}");
+                Time.timeScale = 4f;
+                float t0 = Time.time;
+                bool near = false;
+                while (!near && Time.time - t0 < 240f)
+                {
+                    gm.Player.Teleport(shore);
+                    near = WildAnimal.All.Any(a => a != null && a.Fish != null && Flat(a.transform.position, shore) < 30f);
+                    yield return null;
+                }
+                Time.timeScale = 1f;
+                if (near) came++;
+                Note($"fish {(near ? $"come near after {Time.time - t0:0} s" : "do not come")}");
+            }
+            Check(came == Times, $"walking up to a lake from anywhere, there are fish in it ({came} of {Times} times)");
         }
 
         // One player who moves from shore to shore of the same lake: the school there comes after them, every time.
