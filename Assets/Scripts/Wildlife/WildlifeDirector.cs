@@ -290,6 +290,7 @@ namespace Autonomia
             float quiet = danger ? WildlifeSettings.DangerStartRadius : WildlifeSettings.StartRadius;
             for (int i = 0; i < 40 && spots.Count < want; i++)
             {
+                if (danger && WildSight.TooLate) return false;
                 if (!WildlifeSpawner.FindSpot(world, cx + Random.Range(-reach, reach + 1), cz + Random.Range(-reach, reach + 1), sort == WildSort.Bear, out var feet, polar)) continue;
                 if (Flat(feet, start) < quiet || !Free(feet) || !(danger ? Unseen(world, players, feet, sort, polar) && Apart(sort, feet) : Hidden(world, players, feet))) continue;
                 spots.Add(feet);

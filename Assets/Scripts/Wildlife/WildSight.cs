@@ -9,8 +9,8 @@ namespace Autonomia
     /// </summary>
     static class WildSight
     {
-        /// <summary>Further away than this nobody can make out an animal.</summary>
-        const float Range = 340f;
+        /// <summary>Further away than this nobody can make out an animal: a wolf is three dots on the screen, a bear four.</summary>
+        internal const float Range = 340f;
 
         /// <summary>What looking for places costs (for tests): milliseconds in all, the longest single go, and how many were longer than 8.</summary>
         internal static double Spent, Longest;
@@ -21,6 +21,9 @@ namespace Autonomia
         /// <summary>Enough for this frame: look further next time.</summary>
         internal static bool Late => watch.Elapsed.TotalMilliseconds > WildlifeSettings.LookMilliseconds;
 
+        /// <summary>Far too long: give up this try, however near it was.</summary>
+        internal static bool TooLate => watch.Elapsed.TotalMilliseconds > 2f * WildlifeSettings.LookMilliseconds;
+
         /// <summary>'tall' and 'wide': how big the animal is, in blocks. All of it has to be out of sight.</summary>
         public static bool Seen(VoxelWorld world, List<WorldPlayer> players, Vector3 feet, float tall, float wide)
         {
@@ -30,9 +33,12 @@ namespace Autonomia
                 float flat = Mathf.Sqrt(to.x * to.x + to.z * to.z);
                 if (flat > Range) continue;
                 var across = flat < .01f ? Vector3.right : new Vector3(to.z, 0f, -to.x) / flat;
-                // Also from a step to either side and from a jump: just out of sight is not enough.
-                if (From(world, p.Eye, feet, tall, across * (wide * .5f)) || From(world, p.Eye + Vector3.up * 1.3f, feet, tall, across * (wide * .5f)) ||
-                    From(world, p.Eye + across, feet, tall, across * (wide * .5f)) || From(world, p.Eye - across, feet, tall, across * (wide * .5f))) return true;
+                // Also from a jump, from two steps to either side and from the top of the next rise: just out of sight is not enough. They walk
+                // on, and what the host knows of a friend is a moment old.
+                var side = across * (wide * .5f);
+                var nearer = new Vector3(to.x, 0f, to.z) / Mathf.Max(flat, .01f) * 3f + Vector3.up * 1.3f;
+                if (From(world, p.Eye, feet, tall, side) || From(world, p.Eye + Vector3.up * 1.3f, feet, tall, side) || From(world, p.Eye + nearer, feet, tall, side) ||
+                    From(world, p.Eye + across * 2f, feet, tall, side) || From(world, p.Eye - across * 2f, feet, tall, side)) return true;
             }
             return false;
         }

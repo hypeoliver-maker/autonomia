@@ -40,7 +40,7 @@ namespace Autonomia
         public static float BearSpacing = 160f, WolfSpacing = 160f; // between two bears (brown or polar), and between two wolf packs or lone wolves
         public static float DangerReturn = 120f;                    // one that was put away comes back when somebody is this near again (still not nearer than DangerMin)
         public static float DangerAway = 150f;                      // farther than this from everybody and out of sight: put away
-        public static float DangerGone = 260f;                      // and this far away in any case
+        public static float DangerGone = WildSight.Range;           // and this far away in any case: nobody can make them out there
         public static float DangerEvery = 10f;                      // at least this long between two of them, new or back again
         public static int DangerTries = 5;                          // places looked at each time, until one is out of sight
 
@@ -52,7 +52,7 @@ namespace Autonomia
         public static float FishSpacing = 48f;                      // between two schools
         public static float FishEvery = 12f, FishRetry = .4f, FishGather = 4f;       // at most one school this often, new or back again; and when no good water turned up
         public static float FishReturn = 140f, FishAway = 170f;     // as with bears and wolves
-        public static float FishGone = 260f;
+        public static float FishGone = WildSight.Range;
         public static float FishVisit = 14f, FishStray = 14f;       // the school that visits a player swims in to about this far; the others stay this close to their own spot
         public static float FishNear = 24f, FishVisitFor = 60f, FishWait = 20f;   // this near counts as having fish; how long it stays when somebody else has had none for so many seconds
         public static float FishLookAgain = 12f;                          // no way through the water to that player: it looks again after so many seconds
@@ -60,7 +60,8 @@ namespace Autonomia
         public static float FishRefillAfter = 240f;                 // a school you caught: its water stays empty this long
 
         // How far away a joined player gets to know of bears, wolves and fish. Before: 64 blocks, so they popped up there in plain view.
-        public static float SeenFromAfar = 220f;
+        // At 220 a wolf that was already there could still appear in view on the friend's screen, as they walked up to that line.
+        public static float SeenFromAfar = WildSight.Range;
 
         public static float LookMilliseconds = 3f;                  // looking for a place nobody can see stops after this long and goes on next time, so the game never stutters
 

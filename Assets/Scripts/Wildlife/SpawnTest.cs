@@ -21,7 +21,7 @@ namespace Autonomia
         static void Boot()
         {
             string mode = MultiplayerTest.Mode;
-            part = mode == "spawnhost" ? "host" : mode == "spawnclient" ? "client" : mode == "northhost" || mode == "northclient" ? mode : Arg("-spawntest", null);
+            part = mode == "spawnhost" ? "host" : mode == "spawnclient" ? "client" : mode == "northhost" || mode == "northclient" || mode == "roamhost" || mode == "roamclient" ? mode : Arg("-spawntest", null);
             if (part != null) new GameObject("Spawn test").AddComponent<SpawnTest>();
         }
 
@@ -102,7 +102,7 @@ namespace Autonomia
             var e = new Event { Came = came, Sort = k.Sort, Group = k.Group, T = Time.time - began, D = Mathf.Max(WorldPlayers.NearestFlat(players, k.At), before.Count == players.Count ? WorldPlayers.NearestFlat(before, k.At) : 0f) };
             foreach (var p in players)
             {
-                if (!Clear(p.Eye, k.At + Vector3.up * Middle(k.Sort))) continue;
+                if (Vector3.Distance(p.Eye, k.At) > WildSight.Range - 4f || !Clear(p.Eye, k.At + Vector3.up * Middle(k.Sort))) continue;
                 e.Line = true;
                 // Why: did the game's own look miss it, or did the player move into view in this very moment?
                 float tall = k.Sort == Sort.Fish ? .3f : k.Sort == Sort.Bear ? 1.65f : 1.15f, wide = k.Sort == Sort.Fish ? .9f : k.Sort == Sort.Bear ? 2.4f : 1.6f;
@@ -252,6 +252,7 @@ namespace Autonomia
             gm = GameManager.Instance;
             if (part == "client") yield return Client();
             else if (part == "northclient") yield return NorthClient();
+            else if (part == "roamclient") yield return RoamClient();
             else
             {
                 string name = "spawntest-temp-" + part + System.Diagnostics.Process.GetCurrentProcess().Id;
@@ -266,6 +267,7 @@ namespace Autonomia
                 {
                     case "lake": run = AtTheLake(); break;
                     case "host": run = Host(); break;
+                    case "roamhost": run = RoamHost(); break;
                     case "save": run = Again(name); break;
                     case "return": run = Return(); break;
                     case "spread": run = Spread(); break;
@@ -349,16 +351,20 @@ namespace Autonomia
             Note($"{trips} visits: {events.Count(e => e.Came)} animals appeared, {events.Where(e => e.Came).Select(e => e.Group).Distinct().Count()} groups");
         }
 
-        IEnumerator Spread()
+        // The woods in the middle of the map: 400 blocks of them to the east of here.
+        Vector3 Woods()
         {
-            // Through the woods in the middle of the map, in and out of the same places.
             var gen = gm.World.Generator;
             bool F(int x, int z) { var b = gen.Biomes.At(x, z); return b == Biome.OakForest || b == Biome.SpruceForest; }
-            int fx = 5000, fz = 5000;
-            for (int x = 3000; x < 7000 && fx == 5000; x += 40)
+            for (int x = 3000; x < 7000; x += 40)
                 for (int z = 3000; z < 8000; z += 40)
-                    if (F(x, z) && F(x + 200, z) && F(x + 400, z) && F(x + 200, z + 100) && gen.Sample(x, z).Water < 0) { fx = x; fz = z; break; }
-            var from = Ground(fx + .5f, fz + .5f); var to = Ground(fx + 400.5f, fz + .5f);
+                    if (F(x, z) && F(x + 200, z) && F(x + 400, z) && F(x + 200, z + 100) && gen.Sample(x, z).Water < 0) return Ground(x + .5f, z + .5f);
+            return Ground(5000.5f, 5000.5f);
+        }
+
+        IEnumerator Spread()
+        {
+            var from = Woods(); var to = Ground(from.x + 400f, from.z);
             gm.GetComponent<AnimalSpawner>().enabled = false; gm.GetComponent<NatureManager>().enabled = false;   // so bears and wolves have the turns
             Time.timeScale = 4f;
             gm.Player.Teleport(from);
@@ -514,6 +520,63 @@ namespace Autonomia
             Check(events.Any(e => e.Came && e.Sort == Sort.Fish), $"there are fish in the lake (at most {most} at one time)");
             Check(Minutes < 8f || closest < 30f, $"with a friend on another shore, fish swim in to the host as well (as near as {closest:0} blocks, first within 30 after {visitAt:0} s)");
             yield return Until(() => Has("client-left"), 20f);
+        }
+
+        // Host and friend run through the woods, seventy blocks apart, while bears and wolves turn up all the time, much closer together than in a
+        // real game: does one ever appear or go where the host or the friend could see it? Each judges by what their own game shows.
+        IEnumerator RoamHost()
+        {
+            WildlifeSettings.DangerEvery = 1f; WildlifeSettings.SpawnEveryMin = WildlifeSettings.SpawnEveryMax = 1f;
+            WildlifeSettings.BearSpacing = WildlifeSettings.WolfSpacing = 40f;
+            var from = Woods(); var to = Ground(from.x + 400f, from.z);
+            gm.GetComponent<AnimalSpawner>().enabled = false; gm.GetComponent<NatureManager>().enabled = false;
+            gm.Player.Teleport(from);
+            yield return new WaitForSeconds(3f);
+            NetSession.Instance.Host(false);
+            yield return Until(() => Net.IsHost, 10f);
+            Mark("host-ready");
+            yield return Until(() => Has("in-place"), 90f);
+            Watch();
+            float end = Time.time + Minutes * 60f;
+            for (; Time.time < end; (from, to) = (to, from)) yield return Walk(from, to);
+            Mark("host-done");
+            NoneSeen();
+            yield return Until(() => Has("client-left"), 60f);
+        }
+
+        IEnumerator RoamClient()
+        {
+            yield return Until(() => Has("host-ready"), 90f);
+            for (int i = 0; i < 6 && !gm.InGame; i++)
+            {
+                NetSession.Instance.Join("127.0.0.1");
+                yield return Until(() => gm.InGame || !NetSession.Instance.Busy, 20f);
+                if (!gm.InGame) yield return new WaitForSeconds(1f);
+            }
+            Check(gm.InGame && Net.IsClient, "joined");
+            if (!gm.InGame) yield break;
+            gm.Player.Frozen = true;
+            gm.SetDevMode(true);
+            var start = Woods(); var from = Ground(start.x + 330f, start.z + 70f); var to = Ground(start.x, start.z + 70f);
+            gm.Player.Teleport(from);
+            yield return new WaitForSeconds(8f);
+            Mark("in-place");
+            Watch();
+            float end = Time.time + Minutes * 60f;
+            for (; Time.time < end && !Has("host-done"); (from, to) = (to, from)) yield return Walk(from, to);
+            NoneSeen(1f);
+            gm.ExitToTitle();
+            yield return new WaitForSeconds(.5f);
+            Mark("client-left");
+        }
+
+        void NoneSeen(float skip = 0f)
+        {
+            watching = false;
+            var beasts = events.Where(e => e.Sort != Sort.Fish && e.T >= skip).ToList();
+            int came = beasts.Count(e => e.Came), went = beasts.Count - came, sawCome = beasts.Count(e => e.Came && e.Line), sawGo = beasts.Count(e => !e.Came && e.Line);
+            Check(came > 5 && sawCome == 0, $"of {came} bears and wolves none appeared in sight ({sawCome} did)");
+            Check(sawGo == 0, $"and of {went} none vanished in sight ({sawGo} did)");
         }
 
         IEnumerator Client()
