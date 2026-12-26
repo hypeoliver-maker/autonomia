@@ -102,7 +102,9 @@ namespace Autonomia
             var e = new Event { Came = came, Sort = k.Sort, Group = k.Group, T = Time.time - began, D = Mathf.Max(WorldPlayers.NearestFlat(players, k.At), before.Count == players.Count ? WorldPlayers.NearestFlat(before, k.At) : 0f) };
             foreach (var p in players)
             {
-                if (Vector3.Distance(p.Eye, k.At) > WildSight.Range - 4f || !Clear(p.Eye, k.At + Vector3.up * Middle(k.Sort))) continue;
+                // The haze hides everything beyond this player's own view, and there is no land there that could be in the way.
+                float view = p.Remote == null ? Mathf.Min(WildSight.Range - 4f, VideoSettings.View) : WildSight.Range - 4f;
+                if (Vector3.Distance(p.Eye, k.At) > view || !Clear(p.Eye, k.At + Vector3.up * Middle(k.Sort))) continue;
                 e.Line = true;
                 // Why: did the game's own look miss it, or did the player move into view in this very moment?
                 float tall = k.Sort == Sort.Fish ? .3f : k.Sort == Sort.Bear ? 1.65f : 1.15f, wide = k.Sort == Sort.Fish ? .9f : k.Sort == Sort.Bear ? 2.4f : 1.6f;
@@ -250,6 +252,10 @@ namespace Autonomia
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
             gm = GameManager.Instance;
+            // "-spawnview 18": somebody who sees much further than usual (for this run only, nothing is saved).
+            GameSettings.Trial = true;
+            if (Number("-spawnview", 0f) > 0f) GameSettings.ViewChunks = (int)Number("-spawnview", 0f);
+            Note($"sees {VideoSettings.View:0} blocks far");
             if (part == "client") yield return Client();
             else if (part == "northclient") yield return NorthClient();
             else if (part == "roamclient") yield return RoamClient();
