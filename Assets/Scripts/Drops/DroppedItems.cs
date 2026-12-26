@@ -58,6 +58,8 @@ namespace Autonomia
         readonly Dictionary<int, Drop> byNetId = new Dictionary<int, Drop>();   // a friend's game
         /// <summary>A friend's game: draw time minus the host time of the latest update (debugging; about -0.1 s is right).</summary>
         public static double Lead;
+        /// <summary>The moment (real time) a friend's game last worked out where the drops are.</summary>
+        internal static double DrawnAt;
 
         // ---- multiplayer (Assets/Scripts/Net/) ----------------------------------------------------
 
@@ -274,9 +276,10 @@ namespace Autonomia
             {
                 // A friend's game: the host moves the drops and hands them out; here they are drawn a moment in
                 // the past, between the host's updates (Net/Interp.cs), so they fall smoothly.
-                double at = NetClient.RenderTime;
+                double at = NetClient.RenderTime, now = Time.realtimeSinceStartupAsDouble;
+                float took = Mathf.Clamp((float)(now - DrawnAt), .0001f, .25f);   // not the length of the frame: a hitch inside it counts too
+                DrawnAt = now;
                 bool relight = Time.frameCount % 8 == 0;
-                float step = Mathf.Max(Time.deltaTime, .0001f);
                 Vector3 me = gm.Player != null ? gm.Player.transform.position + Vector3.up * .9f : Vector3.zero;
                 for (int i = drops.Count - 1; i >= 0; i--)
                 {
@@ -290,8 +293,8 @@ namespace Autonomia
                         continue;
                     }
                     if (m.path == null) continue;
-                    m.path.Sample(at, out var p, out _);
-                    m.moved = Vector3.Lerp(m.moved, (p - m.pos) / step, .5f);
+                    Vector3 p = Steady(m, at, took);
+                    m.moved = Vector3.Lerp(m.moved, (p - m.pos) / took, .5f);
                     m.pos = p;
                     m.go.transform.position = p;
                     if (relight) Relight(m);
@@ -348,6 +351,19 @@ namespace Autonomia
                     if (d.stack.count <= 0) { Remove(i); continue; }
                 }
             }
+        }
+
+        /// <summary>
+        /// A friend's game: where to draw a drop now. Our idea of the host's clock can leap forward and a message can come late; then the place on
+        /// its path leaps (a third of a block for one that flies to you). The drop itself hurries after it, a quarter faster than it really goes.
+        /// </summary>
+        static Vector3 Steady(Drop m, double at, float took)
+        {
+            m.path.Sample(at, out var p, out _);
+            float off = (p - m.pos).sqrMagnitude;
+            if (off < 1e-8f || off > 9f) return p;   // lying still, or far off: there at once
+            m.path.Sample(at - .05, out var before, out _);
+            return Vector3.MoveTowards(m.pos, p, Mathf.Max(8f, (p - before).magnitude / .05f * 1.25f) * took);
         }
 
         // ---- flying to whoever broke it (Player/MineFeel.cs) --------------------------------------
