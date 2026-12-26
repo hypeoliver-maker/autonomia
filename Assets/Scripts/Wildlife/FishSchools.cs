@@ -5,8 +5,8 @@ namespace Autonomia
 {
     /// <summary>
     /// When and where fish appear. They live in small schools, and a school only comes or goes in water that nobody can see, whichever way
-    /// they look: you find them there when you reach a lake, or they swim in from round the corner. The school nearest to a player comes to
-    /// their end of the water, the others keep to their own spot, so they stay spread out. A school far from everybody is put away
+    /// they look: you find them there when you reach a lake, or they swim in from round the corner. One school comes to each player's
+    /// end of the water, the others keep to their own spot, so they stay spread out. A school far from everybody is put away
     /// and the same one comes back later. One school at a time. WildlifeSpawner runs this on the game that owns the world; how a fish swims
     /// and looks is PondFish. All numbers are in WildlifeSettings.
     /// </summary>
@@ -18,6 +18,10 @@ namespace Autonomia
             public Vector3 Home;
             public WildlifeGroup Group;
             public bool Away;
+            // On its way to a player: where they stand, how near it has come, since when no nearer, and until when it has given up.
+            public bool Visits;
+            public Vector3 Middle, Goal;
+            public float Nearest, Since, RestUntil;
             public readonly List<Fish> Members = new List<Fish>();
         }
 
@@ -26,7 +30,7 @@ namespace Autonomia
 
         readonly List<School> schools = new List<School>();
         readonly List<(Vector3 at, float until)> caught = new List<(Vector3, float)>();
-        readonly List<Vector3> spots = new List<Vector3>();
+        readonly List<Vector3> spots = new List<Vector3>(), guests = new List<Vector3>();
         float nextThink, nextSchool;
         int turn;
 
@@ -82,7 +86,7 @@ namespace Autonomia
             if (players.Count == 0) return;
             caught.RemoveAll(c => now >= c.until);
             PutAway(world, players);
-            Lead(players);
+            Lead(players, now);
             if (now < nextSchool) return;
             WildSight.Begin();
             nextSchool = now + (ComeBack(world, players) || TryNew(world, players, players[turn++ % players.Count]) ? WildlifeSettings.FishEvery : WildlifeSettings.FishRetry);
@@ -96,35 +100,60 @@ namespace Autonomia
             return sum / s.Members.Count;
         }
 
-        // Where each school is heading. One that strays from its fellows goes back to them first.
-        void Lead(List<WorldPlayer> players)
+        // Where each school is heading. Every player has one school coming to their end of the water; two who stand close together share it, so
+        // the schools stay apart. The others keep to their own spot. A fish that strays from its fellows goes back to them first.
+        void Lead(List<WorldPlayer> players, float now)
         {
+            foreach (var s in schools) if (!s.Away) { s.Middle = Middle(s); s.Visits = false; }
+            guests.Clear();
+            foreach (var p in players)
+            {
+                bool shared = false;
+                foreach (var g in guests) if (Flat(g, p.Feet) < WildlifeSettings.FishSpacing + 2f * WildlifeSettings.FishVisit) shared = true;
+                if (shared) continue;
+                School best = null;
+                float near = WildlifeSettings.FishReturn;
+                foreach (var s in schools)
+                {
+                    if (s.Away || s.Visits || now < s.RestUntil) continue;
+                    float d = Flat(p.Feet, s.Middle);
+                    if (d <= near && !Blocked(s, p.Feet, d)) { near = d; best = s; }
+                }
+                if (best == null) continue;
+                if (Flat(best.Goal, p.Feet) > 20f || near < best.Nearest - 3f) { best.Goal = p.Feet; best.Nearest = near; best.Since = now; }
+                else if (near > WildlifeSettings.FishStuckBeyond && now - best.Since > WildlifeSettings.FishStuckAfter)
+                {
+                    // Land in the way, or it lives in another pond: let another one try.
+                    best.RestUntil = now + WildlifeSettings.FishStuckRest;
+                    continue;
+                }
+                best.Visits = true;
+                guests.Add(p.Feet);
+            }
             foreach (var s in schools)
             {
                 if (s.Away) continue;
-                var middle = Middle(s);
                 Vector3? to = null;
-                bool visits = false;
-                foreach (var p in players)
+                if (s.Visits)
                 {
-                    float d = Flat(p.Feet, middle);
-                    if (d > WildlifeSettings.FishReturn || !Nearest(s, p.Feet, d)) continue;
-                    visits = true;
-                    if (d > WildlifeSettings.FishVisit) to = p.Feet;
-                    break;
+                    s.Home = s.Middle;
+                    if (Flat(s.Goal, s.Middle) > WildlifeSettings.FishVisit) to = s.Goal;
                 }
-                if (visits) s.Home = middle;
-                else if (Flat(s.Home, middle) > WildlifeSettings.FishStray) to = s.Home;
-                foreach (var f in s.Members) f.Body.Fish.Toward = Flat(f.At, middle) > 3.5f ? middle : to;
+                else
+                {
+                    s.Goal = Vector3.zero;   // the next visit starts afresh
+                    if (Flat(s.Home, s.Middle) > WildlifeSettings.FishStray) to = s.Home;
+                }
+                foreach (var f in s.Members) f.Body.Fish.Toward = Flat(f.At, s.Middle) > 3.5f ? s.Middle : to;
             }
         }
 
-        // The nearest one to this player, and no other school in its way.
-        bool Nearest(School s, Vector3 feet, float d)
+        // Another school is close by and nearer to this player: following it would bring the two together.
+        bool Blocked(School s, Vector3 feet, float d)
         {
             foreach (var o in schools)
-                if (o != s && !o.Away && (Flat(Middle(o), feet) < d || Flat(Middle(o), Middle(s)) < WildlifeSettings.FishSpacing && Flat(o.Home, feet) < Flat(s.Home, feet))) return false;
-            return true;
+                if (o != s && !o.Away && Flat(o.Middle, s.Middle) < WildlifeSettings.FishSpacing && Flat(o.Middle, feet) < d) return true;
+            return false;
         }
 
         static bool Hidden(VoxelWorld world, List<WorldPlayer> players, Vector3 at) =>
@@ -144,6 +173,7 @@ namespace Autonomia
                 if (!go) continue;
                 foreach (var f in s.Members) { f.Health = f.Body.Health; Remove(f); }
                 s.Group = null;
+                s.Goal = Vector3.zero;
                 s.Away = true;
             }
         }
@@ -182,7 +212,7 @@ namespace Autonomia
             int near = 0, living = 0;
             foreach (var s in schools) { if (!s.Away) living++; if (Flat(s.Home, who.Feet) <= WildlifeSettings.FishAway) near++; }
             if (living >= WildlifeSettings.MaxSchools || near >= WildlifeSettings.SchoolsPerPlayer) return false;
-            for (int i = 0; i < Looks; i++)
+            for (int i = 0; i < Looks && !WildSight.Late; i++)
             {
                 // Even over the ring round this player.
                 float a = WildlifeSettings.FishMin, b = WildlifeSettings.FishMax, far = Mathf.Sqrt(Mathf.Lerp(a * a, b * b, Random.value)), way = Random.value * Mathf.PI * 2f;

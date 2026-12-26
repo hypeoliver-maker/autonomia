@@ -12,11 +12,14 @@ namespace Autonomia
         /// <summary>Further away than this nobody can make out an animal.</summary>
         const float Range = 340f;
 
-        /// <summary>What looking for places costs (for tests): milliseconds in all, and the longest single go.</summary>
+        /// <summary>What looking for places costs (for tests): milliseconds in all, the longest single go, and how many were longer than 8.</summary>
         internal static double Spent, Longest;
+        internal static int Goes, Slow;
         static readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
         internal static void Begin() => watch.Restart();
-        internal static void End() { double ms = watch.Elapsed.TotalMilliseconds; Spent += ms; if (ms > Longest) Longest = ms; }
+        internal static void End() { double ms = watch.Elapsed.TotalMilliseconds; Spent += ms; Goes++; if (ms > 8) Slow++; if (ms > Longest) Longest = ms; }
+        /// <summary>Enough for this frame: look further next time.</summary>
+        internal static bool Late => watch.Elapsed.TotalMilliseconds > WildlifeSettings.LookMilliseconds;
 
         /// <summary>'tall' and 'wide': how big the animal is, in blocks. All of it has to be out of sight.</summary>
         public static bool Seen(VoxelWorld world, List<WorldPlayer> players, Vector3 feet, float tall, float wide)

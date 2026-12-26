@@ -269,7 +269,7 @@ namespace Autonomia
                 if (run != null) yield return run; else Check(false, "there is no such part");
                 watching = false;
                 Time.timeScale = 1f;
-                Note($"cost of looking for places: {WildSight.Spent / Mathf.Max(1f, Time.realtimeSinceStartup):0.000} ms a second, longest {WildSight.Longest:0.00} ms");
+                Note($"cost of looking for places: {WildSight.Spent / Mathf.Max(1f, Time.realtimeSinceStartup):0.000} ms a second, longest {WildSight.Longest:0.00} ms, over 8 ms {WildSight.Slow} of {WildSight.Goes} times");
                 gm.ExitToTitle();
                 yield return null; yield return null;
                 Check(!WildAnimal.All.Any(a => a != null), "leaving the world removes the animals");
@@ -420,6 +420,7 @@ namespace Autonomia
             watching = false;
             Judge(false, 1f);   // what is there already when the friend starts to look is no news
             Check(events.Any(e => e.Came && e.Sort == Sort.Fish), $"the friend sees fish too (at most {most} at one time)");
+            Check(Minutes < 4f || closest < 48f, $"fish swim in to the friend's shore as well (as near as {closest:0} blocks, first within 30 after {visitAt:0} s)");
             Mark("client-done");
             gm.ExitToTitle();
             yield return new WaitForSeconds(.5f);

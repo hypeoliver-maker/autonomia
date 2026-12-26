@@ -238,7 +238,10 @@ namespace Autonomia
             var sort = (WildSort)pick;
             // Out of sight whichever way you look is hard to find in open country: a few more places for these.
             for (int i = IsDanger(sort) ? WildlifeSettings.DangerTries : 1; i > 0; i--)
+            {
                 if (TryAt(world, players, who, sort)) return true;
+                if (WildSight.Late) break;
+            }
             return false;
         }
 

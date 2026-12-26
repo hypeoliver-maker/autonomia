@@ -52,11 +52,14 @@ namespace Autonomia
         public static float FishEvery = 12f, FishRetry = .4f;       // at most one school this often, new or back again; and when no good water turned up
         public static float FishReturn = 116f, FishAway = 140f;     // as with bears and wolves
         public static float FishGone = 260f;
-        public static float FishVisit = 14f, FishStray = 14f;       // the school nearest to a player swims in to about this far; the others stay this close to their own spot
+        public static float FishVisit = 14f, FishStray = 14f;       // the school that visits a player swims in to about this far; the others stay this close to their own spot
+        public static float FishStuckBeyond = 40f, FishStuckAfter = 60f, FishStuckRest = 180f;   // still this far away and no nearer for so many seconds: it gives up for a while, and another school may try
         public static float FishRefillAfter = 240f;                 // a school you caught: its water stays empty this long
 
         // How far away a joined player gets to know of bears, wolves and fish. Before: 64 blocks, so they popped up there in plain view.
         public static float SeenFromAfar = 220f;
+
+        public static float LookMilliseconds = 3f;                  // looking for a place nobody can see stops after this long and goes on next time, so the game never stutters
 
         // ---- howling -------------------------------------------------------------------------------------------------
         // Wolves howl while nobody can see them, so you hear them before you meet them.
