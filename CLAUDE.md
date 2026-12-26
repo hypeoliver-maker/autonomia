@@ -1,35 +1,61 @@
 # Autonomia: read this before you touch anything
 
-## WARNING: several Claude agents work in this folder AT THE SAME TIME
+**`CLAUDE.md` and `AGENTS.md` hold the same rules** (Claude reads the first, Codex the second). Change one, then copy it
+over the other, so they never disagree: `cp CLAUDE.md AGENTS.md`.
 
-Oliver runs more than one Claude Code session on this project in parallel, all in this same folder
-(`C:\Users\hypeo\Desktop\Autonomia`) and, right now, on the same git branch. Files can change under you
-while you work. Edits you did not make are normal: they come from another session, so do not revert or
+## One main branch
+
+`main` is the single up-to-date version of the game. The live game is always built from it.
+
+1. **Start from main.** Every new piece of work gets its own branch from the newest `main`, in its own folder:
+   `git worktree add Build/<Name>/Src -b <branch> main`. Never start from another agent's branch or from an old folder.
+2. **Merge back into main.** When the work is finished and tested: merge `main` into your branch first, build and run the
+   checks on the merged code, then `git merge --ff-only <branch>` on main. Work that is not in `main` does not count as finished.
+3. **Unfinished work stays on its own branch.** Commit it there; do not leave it lying unsaved in a folder. Tell Oliver what it is.
+4. **Publish only main.** Never publish a branch: the next update would drop its work from the live game. Nobody else may have
+   published in between: compare the live game with the build you started from.
+5. **When two versions clash** and you cannot tell which one is right, stop and ask Oliver.
+6. **Never delete** a branch, a tag or a folder that another agent made. `git branch --no-merged main` shows what is still open.
+7. **Nothing goes to GitHub** (`git push`) unless Oliver says so.
+
+## Several agents work here AT THE SAME TIME
+
+Oliver runs more than one session (Claude Code and Codex) on this project in parallel. The shared folder
+`C:\Users\hypeo\Desktop\Autonomia` stays on `main`: read there, build and edit in your own folder under `Build/`.
+Files can change under you while you work. Edits you did not make come from another session, so do not revert or
 "clean up" them.
-
-Rules that follow from this:
 
 1. **Stay in your own area** (table below). Do not edit files owned by another session without asking Oliver.
 2. **Re-read a file right before you edit it.** It may have changed since you last looked.
 3. **Commit only your own files**, by name: `git add <your files>`. Never `git add -A`, `git commit -a`,
    `git reset --hard`, `git checkout -- .` or `git stash`: they sweep up or destroy other sessions' unfinished work.
-4. **Do not switch or create branches** in this folder without telling Oliver. Switching branches changes the
-   files under every other running session.
+4. **Do not switch branches in the shared folder.** That changes the files under every other running session.
 5. **Do not run Unity in batch mode while the editor is open on this project.** Unity locks the project
-   (`Temp/UnityLockfile`), and the second instance fails or corrupts the import. Ask first.
+   (`Temp/UnityLockfile`), and the second instance fails or corrupts the import. Build and test in a copy under `Build/`.
 6. If two areas need to meet (for example a new setting that both UI and world generation use), tell Oliver
    and agree the interface first.
 7. **Test quietly.** Oliver can hear everything the game plays, including music and sound effects, while you
    test. Mute the game before any playtest, Play build or test scene you start. Only mute for the run itself:
-   set `AudioListener.volume = 0` in your test code. Do not call the `GameSettings` volume setters, because
-   they save to the player's settings and would silence Oliver's own game too. Do not start music or sound
-   loops in a headless test. Tell Oliver in your reply that you muted it.
+   set `AudioListener.volume = 0` in your test code (`Audio/QuietTests.cs` does it for every automatic check). Do not call
+   the `GameSettings` volume setters, because they save to the player's settings and would silence Oliver's own game too.
+   Do not start music or sound loops in a headless test. Tell Oliver in your reply that you muted it.
+
+## Publishing
+
+The live game is `C:\Users\hypeo\Desktop\AutonomiaGame\Autonomia.exe` (Oliver's desktop shortcut). A finished update is published
+there from `main`, unless Oliver asks to wait or skip it.
+
+- First run the Unity self-test, the checks of the areas you touched, the two-game check (`-mptest`) and `-smoketest` on the exact
+  build you publish. If a check fails or the game cannot start, keep the live version and tell Oliver why.
+- Look for a running game and for other sessions' pending releases before you replace anything. Let Oliver close the game.
+- Back up the worlds and keep the old game folder (`AutonomiaGame-previous-<date>`), so it can be put back.
+- Anything that changes what host and friends send each other needs a new `Net.Version`, above the live one.
 
 ## Who owns what
 
 | Area | Owner | Files |
 |---|---|---|
-| Master chat: planning, git, project setup, coordination | the "Autonomia game setup" session | `README.md`, `CLAUDE.md`, `.gitignore`, `Branding/`, `ProjectSettings/` |
+| Master chat: planning, git, project setup, coordination | the "Autonomia game setup" session | `README.md`, `CLAUDE.md`, `AGENTS.md`, `.gitignore`, `Branding/`, `ProjectSettings/` |
 | World, biomes, seed, terrain generation: lakes, ponds, rivers, mountains, bigger world | Opus 5.5 session | `Assets/Scripts/World/` |
 | UI and menus | Sonnet 5.5 session (medium effort) | `Assets/Scripts/UI/` |
 | Trees (models and blueprints) and chickens | the trees-and-chickens session | `Assets/Scripts/Nature/` |
@@ -76,7 +102,7 @@ the end of the list, never renumbered, because saved worlds store them.
 - Unity 6.7 LTS (6000.7.0f1), built-in render pipeline, legacy Input Manager. Open with the Autonomia shortcut on
   Oliver's desktop, or Unity Hub.
 - `README.md` is the game design diary and the source of truth for what the game is.
-- Working agreement from the README: Oliver designs, tests and gives feedback; Claude writes all the code in
+- Working agreement from the README: Oliver designs, tests and gives feedback; the agents (Claude, Codex) write all the code in
   small steps, and each step must run before the next one starts.
 - Headless check: `Autonomia.EditorTools.AutonomiaEditorTools.SelfTest` (see `Assets/Editor/`). Run it only
   when the Unity editor is closed.
