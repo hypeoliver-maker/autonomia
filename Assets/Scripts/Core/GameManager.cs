@@ -141,6 +141,7 @@ namespace Autonomia
             gameObject.AddComponent<LevelUps>();        // the sound and notification every fifth level
             gameObject.AddComponent<SneakView>();       // the screen while you sneak
             if (UiShot.Requested) gameObject.AddComponent<UiShot>();   // screenshots of every screen (-uishot)
+            if (PanelShot.Requested) gameObject.AddComponent<PanelShot>();   // every machine panel (-panelshot)
             if (MenuShot.Requested) gameObject.AddComponent<MenuShot>();   // screenshots of the title menu and its scenes (-menushot)
             if (ArmorShot.Requested) gameObject.AddComponent<ArmorShot>();   // screenshots of the character screen (-armorshot)
             if (FlightTest.Requested) gameObject.AddComponent<FlightTest>();   // jetpack and hoverpack check (-flighttest)

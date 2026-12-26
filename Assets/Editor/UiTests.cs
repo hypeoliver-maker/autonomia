@@ -53,6 +53,11 @@ namespace Autonomia.EditorTools
 
         static void Verify()
         {
+            // The machine pictures: only letters that mean something, and nearly every machine with power has one (UI/PanelArt.cs).
+            foreach (var (name, art) in PanelArt.All) Check(art.Sound && art.Squares >= 20 && art.W <= 40 && art.H <= 20, "picture: " + name, art.W + " x " + art.H + ", " + art.Squares + " squares");
+            foreach (BlockType t in Enum.GetValues(typeof(BlockType)))
+                if (Machines.IsElectricFurnace(t) || Machines.IsProcessor(t) || Machines.IsBattery(t) || Machines.IsSolar(t) || Machines.IsRefinery(t) || Machines.IsExtractor(t) || Machines.GeneratorOutputW(t) > PowerSettings.GeneratorW || Quarry.IsController(t))
+                    Check(PanelArt.Of(t) != null, "its screen has a picture", t.ToString());
             ushort log = (ushort)BlockType.Log, planks = (ushort)BlockType.Planks, saw = (ushort)ItemId.FlintSaw, flint = (ushort)ItemId.FlintKnifeHead,
                 stick = (ushort)ItemId.Stick, table = (ushort)BlockType.CraftingTable;
             int planksRecipe = Index(r => r.Output == planks && r.Ingredients != null && r.Ingredients.Contains(log));

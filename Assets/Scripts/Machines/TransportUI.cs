@@ -10,38 +10,15 @@ namespace Autonomia
                                                    t == BlockType.GroundPump || t == BlockType.ChunkTotem || Machines.IsPipeEntity(t) ||   // valve, sorting, teleport pipes (Machines/PipeUI.cs)
                                                    t == BlockType.AutoTreeTap;   // the refinery has its own panel (UI/ContainerUI.cs)
 
+        static bool Over(Rect r) => r.Contains(Event.current.mousePosition);
         static string Fluid(BlockType f) => f == BlockType.Air ? "Empty" : ItemInfo.Name((ushort)f);
 
-        static string Litres(float l) => Mathf.RoundToInt(l).ToString("N0");
-
-        static void Storage(Rect area, BlockType fluid, float amount, float capacity, string label)
+        /// <summary>What is in it and how much, beside its picture.</summary>
+        static void Amount(Rect area, BlockType fluid, float litres, float most)
         {
-            float fraction = capacity > 0 ? Mathf.Clamp01(amount / capacity) : 0;
-            Text(At(area,10,5,210,28),label,16,Ink,-1,true);
-            Text(At(area,220,5,238,28),$"{Litres(amount)} / {Litres(capacity)} L",16,Ink,1,true);
-
-            // Give dark oil a warm meniscus so the fill level stays legible.
-            var bar = At(area,10,42,448,27);
-            Bevel(bar,Dark,true);
-            var well = Inset(bar,3);
-            bool oil = fluid == BlockType.Oil, rubber = fluid == BlockType.LiquidRubber;
-            var body = oil ? Hex(0x201c2b) : rubber ? Hex(0xd9cda6) : Hex(0x387aab);
-            var surface = oil ? Gold : rubber ? Hex(0xf7f1da) : Hex(0x89d7ee);
-            well.width *= fraction;
-            if (well.width > 0)
-            {
-                Fill(well,body);
-                Fill(new Rect(well.x,well.y,well.width,well.height*.22f),surface);
-                Fill(new Rect(well.xMax-Mathf.Min(2*Scale,well.width),well.y,Mathf.Min(2*Scale,well.width),well.height),surface);
-            }
-            Text(At(area,10,79,216,25),fraction.ToString("P0")+" full",14,Muted,-1);
-            Text(At(area,178,79,280,25),Litres(Mathf.Max(0,capacity-amount))+" L free",14,Muted,1);
-        }
-
-        static void Rating(Rect area,float flow,float watts)
-        {
-            Text(At(area,10,107,225,25),$"Rated flow   {flow:0.#} L/s",14,Muted,-1);
-            Text(At(area,236,107,222,25),$"Rated draw   {watts:0} W",14,Moss,1,true);
+            bool any = litres > 0f && fluid != BlockType.Air;
+            TextToFit(At(area,230,38,230,34),any ? ItemInfo.Name((ushort)fluid) : "Empty",22,any ? Ink : Muted,-1,true);
+            TextToFit(At(area,230,72,230,26),most > 0f ? $"{Mathf.RoundToInt(litres)} / {Mathf.RoundToInt(most)} L" : $"{Mathf.RoundToInt(litres)} L",17,Muted,-1);
         }
 
         public static void Draw(BlockEntity m, Rect area, float s, GUIStyle text, ItemStack held = default)
@@ -54,42 +31,49 @@ namespace Autonomia
                 case BlockType.TeleportPipe:
                 case BlockType.TeleportCable: PipeUI.Teleport(m,area); break;
                 case BlockType.FluidPump:
-                    Text(At(area,10,5,230,28),"Fluid buffer",16,Ink,-1,true);
-                    Text(At(area,246,5,212,28),m.Running ? "Pumping" : "Idle",15,m.Running?Moss:Muted,1,true);
-                    Bevel(At(area,10,41,448,42),Paper,true);
-                    Text(At(area,23,41,240,42),Fluid(m.Fluid),16,Ink,-1,true);
-                    Text(At(area,263,41,182,42),Litres(m.FluidAmount)+" L",16,Ink,1,true);
-                    Rating(area,Machines.FluidPumpLps,Machines.FluidPumpW);
+                {
+                    var drop = MachineFace.Picture(At(area,60,0,140,134),PanelArt.Drop,m.Running ? 1f : 0f,m.Running);
+                    if (Over(drop)) ContainerUI.Hint(m.Running ? "Pumping" : "Nothing to pump, or nowhere to pump it");
+                    Amount(area,m.Fluid,m.FluidAmount,0f);
+                    MachineFace.Power(At(area,24,151,420,26),m.PowerW,Machines.FluidPumpW,m.PowerWantW > 0f);
                     break;
+                }
                 case BlockType.FluidTank:
-                    Storage(area,m.Fluid,m.FluidAmount,Machines.TankLitres,Fluid(m.Fluid));
+                    MachineFace.Tank(At(area,74,2,130,176),m.Fluid,m.FluidAmount,Machines.TankLitres);
+                    Amount(area,m.Fluid,m.FluidAmount,Machines.TankLitres);
                     break;
                 case BlockType.AutoTreeTap:
                 {
-                    // Automatic tree tap (Machines/RubberLine.cs): its own small canister and what it is doing.
-                    Storage(area,BlockType.LiquidRubber,m.FluidAmount,RubberSettings.TapLitres,"Liquid rubber");
+                    // Automatic tree tap (Machines/RubberLine.cs): its own small canister.
+                    MachineFace.Tank(At(area,74,2,130,140),BlockType.LiquidRubber,m.FluidAmount,RubberSettings.TapLitres);
+                    Amount(area,BlockType.LiquidRubber,m.FluidAmount,RubberSettings.TapLitres);
                     bool tree = Machines.Instance != null && Machines.Instance.OnRubberTree(m);
-                    string doing = !tree ? "No rubber tree here" : m.Running ? "Tapping" : "Join a tank with room (waterproof pipes)";
-                    Text(At(area,10,107,285,25),doing,14,m.Running ? Moss : tree ? Ink : Red,-1,true);
-                    Text(At(area,296,107,162,25),$"{RubberSettings.TapLitresPerDay:0} L a day",14,Muted,1);
+                    if (!tree || !m.Running) Text(At(area,10,152,448,25),tree ? "Join it to a tank with room" : "No rubber tree here",15,tree ? Muted : Red,0,true);
+                    if (Over(At(area,230,40,230,80))) ContainerUI.Hint($"{RubberSettings.TapLitresPerDay:0} L a day\nWaterproof pipes take it to a tank");
                     break;
                 }
                 case BlockType.GroundPump:
                 {
+                    // The pipe goes down until its end is in the liquid; the picture is how far it is.
                     var info = Machines.Instance?.PumpStatus(m.Pos);
-                    int depth = info?.LiquidDepth ?? -1;
-                    string found = info == null ? "Checking below pump" : depth < 0 ?
-                        $"No liquid within {Tier2Settings.PumpDepth} blocks" : $"{Fluid(info.Liquid)} at depth {depth}";
-                    Text(At(area,10,0,292,27),found,16,Ink,-1,true);
-                    Text(At(area,298,0,160,27),$"Pipe length   {info?.Pipe ?? 0}",14,Muted,1);
+                    int depth = info?.LiquidDepth ?? -1, pipe = info?.Pipe ?? 0;
                     // The last block is the liquid itself, so the pipe ends one block above it.
-                    float fraction = info?.Reached == true ? 1f : depth > 1 ? info.Pipe/(depth-1f) : 0f;
-                    Meter(At(area,10,32,448,14),fraction,false);
-                    string status = info?.Blocked ?? (m.Running ? "Pumping" : info?.Reached == true ?
-                        "Pipe in liquid" : depth >= 0 ? "Laying pipe" : "Idle");
-                    Text(At(area,10,50,448,26),status,14,info?.Blocked!=null?Red:Ink,-1,true);
-                    Text(At(area,10,77,448,24),"Pumped this session   "+Litres(info?.Pumped ?? 0f)+" L",14,Muted,-1);
-                    Rating(area,Tier2Settings.PumpLps,Tier2Settings.PumpW);
+                    float fraction = info?.Reached == true ? 1f : depth > 1 ? pipe/(depth-1f) : 0f;
+                    var hole = At(area,84,0,104,140);
+                    Glass.Box(hole,new Color(0f,.05f,.10f,.66f),9*Scale);
+                    var inside = Inset(hole,4);
+                    if (depth >= 0) Glass.Box(new Rect(inside.x,inside.yMax-26*Scale,inside.width,26*Scale),info.Liquid==BlockType.Oil ? Hex(0x3a2f1a) : Hex(0x2f7fb8),6*Scale);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        bool laid = (i+.5f)/12f < fraction;
+                        Fill(At(hole,43,8+i*9.6f,18,8.2f),laid ? PanelArt.Ember(m.Running ? Mathf.Repeat(i/12f-Time.unscaledTime,1f) : .5f) : new Color(.6f,.82f,.96f,.12f));
+                    }
+                    Glass.Ring(hole,new Color(.62f,.86f,1f,.42f),Mathf.Max(1f,1.4f*Scale),9*Scale);
+                    if (Over(hole)) ContainerUI.Hint(info?.Reached == true ? $"{Fluid(info.Liquid)}, {depth} blocks down\n{Mathf.RoundToInt(info.Pumped)} L pumped since you came" : depth >= 0 ? $"{pipe} blocks of pipe laid" : "It looks for liquid below");
+                    Text(At(area,212,30,250,34),depth >= 0 ? Fluid(info.Liquid) : info == null ? "" : "Nothing below",22,depth >= 0 ? Ink : Red,-1,true);
+                    Text(At(area,212,64,250,26),depth >= 0 ? $"{Mathf.Min(pipe,depth)} / {Mathf.Max(0,depth-1)} deep" : "",17,Muted,-1);
+                    if (info?.Blocked != null) TextToFit(At(area,212,94,250,26),info.Blocked,15,Red,-1,true);
+                    MachineFace.Power(At(area,24,151,420,26),m.PowerW,Tier2Settings.PumpW,m.PowerWantW > 0f);
                     break;
                 }
                 case BlockType.ChunkTotem:
@@ -110,7 +94,6 @@ namespace Autonomia
                     int n = Machines.Instance != null ? Machines.Instance.KeptCount(m) : 0;
                     Text(At(area,172,4,286,30),n == 1 ? "1 chunk loaded" : $"{n} chunks loaded",17,Ink,-1,true);
                     if (Button(At(area,172,46,286,40),"Show loaded chunks",Machines.ShowKeptChunks)) Machines.ShowKeptChunks = !Machines.ShowKeptChunks;
-                    Text(At(area,172,104,286,24),"North is up",13,Muted,-1);
                     break;
                 }
             }

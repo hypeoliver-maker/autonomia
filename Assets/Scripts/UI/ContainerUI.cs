@@ -243,7 +243,7 @@ namespace Autonomia
             bool hands = gm.Screen == UiScreen.Inventory;
             float width = wide ? GoldColumns * GoldPitch + 40 : 508;
             float h = wide ? 378 + Crates.Capacity(type.Value) / GoldColumns * GoldPitch : hands ? InventoryHigh : type == BlockType.BronzeCrate ? 846 : gm.Screen == UiScreen.Trade ? TradePanel.Height : gm.Screen == UiScreen.CraftingTable4 ? 582 :
-                type != null && Quarry.IsController(type.Value) ? 666 : type == BlockType.GridMonitor ? 846 :
+                type != null && Quarry.IsController(type.Value) ? 644 : type == BlockType.GridMonitor ? 846 :
                 type != null && Machines.IsAutoFarm(type.Value) ? 482 + FarmSettings.OutputSlots[Machines.FarmTier(type.Value)] / 9 * 52 : 542;
 
             if (gm.Screen == UiScreen.CraftingTable5) h = 634;
@@ -496,17 +496,14 @@ namespace Autonomia
 
         static void DrawCrafting(GameManager gm, Rect top, ItemStack[] grid, int size, ref ItemStack held, float s)
         {
-            Text(At(top,0,0,220,23),size==2?"Hand crafting":size==5?"Engineering bench":size==4?"Large workbench":"Workbench",16,Ink,-1,true);
-            Text(At(top,248,0,218,23),size==2?"2 × 2":size==5?"5 × 5":size==4?"4 × 4":"3 × 3",14,Muted,1,true);
-            // The 4 x 4 panel is 40 taller (Draw), so its grid and result sit lower, clear of the heading..
-            float dy=size==5?48:size==4?22:0;
+            // The 4 x 4 panel is 40 taller (Draw), so its grid and result sit lower.
+            float dy=size==5?40:size==4?14:-12;
             float gx=234-size*26-67, gy=109+dy-size*26;
             for (int i=0; i<size*size; i++)
                 Slot(At(top,gx+i%size*52,gy+i/size*52,50,50),grid,i,ref held,s);
             float end=gx+size*52;
             Arrow(At(top,end+18,90+dy,42,36));
             DrawResult(grid,size,At(top,end+80,76+dy,64,64),s);
-            Text(At(top,end+62,141+dy,100,23),"Result",14,Muted);
         }
 
         static void DrawResult(ItemStack[] grid, int size, Rect orect, float s)
@@ -547,65 +544,14 @@ namespace Autonomia
 
             int used=0;
             foreach (var stack in slots) if (!stack.IsEmpty) used++;
-            Text(At(area,1,1,242,29),$"Storage   {used} / {slots.Length} slots",15,Ink,-1,true);
+            Text(At(area,1,1,242,29),$"{used} / {slots.Length}",17,Ink,-1,true);
+            if (At(area,1,1,120,29).Contains(Event.current.mousePosition)) Hint($"{used} of {slots.Length} slots are used");
             float y = slots.Length==9 ? 57 : 36;
             for (int i=0;i<slots.Length;i++)
                 Slot(At(area,1+i%columns*pitch,y+i/columns*pitch,pitch-2,pitch-2),slots,i,ref held,s);
         }
 
-        /// <summary>An automatic farming block (Farming/FarmMachine.cs): the locked seed store, what it does, and the harvest.</summary>
-        static void DrawFarm(BlockEntity m, Rect top, ref ItemStack held, float s)
-        {
-            int tier = Machines.FarmTier(m.Type), field = 2 * FarmSettings.Radius[tier] + 1;
-            Text(At(top,1,0,262,22),"Seed store",15,Ink,-1,true);
-            Text(At(top,92,0,170,22),"locked: seeds stay in",13,Copper,1,true);
-            for (int i=0;i<Machines.SeedSlots;i++)
-            {
-                var r=At(top,1+i*52,25,50,50);
-                Slot(r,m.Slots,i,ref held,s);
-                ushort seed=(ushort)Crops.Seed((CropKind)i);
-                if (m.Slots[i].IsEmpty)
-                {
-                    // a faint picture of the seed that belongs here
-                    GUI.color=new Color(1f,1f,1f,.34f);
-                    Icon(Inset(r,7),seed);
-                    GUI.color=Color.white;
-                }
-                // a little padlock in the corner
-                Fill(At(r,38,8,6,1),Ink); Fill(At(r,38,8,1,4),Ink); Fill(At(r,43,8,1,4),Ink);
-                Fill(At(r,36,11,10,7),Ink); Fill(At(r,37,12,8,5),Gold); Fill(At(r,40,13,2,3),Ink);
-                if (r.Contains(Event.current.mousePosition))
-                    Hint((m.Slots[i].IsEmpty?"":m.Slots[i].count+" x ")+ItemInfo.Name(seed)+"\nIt plants with these. They cannot be taken out again,\nonly by breaking the block.");
-            }
-            var state=Machines.StateOf(m);
-            int crops=Mathf.RoundToInt(m.FuelMax), ripe=Mathf.RoundToInt(m.Fuel);
-            bool noPower=state==Machines.FarmState.Working && m.PowerW<=0.01f;
-            string doing=state==Machines.FarmState.OutputFull?"Output full":noPower?"Needs power":state==Machines.FarmState.Working?"Working":
-                crops>0?"Waiting for the crops":"No crops in reach";
-            Text(At(top,276,0,192,22),doing,15,state==Machines.FarmState.OutputFull||noPower?Red:Moss,-1,true);
-            Text(At(top,276,25,192,20),$"Field   {field} x {field} blocks",13,Muted,-1);
-            Text(At(top,276,45,192,20),$"Crops   {crops}   /   ripe   {ripe}",13,Muted,-1);
-            float farmW=Machines.DrawW(m);
-            Meter(At(top,276,66,191,10),m.PowerW/farmW);
-            if (At(top,276,62,191,18).Contains(Event.current.mousePosition)) Hint($"Uses {farmW:0} W while it works");
-            Text(At(top,1,84,220,22),"Harvest",15,Ink,-1,true);
-            Text(At(top,200,84,267,22),m.PowerWantW>0?$"Power in   {m.PowerW:0} / {farmW:0} W":$"Power in   idle   /   {farmW:0} W",13,Muted,1);
-            for (int i=Machines.SeedSlots;i<m.Slots.Length;i++)
-            {
-                int n=i-Machines.SeedSlots;
-                Slot(At(top,1+n%9*52,109+n/9*52,50,50),m.Slots,i,ref held,s);
-            }
-        }
-
-        // ---- power: a machine's own power, and the grid monitor (Machines/GridMonitor.cs) -------------------
-        // The grid line (supply, demand, delivered) is only on the grid monitor; other power panels show their own power.
-
-        static void OwnPower(BlockEntity m,Rect r)
-        {
-            float want=m.PowerWantW>0?m.PowerWantW:Machines.IsProcessor(m.Type)?Machines.ProcessW(m.Type):Machines.IsRefinery(m.Type)?Machines.RefineryW(m.Type):Machines.IsExtractor(m.Type)?Machines.ExtractorW(m.Type):Machines.FurnaceDrawW(m.Type);
-            Text(At(r,0,0,160,24),m.PowerWantW>0?$"Power in   {m.PowerW:0} W":"Power in   idle",14,Muted,-1);
-            Meter(At(r,160,5,r.width/Workshop.Scale-160,14),m.PowerW/want);
-        }
+        // ---- the grid monitor (Machines/GridMonitor.cs); every other machine is in MachinePanels.cs -----------
 
         static int monitorTab;
         static Vector2 monitorScroll;
@@ -669,184 +615,5 @@ namespace Autonomia
             Text(At(display,x,40,142,20),label,13,TerminalGreen,-1);
             Text(At(display,x,60,142,30),value,20,TerminalGreen,-1,true);
         }
-
-        static void DrawMachine(GameManager gm, Rect top, ref ItemStack held, float s)
-        {
-            var m=machine;
-            if (gm.World.GetBlock(m.Pos.x,m.Pos.y,m.Pos.z)!=m.Type)
-            {
-                Text(top,"This block is gone.");
-                return;
-            }
-            switch (m.Type)
-            {
-                case BlockType.Crate: case BlockType.IronCrate: case BlockType.BronzeCrate: case BlockType.TitaniumCrate: case BlockType.GoldCrate:
-                    DrawCrate(m,top,ref held,s);
-                    break;
-                case BlockType.ClayKiln:
-                case BlockType.ElectricFurnace:
-                case BlockType.TitaniumFurnace: case BlockType.IndustrialElectricFurnace: case BlockType.BlastFurnace:
-                    bool electric=Machines.IsElectricFurnace(m.Type);
-                    Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
-                    Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
-                    Slot(At(top,21,32,50,50),m.Slots,0,ref held,s);
-                    Slot(At(top,397,32,50,50),m.Slots,electric?1:2,ref held,s);
-                    Meter(At(top,101,47,215,18),Machines.SmeltProgress(m),false);
-                    Arrow(At(top,330,38,38,36));
-                    if (electric)
-                    {
-                        OwnPower(m,At(top,21,105,426,24));
-                    }
-                    else
-                    {
-                        Text(At(top,6,94,80,22),"Fuel",14,Ink,0,true);
-                        Slot(At(top,21,119,50,50),m.Slots,1,ref held,s);
-                        Meter(At(top,101,138,267,13),m.FuelMax>0?m.Fuel/m.FuelMax:0,false);
-                    }
-                    break;
-                case BlockType.Generator:
-                case BlockType.TitaniumGenerator: case BlockType.GasolineGenerator: case BlockType.UraniumReactor:
-                    float genW=Machines.GeneratorOutputW(m.Type);
-                    Text(At(top,9,13,80,24),"Fuel",14,Ink,0,true);
-                    Slot(At(top,24,44,50,50),m.Slots,0,ref held,s);
-                    Text(At(top,110,15,338,28),$"Output   {(m.Fuel>0?genW:0):0} / {genW:0} W",17,Ink,-1,true);
-                    Meter(At(top,110,51,329,20),m.Fuel>0?1:0);
-                    Text(At(top,110,80,329,22),$"Fuel remaining   {Mathf.Max(0,m.Fuel):0.0} s",14,Muted,-1);
-                    Meter(At(top,110,109,329,10),m.FuelMax>0?m.Fuel/m.FuelMax:0,false);
-                    break;
-                case BlockType.Grinder:
-                case BlockType.Macerator:
-                case BlockType.TitaniumMacerator: case BlockType.IndustrialMacerator:
-                case BlockType.TitaniumSmasher: case BlockType.IngotSmasher:
-                {
-                    // Machines/Processing.cs. The grinder is turned by its crank; the other two run on power.
-                    bool grinder=m.Type==BlockType.Grinder;
-                    float done=grinder?m.Progress/Machines.GrindClicks:m.Progress/Machines.ProcessSeconds(m.Type);
-                    Text(At(top,6,6,80,22),"Input",14,Ink,0,true);
-                    Text(At(top,382,6,80,22),"Output",14,Ink,0,true);
-                    Slot(At(top,21,32,50,50),m.Slots,0,ref held,s);
-                    Slot(At(top,397,32,50,50),m.Slots,1,ref held,s);
-                    Meter(At(top,101,47,215,18),Mathf.Clamp01(done),false);
-                    Arrow(At(top,330,38,38,36));
-                    if (grinder)
-                    {
-                        bool fitted=gm.World.GetBlock(m.Pos.x,m.Pos.y+1,m.Pos.z)==BlockType.Crank;
-                        Icon(At(top,23,110,46,46),(ushort)BlockType.Crank);
-                        Text(At(top,95,105,365,25),fitted?"Right-click the crank to grind":"Fit a crank on top of the grinder",15,fitted?Moss:Red,-1,true);
-                        Text(At(top,95,132,365,24),$"Ingot or coal to dust   /   {Machines.GrindClicks} clicks per item",14,Muted,-1);
-                    }
-                    else
-                    {
-                        OwnPower(m,At(top,21,105,426,24));
-                    }
-                    break;
-                }
-                case BlockType.BatteryBox:
-                case BlockType.IndustrialBatteryBox:
-                case BlockType.TitaniumBatteryBox: case BlockType.AdvancedIndustrialBatteryBox:
-                    float boxWh=Machines.CapacityWh(m);
-                    Text(At(top,0,8,106,23),"Charge tool",14,Ink,0,true);
-                    Slot(At(top,26,38,54,54),m.Slots,0,ref held,s);
-                    Text(At(top,120,7,335,28),"Stored energy",16,Ink,-1,true);
-                    Text(At(top,120,7,335,28),$"{m.Energy:0.##} / {boxWh:0} Wh",16,Moss,1,true);
-                    Meter(At(top,120,42,335,25),m.Energy/boxWh);
-                    Text(At(top,120,73,335,25),$"Charge / discharge limit   {Machines.RateW(m.Type):0} W",14,Muted,-1);
-                    Text(At(top,14,142,441,24),m.PowerW>0.05f?$"Charging   {m.PowerW:0} W":m.PowerW<-0.05f?$"Discharging   {-m.PowerW:0} W":"Idle",14,Moss,-1,true);
-                    int capacity=ItemInfo.CapacityWh(m.Slots[0]);
-                    if (capacity>0)
-                    {
-                        Text(At(top,14,108,236,24),$"Tool   {m.Slots[0].ChargeWh:0.##} / {capacity} Wh",14,Moss,-1,true);
-                        Meter(At(top,251,112,204,14),m.Slots[0].ChargeWh/capacity);
-                    }
-                    break;
-                case BlockType.Windmill:
-                    Slot(At(top,27,32,54,54),m.Slots,0,ref held,s);
-                    WindmillPanel.Draw(m,top);
-                    break;
-                case BlockType.ChargingTable:
-                case BlockType.IndustrialChargingTable:
-                case BlockType.TitaniumChargingTable: case BlockType.AdvancedChargingTable:
-                    Slot(At(top,26,38,54,54),m.Slots,0,ref held,s);
-                    ChargingPanel.Draw(m,top);
-                    break;
-                case BlockType.SolarPanel:
-                case BlockType.IndustrialSolarPanel:
-                case BlockType.TitaniumSolarPanel: case BlockType.AdvancedIndustrialSolarPanel:
-                    Icon(At(top,23,26,80,80),(ushort)m.Type);
-                    Text(At(top,122,22,330,30),$"Peak generation   {Machines.PeakSolarW(m.Type):0} W",18,Ink,-1,true);
-                    Text(At(top,122,60,330,30),"Output varies with daylight and cloud cover.",14,Muted,-1);
-                    Text(At(top,122,91,330,22),$"Generating now   {m.PowerW:0} W",14,Moss,-1,true);
-                    Meter(At(top,122,118,330,14),m.PowerW/Machines.PeakSolarW(m.Type));
-                    break;
-                case BlockType.ItemPump:
-                case BlockType.FluidPump:
-                case BlockType.FluidTank:
-                case BlockType.GroundPump:   // tier 2 pump (Machines/GroundPump.cs)
-                case BlockType.AutoTreeTap:  // automatic tree tap (Machines/RubberLine.cs)
-                case BlockType.ChunkTotem:   // chunk totem screen (Machines/ChunkTotem.cs)
-                case BlockType.ValvePipe: case BlockType.SortingPipe: case BlockType.TeleportPipe: case BlockType.TeleportCable:   // the tier 2 pipes (Machines/PipeUI.cs)
-                    TransportUI.Draw(m,At(top,0,5,468,144),s,text,held);
-                    break;
-                case BlockType.TitaniumRefinery: case BlockType.Refinery:
-                {
-                    // Oil in from the waterproof pipes, gasoline out (Machines/Industrial.cs).
-                    Text(At(top,6,4,300,22),$"Oil   {Mathf.RoundToInt(m.FluidAmount):N0} / {Tier2Settings.RefineryLitres:N0} L",14,Ink,-1,true);
-                    Text(At(top,382,6,80,22),"Gasoline",14,Ink,0,true);
-                    Meter(At(top,21,34,280,18),Mathf.Clamp01(m.FluidAmount/Tier2Settings.RefineryLitres),false);
-                    Arrow(At(top,315,34,38,36));
-                    Slot(At(top,397,32,50,50),m.Slots,0,ref held,s);
-                    Meter(At(top,21,62,280,12),Mathf.Clamp01(m.Progress/Machines.RefinerySeconds(m.Type)),false);
-                    Text(At(top,4,90,460,24),$"{IndustrialSettings.RefineryOilPerBatch:0} L oil to {Machines.RefineryGasoline(m.Type)} gasoline   /   {Machines.RefinerySeconds(m.Type):0.#} s at {Machines.RefineryW(m.Type):0} W",14,Moss,0,true);
-                    OwnPower(m,At(top,21,118,426,24));
-                    string state=Machines.CanRefine(m)?"Refining":m.Fluid!=BlockType.Oil||m.FluidAmount<IndustrialSettings.RefineryOilPerBatch?"Needs oil from waterproof pipes":"Take the gasoline out: the output is full";
-                    Text(At(top,4,146,460,22),state,14,Muted,0);
-                    break;
-                }
-                case BlockType.TitaniumExtractor: case BlockType.RubberExtractor:
-                {
-                    // Liquid rubber in from its tanks, rubber out (Machines/RubberLine.cs).
-                    Text(At(top,6,4,340,22),$"Liquid rubber   {Mathf.FloorToInt(m.FluidAmount):N0} / {RubberSettings.ExtractorLitres:N0} L",14,Ink,-1,true);
-                    Text(At(top,382,6,80,22),"Rubber",14,Ink,0,true);
-                    Meter(At(top,21,34,280,18),Mathf.Clamp01(m.FluidAmount/RubberSettings.ExtractorLitres),false);
-                    Arrow(At(top,315,34,38,36));
-                    Slot(At(top,397,32,50,50),m.Slots,0,ref held,s);
-                    Meter(At(top,21,62,280,12),Mathf.Clamp01(m.Progress/Machines.ExtractorSeconds(m.Type)),false);
-                    Text(At(top,4,90,460,24),$"{RubberSettings.ExtractorLitresPerBatch:0} L to {RubberSettings.ExtractorRubberPerBatch} rubber   /   {Machines.ExtractorSeconds(m.Type):0.#} s at {Machines.ExtractorW(m.Type):0} W",14,Moss,0,true);
-                    OwnPower(m,At(top,21,118,426,24));
-                    string doing=Machines.CanExtract(m)?(m.PowerW>0f?"Extracting":"Needs power"):m.FluidAmount<RubberSettings.ExtractorLitresPerBatch-0.001f?"Needs liquid rubber from a tank":"Take the rubber out: the output is full";
-                    Text(At(top,4,146,460,22),doing,14,Muted,0);
-                    break;
-                }
-                case BlockType.AutoFarm:
-                case BlockType.IndustrialAutoFarm:
-                case BlockType.AdvancedAutoFarm:
-                    DrawFarm(m,top,ref held,s);
-                    break;
-                case BlockType.AutoCraftingTable: case BlockType.AutoCraftingTable4: case BlockType.AutoCraftingTable5: DrawAutoTable(m,top,ref held,s); break;
-                case BlockType.ResearchTable: DrawResearch(m,top,ref held,s); break;
-                case BlockType.ServerRack: DrawRack(m,top,ref held,s); break;
-                case BlockType.ArmorWorkbench: DrawArmorBench(m,top,ref held,s); break;
-                case BlockType.Quarry: case BlockType.TitaniumQuarry:
-                case BlockType.AdvancedQuarry:
-                    var q=m.Quarry;
-                    if(q==null) { Text(top,"Missing survey"); break; }
-                    if(!q.Complete && Button(At(top,352,0,116,32),!q.Started?"Start":q.Paused?"Resume":"Pause",true))
-                        ContainerOps.Run(new UiOp { Kind = UiOpKind.QuarryButton });
-                    var target=q.Target;
-                    string status=q.Complete?"Complete":q.Paused?"Paused":q.Status;
-                    Text(At(top,1,0,340,31),status,17,Ink,-1,true);
-                    Text(At(top,1,34,466,23),$"Tier {(q.Technology==Quarry.TitaniumTier?3:q.Advanced?2:Quarry.MiningTier)}   /   Depth {Mathf.Max(0,q.StartY-q.Layer)}   /   Mined {q.Mined}   /   Up to {q.RemainingEstimate} left"+(q.Skipped>0?$"   /   {q.Skipped} columns skipped":""),14,Muted,-1);
-                    Text(At(top,1,57,466,23),$"Target   {target.x}, {target.y}, {target.z}      Survey   {q.Fraction:P1}",14,Ink,-1,true);
-                    Meter(At(top,1,83,466,10),q.Fraction,false);
-                    Text(At(top,1,97,466,23),$"Input {q.InputW:0} W     Available {q.AvailableW:0} W     Required {q.PowerDraw:0} W",14,Ink,-1);
-                    Text(At(top,1,121,286,23),$"Buffer   {m.Energy:0.##} / {Quarry.BufferWh:0} Wh",14,Moss,-1,true);
-                    Meter(At(top,260,126,207,14),m.Energy/Quarry.BufferWh);
-                    Text(At(top,1,146,466,20),"Output only",13,Muted,-1,true);
-                    for(int i=0;i<m.Slots.Length;i++)
-                        Slot(At(top,1+i%9*52,168+i/9*52,50,50),m.Slots,i,ref held,s);
-                    break;
-            }
-        }
-
     }
 }

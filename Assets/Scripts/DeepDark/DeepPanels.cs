@@ -35,10 +35,10 @@ namespace Autonomia
                 GUI.color = keep;
                 if (r.Contains(Event.current.mousePosition)) Hint(ItemInfo.Name((ushort)m.Filter[i]) + "\nPipes bring it here, or put it in yourself");
             }
-            float x = gx + size * 52 + 12, wide = 466 - x, mid = size * 26 - 32;
-            var made = At(top, x + wide / 2 + 6, mid, 60, 60);
+            float x = gx + size * 52 + 12, wide = 466 - x, mid = size * 26 - 40;
+            var made = At(top, x + wide / 2 + 12, mid, 60, 60);
             Slot(made, m.Slots, last, ref held, s);
-            Arrow(At(top, x + wide / 2 - 44, mid + 12, 40, 36));
+            MachineFace.Picture(At(top, x + wide / 2 - 72, mid - 4, 72, 68), PanelArt.Cog, m.Progress / Machines.AutoSeconds(m.Type), m.PowerW > 0f);
             var laid = recipe;
             if (laid == null)
             {
@@ -51,8 +51,7 @@ namespace Autonomia
                 var keep = GUI.color; GUI.color = new Color(1f, 1f, 1f, 0.35f);
                 Icon(Inset(made, 8), laid.Output); GUI.color = keep;
             }
-            TextToFit(At(top, x, mid + 62, wide, 20), laid == null ? "Lay out a recipe" : (laid.Count > 1 ? laid.Count + " x " : "") + ItemInfo.Name(laid.Output), 14, Ink, 0, true);
-            Meter(At(top, x + 8, mid - 18, wide - 16, 10), m.Progress / Machines.AutoSeconds(m.Type), false);
+            TextToFit(At(top, x, mid + 62, wide, 20), laid == null ? "" : (laid.Count > 1 ? laid.Count + " x " : "") + ItemInfo.Name(laid.Output), 14, Ink, 0, true);
             var button = At(top, x + wide / 2 - 52, mid + 86, 104, 28);
             if (recipe == null)
             {
@@ -60,10 +59,10 @@ namespace Autonomia
                 if (Button(button, "Start", true, laid != null)) ContainerOps.Run(new UiOp { Kind = UiOpKind.AutoButton, Extra = -1 });
             }
             else if (Button(button, "Clear")) ContainerOps.Run(new UiOp { Kind = UiOpKind.AutoButton, Index = 1 });
-            OwnPower(m, At(top, 4, size * 52 + 8, 290, 24));
+            MachineFace.Power(m, At(top, 4, size * 52 + 8, 462, 24));
             bool locked = recipe != null && !Research.Allows(recipe.Output);
-            string state = recipe == null ? "No recipe set" : locked ? "Needs research: " + Research.Needs(recipe.Output).Name : !Machines.CanAutoCraft(m) ? (m.Slots[last].IsEmpty ? "Needs material" : "Waiting") : m.PowerW > 0f || Net.IsClient && m.Running ? "Working" : "Needs power";
-            TextToFit(At(top, 300, size * 52 + 8, 166, 24), state, 14, locked || state == "Needs power" ? Red : state == "Working" ? Moss : Muted, 1, true);
+            if (locked) TextToFit(At(top, x - 8, mid - 34, wide + 16, 22), "Needs research: " + Research.Needs(recipe.Output).Name, 13, Red, 0, true);
+            else if (recipe != null && !Machines.CanAutoCraft(m) && !m.Slots[last].IsEmpty && m.Slots[last].count >= ItemInfo.MaxStackOf(m.Slots[last].id)) MachineFace.Stuck(made, "Full: take it out");
         }
 
         static void DrawResearch(BlockEntity m, Rect top, ref ItemStack held, float s)
@@ -81,8 +80,12 @@ namespace Autonomia
             float speed = Machines.Instance != null ? Machines.Instance.ResearchSpeed(m, out int racks) : (racks = 0);
             var now = Research.Current;
             string doing = now == null ? "Pick something to research" : !Research.Wants(m.Slots) ? "Needs " + ItemInfo.Name((ushort)now.Cartridge).ToLowerInvariant() + "s" : m.PowerW <= 0f && !m.Running ? "Needs power" : "Researching";
-            TextToFit(At(top, 122, 2, 344, 22), doing, 16, doing == "Researching" ? Moss : now == null ? Ink : Red, -1, true);
-            Text(At(top, 122, 26, 344, 22), $"Server racks   {racks}   /   {speed:0.#} calculations a second", 13, Muted, -1);
+            TextToFit(At(top, 122, 2, 344, 22), doing, 16, doing == "Researching" || now == null ? Ink : Red, -1, true);
+            Icon(At(top, 122, 27, 24, 24), (ushort)BlockType.ServerRack);
+            Text(At(top, 150, 27, 40, 24), racks.ToString(), 15, Ink, -1, true);
+            Icon(At(top, 196, 27, 24, 24), (ushort)ItemId.ProcessorBlade);
+            Text(At(top, 224, 27, 90, 24), $"{speed:0.#}", 15, Ink, -1, true);
+            if (At(top, 122, 27, 200, 24).Contains(Event.current.mousePosition)) Hint($"{racks} server racks on this wire\n{speed:0.#} calculations a second");
             for (int i = 0; i < Research.Projects.Length; i++)
             {
                 var p = Research.Projects[i];
@@ -93,8 +96,8 @@ namespace Autonomia
                 Icon(At(top, 8, 66 + i * 42, 31, 31), p.Icon);
                 Text(At(top, 48, 62 + i * 42, 190, 22), p.Name, 15, Ink, -1, true);
                 if (row.Contains(Event.current.mousePosition)) Hint(p.Name + "\n" + p.Does + "\nTakes " + p.Cartridges + " x " + ItemInfo.Name((ushort)p.Cartridge));
-                if (done) { Text(At(top, 300, 62 + i * 42, 156, 39), "Done", 15, Moss, 1, true); Text(At(top, 48, 81 + i * 42, 240, 18), p.Does, 12, Muted, -1); continue; }
-                Meter(At(top, 48, 85 + i * 42, 190, 8), Research.Share(i), false);
+                if (done) { Text(At(top, 300, 62 + i * 42, 156, 39), "Done", 15, Moss, 1, true); continue; }
+                MachineFace.Bar(At(top, 48, 85 + i * 42, 190, 8), Research.Share(i));
                 Icon(At(top, 250, 71 + i * 42, 22, 22), (ushort)p.Cartridge);
                 Text(At(top, 274, 62 + i * 42, 70, 39), $"{Research.Loaded(i)} / {p.Cartridges}", 14, Muted, -1, true);
                 if (Button(At(top, 350, 67 + i * 42, 108, 29), active ? "Stop" : Research.WorkOf(i) > 0f ? "Go on" : "Research", active))
@@ -105,19 +108,19 @@ namespace Autonomia
         static void DrawRack(BlockEntity m, Rect top, ref ItemStack held, float s)
         {
             float work = Machines.RackWork(m, out float watts);
-            Text(At(top, 4, 0, 300, 24), "Processors", 15, Ink, -1, true);
             for (int i = 0; i < m.Slots.Length; i++)
             {
-                var r = At(top, 4 + i * 56, 30, 52, 52);
+                var r = At(top, 4 + i * 56, 44, 52, 52);
                 Slot(r, m.Slots, i, ref held, s);
                 if (!m.Slots[i].IsEmpty) continue;
                 var keep = GUI.color; GUI.color = new Color(1f, 1f, 1f, 0.25f); Icon(Inset(r, 8), (ushort)ItemId.ProcessorBlade); GUI.color = keep;
                 if (r.Contains(Event.current.mousePosition)) Hint($"Processor blade: {DeepSettings.BladeWork:0.#} calculation a second, {DeepSettings.BladeW:0} W\nSilver processor: {DeepSettings.SilverWork:0.#} a second, {DeepSettings.SilverW:0} W");
             }
-            Text(At(top, 250, 32, 216, 22), $"{work:0.#} calculations a second", 15, Ink, -1, true);
-            Text(At(top, 250, 56, 216, 22), $"{watts:0} W while it works", 14, Muted, -1);
-            OwnPower(m, At(top, 4, 104, 440, 24));
-            Text(At(top, 4, 136, 462, 40), m.Running ? "Working on the research" : work <= 0f ? "Put processors in the slots" : "Idle. Wire it to an AI research table and pick something to research", 14, m.Running ? Moss : Muted, -1);
+            var chip = MachineFace.Picture(At(top, 244, 4, 136, 134), PanelArt.Processor, m.Running ? 1f : 0f, m.Running);
+            Text(At(top, 384, 40, 82, 38), $"{work:0.#}", 27, m.Running ? Ink : Muted, 0, true);
+            Text(At(top, 384, 76, 82, 20), "a second", 13, Muted);
+            if (chip.Contains(Event.current.mousePosition)) Hint(m.Running ? "Working on the research" : "Rests until a research table on the same wire has something to do");
+            MachineFace.Power(At(top, 4, 156, 462, 26), m.PowerW, watts, m.PowerWantW > 0f);
         }
 
         static void DrawArmorBench(BlockEntity m, Rect top, ref ItemStack held, float s)
@@ -127,14 +130,15 @@ namespace Autonomia
             if (piece.IsEmpty)
             {
                 var keep = GUI.color; GUI.color = new Color(1f, 1f, 1f, 0.25f); Icon(At(top, 12, 10, 40, 40), (ushort)ItemId.PowerChestplate); GUI.color = keep;
-                Text(At(top, 74, 2, 390, 56), "Put a piece of power armor or the power claw here to upgrade it", 15, Muted, -1);
+                if (At(top, 4, 2, 56, 56).Contains(Event.current.mousePosition)) Hint("Put it here to upgrade it");
+                Text(At(top, 74, 2, 390, 56), "Power armor or power claw", 15, Muted, -1);
                 return;
             }
             int capacity = ItemInfo.CapacityWh(piece);
             Text(At(top, 74, 0, 390, 24), ItemInfo.Name(piece.id), 17, Ink, -1, true);
             string what = PowerSuit.IsArmor(piece.id) ? $"Defence {PowerSuit.Defence(piece)}" : $"Damage {PowerSuit.Damage(piece, true)}   /   specials on {PowerSuit.SpecialsOn(piece)} of {PowerSuit.ClawFits}";
             Text(At(top, 74, 22, 390, 20), what + $"   /   {piece.ChargeWh:0} of {capacity} Wh", 13, Muted, -1);
-            Meter(At(top, 74, 46, 390, 8), piece.ChargeWh / Mathf.Max(1, capacity));
+            MachineFace.Bar(At(top, 74, 46, 390, 8), piece.ChargeWh / Mathf.Max(1, capacity));
             var bag = GameManager.Instance.Inventory;
             bool dev = GameManager.Instance.Player.DevMode;
             var all = PowerSuit.Upgrades(piece.id);
@@ -154,7 +158,7 @@ namespace Autonomia
                     if (Button(At(top, 112, y + 8, 48, 27), on ? "On" : "Off", on, on || PowerSuit.SpecialsOn(piece) < PowerSuit.ClawFits, 13))
                         ContainerOps.Run(new UiOp { Kind = UiOpKind.ModuleSwitch, Index = i });
                 }
-                if (level >= u.Max) { Text(At(top, 340, y, 116, 43), "Finished", 14, Moss, 1, true); continue; }
+                if (level >= u.Max) { continue; }
                 var cost = u.Costs[level];
                 for (int k = 0; k < cost.Length; k++)
                 {

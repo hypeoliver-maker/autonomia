@@ -103,6 +103,16 @@ namespace Autonomia
         /// <summary>Crank clicks the grinder needs for one item.</summary>
         public static int GrindClicks => Mathf.Max(1, PowerSettings.CrankClicksPerTurn * PowerSettings.GrinderTurnsPerItem);
 
+        /// <summary>It would work if it had the power: for the panels, which say "No power" only then (UI/MachineFace.cs).</summary>
+        public static bool HasWork(BlockEntity e)
+        {
+            if (e?.Slots == null) return false;
+            var t = e.Type;
+            if (t == BlockType.ClayKiln) return CanSmelt(e.Slots[0], e.Slots[2], false);
+            return IsElectricFurnace(t) ? CanSmelt(e.Slots[0], e.Slots[1], true, t == BlockType.BlastFurnace) : IsProcessor(t) ? CanProcess(e) :
+                IsRefinery(t) ? CanRefine(e) : IsExtractor(t) ? CanExtract(e) : DeepItems.AutoSize(t) > 0 && CanAutoCraft(e);
+        }
+
         /// <summary>True if the machine has an input it takes and room for the whole result.</summary>
         public static bool CanProcess(BlockEntity e)
         {
