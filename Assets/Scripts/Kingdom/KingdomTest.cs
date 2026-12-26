@@ -168,7 +168,8 @@ namespace Autonomia
             Check(Life == 20, "step back in time and it misses");
 
             // Its second swing: always one now. Out of the first blow's reach and back in: the second one lands, and soon after.
-            CombatSettings.BruteAgain = 1f;
+            // (A new swing: whether there is a second one is decided as the first begins.)
+            CombatSettings.BruteAgain = 1f; yield return Until(() => !g.Swinging, 4f);
             Fresh(); Stand(g.transform.position + new Vector3(0f, 0f, 2.4f), g.transform.position);
             int before = g.Backhands; yield return Until(() => g.Swinging && !g.SecondSwing, 6f);
             Stand(g.transform.position + new Vector3(0f, 0f, 5.3f), g.transform.position);
