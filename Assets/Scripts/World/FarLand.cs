@@ -49,7 +49,13 @@ namespace Autonomia
 
         bool ServeFar(Chunk c, int level)
         {
-            if (c.FarOn && c.FarLevel == level && c.FarVersion == c.Changes) return true;
+            if (c.FarOn && c.FarLevel == level && c.FarVersion == c.Changes)
+            {
+                // The player came near and turned round before the near picture was ready: away with what there is of it, for the far one is still up.
+                // Is the region's mesh still to come, then AcceptRegion does it.
+                if (!regions.TryGetValue(Key(c.X / RegionChunks, c.Z / RegionChunks), out var r) || !r.Stale && !r.Building) ReleaseObject(c);
+                return true;
+            }
             if (c.FarAsked == c.Changes && c.FarAskedLevel == level || farMaking >= workers.Count * 6) return false;
             var near = Neighbourhood(c.X, c.Z);
             if (near == null) return false;
@@ -135,7 +141,7 @@ namespace Autonomia
                     r.Object.GetComponent<MeshFilter>().sharedMesh = r.Mesh;
                     Dress(r.Object.GetComponent<MeshRenderer>(), r.Mesh);
                 }
-                foreach (var (c, _) in job.Parts) if (c.FarOn) ReleaseObject(c);   // its near picture is no longer needed
+                foreach (var (c, _) in job.Parts) if (c.FarOn && LevelAt(DistanceTo(c), c.FarLevel) >= ChunkMesher.Half) ReleaseObject(c);   // its near picture is no longer needed (unless the player is on the way there)
             }
             if (job.Made != null) ChunkMesher.GiveBack(job.Made);
         }
@@ -153,7 +159,7 @@ namespace Autonomia
         internal string Faults(out int looked)
         {
             looked = 0;
-            int missing = 0, wrong = 0, farWrong = 0, doubled = 0; string first = null;
+            int missing = 0, wrong = 0, farWrong = 0, doubled = 0, stuck = 0; string first = null;
             foreach (var p in Circle(WorldSettings.RenderDistanceChunks))
             {
                 int cx = middleX + p.x, cz = middleZ + p.y;
@@ -161,6 +167,7 @@ namespace Autonomia
                 looked++;
                 if (!chunks.TryGetValue(Key(cx, cz), out var c)) { missing++; first ??= $"no chunk {cx},{cz}"; continue; }
                 int distance = DistanceTo(c), see = LevelAt(distance, c.FarOn ? c.FarLevel : ChunkMesher.NoDetails);
+                if (!c.HasMesh) { stuck++; first ??= Waits(c, distance, see); }   // nothing is being made, and yet it waits
                 if (see >= ChunkMesher.Half)
                 {
                     bool good = c.FarOn && c.FarLevel == see && c.FarVersion == c.Changes && (c.Far.Length == 0 || regions.TryGetValue(Key(cx / RegionChunks, cz / RegionChunks), out var r) && r.Mesh != null);
@@ -180,7 +187,19 @@ namespace Autonomia
                     if (should != have) { wrong++; first ??= $"section {i} of {cx},{cz}: {have} corners, not {should}"; }
                 }
             }
-            return missing + wrong + farWrong + doubled == 0 ? null : $"{missing} chunks missing, {wrong} sections wrong, {farWrong} far chunks wrong, {doubled} doubled; first: {first}";
+            return missing + wrong + farWrong + doubled + stuck == 0 ? null : $"{missing} chunks missing, {wrong} sections wrong, {farWrong} far chunks wrong, {doubled} doubled, {stuck} stuck; first: {first}";
+        }
+
+        string Waits(Chunk c, int distance, int see)
+        {
+            string say = $"stuck {c.X},{c.Z} at {distance}, level {see}, far {c.FarOn} {c.FarLevel} {c.FarVersion}/{c.Changes} asked {c.FarAsked}";
+            for (int i = 0; see < ChunkMesher.Half && i <= c.MaxY / Chunk.SectionHeight; i++)
+            {
+                var s = c.Sections[i];
+                int level = s == null ? 0 : Mathf.Min(LevelAt(distance, s.Level), ChunkMesher.NoDetails);
+                if (Wanted(c, i, distance) && (s == null || s.Has != s.Want || s.Level != level)) say += s == null ? $"; section {i}: none" : $"; section {i}: has {s.Has}/{s.Want} at level {s.Level}, wants {level}, asked {s.Asked} at {s.AskedLevel}";
+            }
+            return say;
         }
 
         /// <summary>For the speed test: the meshes of far land, and their corners.</summary>

@@ -264,9 +264,11 @@ namespace Autonomia
                 for (int i = 0; i < mesh.Sections.Count; i++)
                 {
                     var made = i < mesh.Made.Count ? mesh.Made[i] : null;
-                    if (here && c.Sections[mesh.Sections[i]] != mesh.Targets[i]) { }
+                    var s = mesh.Targets[i];
+                    if (here && c.Sections[mesh.Sections[i]] != s) { }
+                    else if (here && s.Has == mesh.Versions[i] && s.Asked == s.Has && s.Level == s.AskedLevel) { }   // ordered at another level since, and that one was ready first
                     else if (here && mesh.Failed == null) Show(c, mesh.Sections[i], made, mesh.Versions[i], mesh.Level);
-                    else if (here) c.SectionAt(mesh.Sections[i]).Has = mesh.Versions[i];   // reported above; do not try for ever
+                    else if (here && mesh.Versions[i] >= s.Has) { s.Has = mesh.Versions[i]; s.Level = mesh.Level; }   // reported above; do not try for ever
                     if (made != null) ChunkMesher.GiveBack(made);
                 }
                 if (here && !c.HasMesh) Serve(c.X, c.Z);
