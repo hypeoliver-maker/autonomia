@@ -372,12 +372,9 @@ namespace Autonomia
 
             float mx = Input.GetAxisRaw("Mouse X") * GameSettings.HandSway, my = Input.GetAxisRaw("Mouse Y") * GameSettings.HandSway;
             swayVel.x -= mx * 30f; swayVel.y -= my * 30f;
-            swayVel += (-32f * sway - 6.5f * swayVel) * dt;
-            sway = Vector2.ClampMagnitude(sway + swayVel * dt, 12f);
-            dipVel += (-60f * dip - 8f * dipVel) * dt;
-            dip = Mathf.Clamp(dip + dipVel * dt, -0.12f, 0.12f);
-            kickVel += (-130f * kick - 14f * kickVel) * dt;
-            kick += kickVel * dt;
+            HandMotion.Spring(ref sway, ref swayVel, 32f, 6.5f, dt); sway = Vector2.ClampMagnitude(sway, 12f);
+            HandMotion.Spring(ref dip, ref dipVel, 60f, 8f, dt); dip = Mathf.Clamp(dip, -0.12f, 0.12f);
+            HandMotion.Spring(ref kick, ref kickVel, 130f, 14f, dt);
 
             // dig while the button is held on something that is breaking; a click (hit, use) is one swing
             digging = (Input.GetMouseButton(0) || BlockInteraction.TestDig) && blocks.Working && !player.Frozen && equip > 0.6f;

@@ -212,6 +212,25 @@ namespace Autonomia
                 yield return Film("swing", 8, 0.05f);
             }
             Sheet("hands-tools", 4);
+
+            // Five frames a second: a blow or a block that gives way may not throw the tool out of the picture.
+            float far = 0f;
+            foreach (var id in new[] { (ushort)ItemId.IronPickaxe, (ushort)ItemId.Hammer, (ushort)ItemId.BasicDrill })
+            {
+                Hold(id, 1); yield return Watch(1f);
+                scene = "slow frames"; Time.captureDeltaTime = 0.2f;
+                bool drilling = id == (ushort)ItemId.BasicDrill;
+                if (drilling) drill.KickNow = true; else tool.StrikeNow = true;
+                for (int i = 0; i < 40; i++)
+                {
+                    yield return new WaitForEndOfFrame(); LookAtArms();
+                    if (i == 39) Frame();
+                    foreach (var a in drilling ? new[] { drill.RightHand.Arm, drill.LeftHand.Arm } : new[] { tool.RightArm, tool.LeftHand.Arm }) far = Mathf.Max(far, a.Shown ? a.ShoulderAt.magnitude : 99f);
+                }
+                Time.captureDeltaTime = 0f;
+            }
+            Sheet("hands-slow", 3);
+            Check(far < 1.5f, $"the tools stay in your hands through slow frames (a shoulder at most {far:F2} away)");
             Debug.Log($"[Alive] looked at {looked} arms");
             Check(looked > 1000 && inPicture == 0, $"no arm ever ends in the picture ({inPicture} did) {pictureAt}");
             Check(worstArm < 0.004f, $"the arms keep their length ({worstArm:F4}) {worstAt}");

@@ -186,15 +186,29 @@ namespace Autonomia
             rollVel += lean * 27f; pitchVel += nod * 27f; dropVel += sink * 27f;
         }
 
-        void Camera(float dt)
+        /// <summary>
+        /// A spring that pulls x back to 0: the camera, and the tools and hands that give and trail behind. In steps of a hundredth of a second,
+        /// because in one long step (a slow frame, a tenth of a second) it overshoots further each time and the tool flies out of the picture.
+        /// </summary>
+        internal static void Spring(ref float x, ref float speed, float pull, float brake, float dt)
         {
             for (float left = Mathf.Min(dt, 0.1f); left > 0f; left -= 0.01f)
             {
                 float h = Mathf.Min(left, 0.01f);
-                rollVel += (-130f * roll - 17f * rollVel) * h; roll += rollVel * h;
-                pitchVel += (-130f * pitch - 17f * pitchVel) * h; pitch += pitchVel * h;
-                dropVel += (-130f * drop - 17f * dropVel) * h; drop += dropVel * h;
+                speed += (-pull * x - brake * speed) * h; x += speed * h;
             }
+        }
+
+        internal static void Spring(ref Vector2 x, ref Vector2 speed, float pull, float brake, float dt)
+        {
+            Spring(ref x.x, ref speed.x, pull, brake, dt); Spring(ref x.y, ref speed.y, pull, brake, dt);
+        }
+
+        void Camera(float dt)
+        {
+            Spring(ref roll, ref rollVel, 130f, 17f, dt);
+            Spring(ref pitch, ref pitchVel, 130f, 17f, dt);
+            Spring(ref drop, ref dropVel, 130f, 17f, dt);
             roll = Mathf.Clamp(roll, -4f, 4f); pitch = Mathf.Clamp(pitch, -4f, 4f); drop = Mathf.Clamp(drop, -0.12f, 0.12f);
             runRoll = Mathf.Sin(Stride) * 0.32f * Run;
         }
