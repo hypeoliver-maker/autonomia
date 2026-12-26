@@ -18,10 +18,66 @@ namespace Autonomia.EditorTools
         public static void Run()
         {
             failures = 0;
-            try { Tools(); Felling(); Sticks(); World(); }
+            try { Tools(); Felling(); Sticks(); World(); Power(); Fighting(); }
             catch (System.Exception e) { failures++; Debug.LogError("[BalanceTests] crashed: " + e); }
             Debug.Log(failures == 0 ? "[BalanceTests] BALANCE TESTS PASSED" : "[BalanceTests] BALANCE TESTS FAILED (" + failures + ")");
             if (Application.isBatchMode) EditorApplication.Exit(failures == 0 ? 0 : 1);
+        }
+
+        /// <summary>The power ladder of Machines/PowerSettings.cs (Oliver, 26 Dec 2026): each tier's furnace needs that tier's generator, and
+        /// a solar panel never beats the generator of its own tier.</summary>
+        static void Power()
+        {
+            float coal = Machines.GeneratorOutputW(BlockType.Generator), gas = Machines.GeneratorOutputW(BlockType.GasolineGenerator),
+                turbine = Machines.GeneratorOutputW(BlockType.TitaniumGenerator), reactor = Machines.GeneratorOutputW(BlockType.UraniumReactor);
+            Check(gas == 4f * coal && turbine == 4f * gas && reactor > 3f * turbine, $"generators: coal {coal:0} W, gasoline {gas:0}, turbine {turbine:0}, reactor {reactor:0}");
+            float f1 = Machines.FurnaceDrawW(BlockType.ElectricFurnace), f2 = Machines.FurnaceDrawW(BlockType.IndustrialElectricFurnace), f3 = Machines.FurnaceDrawW(BlockType.TitaniumFurnace),
+                blast = Machines.FurnaceDrawW(BlockType.BlastFurnace);
+            Check(coal >= 2f * f1 && gas >= 2f * f2 && turbine >= 2f * f3, $"one generator runs two furnaces of its own tier: {f1:0}, {f2:0}, {f3:0} W");
+            Check(coal < f2 && gas < f3 && gas < blast && turbine > blast, $"and not one furnace of the next tier (blast furnace {blast:0} W)");
+
+            float s1 = Machines.PeakSolarW(BlockType.IndustrialSolarPanel), s2 = Machines.PeakSolarW(BlockType.AdvancedIndustrialSolarPanel), s3 = Machines.PeakSolarW(BlockType.TitaniumSolarPanel);
+            float share = 0f;   // of its noon power, over a whole day (World/DayNightCycle.cs)
+            for (int i = 0; i < 1000; i++) share += Mathf.Clamp01(4f * Mathf.Sin(i / 1000f * 2f * Mathf.PI) + 0.5f) / 1000f;
+            Check(share > 0.45f && share < 0.6f, $"a solar panel makes {share:P0} of its best over a whole day without clouds");
+            Check(s1 < coal && s2 < gas && s2 * share < gas * 0.5f, $"tier 2: the best panel ({s2:0} W at noon, {s2 * share:0} over a day) stays below the gasoline generator ({gas:0} W)");
+            Check(s3 > 2f * gas && s3 * share > 1.1f * gas && s3 < turbine, $"tier 3: the titanium panel ({s3:0} W at noon, {s3 * share:0} over a day) is well ahead of the gasoline generator, not of the turbine");
+            Check(s1 < f2 && s2 > f2, "an industrial furnace runs on an industrial panel by day, never on an advanced one");
+
+            Check(Machines.WireW >= coal && Machines.WireW < f2 && Machines.InsulatedWireW >= gas && Machines.InsulatedWireW < f3 && TitaniumSettings.CableW >= reactor,
+                $"copper carries tier 1 ({Machines.WireW:0} W), insulated wire tier 2 ({Machines.InsulatedWireW:0} W), titanium cable everything ({TitaniumSettings.CableW:0} W)");
+            Check(Machines.RateW(BlockType.BatteryBox) >= f1 && Machines.RateW(BlockType.IndustrialBatteryBox) >= f2 && Machines.RateW(BlockType.TitaniumBatteryBox) >= 2f * f3, "each battery box can feed the furnaces of its tier");
+            float per1 = f1, per2 = f2 / IndustrialSettings.SpeedFactor, per3 = f3 / TitaniumSettings.FurnaceSpeed;
+            Check(per1 < per2 && per2 < per3, $"speed costs energy: 1 : {per2 / per1:0.00} : {per3 / per1:0.00} for each ingot");
+
+            // The gasoline generator is easier to make than it was: five plates and no casing (which was seven more).
+            var made = Recipes.All.Find(r => r.Output == (ushort)BlockType.GasolineGenerator);
+            int plates = 0; bool casing = false;
+            foreach (string row in made.Pattern)
+                foreach (char c in row)
+                    if (c != ' ' && c != '.' && made.Key.TryGetValue(c, out ushort id)) { if (id == (ushort)ItemId.BauxitePlate) plates++; casing |= id == (ushort)ItemId.BauxiteCasing; }
+            Check(plates == 5 && !casing, $"the gasoline generator takes {plates} plates and no casing");
+        }
+
+        /// <summary>Which gear is for which enemy, in plain numbers; the fights themselves are played by "-combattest duel" (Combat/CombatTests.cs).</summary>
+        static void Fighting()
+        {
+            ItemStack[] Set(int tier) { var e = new ItemStack[Armor.SlotCount]; for (int s = 0; s < 3; s++) e[s] = ItemStack.Of(Armor.Piece(tier, (EquipSlot)s), 1); return e; }
+            float carry = 0f;
+            var none = new ItemStack[Armor.SlotCount];
+            var suit = new ItemStack[Armor.SlotCount];
+            for (int s = 0; s < 3; s++) { suit[s] = ItemStack.Of((ItemId)((int)ItemId.PowerHelmet + s), 1); suit[s].ChargeWh = PowerSuit.CapacityWh(suit[s]); }
+            float bearNone = 100f, bearKelvar = 100f - Armor.ReductionPercent(Set(4), CombatSettings.Bear.Pierce), bearSuit = 100f - Armor.ReductionPercent(suit, CombatSettings.Bear.Pierce);
+            Check(bearKelvar > 80f && bearSuit <= 50f, $"a bear's claws: {bearKelvar:0} % gets through Kelvar, {bearSuit:0} % through power armor");
+            Check(100f - Armor.ReductionPercent(Set(4), 0f) < 60f, "other blows are held by Kelvar");
+            float last = 0f; bool rising = true;
+            for (int t = 0; t < Armor.Tiers; t++) { float p = Armor.ReductionPercent(Set(t), 0f); rising &= p >= last + 5f; last = p; }
+            Check(rising && last < Armor.ReductionPercent(suit, 0f) + 15f, $"each armor is a real step up (best plain set {last:0} %)");
+            Check(Armor.Reduce(CombatSettings.Bear.Damage, none, ref carry, CombatSettings.Bear.Pierce) == CombatSettings.Bear.Damage, "without armor a blow does what it says");
+            Check(CombatSettings.WolfHealth < CombatSettings.SpearHealth && CombatSettings.Wolf.Damage < CombatSettings.Spear.Damage && CombatSettings.SpearHealth < CombatSettings.BearHealth
+                && CombatSettings.HardenedHealth > 1.2f && CombatSettings.HardenedDamage > 1.2f, "wolves are the weakest, then goblins, then the hardened ones; bears are always big");
+            int full = 20;
+            Check(PlayerHealth.Survivable(999, full, full) < full && PlayerHealth.Survivable(999, full - 1, full) >= full - 1, "no single blow kills a player with all their hearts");
         }
 
         static void Tools()

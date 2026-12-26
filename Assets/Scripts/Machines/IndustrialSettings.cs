@@ -7,11 +7,11 @@ namespace Autonomia
     /// </summary>
     public static class IndustrialSettings
     {
-        // ---- industrial machines: twice the power cost of the plain machine ---------------------------
+        // ---- industrial machines: four times the power of the plain machine (Oliver, 26 Dec 2026; it was twice) -------
         /// <summary>An industrial machine draws this many times what the plain machine draws.</summary>
-        public static float PowerCostFactor = 2f;
-        /// <summary>... and works this many times faster, so one item costs about the same energy but takes half the time.</summary>
-        public static float SpeedFactor = 2f;
+        public static float PowerCostFactor = 4f;
+        /// <summary>... and works this many times faster: the speed is worth a third more energy for each item.</summary>
+        public static float SpeedFactor = 3f;
 
         public static float IndustrialFurnaceW => PowerSettings.FurnaceW * PowerCostFactor;
 
@@ -28,8 +28,8 @@ namespace Autonomia
         public static float AdvancedIndustrialSolarW => PowerSettings.IndustrialSolarW * AdvancedSolarPanels * AdvancedSolarBonus;
 
         // ---- refinery: oil into gasoline (Machines/Industrial.cs) -------------------------------------
-        /// <summary>Watts the refinery draws while it refines.</summary>
-        public static float RefineryW = 1000f;
+        /// <summary>Watts the refinery draws while it refines. A coal generator starts it, at three quarters of its speed.</summary>
+        public static float RefineryW = 4000f;
         /// <summary>Litres of oil one batch uses, and the gasoline it makes (one oil block is 1000 L).</summary>
         public static float RefineryOilPerBatch = 100f;
         public static int RefineryGasolinePerBatch = 4;
@@ -37,9 +37,9 @@ namespace Autonomia
         public static float RefinerySeconds = 10f;
 
         // ---- gasoline generator -----------------------------------------------------------------------
-        /// <summary>Output while it burns: twice the coal generator.</summary>
-        public static float GasolineGeneratorW => PowerSettings.GeneratorW * 2f;
-        /// <summary>Seconds one gasoline burns.</summary>
-        public static float GasolineSeconds = 60f;
+        /// <summary>Output while it burns: four times the coal generator, and more than any solar panel of tier 2 (oil runs out, the sun does not).</summary>
+        public static float GasolineGeneratorW => PowerSettings.GeneratorW * 4f;
+        /// <summary>Seconds one gasoline burns (133 Wh).</summary>
+        public static float GasolineSeconds = 40f;
     }
 }

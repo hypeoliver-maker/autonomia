@@ -72,7 +72,7 @@ namespace Autonomia.EditorTools
             q.Started = true;
             machines.Step(1);
             Check(q.Mined == 0 && q.Status == "No power","unpowered");
-            world.SetBlock(power.x,power.y,power.z,BlockType.BatteryBox);
+            world.SetBlock(power.x,power.y,power.z,BlockType.IndustrialBatteryBox);
             var battery = machines.Get(power);
             battery.Energy = Machines.BatteryWh;
             for (int i=0; i<e.Slots.Length; i++) e.Slots[i] = ItemStack.Of(BlockType.Dirt,ItemInfo.MaxStack);

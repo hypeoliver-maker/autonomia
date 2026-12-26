@@ -78,10 +78,7 @@ namespace Autonomia
 
     /// <summary>
     /// Keeps and runs every block entity. Power, in real units (all numbers in Machines/PowerSettings.cs):
-    /// generator 3000 W while burning; electric furnace uses 1500 W and smelts 50% faster than it used to;
-    /// solar panel 150 W in full daylight, industrial solar panel 1125 W; battery box stores 670 Wh,
-    /// industrial battery box 1330 Wh, each moves up to 4000 W; macerator and ingot smasher 1000 W;
-    /// copper wire carries 4000 W, insulated copper wire 16000 W. When the network is short of
+    /// every tier of generators and machines is four times the one before (the table at the top of that file). When the network is short of
     /// power, furnaces and other machines run slower instead of stopping. The grinder needs no power:
     /// it is turned by the crank on top of it (Machines/Processing.cs).
     /// </summary>
@@ -831,8 +828,8 @@ namespace Autonomia
             foreach (var start in new List<BlockEntity>(entities.Values))
             {
                 if (!IsPowerBlock(start.Type) || seen.Contains(start.Pos)) continue;
-                var net = new Network { CapacityW = InsulatedWireW };
-                float weakest = float.MaxValue;   // the weakest cable in the net (a net with no cable at all keeps InsulatedWireW)
+                var net = new Network { CapacityW = TitaniumSettings.CableW };
+                float weakest = float.MaxValue;   // the weakest cable in the net (machines that touch, with no cable at all, pass on everything)
                 var cells = new List<Vector3Int>();
                 queue.Clear();
                 queue.Enqueue(start.Pos);

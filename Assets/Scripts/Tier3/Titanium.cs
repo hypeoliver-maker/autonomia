@@ -10,26 +10,28 @@ namespace Autonomia
     public static class TitaniumSettings
     {
         // ---- machines: [tier 2 machine] -> titanium ------------------------------------------------------------
-        /// <summary>Electric furnace: 4 x the plain one (industrial: 2 x at 3000 W), a little less energy for each item.</summary>
-        public static float FurnaceSpeed = 4f, FurnaceW = 5000f;
-        /// <summary>Macerator: three dusts from an ore (the others: two), in 5 s (industrial: 10 s at 2000 W).</summary>
-        public static float MaceratorW = 5000f, MaceratorSeconds = 5f;
+        // Four times the watts of tier 2, like everything on the ladder in Machines/PowerSettings.cs (Oliver, 26 Dec 2026).
+        /// <summary>Electric furnace: 8 x the plain one (industrial: 3 x at 6000 W).</summary>
+        public static float FurnaceSpeed = 8f, FurnaceW = 24000f;
+        /// <summary>Macerator: three dusts from an ore (the others: two), in 2.5 s (industrial: 6.7 s at 4000 W).</summary>
+        public static float MaceratorW = 16000f, MaceratorSeconds = 2.5f;
         public static int MaceratorDust = 3;
-        /// <summary>Ingot smasher: a plate every 2 s (plain: 6 s at 1000 W).</summary>
-        public static float SmasherW = 2500f, SmasherSeconds = 2f;
-        /// <summary>Battery box: 6000 Wh (advanced industrial: about 2230), and it takes in and gives out four times as fast.</summary>
-        public static float BatteryWh = 6000f, BatteryRateW = 16000f;
-        /// <summary>Solar panel: made from this many Industrial Solar Panels, and makes this much more than them together.</summary>
+        /// <summary>Ingot smasher: a plate every 1.5 s (plain: 6 s at 1000 W).</summary>
+        public static float SmasherW = 8000f, SmasherSeconds = 1.5f;
+        /// <summary>Battery box: 10 000 Wh (advanced industrial: about 2230), and it takes in and gives out four times as fast.</summary>
+        public static float BatteryWh = 10000f, BatteryRateW = 64000f;
+        /// <summary>Solar panel: made from this many Industrial Solar Panels, and makes this much more than them together. By day it makes
+        /// well over twice what a gasoline generator does (Oliver), counted over day and night a little more, and still less than the turbine.</summary>
         public static int SolarPanels = 2;
-        public static float SolarBonus = 1.25f;
+        public static float SolarBonus = 1.6f;
         public static float SolarW => IndustrialSettings.AdvancedIndustrialSolarW * SolarPanels * SolarBonus;
-        /// <summary>Gasoline turbine: 2.5 x the gasoline generator, and a third more energy out of each gasoline (133 Wh, not 100).</summary>
-        public static float GeneratorW = 15000f, GasolineSeconds = 32f;
-        /// <summary>Refinery: 6 gasoline from the same 100 L (the other: 4), in 4 s (10 s at 1000 W).</summary>
-        public static float RefineryW = 3000f, RefinerySeconds = 4f;
+        /// <summary>Gasoline turbine: 4 x the gasoline generator, and half as much energy again out of each gasoline (200 Wh, not 133).</summary>
+        public static float GeneratorW = 48000f, GasolineSeconds = 15f;
+        /// <summary>Refinery: 6 gasoline from the same 100 L (the other: 4), in 4 s (10 s at 4000 W).</summary>
+        public static float RefineryW = 16000f, RefinerySeconds = 4f;
         public static int RefineryGasoline = 6;
-        /// <summary>Rubber extractor: the same rubber from the same litres, 4 x as fast (20 s at 500 W).</summary>
-        public static float ExtractorW = 1800f, ExtractorSeconds = 5f;
+        /// <summary>Rubber extractor: the same rubber from the same litres, 4 x as fast (20 s at 2000 W).</summary>
+        public static float ExtractorW = 8000f, ExtractorSeconds = 5f;
         /// <summary>Charging table: watt-hours a second into tools (gold: 60).</summary>
         public static float ChargeWhPerSecond = 150f;
         /// <summary>Titanium power cable: 4 x golden cable, and it loses next to nothing.</summary>
@@ -38,14 +40,14 @@ namespace Autonomia
         /// <summary>Titanium crate: 12 rows of 27 (gold: 9 rows).</summary>
         public const int CrateSlots = 324;
         /// <summary>Uranium reactor (Oliver, 25 Dec 2026: uranium in tier 3; what it is used for is mine). Burns fuel rods only,
-        /// and one rod holds as much as 33 gasoline in the titanium turbine.</summary>
-        public static float ReactorW = 40000f, RodSeconds = 400f;
+        /// and one rod holds as much as 89 gasoline in the titanium turbine.</summary>
+        public static float ReactorW = 160000f, RodSeconds = 400f;
 
         // ---- diamond tools --------------------------------------------------------------------------------------
         /// <summary>The diamond drill: tier 3 like the Voltite drill, but it digs this many times faster and holds more.</summary>
         public static float DrillSpeed = 2f;
         public static int DrillCapacityWh = 1000, DrillCostWh = 3;
-        public static int SwordDamage = 16, SwordDurability = 900;
+        public static int SwordDamage = 24, SwordDurability = 900;
     }
 
     /// <summary>What the titanium blocks and items are called and look like, asked from Items/Items.cs.</summary>

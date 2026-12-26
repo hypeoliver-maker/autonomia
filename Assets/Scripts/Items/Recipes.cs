@@ -351,8 +351,9 @@ namespace Autonomia
                 'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.ElectricFurnace), 'C', I(ItemId.BauxiteCasing));
             Shaped(2, B(BlockType.IndustrialMacerator), 1, new[] { "PEP", ".X.", "PCP" },
                 'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Macerator), 'C', I(ItemId.BauxiteCasing));
-            Shaped(2, B(BlockType.GasolineGenerator), 1, new[] { "PEP", "PXM", "PCP" },
-                'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Generator), 'M', I(ItemId.Motor), 'C', I(ItemId.BauxiteCasing));
+            // The gasoline generator is the heart of tier 2 and easy to make (Oliver, 26 Dec 2026): no casing, 5 plates where it took 13.
+            Shaped(2, B(BlockType.GasolineGenerator), 1, new[] { "PEP", "PXM", "P.P" },
+                'P', I(ItemId.BauxitePlate), 'E', I(ItemId.IndustrialCircuit), 'X', B(BlockType.Generator), 'M', I(ItemId.Motor));
             // Industrial Solar Panel: eight Advanced Solar Panels and eight supporting components.
             Shaped(2, B(BlockType.AdvancedIndustrialSolarPanel), 1, new[] { "SSSS", "EWEG", "KFBK", "SSSS" },
                 'S', B(BlockType.IndustrialSolarPanel), 'E', I(ItemId.IndustrialCircuit), 'W', I(ItemId.SiliconWafer), 'G', B(BlockType.GoldCable),

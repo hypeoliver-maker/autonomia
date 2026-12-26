@@ -12,10 +12,10 @@ namespace Autonomia
     public sealed partial class Quarry
     {
         public const int Tier = 2, MiningTier = Tier - 1, Width = 16, Cells = Width * Width;
-        public const float Watts = 4000f, BufferWh = 100f, Seconds = 1f;
+        public const float Watts = 8000f, BufferWh = 100f, Seconds = 1f;
         // The advanced quarry (Oliver, 22 Dec 2026): needs a tier 2 coated cable or a golden cable to run at full speed.
         public const int AdvancedTier = 3, AdvancedWidth = 32;
-        public const float AdvancedWatts = 10000f, AdvancedSeconds = 0.4f;
+        public const float AdvancedWatts = 24000f, AdvancedSeconds = 0.4f;
         public const int TitaniumTier = 4;
         public int Technology = Tier, Span = Width;
         /// <summary>The big ones: 32 x 32, and columns they cannot finish are left alone.</summary>

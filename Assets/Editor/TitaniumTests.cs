@@ -252,31 +252,31 @@ namespace Autonomia.EditorTools
         static void Working()
         {
             var e = Fed(BlockType.TitaniumFurnace);
-            e.Slots[0] = ItemStack.Of(ItemId.TitaniumOreChunk, 10); Step(20.5f);
-            Check(e.Slots[1].id == (ushort)ItemId.TitaniumIngot && e.Slots[1].count == 4, $"the furnace makes 4 titanium in 20 s: {e.Slots[1].count}");
-            Check(TitaniumSettings.FurnaceW / TitaniumSettings.FurnaceSpeed < IndustrialSettings.IndustrialFurnaceW / IndustrialSettings.SpeedFactor, "and needs less energy an ingot than the industrial one");
+            e.Slots[0] = ItemStack.Of(ItemId.TitaniumOreChunk, 10); Step(10.3f);
+            Check(e.Slots[1].id == (ushort)ItemId.TitaniumIngot && e.Slots[1].count == 4, $"the furnace makes 4 titanium in 10 s: {e.Slots[1].count}");
+            Check(TitaniumSettings.FurnaceW == 4f * IndustrialSettings.IndustrialFurnaceW && TitaniumSettings.FurnaceSpeed > 2f * IndustrialSettings.SpeedFactor, "and asks for four times the power of the industrial one, for more than twice the speed");
             e = Fed(BlockType.TitaniumMacerator);
-            e.Slots[0] = ItemStack.Of(ItemId.TitaniumOreChunk, 10); Step(10.5f);
-            Check(e.Slots[1].id == (ushort)ItemId.TitaniumDust && e.Slots[1].count == 6, $"the macerator makes 6 dust of 2 ores in 10 s: {e.Slots[1].count}");
+            e.Slots[0] = ItemStack.Of(ItemId.TitaniumOreChunk, 10); Step(5.3f);
+            Check(e.Slots[1].id == (ushort)ItemId.TitaniumDust && e.Slots[1].count == 6, $"the macerator makes 6 dust of 2 ores in 5 s: {e.Slots[1].count}");
             e = Fed(BlockType.TitaniumMacerator);
-            e.Slots[0] = ItemStack.Of(ItemId.IronOreChunk, 10); Step(10.5f);
+            e.Slots[0] = ItemStack.Of(ItemId.IronOreChunk, 10); Step(5.3f);
             Check(e.Slots[1].id == (ushort)ItemId.IronDust && e.Slots[1].count == 6, "and the same of iron");
             e = Fed(BlockType.TitaniumSmasher);
-            e.Slots[0] = ItemStack.Of(ItemId.TitaniumIngot, 10); Step(10.5f);
-            Check(e.Slots[1].id == (ushort)ItemId.TitaniumPlate && e.Slots[1].count == 5, $"the smasher presses 5 plates in 10 s: {e.Slots[1].count}");
+            e.Slots[0] = ItemStack.Of(ItemId.TitaniumIngot, 10); Step(7.8f);
+            Check(e.Slots[1].id == (ushort)ItemId.TitaniumPlate && e.Slots[1].count == 5, $"the smasher presses 5 plates in 7.5 s: {e.Slots[1].count}");
             e = Fed(BlockType.TitaniumRefinery); e.Fluid = BlockType.Oil; e.FluidAmount = 1000f; Step(8.5f);
             Check(e.Slots[0].id == (ushort)ItemId.Gasoline && e.Slots[0].count == 12 && Mathf.Abs(e.FluidAmount - 800f) < 1f, $"the refinery makes 12 gasoline of 200 L in 8 s: {e.Slots[0].count}, {e.FluidAmount:0} L left");
             e = Fed(BlockType.TitaniumExtractor); e.Fluid = BlockType.LiquidRubber; e.FluidAmount = 400f; Step(10.5f);
             Check(e.Slots[0].id == (ushort)ItemId.Rubber && e.Slots[0].count == 2, $"the rubber extractor makes 2 rubber in 10 s: {e.Slots[0].count}");
 
             e = Fed(BlockType.TitaniumMacerator);
-            e.Slots[0] = ItemStack.Of(ItemId.UraniumOreChunk, 10); Step(10.5f);
+            e.Slots[0] = ItemStack.Of(ItemId.UraniumOreChunk, 10); Step(5.3f);
             Check(e.Slots[1].id == (ushort)ItemId.UraniumDust && e.Slots[1].count == 6, "and of uranium");
 
             var at = Site();
             var core = Put(at, BlockType.UraniumReactor); core.Slots[0] = ItemStack.Of(ItemId.UraniumRod, 2);
             world.SetBlock(at.x + 1, at.y, at.z, BlockType.TitaniumCable);
-            // one box takes in 16 000 W, so three of them take all the reactor makes
+            // one box takes in 64 000 W, so three of them take all the reactor makes
             var stores = new[] { Put(at + new Vector3Int(2, 0, 0), BlockType.TitaniumBatteryBox), Put(at + new Vector3Int(1, 0, 1), BlockType.TitaniumBatteryBox), Put(at + new Vector3Int(1, 0, -1), BlockType.TitaniumBatteryBox) };
             Step(20f);
             float got = stores[0].Energy + stores[1].Energy + stores[2].Energy;
@@ -288,8 +288,8 @@ namespace Autonomia.EditorTools
             var p = Site();
             var gen = Put(p, BlockType.TitaniumGenerator); gen.Slots[0] = ItemStack.Of(ItemId.Gasoline, 4);
             world.SetBlock(p.x + 1, p.y, p.z, BlockType.TitaniumCable);
-            var box = Put(p + new Vector3Int(2, 0, 0), BlockType.TitaniumBatteryBox); Step(32f);
-            float wh = TitaniumSettings.GeneratorW * 32f / 3600f;
+            var box = Put(p + new Vector3Int(2, 0, 0), BlockType.TitaniumBatteryBox); Step(12f);
+            float wh = TitaniumSettings.GeneratorW * 12f / 3600f;
             Check(box.Energy > wh * 0.95f && box.Energy <= wh * 1.01f && gen.Slots[0].count == 3, $"the turbine puts {box.Energy:0} Wh of one gasoline into a battery box");
             Check(Mathf.Abs(gen.Net.CapacityW - TitaniumSettings.CableW) < 1f, $"titanium cable carries {gen.Net.CapacityW:0} W");
             Check(!Inventory.Accepts(gen, 0, (ushort)ItemId.Coal) && Inventory.Accepts(gen, 0, (ushort)ItemId.Gasoline), "the turbine takes gasoline only");

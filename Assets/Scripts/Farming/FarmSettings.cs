@@ -38,7 +38,7 @@ namespace Autonomia
         public static readonly int[] Radius = { 4, 7, 11 };
         public static readonly int[] ReachUp = { 2, 3, 4 };
         /// <summary>Watts while it works, and seconds of full power per crop picked or seed planted.</summary>
-        public static readonly float[] Watts = { 500f, 1000f, 2000f };
+        public static readonly float[] Watts = { 500f, 2000f, 6000f };
         public static readonly float[] SecondsPerCrop = { 2f, 1f, 0.4f };
         /// <summary>Slots for the harvest (three rows of 3, 6, 9).</summary>
         public static readonly int[] OutputSlots = { 9, 18, 27 };

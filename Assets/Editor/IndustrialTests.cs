@@ -8,7 +8,7 @@ namespace Autonomia.EditorTools
 {
     /// <summary>
     /// Industrial tier 2 (Oliver, 21 Dec 2026), measured: the bigger battery boxes, the golden power cable, the industrial
-    /// furnace and macerator (2 x the power cost), the gasoline generator, the refinery (oil to gasoline), the new recipes
+    /// furnace and macerator (4 x the power, 3 x the speed), the gasoline generator, the refinery (oil to gasoline), the new recipes
     /// and the 4x4 crafting grid. Expected numbers come from the same constants the game uses.
     /// Run with the editor closed: -batchmode -nographics -executeMethod Autonomia.EditorTools.IndustrialTests.Run
     /// </summary>
@@ -129,7 +129,7 @@ namespace Autonomia.EditorTools
                 Check(gen.Net != null && Near(gen.Net.CapacityW, Machines.WireW, 0.001f), "...and plain copper wire limits it most", $"{gen.Net?.CapacityW:0} W");
             }
 
-            // ---- industrial furnace: 2 x the power, 2 x the speed --------------------------------
+            // ---- industrial furnace: 4 x the power, 3 x the speed --------------------------------
             {
                 var p = NextSite();
                 for (int i = 0; i < 4; i++) { var g = Put(p + new Vector3Int(0, 0, i), BlockType.Generator); g.Slots[0] = ItemStack.Of(ItemId.Coal, 16); }
@@ -142,10 +142,10 @@ namespace Autonomia.EditorTools
                 industrial.Progress = 0f;
                 Step(20f);
                 int a = plain.Slots[1].count, b = industrial.Slots[1].count;
-                Check(Near(industrial.PowerWantW, 2f * plain.PowerWantW, 0.001f) && Near(industrial.PowerWantW, IndustrialSettings.IndustrialFurnaceW, 0.001f),
-                      "the industrial electric furnace asks for 2 x the power of the electric furnace", $"{industrial.PowerWantW:0} W against {plain.PowerWantW:0} W");
+                Check(Near(industrial.PowerWantW, IndustrialSettings.PowerCostFactor * plain.PowerWantW, 0.001f) && Near(industrial.PowerWantW, IndustrialSettings.IndustrialFurnaceW, 0.001f),
+                      "the industrial electric furnace asks for four times the power of the electric furnace", $"{industrial.PowerWantW:0} W against {plain.PowerWantW:0} W");
                 Check(a > 0 && Mathf.Abs(b - IndustrialSettings.SpeedFactor * a) <= 1.01f,
-                      "...and smelts 2 x as fast", $"{b} ingots against {a} in 20 s");
+                      "...and smelts three times as fast", $"{b} ingots against {a} in 20 s");
                 Check(Inventory.Accepts(industrial, 0, (ushort)ItemId.IronOreChunk) && !Inventory.Accepts(industrial, 1, (ushort)ItemId.IronOreChunk),
                       "it takes ore into its input slot only", "slot filter");
             }
@@ -160,12 +160,12 @@ namespace Autonomia.EditorTools
                 industrial.Slots[0] = ItemStack.Of(ItemId.IronOreChunk, 32);
                 Step(PowerSettings.MaceratorSeconds * 2f + 1f);
                 int a = plain.Slots[1].count, b = industrial.Slots[1].count;
-                Check(Near(Machines.ProcessW(BlockType.IndustrialMacerator), 2f * Machines.ProcessW(BlockType.Macerator), 0.001f) &&
-                      Machines.IsProcessor(BlockType.IndustrialMacerator), "the industrial macerator draws 2 x the power of the macerator",
+                Check(Near(Machines.ProcessW(BlockType.IndustrialMacerator), IndustrialSettings.PowerCostFactor * Machines.ProcessW(BlockType.Macerator), 0.001f) &&
+                      Machines.IsProcessor(BlockType.IndustrialMacerator), "the industrial macerator draws four times the power of the macerator",
                       $"{Machines.ProcessW(BlockType.IndustrialMacerator):0} W against {Machines.ProcessW(BlockType.Macerator):0} W");
                 Check(plain.Slots[1].id == (ushort)ItemId.IronDust && industrial.Slots[1].id == (ushort)ItemId.IronDust && a == 2 * PowerSettings.MaceratorDust &&
-                      b == 4 * IndustrialSettings.IndustrialMaceratorDust,
-                      "...and works 2 x as fast with the same dust per ore", $"{b} dust against {a} in {PowerSettings.MaceratorSeconds * 2f + 1f:0} s");
+                      b == Mathf.FloorToInt((PowerSettings.MaceratorSeconds * 2f + 1f) / IndustrialSettings.IndustrialMaceratorSeconds) * IndustrialSettings.IndustrialMaceratorDust && b >= 3 * a,
+                      "...and works three times as fast with the same dust per ore", $"{b} dust against {a} in {PowerSettings.MaceratorSeconds * 2f + 1f:0} s");
             }
 
             // ---- gasoline generator --------------------------------------------------------------
@@ -194,6 +194,7 @@ namespace Autonomia.EditorTools
                 refinery.FluidAmount = 1000f;
                 var gen = Put(p + Vector3Int.right, BlockType.Generator);
                 gen.Slots[0] = ItemStack.Of(ItemId.Coal, 8);
+                Put(p + Vector3Int.left, BlockType.Generator).Slots[0] = ItemStack.Of(ItemId.Coal, 8);   // one alone runs it at three quarters
                 Check(Machines.IsPowerBlock(BlockType.Refinery) && refinery.Slots.Length == 1 &&
                       !Inventory.Accepts(refinery, 0, (ushort)ItemId.Gasoline), "the refinery is a power block with one output slot nobody can put things into", "slot filter");
                 Step(IndustrialSettings.RefinerySeconds * 2f + 1f);
@@ -227,7 +228,7 @@ namespace Autonomia.EditorTools
                   BlockType.IndustrialElectricFurnace, 1), "industrial electric furnace recipe", "recipe matches");
             Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, null, BlockType.Macerator, null, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.BauxitePlate),
                   BlockType.IndustrialMacerator, 1), "industrial macerator recipe", "recipe matches");
-            Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, ItemId.BauxitePlate, BlockType.Generator, ItemId.Motor, ItemId.BauxitePlate, ItemId.BauxiteCasing, ItemId.BauxitePlate),
+            Check(Makes(Craft(3, ItemId.BauxitePlate, ItemId.IndustrialCircuit, ItemId.BauxitePlate, ItemId.BauxitePlate, BlockType.Generator, ItemId.Motor, ItemId.BauxitePlate, null, ItemId.BauxitePlate),
                   BlockType.GasolineGenerator, 1), "gasoline generator recipe", "recipe matches");
             Check(Makes(Craft(3, BlockType.Planks, BlockType.Planks, BlockType.Planks, ItemId.BauxitePlate, BlockType.CraftingTable, ItemId.BauxitePlate, BlockType.Planks, BlockType.Planks, BlockType.Planks),
                   BlockType.LargeCraftingTable, 1), "4x4 crafting table recipe (made at the 3x3 table)", "recipe matches");

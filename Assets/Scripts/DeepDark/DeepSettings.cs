@@ -11,18 +11,18 @@ namespace Autonomia
     public static class DeepSettings
     {
         // ---- the super-hot furnace (BlockType.BlastFurnace). Only it melts tungsten and iridium; it also does what an electric furnace does. ----
-        public static float BlastSpeed = 3f, BlastW = 8000f;
+        public static float BlastSpeed = 4f, BlastW = 20000f;
         /// <summary>How long one helium-3 cell runs the reactor (a fuel rod: TitaniumSettings.RodSeconds).</summary>
         public static float HeliumSeconds = 3f * TitaniumSettings.RodSeconds;
 
         // ---- automatic crafting tables, by size 3, 4, 5 ----------------------------------------------------------
         public static float[] AutoSeconds = { 4f, 3f, 2f };       // one craft at full power
-        public static float[] AutoW = { 500f, 2000f, 6000f };
+        public static float[] AutoW = { 2000f, 8000f, 24000f };
 
         // ---- research (what each project costs: Research.Projects) -----------------------------------------------
-        public static float TableW = 1000f;
+        public static float TableW = 4000f;   // the table and one full rack of blades: one gasoline generator
         /// <summary>One processor blade: calculations a second, and the watts it takes. The silver processor does more for each watt.</summary>
-        public static float BladeWork = 1f, BladeW = 500f, SilverWork = 3f, SilverW = 1000f;
+        public static float BladeWork = 1f, BladeW = 2000f, SilverWork = 3f, SilverW = 4000f;
         public const int RackSlots = 4;
         /// <summary>The table alone, without any rack: slow, but never stuck.</summary>
         public static float TableWork = 0.5f;
@@ -31,7 +31,7 @@ namespace Autonomia
         public static int SuitBaseWh = 150, ClawBaseWh = 500;
 
         // ---- the tier 3 quarry ------------------------------------------------------------------------------------
-        public static float QuarryW = 9000f, QuarrySpeed = 2f;    // times the advanced quarry
+        public static float QuarryW = 32000f, QuarrySpeed = 2f;    // times the advanced quarry
 
         // ---- the dark of the hard stone (Lighting/LightSystem.cs) ---------------------------------------------------
         /// <summary>Nothing you place or wear gives light down there. How bright it is without any: 0 = black, 1 = day.</summary>
@@ -45,7 +45,7 @@ namespace Autonomia
         public static int JungleGrid = 384;                        // one jungle in every square of this many blocks
         public static int JungleRadius = 46, JungleHigh = 26;
         public static int JungleVeins = 26;                        // veins of uranium in its walls and floor
-        public static int RotjawPacks = 3, RotjawHealth = 46, RotjawDamage = 5;   // two or three in a pack (Rotjaw.cs); half hearts
+        public static int RotjawPacks = 3, RotjawHealth = 90, RotjawDamage = 15;   // two or three in a pack (Rotjaw.cs); half hearts
         public static float JungleAgainSeconds = 1200f;            // until what was killed there comes back
 
         // ---- the glowback: the gentle animal that glows (Glowback.cs) -------------------------------------------------
@@ -58,7 +58,8 @@ namespace Autonomia
         public static int GlowbackHealth = 30;
 
         // ---- the Stalker (Stalker.cs) -------------------------------------------------------------------------------
-        public static int StalkerHealth = 120, StalkerDamage = 9;  // half hearts
+        public static int StalkerHealth = 230, StalkerDamage = 22;  // half hearts
+        public static float StalkerPierce = 0.35f;                 // the share of plain armor its claws go through (a bear: CombatSettings.Bear)
         public static float StalkerFirstMinutes = 2.5f, StalkerAgainMinutes = 4f;   // of being in the dark before it comes; after it fled
         public static int StalkerSightings = 4;                    // times it is only seen before it may attack
         public static float StalkerSightSeconds = 28f;             // between two sightings, about

@@ -4,6 +4,19 @@ namespace Autonomia
     /// Every number of the power system and the processing machines, in one place (Oliver's power pass, 19 Dec 2026).
     /// Change them here; the machines, their panels, the recipes and the tests all read them from here.
     /// Watts are real watts, energy is watt-hours (Wh), times are seconds.
+    ///
+    /// The ladder (Oliver, 26 Dec 2026: "you need the better solar panels, you need the gasoline generator to use the new furnaces").
+    /// Every tier is four times the one before it, on both sides, and one generator runs two furnaces of its own tier:
+    ///
+    ///   tier       generator              furnace            solar at noon (round the clock: under half)    cable that carries it
+    ///   1          coal       3 000 W     1 500 W   x 1      150 W, advanced 1 125 W                         copper 4 000 W
+    ///   2          gasoline  12 000 W     6 000 W   x 3      industrial 9 900 W                              insulated 16 000 W, gold 64 000 W
+    ///   3          turbine   48 000 W    24 000 W   x 8      titanium 31 680 W                               titanium 256 000 W
+    ///   3, uranium reactor  160 000 W
+    ///
+    /// A solar panel is free for ever, so it never beats the generator of its own tier, not even at noon; the titanium panel is well above
+    /// the gasoline generator by day and a little above it round the clock (BalanceTests.Power checks all of this). A machine
+    /// that gets less than it asks for runs slower, so an old factory keeps going: at the speed its power allows.
     /// </summary>
     public static class PowerSettings
     {
@@ -38,10 +51,10 @@ namespace Autonomia
         /// <summary>Advanced industrial battery box: this much more than the industrial battery box (33% more).</summary>
         public static float AdvancedBatteryBonus = 1.33f;
         public static float AdvancedIndustrialBatteryWh = IndustrialBatteryWh * AdvancedBatteryBonus;
-        /// <summary>The most a battery box can take in or give out (each box, all kinds).</summary>
+        /// <summary>The most a battery box can take in or give out: each kind runs at least one furnace of its tier.</summary>
         public static float BatteryRateW = 4000f;
-        public static float IndustrialBatteryRateW = 4000f;
-        public static float AdvancedIndustrialBatteryRateW = 4000f;
+        public static float IndustrialBatteryRateW = 8000f;
+        public static float AdvancedIndustrialBatteryRateW = 16000f;
 
         // ---- wires ------------------------------------------------------------------------------------
         public static float WireW = 4000f, InsulatedWireW = 16000f;

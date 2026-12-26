@@ -18,7 +18,7 @@ namespace Autonomia
 
         // ---- rubber extractor -------------------------------------------------------------------------
         /// <summary>Watts it draws while it works.</summary>
-        public static float ExtractorW = 500f;
+        public static float ExtractorW = 2000f;
         /// <summary>Litres of liquid rubber one batch uses, the rubber it makes, and its seconds of full power.</summary>
         public static float ExtractorLitresPerBatch = 100f;
         public static int ExtractorRubberPerBatch = 1;
