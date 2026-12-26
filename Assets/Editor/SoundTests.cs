@@ -119,7 +119,7 @@ namespace Autonomia.EditorTools
             Debug.Log($"[Autonomia] mining sounds (pitch, length, loudness): stone {stone} / {stoneBreak}, soft stone {soft} / {softBreak}, wood {wood} / {woodBreak}, clink {clink}, knock {knock}");
             Check(stone.pitch > wood.pitch * 1.6f && soft.pitch > wood.pitch * 1.2f && stone.pitch > soft.pitch * 1.2f, "stone rings higher than soft stone, and that higher than wood");
             Check(stoneBreak.length > stone.length * 2.5f && softBreak.length > soft.length * 2.5f && woodBreak.length > wood.length * 2.5f, "a break lasts clearly longer than a hit");
-            Check(stoneBreak.rms > stone.rms && softBreak.rms > soft.rms && woodBreak.rms > wood.rms, "and is louder");
+            Check(stoneBreak.power > stone.power * 1.5f && softBreak.power > soft.power * 1.5f && woodBreak.power > wood.power * 1.5f, "and there is more of it in all");
             Check(clink.rms < stone.rms * .85f && clink.rms < wood.rms * .85f, "the clink of the wrong tool is duller than a hit");
             Check(knock.pitch < wood.pitch * .6f, "a bare hand on rock only knocks");
             Check(Sfx.StruckAs(BlockType.Planks) == SfxMat.Planks && Sfx.StruckAs(BlockType.Log) == SfxMat.Wood && Sfx.StruckAs(BlockType.SoftStone) == SfxMat.SoftStone && Sfx.StruckAs(BlockType.Stone) == SfxMat.Stone
@@ -141,9 +141,9 @@ namespace Autonomia.EditorTools
             }
         }
 
-        struct Heard { public float pitch, length, rms; public override string ToString() => $"{pitch:0} Hz {length * 1000f:0} ms {rms:0.000}"; }
+        struct Heard { public float pitch, length, rms, power; public override string ToString() => $"{pitch:0} Hz {length * 1000f:0} ms {rms:0.000} ({power * 1000f:0.0})"; }
 
-        /// <summary>The middle of its frequencies, how long until nine tenths of it is over, and its loudness: the mean of the four variants.</summary>
+        /// <summary>The middle of its frequencies, how long until nine tenths of it is over, its loudness over the whole clip and all of it added up: the mean of the four variants.</summary>
         static Heard Measure(Func<int, AudioClip> make)
         {
             var h = new Heard();
@@ -152,7 +152,7 @@ namespace Autonomia.EditorTools
                 var c = make(v); var d = new float[c.samples * c.channels]; c.GetData(d, 0);
                 double sum = 0, run = 0; foreach (float s in d) sum += s * s;
                 int end = 0; while (end < d.Length && run < sum * .9) { run += d[end] * d[end]; end++; }
-                h.length += end / (float)c.frequency / c.channels / 4f; h.rms += (float)Math.Sqrt(sum / d.Length) / 4f;
+                h.length += end / (float)c.frequency / c.channels / 4f; h.rms += (float)Math.Sqrt(sum / d.Length) / 4f; h.power += (float)(sum / c.frequency / c.channels) / 4f;
                 int n = Math.Min(d.Length, 6000); double top = 0, all = 0;
                 for (double f = 90; f < 9000; f *= 1.06)
                 {
